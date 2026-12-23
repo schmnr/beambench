@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Eingang {n} erkannt ({polarity}). Zum Übernehmen speichern.",
       "galvo_io_connect_to_detect": "Verbinden Sie sich im Leerlauf mit dem Galvo-Laser, um Pins live zu erkennen.",
       "galvo_io_save": "IO-Einstellungen speichern",
-      "galvo_io_saved": "IO-Einstellungen gespeichert."
+      "galvo_io_saved": "IO-Einstellungen gespeichert.",
+      "galvo_rotary_overlap": "Streifenüberlappung",
+      "galvo_rotary_overlap_hint": "0 mm für blankes Metall, 0,05–0,15 mm gegen Nähte auf beschichteten Bechern.",
+      "galvo_rotary_run_whole_shapes": "Ganze Formen ausführen, wenn möglich",
+      "galvo_rotary_max_shape_size": "Max. ganze Formgröße",
+      "galvo_z_axis": "Motorisierte Z-Achse",
+      "galvo_z_axis_enable": "Motorisierte Z-Achse aktivieren",
+      "galvo_z_axis_steps_per_mm": "Schritte pro mm",
+      "galvo_z_axis_max_travel": "Max. Z-Verfahrweg",
+      "galvo_z_axis_reverse": "Z-Richtung umkehren",
+      "galvo_z_axis_bsl_note": "Generisches BSL-Z-Stepping fährt nur abwärts (zum Material), begrenzt auf {max} mm pro Auftrag. Heben Sie den Kopf manuell an der Säule an."
     },
     "machine_profile": {
       "title": "Maschinenprofile",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Unbekannte Laserquelle in diesem Profil: {sources}. Aktualisieren Sie die betroffenen Ebenen vor dem Start.",
         "visible_source_framing_toggle": "Mit {source} rahmen",
         "visible_source_framing_notice": "Das Rahmen nutzt {source} (sichtbare Führung). Beim Starten eines Jobs wird die eingestellte Quelle jeder Ebene wiederhergestellt.",
-        "visible_source_framing_ir_notice": "Die Gravur-Ebenen nutzen eine unsichtbare Infrarotquelle. Das Rahmen nutzt {source} (sichtbare Führung), und beim Jobstart wird die echte Quelle jeder Ebene wiederhergestellt."
+        "visible_source_framing_ir_notice": "Die Gravur-Ebenen nutzen eine unsichtbare Infrarotquelle. Das Rahmen nutzt {source} (sichtbare Führung), und beim Jobstart wird die echte Quelle jeder Ebene wiederhergestellt.",
+        "galvo_rotary_title": "Galvo-Rotation",
+        "galvo_rotary_frame_centerline": "Mittellinie rahmen",
+        "galvo_rotary_frame_centerline_hint": "Scheitellinie und Streifenfenster mit dem roten Punkt abfahren",
+        "galvo_rotary_quick_test": "Testdrehung",
+        "galvo_z_title": "Motorisierte Z-Achse",
+        "galvo_z_up": "Z anheben",
+        "galvo_z_down": "Z absenken",
+        "galvo_z_bsl_downward_only": "Fährt nur abwärts (max. {max} mm). Heben Sie den Kopf manuell an der Säule an."
       },
       "panel": {
         "positioning": "Positionierung",

@@ -473,6 +473,64 @@ pub struct GalvoProfileSettings {
     /// External digital IO trigger and interlock configuration.
     #[serde(default, skip_serializing_if = "GalvoIoConfig::is_default")]
     pub io: GalvoIoConfig,
+    /// Optional generic motorized Z-axis configuration for JCZ and non-G3 BSL
+    /// galvo heads. Unset/default on Gweike G3, which uses its calibrated lift.
+    #[serde(default, skip_serializing_if = "GalvoZAxisConfig::is_default")]
+    pub z_axis: GalvoZAxisConfig,
+}
+
+/// Strict maximum downward Z travel per job on generic BSL galvo cards (`03 a0`
+/// downward-only stepping), in millimetres.
+pub const BSL_Z_MAX_DOWN_MM: f64 = 20.0;
+pub const GALVO_Z_DEFAULT_STEPS_PER_MM: f64 = 800.0;
+pub const GALVO_Z_DEFAULT_MAX_TRAVEL_MM: f64 = 20.0;
+pub const GALVO_Z_MAX_TRAVEL_LIMIT_MM: f64 = 200.0;
+
+/// Generic motorized Z-axis settings for JCZ LMC and non-G3 BSL galvo heads.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GalvoZAxisConfig {
+    pub enabled: bool,
+    pub steps_per_mm: f64,
+    pub reverse: bool,
+    pub max_travel_mm: f64,
+}
+
+impl Default for GalvoZAxisConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            steps_per_mm: GALVO_Z_DEFAULT_STEPS_PER_MM,
+            reverse: false,
+            max_travel_mm: GALVO_Z_DEFAULT_MAX_TRAVEL_MM,
+        }
+    }
+}
+
+impl GalvoZAxisConfig {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn validate(&self) -> Result<(), GalvoSettingsError> {
+        if !(self.steps_per_mm.is_finite()
+            && self.steps_per_mm > 0.0
+            && self.steps_per_mm <= 100_000.0)
+        {
+            return Err(GalvoSettingsError::InvalidZAxis {
+                field: "steps_per_mm",
+            });
+        }
+        if !(self.max_travel_mm.is_finite()
+            && self.max_travel_mm > 0.0
+            && self.max_travel_mm <= GALVO_Z_MAX_TRAVEL_LIMIT_MM)
+        {
+            return Err(GalvoSettingsError::InvalidZAxis {
+                field: "max_travel_mm",
+            });
+        }
+        Ok(())
+    }
 }
 
 /// A starting value for the mirror distance of a lens with this field, kept
@@ -593,6 +651,7 @@ impl Default for GalvoProfileSettings {
             other_bsl_machine: false,
             mirror_distance_mm: None,
             io: GalvoIoConfig::default(),
+            z_axis: GalvoZAxisConfig::default(),
         }
     }
 }
@@ -701,6 +760,7 @@ impl GalvoProfileSettings {
         {
             return Err(GalvoSettingsError::InvalidMirrorDistance);
         }
+        self.z_axis.validate()?;
         for value in [self.pointer_offset_x_mm, self.pointer_offset_y_mm] {
             if !value.is_finite() {
                 return Err(GalvoSettingsError::InvalidPointerOffset);
@@ -933,6 +993,8 @@ pub enum GalvoSettingsError {
     InvalidCoverInput,
     #[error("the Z axis index must be 0 or 1")]
     InvalidZAxisIndex,
+    #[error("galvo Z-axis setting `{field}` is outside the allowed range")]
+    InvalidZAxis { field: &'static str },
     #[error("a calibrated focus lift step requires a Z axis and 1 to 6400 signed pulses")]
     InvalidLiftStep,
     #[error("the source output bit must be between 0 and 31")]
@@ -1658,5 +1720,44 @@ mod tests {
             dup_input.validate(),
             Err(GalvoSettingsError::InvalidIo { .. })
         ));
+    }
+
+    #[test]
+    fn z_axis_config_defaults_omitted_on_old_files_and_validates_bounds() {
+        let old: GalvoProfileSettings =
+            serde_json::from_str(r#"{"field_width_mm":110.0,"field_height_mm":110.0}"#).unwrap();
+        assert_eq!(old.z_axis, GalvoZAxisConfig::default());
+        assert!(!old.z_axis.enabled);
+        assert!(!serde_json::to_string(&old).unwrap().contains("z_axis"));
+
+        let mut custom = old.clone();
+        custom.z_axis = GalvoZAxisConfig {
+            enabled: true,
+            steps_per_mm: 1600.0,
+            reverse: true,
+            max_travel_mm: 15.0,
+        };
+        assert!(custom.validate().is_ok());
+        let round_trip: GalvoProfileSettings =
+            serde_json::from_str(&serde_json::to_string(&custom).unwrap()).unwrap();
+        assert_eq!(round_trip.z_axis, custom.z_axis);
+
+        let mut bad_steps = custom.clone();
+        bad_steps.z_axis.steps_per_mm = 0.0;
+        assert_eq!(
+            bad_steps.validate(),
+            Err(GalvoSettingsError::InvalidZAxis {
+                field: "steps_per_mm"
+            })
+        );
+
+        let mut bad_travel = custom;
+        bad_travel.z_axis.max_travel_mm = 250.0;
+        assert_eq!(
+            bad_travel.validate(),
+            Err(GalvoSettingsError::InvalidZAxis {
+                field: "max_travel_mm"
+            })
+        );
     }
 }

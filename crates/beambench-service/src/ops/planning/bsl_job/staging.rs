@@ -11,6 +11,13 @@ pub(super) struct PreparedBslRotaryStripPlan {
     pub(super) instructions: usize,
 }
 
+/// One downward Z-stepped stretch prepared for non-G3 BSL execution.
+pub(super) struct PreparedBslZStretchPlan {
+    pub(super) job: BslJobPlan<ListCall>,
+    pub(super) delta_down_mm: f64,
+    pub(super) instructions: usize,
+}
+
 /// Rotary metadata for a multi-strip prepared BSL run: the first strip lives
 /// in `PreparedBslRun::job` (for preflight inspection) and remaining strips
 /// live in `rest`.
@@ -21,12 +28,21 @@ struct PreparedBslRotaryMeta {
     steps_per_rotation: f64,
 }
 
+/// Generic BSL `03 a0` downward Z-stepping metadata for non-G3 BSL profiles.
+struct PreparedBslZMeta {
+    first_delta_down_mm: f64,
+    first_instructions: usize,
+    rest: Vec<PreparedBslZStretchPlan>,
+    z_axis: beambench_core::galvo::GalvoZAxisConfig,
+}
+
 /// Own a job's native calls and both immutable source calibrations together.
 pub struct PreparedBslRun {
     pub(super) job: BslJobPlan<ListCall>,
     grids: crate::ops::bsl_calibration::SourceGrids,
     estimated_secs: f64,
     rotary: Option<PreparedBslRotaryMeta>,
+    z_stepped: Option<PreparedBslZMeta>,
 }
 
 fn single_source(
@@ -136,7 +152,135 @@ impl PreparedBslRun {
                     rest,
                     steps_per_rotation: rotary_cfg.steps_per_rotation,
                 }),
+                z_stepped: None,
             });
+        }
+        // Generic motorized downward Z-stepping (`03 a0`) strictly for non-G3
+        // BSL profiles without G3's calibrated focus lift.
+        if profile.focus_step_pulses_per_mm().is_none() && profile.has_generic_galvo_z_axis() {
+            let program = super::super::lower_galvo_artwork(
+                plan,
+                project,
+                settings,
+                true,
+                super::super::CylinderCentre::Workspace,
+            )?;
+            if program
+                .strokes
+                .iter()
+                .any(|stroke| stroke.focus_drop_mm.abs() > 1e-9)
+            {
+                if let Some(problem) = &program.focus_step_problem {
+                    return Err(ServiceError::invalid_input(problem.clone()));
+                }
+                let depths: Vec<f64> = program
+                    .strokes
+                    .iter()
+                    .map(|stroke| stroke.focus_drop_mm)
+                    .collect();
+                let planned = beambench_galvo::bsl::z_axis::plan_downward_z_stretches(
+                    &depths,
+                    settings.z_axis.max_travel_mm,
+                )
+                .map_err(ServiceError::invalid_input)?;
+                let field_center = Point2D::new(
+                    settings.field_width_mm / 2.0,
+                    settings.field_height_mm / 2.0,
+                );
+                let mut estimated_secs = 0.0;
+                let mut prepared_stretches = Vec::with_capacity(planned.len());
+                for (stretch_idx, stretch) in planned.iter().enumerate() {
+                    let is_last = stretch_idx + 1 == planned.len();
+                    let mut strokes = program.strokes[stretch.start..stretch.end].to_vec();
+                    for stroke in &mut strokes {
+                        stroke.focus_drop_mm = 0.0;
+                    }
+                    let smooth_points = if program.smooth_points.len() >= stretch.end {
+                        program.smooth_points[stretch.start..stretch.end].to_vec()
+                    } else {
+                        Vec::new()
+                    };
+                    let pass_markers = program
+                        .pass_markers
+                        .iter()
+                        .filter(|m| m.first_stroke >= stretch.start && m.first_stroke < stretch.end)
+                        .map(|m| beambench_planner::GalvoPassMarker {
+                            first_stroke: m.first_stroke - stretch.start,
+                            ..*m
+                        })
+                        .collect();
+                    let waits = program
+                        .waits
+                        .iter()
+                        .filter(|w| {
+                            (w.before_stroke >= stretch.start && w.before_stroke < stretch.end)
+                                || (is_last && w.before_stroke == program.strokes.len())
+                        })
+                        .map(|w| beambench_planner::GalvoWait {
+                            before_stroke: (w.before_stroke - stretch.start)
+                                .min(stretch.end - stretch.start),
+                            seconds: w.seconds,
+                        })
+                        .collect();
+                    let stretch_program = beambench_planner::GalvoProgram {
+                        params: program.params.clone(),
+                        strokes,
+                        pass_markers,
+                        waits,
+                        focus_step_problem: None,
+                        smooth_points,
+                        grayscale_ranges: Vec::new(),
+                    };
+                    let paths = super::super::bsl_artwork::paths_from_program(
+                        stretch_program,
+                        &plan.warnings,
+                        project,
+                        settings,
+                        &grids,
+                        field_center,
+                        profile.max_power_percent,
+                        None,
+                        PathMode::Compact,
+                    )?;
+                    let stretch_job = job_from_paths(paths, profile)?;
+                    estimated_secs += stretch_job.estimated_secs();
+                    if stretch.delta_down_mm > 1e-9 {
+                        estimated_secs += beambench_galvo::bsl::z_axis::STEP_ESTIMATE_SECS;
+                    }
+                    let stretch_job = stretch_job.into_sdk_calls()?;
+                    if stretch_job.groups.is_empty() {
+                        continue;
+                    }
+                    let instructions = stretch_job
+                        .groups
+                        .iter()
+                        .flat_map(|g| &g.operations)
+                        .map(ListCall::instruction_count)
+                        .sum();
+                    prepared_stretches.push(PreparedBslZStretchPlan {
+                        job: stretch_job,
+                        delta_down_mm: stretch.delta_down_mm,
+                        instructions,
+                    });
+                }
+                if !prepared_stretches.is_empty() {
+                    let mut iter = prepared_stretches.into_iter();
+                    let first = iter.next().expect("non-empty Z stretches");
+                    let rest: Vec<PreparedBslZStretchPlan> = iter.collect();
+                    return Ok(Self {
+                        job: first.job,
+                        grids,
+                        estimated_secs,
+                        rotary: None,
+                        z_stepped: Some(PreparedBslZMeta {
+                            first_delta_down_mm: first.delta_down_mm,
+                            first_instructions: first.instructions,
+                            rest,
+                            z_axis: settings.z_axis,
+                        }),
+                    });
+                }
+            }
         }
         let paths = paths_from_plan(
             plan,
@@ -174,6 +318,7 @@ impl PreparedBslRun {
             grids,
             estimated_secs,
             rotary: None,
+            z_stepped: None,
         })
     }
 
@@ -265,6 +410,10 @@ impl PreparedBslRun {
             return rotary.first_instructions
                 + rotary.rest.iter().map(|s| s.instructions).sum::<usize>();
         }
+        if let Some(z_stepped) = &self.z_stepped {
+            return z_stepped.first_instructions
+                + z_stepped.rest.iter().map(|s| s.instructions).sum::<usize>();
+        }
         self.job
             .groups
             .iter()
@@ -314,6 +463,42 @@ impl PreparedBslRun {
             return Ok(crate::bsl_runtime::BslEncodedWork::Rotary {
                 strips: encoded_strips,
                 steps_per_rotation: rotary.steps_per_rotation,
+            });
+        }
+        if let Some(z_stepped) = &self.z_stepped {
+            let mut encoded_stretches = Vec::with_capacity(1 + z_stepped.rest.len());
+            let first_lists = self.sequence()?;
+            let first_encoded = beambench_galvo::bsl::native::prepare_job(&first_lists, startup)
+                .map_err(ServiceError::invalid_state)?;
+            encoded_stretches.push(crate::bsl_runtime::PreparedBslZStretch {
+                encoded: first_encoded,
+                delta_down_mm: z_stepped.first_delta_down_mm,
+                instructions: z_stepped.first_instructions,
+            });
+            for stretch in &z_stepped.rest {
+                let lists: Vec<CalibratedList<'_>> = stretch
+                    .job
+                    .groups
+                    .iter()
+                    .map(|group| {
+                        group.staging_with_grid(super::super::bsl_artwork::source_grid(
+                            &self.grids,
+                            group.source_kind,
+                            &group.source_id,
+                        )?)
+                    })
+                    .collect::<ServiceResult<_>>()?;
+                let encoded = beambench_galvo::bsl::native::prepare_job(&lists, startup)
+                    .map_err(ServiceError::invalid_state)?;
+                encoded_stretches.push(crate::bsl_runtime::PreparedBslZStretch {
+                    encoded,
+                    delta_down_mm: stretch.delta_down_mm,
+                    instructions: stretch.instructions,
+                });
+            }
+            return Ok(crate::bsl_runtime::BslEncodedWork::ZStepped {
+                stretches: encoded_stretches,
+                z_axis: z_stepped.z_axis,
             });
         }
         let lists = self.sequence()?;

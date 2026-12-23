@@ -1737,7 +1737,17 @@
       "galvo_io_detected": "Detected Input {n} ({polarity}). Save to apply.",
       "galvo_io_connect_to_detect": "Connect to the galvo laser while idle to detect pins live.",
       "galvo_io_save": "Save IO settings",
-      "galvo_io_saved": "IO settings saved."
+      "galvo_io_saved": "IO settings saved.",
+      "galvo_rotary_overlap": "Strip Overlap",
+      "galvo_rotary_overlap_hint": "0 mm for bare metal, 0.05–0.15 mm to hide seams on coated tumblers.",
+      "galvo_rotary_run_whole_shapes": "Run whole shapes when possible",
+      "galvo_rotary_max_shape_size": "Max Whole Shape Size",
+      "galvo_z_axis": "Motorized Z-Axis",
+      "galvo_z_axis_enable": "Enable Motorized Z-Axis",
+      "galvo_z_axis_steps_per_mm": "Steps per mm",
+      "galvo_z_axis_max_travel": "Max Z Travel",
+      "galvo_z_axis_reverse": "Reverse Z Direction",
+      "galvo_z_axis_bsl_note": "Generic BSL Z-stepping moves downward only (toward the material), capped at {max} mm per job. Raise the head manually on the column."
     },
     "machine_profile": {
       "title": "Machine Profiles",
@@ -3776,7 +3786,15 @@
         "gcode_source_unknown_notice": "Unknown laser source on this profile: {sources}. Update affected layers before starting.",
         "visible_source_framing_toggle": "Frame with {source}",
         "visible_source_framing_notice": "Framing uses {source} (visible guide). Starting a job restores each layer's configured source.",
-        "visible_source_framing_ir_notice": "Burn layers use an invisible infrared source. Framing uses {source} (visible guide), and starting the job restores each layer's real source."
+        "visible_source_framing_ir_notice": "Burn layers use an invisible infrared source. Framing uses {source} (visible guide), and starting the job restores each layer's real source.",
+        "galvo_rotary_title": "Galvo Rotary",
+        "galvo_rotary_frame_centerline": "Frame Centerline",
+        "galvo_rotary_frame_centerline_hint": "Trace the rotary apex line and strip window with the red dot",
+        "galvo_rotary_quick_test": "Test Turn",
+        "galvo_z_title": "Motorized Z-Axis",
+        "galvo_z_up": "Raise Z",
+        "galvo_z_down": "Lower Z",
+        "galvo_z_bsl_downward_only": "Moves downward only (max {max} mm). Raise the head manually on the column."
       },
       "panel": {
         "positioning": "Positioning",

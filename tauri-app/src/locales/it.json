@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Ingresso {n} rilevato ({polarity}). Salva per applicare.",
       "galvo_io_connect_to_detect": "Connettiti al laser galvo a riposo per rilevare i pin dal vivo.",
       "galvo_io_save": "Salva impostazioni I/O",
-      "galvo_io_saved": "Impostazioni I/O salvate."
+      "galvo_io_saved": "Impostazioni I/O salvate.",
+      "galvo_rotary_overlap": "Sovrapposizione strisce",
+      "galvo_rotary_overlap_hint": "0 mm per metallo nudo, 0,05–0,15 mm per nascondere giunzioni su tazze verniciate.",
+      "galvo_rotary_run_whole_shapes": "Esegui forme intere quando possibile",
+      "galvo_rotary_max_shape_size": "Dimensione max. forma intera",
+      "galvo_z_axis": "Asse Z motorizzato",
+      "galvo_z_axis_enable": "Abilita asse Z motorizzato",
+      "galvo_z_axis_steps_per_mm": "Passi per mm",
+      "galvo_z_axis_max_travel": "Corsa max. Z",
+      "galvo_z_axis_reverse": "Inverti direzione Z",
+      "galvo_z_axis_bsl_note": "Il passo Z generico BSL scende solo verso il basso (verso il materiale), con limite di {max} mm per lavoro. Sollevare la testa manualmente sulla colonna."
     },
     "machine_profile": {
       "title": "Profili macchina",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Sorgente laser sconosciuta in questo profilo: {sources}. Aggiorna i livelli interessati prima di avviare.",
         "visible_source_framing_toggle": "Inquadra con {source}",
         "visible_source_framing_notice": "L'inquadratura usa {source} (guida visibile). L'avvio del lavoro ripristina la sorgente configurata di ciascun livello.",
-        "visible_source_framing_ir_notice": "I livelli di incisione usano una sorgente infrarossa invisibile. L'inquadratura usa {source} (guida visibile) e l'avvio del lavoro ripristina la sorgente reale di ciascun livello."
+        "visible_source_framing_ir_notice": "I livelli di incisione usano una sorgente infrarossa invisibile. L'inquadratura usa {source} (guida visibile) e l'avvio del lavoro ripristina la sorgente reale di ciascun livello.",
+        "galvo_rotary_title": "Rotativo Galvo",
+        "galvo_rotary_frame_centerline": "Inquadra asse centrale",
+        "galvo_rotary_frame_centerline_hint": "Traccia la linea di apice rotativa e la finestra della striscia con il punto rosso",
+        "galvo_rotary_quick_test": "Giro di prova",
+        "galvo_z_title": "Asse Z motorizzato",
+        "galvo_z_up": "Alza Z",
+        "galvo_z_down": "Abbassa Z",
+        "galvo_z_bsl_downward_only": "Scende solo verso il basso (max {max} mm). Sollevare la testa manualmente sulla colonna."
       },
       "panel": {
         "positioning": "Posizionamento",

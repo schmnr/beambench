@@ -11,11 +11,21 @@ pub(crate) struct PreparedBslRotaryStrip {
     pub(crate) instructions: usize,
 }
 
+pub(crate) struct PreparedBslZStretch {
+    pub(crate) encoded: beambench_galvo::bsl::native::EncodedJob,
+    pub(crate) delta_down_mm: f64,
+    pub(crate) instructions: usize,
+}
+
 pub(crate) enum BslEncodedWork {
     Flat(beambench_galvo::bsl::native::EncodedJob),
     Rotary {
         strips: Vec<PreparedBslRotaryStrip>,
         steps_per_rotation: f64,
+    },
+    ZStepped {
+        stretches: Vec<PreparedBslZStretch>,
+        z_axis: beambench_core::galvo::GalvoZAxisConfig,
     },
 }
 
@@ -294,6 +304,70 @@ impl BslStatusSession {
                                     }
                                 }
                             }
+                            Ok(JobState::Completed)
+                        }
+                        BslEncodedWork::ZStepped { stretches, z_axis } => {
+                            let mut instructions_done: usize = 0;
+                            let mut passes_done: usize = 0;
+                            for stretch in stretches {
+                                if cancelled() {
+                                    return Ok(JobState::Cancelled);
+                                }
+                                while pause_wanted.load(Ordering::Acquire) {
+                                    pause_confirmed.store(true, Ordering::Release);
+                                    if cancelled() {
+                                        pause_confirmed.store(false, Ordering::Release);
+                                        return Ok(JobState::Cancelled);
+                                    }
+                                    std::thread::sleep(Duration::from_millis(10));
+                                }
+                                pause_confirmed.store(false, Ordering::Release);
+                                if stretch.delta_down_mm > 1e-9 {
+                                    active.store(true, Ordering::Release);
+                                    match sdk::step_generic_z_at(
+                                        &port,
+                                        stretch.delta_down_mm,
+                                        &z_axis,
+                                        &cancelled,
+                                    )? {
+                                        beambench_galvo::bsl::rotary::RotaryTurnOutcome::Completed => {}
+                                        beambench_galvo::bsl::rotary::RotaryTurnOutcome::Cancelled => {
+                                            return Ok(JobState::Cancelled);
+                                        }
+                                    }
+                                }
+                                let base_instr = instructions_done;
+                                let base_passes = passes_done;
+                                let max_pass = std::cell::Cell::new(0usize);
+                                match sdk::run_native_job_at(
+                                    &port,
+                                    stretch.encoded,
+                                    &cover,
+                                    timeout,
+                                    &cancelled,
+                                    &|| pause_wanted.load(Ordering::Acquire),
+                                    &|on| pause_confirmed.store(on, Ordering::Release),
+                                    &|| active.store(true, Ordering::Release),
+                                    &|count| {
+                                        counter.fetch_max(base_instr + count, Ordering::Release);
+                                    },
+                                    &|count| {
+                                        max_pass.set(max_pass.get().max(count));
+                                        reached.store(base_passes + count, Ordering::Release);
+                                    },
+                                    &|_| {},
+                                )? {
+                                    beambench_galvo::bsl::native::JobRun::Completed => {
+                                        instructions_done += stretch.instructions;
+                                        passes_done += max_pass.get();
+                                        counter.fetch_max(instructions_done, Ordering::Release);
+                                    }
+                                    beambench_galvo::bsl::native::JobRun::Stopped(_) => {
+                                        return Ok(JobState::Cancelled);
+                                    }
+                                }
+                            }
+                            // Generic BSL `03 a0` Z-stepping is downward-only; do not attempt to raise.
                             Ok(JobState::Completed)
                         }
                     }

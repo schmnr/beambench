@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Entrada {n} detectada ({polarity}). Salve para aplicar.",
       "galvo_io_connect_to_detect": "Conecte-se ao laser galvo em repouso para detectar pinos ao vivo.",
       "galvo_io_save": "Salvar configurações de E/S",
-      "galvo_io_saved": "Configurações de E/S salvas."
+      "galvo_io_saved": "Configurações de E/S salvas.",
+      "galvo_rotary_overlap": "Sobreposição de faixas",
+      "galvo_rotary_overlap_hint": "0 mm para metal puro, 0,05–0,15 mm para disfarçar emendas em copos revestidos.",
+      "galvo_rotary_run_whole_shapes": "Executar formas inteiras quando possível",
+      "galvo_rotary_max_shape_size": "Tamanho máx. de forma inteira",
+      "galvo_z_axis": "Eixo Z motorizado",
+      "galvo_z_axis_enable": "Ativar eixo Z motorizado",
+      "galvo_z_axis_steps_per_mm": "Passos por mm",
+      "galvo_z_axis_max_travel": "Curso máx. em Z",
+      "galvo_z_axis_reverse": "Inverter direção Z",
+      "galvo_z_axis_bsl_note": "O avanço Z genérico BSL move apenas para baixo (em direção ao material), limitado a {max} mm por trabalho. Erga o cabeçote manualmente na coluna."
     },
     "machine_profile": {
       "title": "Perfis de Máquina",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Fonte de laser desconhecida neste perfil: {sources}. Atualize as camadas afetadas antes de iniciar.",
         "visible_source_framing_toggle": "Enquadrar com {source}",
         "visible_source_framing_notice": "O enquadramento usa {source} (guia visível). Iniciar o trabalho restaura a fonte configurada de cada camada.",
-        "visible_source_framing_ir_notice": "As camadas de gravação usam uma fonte infravermelha invisível. O enquadramento usa {source} (guia visível) e iniciar o trabalho restaura a fonte real de cada camada."
+        "visible_source_framing_ir_notice": "As camadas de gravação usam uma fonte infravermelha invisível. O enquadramento usa {source} (guia visível) e iniciar o trabalho restaura a fonte real de cada camada.",
+        "galvo_rotary_title": "Rotativo Galvo",
+        "galvo_rotary_frame_centerline": "Enquadrar linha central",
+        "galvo_rotary_frame_centerline_hint": "Traçar a linha de topo do rotativo e a janela da faixa com o ponto vermelho",
+        "galvo_rotary_quick_test": "Teste de giro",
+        "galvo_z_title": "Eixo Z motorizado",
+        "galvo_z_up": "Subir Z",
+        "galvo_z_down": "Descer Z",
+        "galvo_z_bsl_downward_only": "Move apenas para baixo (máx. {max} mm). Erga o cabeçote manualmente na coluna."
       },
       "panel": {
         "positioning": "Posicionamento",

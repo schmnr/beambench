@@ -25,6 +25,7 @@ pub mod settings_file;
 pub mod source;
 pub mod staging;
 pub mod work_light;
+pub mod z_axis;
 
 #[derive(Debug, Serialize)]
 pub struct BslUsbInspection {

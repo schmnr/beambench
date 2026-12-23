@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "入力 {n} を検出しました ({polarity})。保存して適用してください。",
       "galvo_io_connect_to_detect": "ピンをライブ検出するには待機中のガルボレーザーに接続してください。",
       "galvo_io_save": "IO設定を保存",
-      "galvo_io_saved": "IO設定を保存しました。"
+      "galvo_io_saved": "IO設定を保存しました。",
+      "galvo_rotary_overlap": "ストリップ重なり",
+      "galvo_rotary_overlap_hint": "無塗装金属は 0 mm、塗装タンブラーの継ぎ目対策には 0.05〜0.15 mm。",
+      "galvo_rotary_run_whole_shapes": "可能な限り図形を分割せず加工",
+      "galvo_rotary_max_shape_size": "非分割の最大図形サイズ",
+      "galvo_z_axis": "電動Z軸",
+      "galvo_z_axis_enable": "電動Z軸を有効化",
+      "galvo_z_axis_steps_per_mm": "ステップ数 / mm",
+      "galvo_z_axis_max_travel": "Z最大移動量",
+      "galvo_z_axis_reverse": "Z方向を反転",
+      "galvo_z_axis_bsl_note": "汎用 BSL Zステップは下降（ワーク方向）のみで、1ジョブ最大 {max} mm に制限されます。上昇はコラムで手動調整してください。"
     },
     "machine_profile": {
       "title": "マシンプロファイル",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "このプロファイルに未登録のレーザー光源があります: {sources}。開始前に対象レイヤーを更新してください。",
         "visible_source_framing_toggle": "{source} でフレーミング",
         "visible_source_framing_notice": "フレーミングには {source}（可視ガイド）を使用します。ジョブ開始時に各レイヤーの設定光源へ戻します。",
-        "visible_source_framing_ir_notice": "加工レイヤーは不可視の赤外線光源を使用します。フレーミングは {source}（可視ガイド）で行い、ジョブ開始時に各レイヤーの実際の光源へ切り替えます。"
+        "visible_source_framing_ir_notice": "加工レイヤーは不可視の赤外線光源を使用します。フレーミングは {source}（可視ガイド）で行い、ジョブ開始時に各レイヤーの実際の光源へ切り替えます。",
+        "galvo_rotary_title": "ガルボ回転軸",
+        "galvo_rotary_frame_centerline": "中心線をフレーム",
+        "galvo_rotary_frame_centerline_hint": "赤色ポインターで回転頂点ラインとストリップ枠をトレース",
+        "galvo_rotary_quick_test": "テスト回転",
+        "galvo_z_title": "電動Z軸",
+        "galvo_z_up": "Zを上げる",
+        "galvo_z_down": "Zを下げる",
+        "galvo_z_bsl_downward_only": "下降のみ対応（最大 {max} mm）。上昇はコラムで手動調整してください。"
       },
       "panel": {
         "positioning": "位置決め",

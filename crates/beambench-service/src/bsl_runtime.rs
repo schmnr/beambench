@@ -3,7 +3,7 @@ pub(crate) mod camera_align;
 pub(crate) mod cover;
 mod job;
 pub use job::BslRuntimeJob;
-pub(crate) use job::{BslEncodedWork, PreparedBslJob, PreparedBslRotaryStrip};
+pub(crate) use job::{BslEncodedWork, PreparedBslJob, PreparedBslRotaryStrip, PreparedBslZStretch};
 
 use beambench_common::machine::{MachineRunState, SessionState};
 use beambench_galvo::bsl::sdk::{self, BoardStatus, ListState};
@@ -365,6 +365,80 @@ pub fn turn_rotary(
             || ctx.session_epoch.load(Ordering::Acquire) != epoch
     };
     let result = sdk::turn_rotary_at(&port, steps, steps_per_rotation, &cancelled);
+    drop(release);
+    match result.map_err(ServiceError::machine)? {
+        beambench_galvo::bsl::rotary::RotaryTurnOutcome::Completed => Ok(true),
+        beambench_galvo::bsl::rotary::RotaryTurnOutcome::Cancelled => Ok(false),
+    }
+}
+
+/// Step a non-G3 BSL galvo head downward by `down_mm` millimetres via the
+/// documented `03 a0` downward-only primitive (strictly capped at 20.0 mm).
+pub fn step_generic_z(
+    ctx: &ServiceContext,
+    down_mm: f64,
+    config: &beambench_core::galvo::GalvoZAxisConfig,
+    generation: u64,
+    epoch: u64,
+) -> ServiceResult<bool> {
+    let job = ctx
+        .job
+        .try_lock()
+        .map_err(|_| ServiceError::busy("The laser is busy."))?;
+    if job.is_some()
+        || ctx.session_epoch.load(Ordering::Acquire) != epoch
+        || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    {
+        return Err(ServiceError::invalid_state(
+            "The laser is busy or its connection changed.",
+        ));
+    }
+    let mut handle = ctx.session.try_lock().map_err(|_| {
+        ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
+    })?;
+    let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Connect to the laser to move its Z axis.",
+        ));
+    };
+    session.reap_wait();
+    if session.wait.is_none() && session.state().0 != SessionState::Ready {
+        session.poll().map_err(ServiceError::machine)?;
+    }
+    if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "The laser must be idle to move its Z axis.",
+        ));
+    }
+    let port = session.port_path.clone();
+    let (cancel, requests) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    session.board = None;
+    session.cover_trial = None;
+    session.previous_inputs = None;
+    session.wait = Some(WaitOwner {
+        cancel,
+        released,
+        frame_idle: None,
+        busy: Arc::new(AtomicBool::new(true)),
+        paused: Arc::default(),
+        returning_lift: Arc::default(),
+        leave_lift: Arc::default(),
+    });
+    drop(handle);
+    drop(job);
+    let stopped = std::cell::Cell::new(false);
+    let cancelled = || {
+        if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+            stopped.set(true);
+        }
+        stopped.get()
+            || ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+            || ctx.session_epoch.load(Ordering::Acquire) != epoch
+    };
+    let result = sdk::step_generic_z_at(&port, down_mm, config, &cancelled);
     drop(release);
     match result.map_err(ServiceError::machine)? {
         beambench_galvo::bsl::rotary::RotaryTurnOutcome::Completed => Ok(true),

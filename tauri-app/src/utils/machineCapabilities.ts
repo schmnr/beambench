@@ -60,16 +60,24 @@ export function machineCapabilities(
       : sources?.[0]);
   };
   const lift = profile?.galvo?.g3_lift_half_mm_pulses;
+  const g3FocusLift = bsl && !profile?.rotary_enabled && !!profile?.galvo && !profile.galvo.other_bsl_machine &&
+    profile.galvo.g3_z_axis_index === 1 && Number.isInteger(lift) &&
+    Math.abs(lift!) >= 200 && Math.abs(lift!) <= 6400;
+  // Generic motorized Z-axis is strictly for JCZ or non-G3 BSL profiles (never Gweike G3).
+  const genericGalvoZProfile = !!profile?.galvo && (
+    jcz || (bsl && (!!profile.galvo.other_bsl_machine || (!profile.galvo.g3_import && lift == null)))
+  );
+  const genericGalvoZ = genericGalvoZProfile && !!profile?.galvo?.z_axis?.enabled && !profile?.rotary_enabled;
   return {
     driver, galvo, bsl, jcz, xtoolV2, galvoRotary, grbl, lihuiyu, rotaryAxisA, source,
+    genericGalvoZProfile,
+    genericGalvoZ,
     hardwareSetPower: lihuiyu,
     layerPowerMode: supportsDynamicPower && !profile?.use_constant_power,
     galvoTiming: !xtoolV2,
     cylinderCorrection: !!profile?.galvo && !xtoolV2,
-    // Only a lift that has been calibrated can be moved during a job.
-    focusStep: bsl && !profile?.rotary_enabled && !!profile?.galvo && !profile.galvo.other_bsl_machine &&
-      profile.galvo.g3_z_axis_index === 1 && Number.isInteger(lift) &&
-      Math.abs(lift!) >= 200 && Math.abs(lift!) <= 6400,
+    // Only a calibrated G3 lift or an explicitly enabled generic galvo Z-axis can step focus during a job.
+    focusStep: g3FocusLift || genericGalvoZ,
     powerStep: (settings?: GalvoEntrySettings | null) =>
       // An unconfigured profile must still display existing fractional values.
       bsl && source(settings)?.kind !== 'fiber' ? 0.01 : 1,

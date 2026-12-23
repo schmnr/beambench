@@ -93,7 +93,9 @@ mapping reference in `crates/beambench-core/src/import_galvo_cfg.rs`
 `crates/core/src/jcz.rs`), the galvo rotary strip-splitting and BSL/JCZ rotary
 motor modules in `crates/beambench-galvo/src/rotary.rs`, `bsl/rotary.rs`, and
 `jcz/rotary.rs` (adapted from `crates/core/src/galvo_rotary.rs`, `bsl.rs`, and
-`jcz.rs`), the DIY galvo field calibration solver in
+`jcz.rs`), the generic BSL downward Z-axis stepping and depth-stretch planner
+in `crates/beambench-galvo/src/bsl/z_axis.rs` (adapted from
+`crates/core/src/galvo_z.rs` and `crates/core/src/bsl.rs`), the DIY galvo field calibration solver in
 `crates/beambench-galvo/src/field_cal.rs` (adapted from
 `crates/core/src/galvo_cal.rs`), the xTool V2 TLS WebSocket transport, camera calibration warp helpers, and
 job compilers in `crates/beambench-xtool/src/v2/` and

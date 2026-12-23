@@ -1200,3 +1200,67 @@ fn jcz_detect_input_pin_identifies_live_toggled_bit_and_polarity() {
     assert_eq!(detected.bit, 9);
     assert!(!detected.active_high);
 }
+
+#[test]
+fn jcz_rotary_centerline_frame_traces_dark_and_requires_rotary_enabled() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    // Refused when rotary is disabled.
+    assert!(frame_galvo_rotary_centerline(&ctx, generation).is_err());
+
+    // Enabled -> starts continuous dark frame tracing the centerline/strip window.
+    enable_galvo_rotary(&ctx, 10.0);
+    let progress = frame_galvo_rotary_centerline(&ctx, generation)
+        .unwrap()
+        .expect("JCZ returns JobProgress for centerline frame");
+    assert!(progress.continuous_frame.is_some());
+    for _ in 0..40 {
+        let _ = job_progress(&ctx).unwrap();
+    }
+    cancel_job(&ctx).unwrap();
+    assert!(board.with(|b| b.marks().is_empty()));
+    assert!(board.with(|b| b.jumps() > 0));
+    assert!(board.with(|b| b.is_dark()));
+}
+
+#[test]
+fn jcz_move_galvo_z_axis_enforces_enable_rotary_and_travel_bounds() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let epoch = ctx.session_epoch.load(Ordering::Acquire);
+
+    // Refused when z_axis.enabled is false.
+    assert!(move_galvo_z_axis(&ctx, -1.0, generation, epoch).is_err());
+
+    // Enable z_axis on profile -> move succeeds and clamps at max_travel_mm.
+    {
+        let mut s = ctx.settings.lock().unwrap();
+        s.machine_profiles[0].firmware_type = "jcz".to_string();
+        s.machine_profiles[0].galvo.as_mut().unwrap().z_axis =
+            beambench_core::galvo::GalvoZAxisConfig {
+                enabled: true,
+                steps_per_mm: 800.0,
+                reverse: false,
+                max_travel_mm: 10.0,
+            };
+    }
+    let res = move_galvo_z_axis(&ctx, -2.5, generation, epoch).unwrap();
+    assert!(res.completed);
+    assert!((res.offset_mm.unwrap() - (-2.5)).abs() < 1e-9);
+    assert_eq!(board.with(|b| b.axis_moves().to_vec()), vec![-2000]);
+
+    // Exceeding max_travel_mm fails closed.
+    assert!(move_galvo_z_axis(&ctx, -8.0, generation, epoch).is_err());
+
+    // Enabling rotary blocks Z moves (shared extra axis).
+    enable_galvo_rotary(&ctx, 10.0);
+    assert!(move_galvo_z_axis(&ctx, 1.0, generation, epoch).is_err());
+}

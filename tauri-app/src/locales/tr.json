@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Giriş {n} algılandı ({polarity}). Uygulamak için kaydedin.",
       "galvo_io_connect_to_detect": "Pinleri canlı algılamak için boştayken galvo lazere bağlanın.",
       "galvo_io_save": "G/Ç ayarlarını kaydet",
-      "galvo_io_saved": "G/Ç ayarları kaydedildi."
+      "galvo_io_saved": "G/Ç ayarları kaydedildi.",
+      "galvo_rotary_overlap": "Şerit bindirme",
+      "galvo_rotary_overlap_hint": "Çıplak metal için 0 mm, kaplamalı termoslarda izleri gizlemek için 0,05–0,15 mm.",
+      "galvo_rotary_run_whole_shapes": "Mümkünse şekilleri bütün işle",
+      "galvo_rotary_max_shape_size": "Maks. bütün şekil boyutu",
+      "galvo_z_axis": "Motorlu Z Ekseni",
+      "galvo_z_axis_enable": "Motorlu Z Eksenini Etkinleştir",
+      "galvo_z_axis_steps_per_mm": "mm başına adım",
+      "galvo_z_axis_max_travel": "Maks. Z Hareketi",
+      "galvo_z_axis_reverse": "Z Yönünü Ters Çevir",
+      "galvo_z_axis_bsl_note": "Genel BSL Z adımlama yalnızca aşağı (malzemeye doğru) hareket eder ve iş başına {max} mm ile sınırlıdır. Kafayı sütundan elle kaldırın."
     },
     "machine_profile": {
       "title": "Makine Profilleri",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Bu profilde bilinmeyen lazer kaynağı: {sources}. Başlatmadan önce ilgili katmanları güncelleyin.",
         "visible_source_framing_toggle": "{source} ile çerçevele",
         "visible_source_framing_notice": "Çerçeveleme {source} (görünür kılavuz) kullanır. İşi başlatmak her katmanın ayarlı kaynağını geri yükler.",
-        "visible_source_framing_ir_notice": "İşleme katmanları görünmez kızılötesi kaynak kullanıyor. Çerçeveleme {source} (görünür kılavuz) kullanır ve işi başlatmak her katmanın gerçek kaynağını geri yükler."
+        "visible_source_framing_ir_notice": "İşleme katmanları görünmez kızılötesi kaynak kullanıyor. Çerçeveleme {source} (görünür kılavuz) kullanır ve işi başlatmak her katmanın gerçek kaynağını geri yükler.",
+        "galvo_rotary_title": "Galvo Döner Eksen",
+        "galvo_rotary_frame_centerline": "Merkez Çizgisini Çerçevele",
+        "galvo_rotary_frame_centerline_hint": "Kırmızı nokta ile döner tepe çizgisini ve şerit penceresini izle",
+        "galvo_rotary_quick_test": "Test Dönüşü",
+        "galvo_z_title": "Motorlu Z Ekseni",
+        "galvo_z_up": "Z Yükselt",
+        "galvo_z_down": "Z İndir",
+        "galvo_z_bsl_downward_only": "Yalnızca aşağı hareket eder (maks. {max} mm). Kafayı sütundan elle kaldırın."
       },
       "panel": {
         "positioning": "Konumlandırma",

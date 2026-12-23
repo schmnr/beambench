@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Zjištěn vstup {n} ({polarity}). Uložte pro použití.",
       "galvo_io_connect_to_detect": "Připojte se ke galvo laseru v klidu pro živou detekci pinů.",
       "galvo_io_save": "Uložit nastavení V/V",
-      "galvo_io_saved": "Nastavení V/V uloženo."
+      "galvo_io_saved": "Nastavení V/V uloženo.",
+      "galvo_rotary_overlap": "Překrytí pruhů",
+      "galvo_rotary_overlap_hint": "0 mm pro holý kov, 0,05–0,15 mm pro skrytí švů na lakovaných hrncích.",
+      "galvo_rotary_run_whole_shapes": "Značit celé tvary, pokud je to možné",
+      "galvo_rotary_max_shape_size": "Max. velikost celého tvaru",
+      "galvo_z_axis": "Motorizovaná osa Z",
+      "galvo_z_axis_enable": "Povolit motorizovanou osu Z",
+      "galvo_z_axis_steps_per_mm": "Kroků na mm",
+      "galvo_z_axis_max_travel": "Max. zdvih Z",
+      "galvo_z_axis_reverse": "Obrátit směr Z",
+      "galvo_z_axis_bsl_note": "Obecné BSL krokování Z se pohybuje pouze dolů (k materiálu) s limitem {max} mm na úlohu. Hlavu zvedněte ručně na sloupu."
     },
     "machine_profile": {
       "title": "Profily strojů",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Neznámý zdroj laseru v tomto profilu: {sources}. Před spuštěním upravte dotčené vrstvy.",
         "visible_source_framing_toggle": "Rámovat pomocí {source}",
         "visible_source_framing_notice": "Rámování používá {source} (viditelné navádění). Spuštění úlohy obnoví nastavený zdroj každé vrstvy.",
-        "visible_source_framing_ir_notice": "Vypalovací vrstvy používají neviditelný infračervený zdroj. Rámování používá {source} (viditelné navádění) a spuštění úlohy obnoví skutečný zdroj každé vrstvy."
+        "visible_source_framing_ir_notice": "Vypalovací vrstvy používají neviditelný infračervený zdroj. Rámování používá {source} (viditelné navádění) a spuštění úlohy obnoví skutečný zdroj každé vrstvy.",
+        "galvo_rotary_title": "Galvo rotace",
+        "galvo_rotary_frame_centerline": "Rámovat osu",
+        "galvo_rotary_frame_centerline_hint": "Vykreslit červeným bodem osu rotace a okno pruhu",
+        "galvo_rotary_quick_test": "Test otočení",
+        "galvo_z_title": "Motorizovaná osa Z",
+        "galvo_z_up": "Zvednout Z",
+        "galvo_z_down": "Snížit Z",
+        "galvo_z_bsl_downward_only": "Pohybuje se pouze dolů (max. {max} mm). Hlavu zvedněte ručně na sloupu."
       },
       "panel": {
         "positioning": "Polohování",

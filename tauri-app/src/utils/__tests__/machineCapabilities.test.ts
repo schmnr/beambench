@@ -173,3 +173,27 @@ it('preserves a custom LaserPecker network profile without a serial preset', () 
   expect(presetSerialDriver(profile)).toBeUndefined();
   expect(machineCapabilities(profile).driver).toBe('laser_pecker');
 });
+
+it('gates genericGalvoZ strictly to JCZ and non-G3 BSL profiles when enabled and rotary is off', () => {
+  const zOn = { enabled: true, steps_per_mm: 800, reverse: false, max_travel_mm: 20 };
+  const jczOff = makeMachineProfile({ firmware_type: 'jcz', galvo: { ...galvo.galvo! } });
+  const jczOn = makeMachineProfile({ firmware_type: 'jcz', galvo: { ...galvo.galvo!, z_axis: zOn } });
+  const jczRotary = makeMachineProfile({ firmware_type: 'jcz', rotary_enabled: true, galvo: { ...galvo.galvo!, z_axis: zOn } });
+  const otherBslOn = makeMachineProfile({ firmware_type: 'bsl', galvo: { ...galvo.galvo!, other_bsl_machine: true, z_axis: zOn } });
+  const g3Profile = makeMachineProfile({
+    firmware_type: 'bsl',
+    galvo: {
+      ...galvo.galvo!,
+      other_bsl_machine: false,
+      g3_z_axis_index: 1,
+      g3_lift_half_mm_pulses: -3200,
+      z_axis: zOn,
+    },
+  });
+
+  expect(machineCapabilities(jczOff)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: false, focusStep: false });
+  expect(machineCapabilities(jczOn)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: true, focusStep: true });
+  expect(machineCapabilities(jczRotary)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: false, focusStep: false });
+  expect(machineCapabilities(otherBslOn)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: true, focusStep: true });
+  expect(machineCapabilities(g3Profile)).toMatchObject({ genericGalvoZProfile: false, genericGalvoZ: false, focusStep: true });
+});

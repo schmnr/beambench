@@ -394,6 +394,34 @@ pub(crate) fn outline_preview(
     Ok((list, grids))
 }
 
+/// Continuously trace the rotary centerline and strip window with the BSL
+/// positioning light until Stop. Used to align a workpiece apex under the lens.
+pub fn preview_bsl_rotary_centerline(
+    ctx: &crate::ServiceContext,
+    profile: &beambench_core::MachineProfile,
+    settings: &GalvoProfileSettings,
+    workspace_points: &[Point2D],
+    generation: u64,
+) -> ServiceResult<()> {
+    let area = super::bsl_artwork::artwork_area(None, profile)?;
+    let grids = read_source_grids(&area)?;
+    let outline: Vec<Point2D> = workspace_points
+        .iter()
+        .map(|&p| {
+            let centered = Point2D::new(
+                p.x - settings.field_width_mm / 2.0,
+                p.y - settings.field_height_mm / 2.0,
+            );
+            let oriented = beambench_galvo::compiler::oriented_centered_mm(centered, settings);
+            aim_pointer(settings, oriented)
+        })
+        .collect();
+    let batch =
+        MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
+            .map_err(ServiceError::invalid_input)?;
+    crate::bsl_runtime::preview_frame(ctx, generation, &batch, grids.framing()?, None, None)
+}
+
 fn prepare_frame(
     mut project: Project,
     grids: Option<&SourceGrids>,

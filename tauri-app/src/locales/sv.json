@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Identifierade ingång {n} ({polarity}). Spara för att tillämpa.",
       "galvo_io_connect_to_detect": "Anslut till galvolasern i viloläge för att identifiera stift live.",
       "galvo_io_save": "Spara I/O-inställningar",
-      "galvo_io_saved": "I/O-inställningar sparade."
+      "galvo_io_saved": "I/O-inställningar sparade.",
+      "galvo_rotary_overlap": "Remsöverlapp",
+      "galvo_rotary_overlap_hint": "0 mm för bar metall, 0,05–0,15 mm för att dölja skarvar på lackerade muggar.",
+      "galvo_rotary_run_whole_shapes": "Kör hela former när det är möjligt",
+      "galvo_rotary_max_shape_size": "Max storlek för hel form",
+      "galvo_z_axis": "Motoriserad Z-axel",
+      "galvo_z_axis_enable": "Aktivera motoriserad Z-axel",
+      "galvo_z_axis_steps_per_mm": "Steg per mm",
+      "galvo_z_axis_max_travel": "Max Z-rörelse",
+      "galvo_z_axis_reverse": "Vänd Z-riktning",
+      "galvo_z_axis_bsl_note": "Generisk BSL Z-stegning rör sig endast nedåt (mot materialet), begränsad till {max} mm per jobb. Höj huvudet manuellt på pelaren."
     },
     "machine_profile": {
       "title": "Maskinprofiler",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Okänd laserkälla i denna profil: {sources}. Uppdatera berörda lager före start.",
         "visible_source_framing_toggle": "Rama in med {source}",
         "visible_source_framing_notice": "Inramning använder {source} (synlig guide). När jobbet startar återställs varje lagers konfigurerade källa.",
-        "visible_source_framing_ir_notice": "Graveringslager använder en osynlig infraröd källa. Inramning använder {source} (synlig guide) och jobbstart återställer varje lagers verkliga källa."
+        "visible_source_framing_ir_notice": "Graveringslager använder en osynlig infraröd källa. Inramning använder {source} (synlig guide) och jobbstart återställer varje lagers verkliga källa.",
+        "galvo_rotary_title": "Galvo-rotation",
+        "galvo_rotary_frame_centerline": "Rama in mittlinje",
+        "galvo_rotary_frame_centerline_hint": "Spåra rotationslinjen och remsfönstret med den röda punkten",
+        "galvo_rotary_quick_test": "Testrotation",
+        "galvo_z_title": "Motoriserad Z-axel",
+        "galvo_z_up": "Höj Z",
+        "galvo_z_down": "Sänk Z",
+        "galvo_z_bsl_downward_only": "Rör sig endast nedåt (max {max} mm). Höj huvudet manuellt på pelaren."
       },
       "panel": {
         "positioning": "Positionering",

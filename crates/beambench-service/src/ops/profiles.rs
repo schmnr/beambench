@@ -112,6 +112,10 @@ pub struct SaveProfileInput {
     pub galvo_rotary_steps_per_rotation: Option<f64>,
     pub galvo_rotary_strip_width_mm: Option<f64>,
     pub galvo_rotary_front_to_back: Option<bool>,
+    pub galvo_rotary_overlap_mm: f64,
+    pub galvo_rotary_run_whole_shapes: bool,
+    pub galvo_rotary_max_shape_size_mm: f64,
+    pub galvo_z_axis: Option<beambench_core::galvo::GalvoZAxisConfig>,
     pub gcode_sources: Vec<GcodeLaserSource>,
 }
 
@@ -401,6 +405,21 @@ fn validate_profile(profile: &MachineProfile) -> ServiceResult<()> {
     if !profile.tab_pulse_width_ms.is_finite() || profile.tab_pulse_width_ms < 0.0 {
         return Err(ServiceError::invalid_input(
             "Machine profile tab pulse width must be a non-negative finite number",
+        ));
+    }
+
+    if !profile.galvo_rotary_overlap_mm.is_finite()
+        || !(0.0..=2.0).contains(&profile.galvo_rotary_overlap_mm)
+    {
+        return Err(ServiceError::invalid_input(
+            "Machine profile galvo rotary overlap must be between 0 and 2 mm",
+        ));
+    }
+    if !profile.galvo_rotary_max_shape_size_mm.is_finite()
+        || profile.galvo_rotary_max_shape_size_mm < 0.0
+    {
+        return Err(ServiceError::invalid_input(
+            "Machine profile galvo rotary max shape size must be a non-negative finite number",
         ));
     }
 
@@ -5430,6 +5449,9 @@ pub fn save_profile(
         galvo_rotary_steps_per_rotation: input.galvo_rotary_steps_per_rotation,
         galvo_rotary_strip_width_mm: input.galvo_rotary_strip_width_mm,
         galvo_rotary_front_to_back: input.galvo_rotary_front_to_back,
+        galvo_rotary_overlap_mm: input.galvo_rotary_overlap_mm,
+        galvo_rotary_run_whole_shapes: input.galvo_rotary_run_whole_shapes,
+        galvo_rotary_max_shape_size_mm: input.galvo_rotary_max_shape_size_mm,
         // The save input does not carry galvo or xTool V2 local settings. An
         // existing profile keeps the ones it has, below.
         galvo: None,
@@ -5438,6 +5460,11 @@ pub fn save_profile(
         xtool_v2_focus_v_mm: None,
         gcode_sources: input.gcode_sources,
     };
+    if let Some(z_axis) = input.galvo_z_axis {
+        z_axis
+            .validate()
+            .map_err(|error| ServiceError::invalid_input(error.to_string()))?;
+    }
     validate_profile(&profile)?;
     let mut profile = profile;
     // Discovery can block. Only scan for a changed camera with a possible
@@ -5465,6 +5492,12 @@ pub fn save_profile(
         .find(|p| p.id == profile.id)
     {
         profile.galvo = existing.galvo.take();
+        if let Some(z_axis) = input.galvo_z_axis
+            && profile.is_generic_galvo_z_profile()
+            && let Some(galvo) = profile.galvo.as_mut()
+        {
+            galvo.z_axis = z_axis;
+        }
         profile.xtool_v2_model = existing.xtool_v2_model.clone();
         profile.xtool_v2_credentials = existing.xtool_v2_credentials.clone();
         profile.xtool_v2_focus_v_mm = existing.xtool_v2_focus_v_mm;
@@ -7217,6 +7250,10 @@ mod tests {
             galvo_rotary_steps_per_rotation: None,
             galvo_rotary_strip_width_mm: None,
             galvo_rotary_front_to_back: None,
+            galvo_rotary_overlap_mm: 0.0,
+            galvo_rotary_run_whole_shapes: false,
+            galvo_rotary_max_shape_size_mm: 0.0,
+            galvo_z_axis: None,
             gcode_sources: Vec::new(),
         }
     }

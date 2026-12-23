@@ -407,6 +407,23 @@ export interface DetectedGalvoPin {
   triggered_mask: number;
 }
 
+/** Generic motorized Z-axis settings for JCZ and non-G3 BSL galvo profiles. */
+export interface GalvoZAxisConfig {
+  enabled: boolean;
+  steps_per_mm: number;
+  reverse: boolean;
+  max_travel_mm: number;
+}
+
+export const DEFAULT_GALVO_Z_AXIS: GalvoZAxisConfig = {
+  enabled: false,
+  steps_per_mm: 800,
+  reverse: false,
+  max_travel_mm: 20,
+};
+
+export const BSL_Z_MAX_DOWN_MM = 20;
+
 /** Galvo settings remembered on a machine profile. */
 export interface GalvoProfileSettings {
   pointer_offset_x_mm?: number;
@@ -452,6 +469,8 @@ export interface GalvoProfileSettings {
   mirror_distance_mm?: number | null;
   /** External digital IO pin configuration (foot pedal, hardware stop, door, done output). */
   io?: GalvoIoConfig | null;
+  /** Optional generic motorized Z-axis configuration (JCZ and non-G3 BSL). */
+  z_axis?: GalvoZAxisConfig | null;
 }
 
 export const MIRROR_DISTANCE_MIN_MM = 50;
@@ -926,6 +945,12 @@ export interface MachineProfile {
   galvo_rotary_strip_width_mm?: number | null;
   /** When true, the galvo rotary object lies front-to-back (slicing across X). */
   galvo_rotary_front_to_back?: boolean | null;
+  /** Symmetric overlap in millimetres between adjacent galvo rotary strips (0.0..=2.0). */
+  galvo_rotary_overlap_mm?: number;
+  /** Keep discrete vector shapes within max_shape_size_mm intact in a single strip. */
+  galvo_rotary_run_whole_shapes?: boolean;
+  /** Max shape span along rotary axis (mm) kept whole when run_whole_shapes is enabled. */
+  galvo_rotary_max_shape_size_mm?: number;
   /** Selected xTool V2 machine family key (e.g. "f2_ultra", "p3", "x1"). */
   xtool_v2_model?: string | null;
   /** Last measured xTool V2 focus V/Z reference in millimetres. */

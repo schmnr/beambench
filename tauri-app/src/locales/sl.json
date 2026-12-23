@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Zaznan vhod {n} ({polarity}). Shranite za uveljavitev.",
       "galvo_io_connect_to_detect": "Povežite se z galvo laserjem v mirovanju za zaznavanje pinov v živo.",
       "galvo_io_save": "Shrani nastavitve V/I",
-      "galvo_io_saved": "Nastavitve V/I so shranjene."
+      "galvo_io_saved": "Nastavitve V/I so shranjene.",
+      "galvo_rotary_overlap": "Prekrivanje trakov",
+      "galvo_rotary_overlap_hint": "0 mm za golo kovino, 0,05–0,15 mm za skrivanje spojev na lakiranih skodelicah.",
+      "galvo_rotary_run_whole_shapes": "Izvedi cele oblike, kadar je mogoče",
+      "galvo_rotary_max_shape_size": "Največja velikost cele oblike",
+      "galvo_z_axis": "Motorizirana os Z",
+      "galvo_z_axis_enable": "Omogoči motorizirano os Z",
+      "galvo_z_axis_steps_per_mm": "Koraki na mm",
+      "galvo_z_axis_max_travel": "Največji hod Z",
+      "galvo_z_axis_reverse": "Obrni smer Z",
+      "galvo_z_axis_bsl_note": "Splošno BSL koračenje Z se premika samo navzdol (proti materialu), omejeno na {max} mm na opravilo. Glavo dvignite ročno na stebru."
     },
     "machine_profile": {
       "title": "Strojni profili",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Neznan laserski vir v tem profilu: {sources}. Pred zagonom posodobite zadevne sloje.",
         "visible_source_framing_toggle": "Okvirjanje z virom {source}",
         "visible_source_framing_notice": "Okvirjanje uporablja {source} (vidno vodilo). Zagon opravila obnovi nastavljeni vir vsakega sloja.",
-        "visible_source_framing_ir_notice": "Delovni sloji uporabljajo neviden infrardeči vir. Okvirjanje uporablja {source} (vidno vodilo), zagon opravila pa obnovi dejanski vir vsakega sloja."
+        "visible_source_framing_ir_notice": "Delovni sloji uporabljajo neviden infrardeči vir. Okvirjanje uporablja {source} (vidno vodilo), zagon opravila pa obnovi dejanski vir vsakega sloja.",
+        "galvo_rotary_title": "Galvo rotacijska os",
+        "galvo_rotary_frame_centerline": "Okvir srednjice",
+        "galvo_rotary_frame_centerline_hint": "Z rdečo piko prikaži vrhnjo črto rotacije in okno traku",
+        "galvo_rotary_quick_test": "Preskusni zasuk",
+        "galvo_z_title": "Motorizirana os Z",
+        "galvo_z_up": "Dvigni Z",
+        "galvo_z_down": "Spusti Z",
+        "galvo_z_bsl_downward_only": "Premika se samo navzdol (največ {max} mm). Glavo dvignite ročno na stebru."
       },
       "panel": {
         "positioning": "Pozicioniranje",

@@ -446,6 +446,18 @@ pub struct MachineProfile {
     /// strips are cut across X rather than Y.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub galvo_rotary_front_to_back: Option<bool>,
+    /// Symmetric overlap in millimetres between adjacent galvo rotary strips
+    /// (`0.0..=2.0`, default `0.0`).
+    #[serde(default)]
+    pub galvo_rotary_overlap_mm: f64,
+    /// When true, discrete vector shapes whose span along the rotary axis is
+    /// at most `galvo_rotary_max_shape_size_mm` are kept intact in one strip.
+    #[serde(default)]
+    pub galvo_rotary_run_whole_shapes: bool,
+    /// Maximum shape span along the rotary axis (mm) kept whole when
+    /// `galvo_rotary_run_whole_shapes` is enabled (`0.0` defaults to strip width).
+    #[serde(default)]
+    pub galvo_rotary_max_shape_size_mm: f64,
     /// Settings for a galvo marking machine. Unset for every gantry machine,
     /// and not written when unset, so existing profiles are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -536,6 +548,9 @@ impl Default for MachineProfile {
             galvo_rotary_steps_per_rotation: None,
             galvo_rotary_strip_width_mm: None,
             galvo_rotary_front_to_back: None,
+            galvo_rotary_overlap_mm: 0.0,
+            galvo_rotary_run_whole_shapes: false,
+            galvo_rotary_max_shape_size_mm: 0.0,
             galvo: None,
             xtool_v2_model: None,
             xtool_v2_credentials: None,
@@ -647,9 +662,54 @@ impl MachineProfile {
             .unwrap_or(5.0)
     }
 
+    /// Whether this profile uses a generic motorized galvo Z-axis (JCZ LMC or
+    /// non-G3 BSL) rather than Gweike G3's calibrated focus lift.
+    pub fn is_generic_galvo_z_profile(&self) -> bool {
+        let Some(galvo) = self.galvo.as_ref() else {
+            return false;
+        };
+        if self.firmware_type.eq_ignore_ascii_case("jcz")
+            || self.firmware_type.eq_ignore_ascii_case("jcz_galvo")
+            || self.firmware_type.eq_ignore_ascii_case("jcz_lmc")
+        {
+            return true;
+        }
+        self.firmware_type.eq_ignore_ascii_case("bsl")
+            && (galvo.other_bsl_machine
+                || (galvo.g3_import.is_none() && galvo.g3_lift_half_mm_pulses.is_none()))
+    }
+
+    /// True when generic galvo motorized Z-axis is enabled on a supported JCZ
+    /// or non-G3 BSL profile and rotary mode is off.
+    pub fn has_generic_galvo_z_axis(&self) -> bool {
+        !self.rotary_enabled
+            && self.is_generic_galvo_z_profile()
+            && self.galvo.as_ref().is_some_and(|g| g.z_axis.enabled)
+    }
+
     /// Whether the galvo rotary object lies front-to-back (slicing across X).
     pub fn galvo_rotary_front_to_back_value(&self) -> bool {
         self.galvo_rotary_front_to_back.unwrap_or(false)
+    }
+
+    /// Effective galvo rotary strip overlap in millimetres (`0.0..=2.0`).
+    pub fn galvo_rotary_overlap_value(&self) -> f64 {
+        if self.galvo_rotary_overlap_mm.is_finite() {
+            self.galvo_rotary_overlap_mm.clamp(0.0, 2.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// Effective max whole-shape span in millimetres (`<= 0.0` falls back to strip width).
+    pub fn galvo_rotary_max_shape_size_value(&self) -> f64 {
+        if self.galvo_rotary_max_shape_size_mm.is_finite()
+            && self.galvo_rotary_max_shape_size_mm > 0.0
+        {
+            self.galvo_rotary_max_shape_size_mm
+        } else {
+            self.galvo_rotary_strip_width_value()
+        }
     }
 
     /// Controller-coordinate distance per millimetre of workpiece surface.

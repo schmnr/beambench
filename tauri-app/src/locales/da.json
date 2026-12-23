@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Registrerede indgang {n} ({polarity}). Gem for at anvende.",
       "galvo_io_connect_to_detect": "Tilslut galvo-laseren i tomgang for at registrere ben direkte.",
       "galvo_io_save": "Gem I/O-indstillinger",
-      "galvo_io_saved": "I/O-indstillinger gemt."
+      "galvo_io_saved": "I/O-indstillinger gemt.",
+      "galvo_rotary_overlap": "Strimmeloverlap",
+      "galvo_rotary_overlap_hint": "0 mm til bart metal, 0,05–0,15 mm for at skjule samlinger på lakerede krus.",
+      "galvo_rotary_run_whole_shapes": "Kør hele former når det er muligt",
+      "galvo_rotary_max_shape_size": "Maks. størrelse på hel form",
+      "galvo_z_axis": "Motoriseret Z-akse",
+      "galvo_z_axis_enable": "Aktiver motoriseret Z-akse",
+      "galvo_z_axis_steps_per_mm": "Trin pr. mm",
+      "galvo_z_axis_max_travel": "Maks. Z-vandring",
+      "galvo_z_axis_reverse": "Vend Z-retning",
+      "galvo_z_axis_bsl_note": "Generisk BSL Z-trin bevæger sig kun nedad (mod materialet), begrænset til {max} mm pr. job. Hæv hovedet manuelt på søjlen."
     },
     "machine_profile": {
       "title": "Maskinprofiler",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Ukendt laserkilde på denne profil: {sources}. Opdater berørte lag før start.",
         "visible_source_framing_toggle": "Indram med {source}",
         "visible_source_framing_notice": "Indramning bruger {source} (synlig guide). Start af jobbet gendanner hvert lags valgte kilde.",
-        "visible_source_framing_ir_notice": "Brændelag bruger en usynlig infrarød kilde. Indramning bruger {source} (synlig guide), og start af jobbet gendanner hvert lags rigtige kilde."
+        "visible_source_framing_ir_notice": "Brændelag bruger en usynlig infrarød kilde. Indramning bruger {source} (synlig guide), og start af jobbet gendanner hvert lags rigtige kilde.",
+        "galvo_rotary_title": "Galvo-rotationsenhed",
+        "galvo_rotary_frame_centerline": "Ram midterlinje",
+        "galvo_rotary_frame_centerline_hint": "Tegn rotationsaksens midterlinje og strimmelvindue med rød prik",
+        "galvo_rotary_quick_test": "Testdrejning",
+        "galvo_z_title": "Motoriseret Z-akse",
+        "galvo_z_up": "Hæv Z",
+        "galvo_z_down": "Sænk Z",
+        "galvo_z_bsl_downward_only": "Bevæger sig kun nedad (maks. {max} mm). Hæv hovedet manuelt på søjlen."
       },
       "panel": {
         "positioning": "Positionering",

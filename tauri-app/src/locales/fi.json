@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Tunnistettu tulo {n} ({polarity}). Tallenna ottaaksesi käyttöön.",
       "galvo_io_connect_to_detect": "Yhdistä galvolaseriin valmiustilassa tunnistaaksesi nastat reaaliajassa.",
       "galvo_io_save": "Tallenna I/O-asetukset",
-      "galvo_io_saved": "I/O-asetukset tallennettu."
+      "galvo_io_saved": "I/O-asetukset tallennettu.",
+      "galvo_rotary_overlap": "Kaistaleiden limitys",
+      "galvo_rotary_overlap_hint": "0 mm paljaalle metallille, 0,05–0,15 mm saumojen piilottamiseen pinnoitetuissa mukeissa.",
+      "galvo_rotary_run_whole_shapes": "Aja kokonaiset muodot mahdollisuuksien mukaan",
+      "galvo_rotary_max_shape_size": "Kokonaisen muodon enimmäiskoko",
+      "galvo_z_axis": "Moottoroitu Z-akseli",
+      "galvo_z_axis_enable": "Ota moottoroitu Z-akseli käyttöön",
+      "galvo_z_axis_steps_per_mm": "Askelta per mm",
+      "galvo_z_axis_max_travel": "Z-liikkeen enimmäismatka",
+      "galvo_z_axis_reverse": "Käännä Z-suunta",
+      "galvo_z_axis_bsl_note": "Yleinen BSL Z-askellus liikkuu vain alaspäin (kohti materiaalia), rajoitettuna {max} mm työtä kohden. Nosta pää käsin pylväästä."
     },
     "machine_profile": {
       "title": "Koneen profiilit",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Tuntematon laserlähde tässä profiilissa: {sources}. Päivitä kyseiset tasot ennen aloitusta.",
         "visible_source_framing_toggle": "Kehystä lähteellä {source}",
         "visible_source_framing_notice": "Kehystys käyttää lähdettä {source} (näkyvä ohjain). Työn käynnistys palauttaa kunkin tason oman lähteen.",
-        "visible_source_framing_ir_notice": "Polttotasot käyttävät näkymätöntä infrapunalähdettä. Kehystys käyttää lähdettä {source} (näkyvä ohjain), ja työn käynnistys palauttaa kunkin tason todellisen lähteen."
+        "visible_source_framing_ir_notice": "Polttotasot käyttävät näkymätöntä infrapunalähdettä. Kehystys käyttää lähdettä {source} (näkyvä ohjain), ja työn käynnistys palauttaa kunkin tason todellisen lähteen.",
+        "galvo_rotary_title": "Galvo-pyöritys",
+        "galvo_rotary_frame_centerline": "Kehystä keskilinja",
+        "galvo_rotary_frame_centerline_hint": "Piirrä pyörityksen harjalinja ja kaistaleikkuna punaisella pisteellä",
+        "galvo_rotary_quick_test": "Testikäännös",
+        "galvo_z_title": "Moottoroitu Z-akseli",
+        "galvo_z_up": "Nosta Z",
+        "galvo_z_down": "Laske Z",
+        "galvo_z_bsl_downward_only": "Liikkuu vain alaspäin (maks. {max} mm). Nosta pää käsin pylväästä."
       },
       "panel": {
         "positioning": "Paikannus",

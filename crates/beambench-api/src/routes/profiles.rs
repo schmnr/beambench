@@ -148,6 +148,14 @@ struct SaveProfileRequest {
     #[serde(default)]
     galvo_rotary_front_to_back: Option<bool>,
     #[serde(default)]
+    galvo_rotary_overlap_mm: Option<f64>,
+    #[serde(default)]
+    galvo_rotary_run_whole_shapes: Option<bool>,
+    #[serde(default)]
+    galvo_rotary_max_shape_size_mm: Option<f64>,
+    #[serde(default)]
+    galvo_z_axis: Option<beambench_core::galvo::GalvoZAxisConfig>,
+    #[serde(default)]
     gcode_sources: Option<Vec<beambench_core::GcodeLaserSource>>,
 }
 
@@ -322,6 +330,16 @@ fn create_save_input(
         galvo_rotary_steps_per_rotation: body.galvo_rotary_steps_per_rotation,
         galvo_rotary_strip_width_mm: body.galvo_rotary_strip_width_mm,
         galvo_rotary_front_to_back: body.galvo_rotary_front_to_back,
+        galvo_rotary_overlap_mm: body
+            .galvo_rotary_overlap_mm
+            .unwrap_or(defaults.galvo_rotary_overlap_mm),
+        galvo_rotary_run_whole_shapes: body
+            .galvo_rotary_run_whole_shapes
+            .unwrap_or(defaults.galvo_rotary_run_whole_shapes),
+        galvo_rotary_max_shape_size_mm: body
+            .galvo_rotary_max_shape_size_mm
+            .unwrap_or(defaults.galvo_rotary_max_shape_size_mm),
+        galvo_z_axis: body.galvo_z_axis,
         gcode_sources: body.gcode_sources.unwrap_or(defaults.gcode_sources),
     })
 }
@@ -454,6 +472,16 @@ fn merge_save_input(
         galvo_rotary_front_to_back: body
             .galvo_rotary_front_to_back
             .or(existing.galvo_rotary_front_to_back),
+        galvo_rotary_overlap_mm: body
+            .galvo_rotary_overlap_mm
+            .unwrap_or(existing.galvo_rotary_overlap_mm),
+        galvo_rotary_run_whole_shapes: body
+            .galvo_rotary_run_whole_shapes
+            .unwrap_or(existing.galvo_rotary_run_whole_shapes),
+        galvo_rotary_max_shape_size_mm: body
+            .galvo_rotary_max_shape_size_mm
+            .unwrap_or(existing.galvo_rotary_max_shape_size_mm),
+        galvo_z_axis: body.galvo_z_axis,
         gcode_sources: body.gcode_sources.unwrap_or(existing.gcode_sources),
     }
 }

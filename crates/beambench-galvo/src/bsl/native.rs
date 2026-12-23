@@ -1074,7 +1074,8 @@ pub use usb::{
     preview_live_outline_session, preview_outline_session, read_axes, read_board_files,
     read_focus_files, read_port_levels, read_session_cover, read_session_ports, read_status,
     run_job_session, run_pause_check_once, run_wait_once, run_wait_session, set_focus_pilot,
-    set_work_light, step_lift_session, stop_session, turn_rotary_session, write_session_output_bit,
+    set_work_light, step_generic_z_session, step_lift_session, stop_session, turn_rotary_session,
+    write_session_output_bit,
 };
 
 mod usb {
@@ -2152,6 +2153,19 @@ mod usb {
         let mut controller = wait_lock()?;
         let mut link = checked(held(&mut controller, port)?)?;
         crate::bsl::rotary::execute_turn(&mut link, steps, steps_per_rotation, cancelled)
+    }
+
+    /// Lower a non-G3 BSL galvo head by `down_mm` millimetres using the
+    /// downward-only `03 a0` Z-axis primitive, interruptible by `cancelled`.
+    pub fn step_generic_z_session(
+        port: &str,
+        down_mm: f64,
+        config: &beambench_core::galvo::GalvoZAxisConfig,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<crate::bsl::rotary::RotaryTurnOutcome, String> {
+        let mut controller = wait_lock()?;
+        let mut link = checked(held(&mut controller, port)?)?;
+        crate::bsl::z_axis::execute_z_down(&mut link, down_mm, config, cancelled)
     }
 
     /// Run a wait-only list on the desktop's connection, which it keeps until

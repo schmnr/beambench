@@ -23,8 +23,8 @@ pub use compiler::{
     compile_galvo_program_with_pass_starts, field_point,
 };
 pub use rotary::{
-    GalvoRotaryConfig, GalvoRotaryError, GalvoRotaryStrip, estimated_turn_secs,
-    split_galvo_program, total_turn,
+    GalvoRotaryConfig, GalvoRotaryError, GalvoRotaryStrip, SplitConfig, estimated_turn_secs,
+    rotary_centerline_frame_points, split_for_rotary, split_galvo_program, total_turn,
 };
 pub use virtual_board::{
     VirtualBoardError, VirtualBoardState, VirtualGalvoBoard, VirtualMark, VirtualStep,

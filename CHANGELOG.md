@@ -38,6 +38,21 @@
   completion pulse) with 1-click live input pin detection in Device Settings,
   and an `"Arm foot pedal"` switch in the Laser panel's Production Run box that
   triggers the next part through the guarded Start and serial-advance path.
+- Enhanced galvo rotary workflows with symmetric strip overlap
+  (`galvo_rotary_overlap_mm`, `0.0–2.0 mm`) for seam-free marking on coated
+  tumblers, a Run Whole Shapes mode (`galvo_rotary_run_whole_shapes` +
+  `galvo_rotary_max_shape_size_mm`) that keeps small discrete vector shapes
+  intact within one strip, red-dot Rotary Centerline framing
+  (`frame_galvo_rotary_centerline`), and a compact Galvo Rotary quick-control
+  card in the Laser panel (active amber banner, diameter, strip width, overlap,
+  test turn, and centerline framing).
+- Added generic galvo motorized Z-axis support (`z_axis` on galvo profiles in
+  Device Settings and a compact Motorized Z-Axis jog card in the Laser panel
+  for JCZ LMC and non-G3 BSL profiles, leaving Gweike G3's calibrated focus
+  lift and autofocus untouched): manual Z jogging (`move_galvo_z_axis`) and
+  automatic per-round / 3D-Sliced `focus_drop_mm` Z-stepping on JCZ
+  (`EnableZ` + `MoveAxisTo` with fail-closed `max_travel_mm` limits) and
+  non-G3 BSL boards (downward-only `03 a0` stepping strictly capped at 20 mm).
 - Material presets now keep existing images’ processing mode, halftone,
   newsprint, negative and 3D Sliced settings. Pass-through images keep their
   size and resolution. Adjust Image also keeps the depth focus step and

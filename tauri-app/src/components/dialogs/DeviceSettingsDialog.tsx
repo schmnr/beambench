@@ -22,11 +22,12 @@ import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { machineService } from '../../services/machineService';
-import { BED_DIMENSION_MAX_MM } from '../../types/machine';
+import { BED_DIMENSION_MAX_MM, BSL_Z_MAX_DOWN_MM, DEFAULT_GALVO_Z_AXIS } from '../../types/machine';
 import type {
   DeviceFileImportReport,
   DiscoveryCandidate,
   GalvoConnectionOptions,
+  GalvoZAxisConfig,
   MachineProfile,
   ScanningOffsetEntry,
   SessionState,
@@ -36,6 +37,7 @@ import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
+import { Tooltip } from '../shared/Tooltip';
 import { LaserOffsetFields } from '../machine/LaserOffsetFields';
 import { SerialAdvancedFields } from '../machine/SerialAdvancedFields';
 import { GrblMachineSettingsEditor } from './GrblMachineSettingsEditor';
@@ -1444,6 +1446,80 @@ function MachineTab({
         </DeviceSection>
       )}
 
+      {features.genericGalvoZProfile && editProfile.galvo && (() => {
+        const zAxis: GalvoZAxisConfig = {
+          ...DEFAULT_GALVO_Z_AXIS,
+          ...(editProfile.galvo.z_axis ?? {}),
+        };
+        const updateZAxis = (patch: Partial<GalvoZAxisConfig>) => {
+          if (!editProfile.galvo) return;
+          updateField('galvo', {
+            ...editProfile.galvo,
+            z_axis: { ...zAxis, ...patch },
+          });
+        };
+        const maxLimitMm = features.bsl ? BSL_Z_MAX_DOWN_MM : 200;
+        return (
+          <DeviceSection testId="galvo-z-axis-settings" title={t('dialog.device_settings.galvo_z_axis')}>
+            <Toggle
+              testId="galvo-z-axis-enabled-toggle"
+              label={t('dialog.device_settings.galvo_z_axis_enable')}
+              checked={zAxis.enabled}
+              onChange={(enabled) => updateZAxis({ enabled })}
+              className="w-full"
+              labelFirst
+            />
+            {zAxis.enabled && (
+              <>
+                {features.bsl && (
+                  <div className={WARNING_BOX_CLASS}>
+                    {t('dialog.device_settings.galvo_z_axis_bsl_note', { max: BSL_Z_MAX_DOWN_MM })}
+                  </div>
+                )}
+                <NumberInput
+                  testId="galvo-z-axis-steps-per-mm"
+                  label={t('dialog.device_settings.galvo_z_axis_steps_per_mm')}
+                  value={zAxis.steps_per_mm}
+                  onChange={(v) => updateZAxis({ steps_per_mm: Math.max(1, v) })}
+                  min={1}
+                  max={100000}
+                  step={10}
+                />
+                <NumberInput
+                  testId="galvo-z-axis-max-travel"
+                  label={labelWithUnit(
+                    t('dialog.device_settings.galvo_z_axis_max_travel'),
+                    lengthUnitLabel(displayUnit),
+                  )}
+                  value={roundDisplayLength(
+                    mmToDisplay(Math.min(zAxis.max_travel_mm, maxLimitMm), displayUnit),
+                    displayUnit,
+                  )}
+                  onChange={(v) =>
+                    updateZAxis({
+                      max_travel_mm: Math.min(maxLimitMm, Math.max(0.5, displayToMm(v, displayUnit))),
+                    })
+                  }
+                  min={mmToDisplay(0.5, displayUnit)}
+                  max={roundDisplayLength(mmToDisplay(maxLimitMm, displayUnit), displayUnit)}
+                  step={lengthStep(displayUnit, 1, 0.05)}
+                />
+                {!features.bsl && (
+                  <Toggle
+                    testId="galvo-z-axis-reverse-toggle"
+                    label={t('dialog.device_settings.galvo_z_axis_reverse')}
+                    checked={zAxis.reverse}
+                    onChange={(reverse) => updateZAxis({ reverse })}
+                    className="w-full"
+                    labelFirst
+                  />
+                )}
+              </>
+            )}
+          </DeviceSection>
+        );
+      })()}
+
       {(features.rotary || editProfile.rotary_enabled) && (
         <DeviceSection testId="rotary-settings" title={t('dialog.device_settings.rotary_attachment')}>
           <Toggle
@@ -1501,6 +1577,65 @@ function MachineTab({
                     min={mmToDisplay(0.5, displayUnit)}
                     step={lengthStep(displayUnit, 0.5, 0.02)}
                   />
+                  <Tooltip label={t('dialog.device_settings.galvo_rotary_overlap_hint')}>
+                    <div>
+                      <NumberInput
+                        testId="device-galvo-rotary-overlap"
+                        label={labelWithUnit(
+                          t('dialog.device_settings.galvo_rotary_overlap'),
+                          lengthUnitLabel(displayUnit),
+                        )}
+                        value={roundDisplayLength(
+                          mmToDisplay(editProfile.galvo_rotary_overlap_mm ?? 0, displayUnit),
+                          displayUnit,
+                        )}
+                        onChange={(v) =>
+                          updateField(
+                            'galvo_rotary_overlap_mm',
+                            Math.min(2, Math.max(0, displayToMm(v, displayUnit))),
+                          )
+                        }
+                        min={0}
+                        max={roundDisplayLength(mmToDisplay(2, displayUnit), displayUnit)}
+                        step={lengthStep(displayUnit, 0.02, 0.001)}
+                      />
+                    </div>
+                  </Tooltip>
+                  <Toggle
+                    testId="device-galvo-rotary-whole-shapes"
+                    label={t('dialog.device_settings.galvo_rotary_run_whole_shapes')}
+                    checked={editProfile.galvo_rotary_run_whole_shapes ?? false}
+                    onChange={(v) => updateField('galvo_rotary_run_whole_shapes', v)}
+                    className="w-full"
+                    labelFirst
+                  />
+                  {editProfile.galvo_rotary_run_whole_shapes && (
+                    <NumberInput
+                      testId="device-galvo-rotary-max-shape-size"
+                      label={labelWithUnit(
+                        t('dialog.device_settings.galvo_rotary_max_shape_size'),
+                        lengthUnitLabel(displayUnit),
+                      )}
+                      value={roundDisplayLength(
+                        mmToDisplay(
+                          editProfile.galvo_rotary_max_shape_size_mm &&
+                            editProfile.galvo_rotary_max_shape_size_mm > 0
+                            ? editProfile.galvo_rotary_max_shape_size_mm
+                            : (editProfile.galvo_rotary_strip_width_mm ?? 5),
+                          displayUnit,
+                        ),
+                        displayUnit,
+                      )}
+                      onChange={(v) =>
+                        updateField(
+                          'galvo_rotary_max_shape_size_mm',
+                          Math.max(0, displayToMm(v, displayUnit)),
+                        )
+                      }
+                      min={0}
+                      step={lengthStep(displayUnit, 0.5, 0.02)}
+                    />
+                  )}
                 </>
               ) : (
                 <>

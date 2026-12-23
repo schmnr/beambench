@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "已偵測到輸入 {n}（{polarity}）。請儲存以套用。",
       "galvo_io_connect_to_detect": "請在振鏡雷射連線且閒置時即時偵測腳位。",
       "galvo_io_save": "儲存 IO 設定",
-      "galvo_io_saved": "已儲存 IO 設定。"
+      "galvo_io_saved": "已儲存 IO 設定。",
+      "galvo_rotary_overlap": "條帶重疊",
+      "galvo_rotary_overlap_hint": "裸金屬設為 0 mm，塗層杯具可設 0.05–0.15 mm 以消除接縫。",
+      "galvo_rotary_run_whole_shapes": "盡可能保持單一圖形完整",
+      "galvo_rotary_max_shape_size": "完整圖形最大尺寸",
+      "galvo_z_axis": "電動 Z 軸",
+      "galvo_z_axis_enable": "啟用電動 Z 軸",
+      "galvo_z_axis_steps_per_mm": "每毫米步數",
+      "galvo_z_axis_max_travel": "最大 Z 行程",
+      "galvo_z_axis_reverse": "反轉 Z 方向",
+      "galvo_z_axis_bsl_note": "通用 BSL Z 軸步進僅支援向下移動（朝向材料），單次作業上限為 {max} mm。請透過立柱手動升起雷射頭。"
     },
     "machine_profile": {
       "title": "機器簡介",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "此設定檔中存在未知雷射光源：{sources}。開始前請更新受影響的圖層。",
         "visible_source_framing_toggle": "使用 {source} 預覽邊框",
         "visible_source_framing_notice": "邊框預覽使用 {source}（可見引導光）。開始作業時會還原各圖層設定的光源。",
-        "visible_source_framing_ir_notice": "加工圖層使用不可見紅外線光源。邊框預覽使用 {source}（可見引導光），開始作業時會還原各圖層的實際光源。"
+        "visible_source_framing_ir_notice": "加工圖層使用不可見紅外線光源。邊框預覽使用 {source}（可見引導光），開始作業時會還原各圖層的實際光源。",
+        "galvo_rotary_title": "振鏡旋轉軸",
+        "galvo_rotary_frame_centerline": "紅光中心線",
+        "galvo_rotary_frame_centerline_hint": "使用紅光指示旋轉軸頂線與目前條帶視窗",
+        "galvo_rotary_quick_test": "測試旋轉",
+        "galvo_z_title": "電動 Z 軸",
+        "galvo_z_up": "升高 Z",
+        "galvo_z_down": "降低 Z",
+        "galvo_z_bsl_downward_only": "僅支援向下移動（上限 {max} mm）。請透過立柱手動升起雷射頭。"
       },
       "panel": {
         "positioning": "定位",

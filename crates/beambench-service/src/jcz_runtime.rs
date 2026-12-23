@@ -15,7 +15,7 @@ use beambench_common::{
     ControllerProductTier, DepthPassProgress, DeviceCapabilities, JobProgress, JobState,
     MachineRunState, MachineStatus, PositiveControllerIdentity, SessionState,
 };
-use beambench_core::galvo::GalvoProfileSettings;
+use beambench_core::galvo::{GalvoProfileSettings, GalvoZAxisConfig};
 use beambench_core::layer::Layer;
 use beambench_galvo::jcz::{
     JczCorrectionTable, JczIdentity, JczJob, JczJobKind, JczListConfig, JczPhase, JczSession,
@@ -26,8 +26,8 @@ use beambench_galvo::{
     split_galvo_program,
 };
 use beambench_planner::{
-    CylinderWarp, ExecutionPlan, estimate_galvo_duration_secs, lower_plan_to_galvo,
-    lower_plan_to_galvo_with_grayscale_buckets,
+    CylinderWarp, ExecutionPlan, GalvoPassMarker, GalvoProgram, GalvoWait,
+    estimate_galvo_duration_secs, lower_plan_to_galvo, lower_plan_to_galvo_with_grayscale_buckets,
 };
 
 /// Number of quantized power buckets used when lowering grayscale rasters for JCZ boards.
@@ -154,6 +154,7 @@ impl JczIdentifiedBoard {
             output_port_mask: 0,
             correction_loaded: correction.is_some(),
             connected: true,
+            z_offset_mm: 0.0,
         })
     }
 }
@@ -183,6 +184,25 @@ pub struct JczBuiltRotaryPlan {
     pub steps_per_rotation: f64,
 }
 
+/// One focus-depth stretch compiled for JCZ automatic Z-axis stepping.
+#[derive(Debug, Clone)]
+pub struct JczBuiltZStretch {
+    pub job: JczJob,
+    /// Relative signed Z motor steps to execute before marking this stretch.
+    pub z_delta_steps: i64,
+    pub pass_starts: Vec<(usize, DepthPassProgress)>,
+}
+
+/// Multi-stretch automatic Z-stepping plan for a JCZ session.
+#[derive(Debug, Clone)]
+pub struct JczBuiltZPlan {
+    /// Initial Z delta steps before the first stretch (`JczBuiltJob::job`).
+    pub first_z_delta_steps: i64,
+    /// Remaining stretches to execute AFTER the first stretch.
+    pub remaining: Vec<JczBuiltZStretch>,
+    pub z_axis: GalvoZAxisConfig,
+}
+
 /// A job ready to hand to the session.
 #[derive(Debug, Clone)]
 pub struct JczBuiltJob {
@@ -193,6 +213,96 @@ pub struct JczBuiltJob {
     pub pass_starts: Vec<(usize, DepthPassProgress)>,
     /// Present for split-by-width galvo rotary marking jobs.
     pub rotary: Option<JczBuiltRotaryPlan>,
+    /// Present for multi-depth JCZ jobs with motorized Z-axis enabled.
+    pub z_plan: Option<JczBuiltZPlan>,
+}
+
+/// Partition a lowered galvo program into contiguous stretches of equal
+/// `focus_drop_mm` when motorized Z-axis is enabled. Returns `Ok(None)` when
+/// Z-stepping is disabled or no stroke asks for a non-zero focus drop.
+fn split_program_by_focus_drop(
+    program: &GalvoProgram,
+    z_axis: &GalvoZAxisConfig,
+) -> Result<Option<Vec<(GalvoProgram, f64)>>, String> {
+    if !z_axis.enabled {
+        return Ok(None);
+    }
+    let has_drop = program
+        .strokes
+        .iter()
+        .any(|stroke| stroke.focus_drop_mm.abs() > 1e-9);
+    if !has_drop {
+        return Ok(None);
+    }
+    z_axis.validate().map_err(|e| e.to_string())?;
+    if let Some(problem) = &program.focus_step_problem {
+        return Err(problem.clone());
+    }
+    let mut ranges: Vec<(usize, usize, f64)> = Vec::new();
+    for (idx, stroke) in program.strokes.iter().enumerate() {
+        let drop = stroke.focus_drop_mm;
+        if !drop.is_finite() {
+            return Err("Invalid focus drop value in galvo job.".to_string());
+        }
+        if drop.abs() > z_axis.max_travel_mm + 1e-9 {
+            return Err(format!(
+                "Requested Z travel of {:.2} mm exceeds the profile Z limit of {:.1} mm.",
+                drop.abs(),
+                z_axis.max_travel_mm
+            ));
+        }
+        if let Some(last) = ranges.last_mut()
+            && (drop - last.2).abs() <= 1e-9
+        {
+            last.1 = idx + 1;
+        } else {
+            ranges.push((idx, idx + 1, drop));
+        }
+    }
+    let mut stretches = Vec::with_capacity(ranges.len());
+    for (range_idx, (start, end, drop)) in ranges.iter().copied().enumerate() {
+        let is_last = range_idx + 1 == ranges.len();
+        let strokes = program.strokes[start..end].to_vec();
+        let smooth_points = if program.smooth_points.len() >= end {
+            program.smooth_points[start..end].to_vec()
+        } else {
+            Vec::new()
+        };
+        let pass_markers: Vec<GalvoPassMarker> = program
+            .pass_markers
+            .iter()
+            .filter(|m| m.first_stroke >= start && m.first_stroke < end)
+            .map(|m| GalvoPassMarker {
+                first_stroke: m.first_stroke - start,
+                ..*m
+            })
+            .collect();
+        let waits: Vec<GalvoWait> = program
+            .waits
+            .iter()
+            .filter(|w| {
+                (w.before_stroke >= start && w.before_stroke < end)
+                    || (is_last && w.before_stroke == program.strokes.len())
+            })
+            .map(|w| GalvoWait {
+                before_stroke: (w.before_stroke - start).min(end - start),
+                seconds: w.seconds,
+            })
+            .collect();
+        stretches.push((
+            GalvoProgram {
+                params: program.params.clone(),
+                strokes,
+                pass_markers,
+                waits,
+                focus_step_problem: None,
+                smooth_points,
+                grayscale_ranges: Vec::new(),
+            },
+            drop,
+        ));
+    }
+    Ok(Some(stretches))
 }
 
 fn start_point(inputs: &JczJobInputs) -> Point2D {
@@ -226,6 +336,75 @@ pub fn build_jcz_mark_job(
     if !program.has_marks() {
         return Err("The job has nothing to mark".to_string());
     }
+    let config =
+        JczListConfig::from_profile(&inputs.settings, inputs.start).map_err(|e| e.to_string())?;
+    if let Some(stretches) = split_program_by_focus_drop(&program, &inputs.settings.z_axis)? {
+        let z_axis = inputs.settings.z_axis;
+        let sign = if z_axis.reverse { -1.0 } else { 1.0 };
+        let mut prev_steps: i64 = 0;
+        let mut estimated_secs = 0.0;
+        let mut compiled = Vec::with_capacity(stretches.len());
+        let mut cursor = config.start;
+        for (stretch_program, drop_mm) in stretches {
+            estimated_secs += estimate_galvo_duration_secs(
+                &stretch_program,
+                &inputs.settings.timing,
+                start_point(inputs),
+            );
+            let passes: Vec<DepthPassProgress> = stretch_program
+                .pass_markers
+                .iter()
+                .map(|marker| DepthPassProgress {
+                    pass: marker.pass,
+                    total: marker.total,
+                    round: marker.round,
+                })
+                .collect();
+            let mut stretch_config = config.clone();
+            stretch_config.start = cursor;
+            let (job, pass_packets) = beambench_galvo::jcz::list::prepare_mark_job(
+                stretch_program,
+                &inputs.settings,
+                stretch_config,
+            )?;
+            if job.kind != JczJobKind::Mark {
+                return Err("The job has nothing to mark".to_string());
+            }
+            cursor = job.final_position;
+            // Positive focus_drop_mm lowers the head (negative Z delta).
+            let target_steps = (-drop_mm * z_axis.steps_per_mm * sign).round() as i64;
+            let z_delta_steps = target_steps - prev_steps;
+            if z_delta_steps != 0 {
+                estimated_secs += 0.6;
+            }
+            prev_steps = target_steps;
+            let pass_starts = pass_packets.into_iter().zip(passes).collect();
+            compiled.push(JczBuiltZStretch {
+                job,
+                z_delta_steps,
+                pass_starts,
+            });
+        }
+        if prev_steps != 0 {
+            estimated_secs += 0.6;
+        }
+        let mut iter = compiled.into_iter();
+        let first = iter
+            .next()
+            .ok_or_else(|| "The job has nothing to mark".to_string())?;
+        let remaining: Vec<JczBuiltZStretch> = iter.collect();
+        return Ok(JczBuiltJob {
+            job: first.job,
+            estimated_secs,
+            pass_starts: first.pass_starts,
+            rotary: None,
+            z_plan: Some(JczBuiltZPlan {
+                first_z_delta_steps: first.z_delta_steps,
+                remaining,
+                z_axis,
+            }),
+        });
+    }
     let estimated_secs =
         estimate_galvo_duration_secs(&program, &inputs.settings.timing, start_point(inputs));
     let passes: Vec<DepthPassProgress> = program
@@ -237,8 +416,6 @@ pub fn build_jcz_mark_job(
             round: marker.round,
         })
         .collect();
-    let config =
-        JczListConfig::from_profile(&inputs.settings, inputs.start).map_err(|e| e.to_string())?;
     let (job, pass_packets) =
         beambench_galvo::jcz::list::prepare_mark_job(program, &inputs.settings, config)?;
     let pass_starts = pass_packets.into_iter().zip(passes).collect();
@@ -250,6 +427,7 @@ pub fn build_jcz_mark_job(
         estimated_secs,
         pass_starts,
         rotary: None,
+        z_plan: None,
     })
 }
 
@@ -309,6 +487,7 @@ pub fn build_jcz_rotary_mark_job(
             remaining,
             steps_per_rotation: rotary.steps_per_rotation,
         }),
+        z_plan: None,
     })
 }
 
@@ -347,6 +526,7 @@ pub fn build_jcz_frame_job(
         estimated_secs,
         pass_starts: Vec::new(),
         rotary: None,
+        z_plan: None,
     })
 }
 
@@ -362,6 +542,9 @@ pub struct JczRuntimeSession {
     output_port_mask: u16,
     correction_loaded: bool,
     connected: bool,
+    /// Cumulative manual Z-axis offset from session start, in millimetres
+    /// (`+` = up / away from material, `-` = down / closer to material).
+    z_offset_mm: f64,
 }
 
 impl JczRuntimeSession {
@@ -446,6 +629,15 @@ impl JczRuntimeSession {
             self.output_port_mask & !bit_mask
         };
         self.write_port(next)
+    }
+
+    pub const fn z_offset_mm(&self) -> f64 {
+        self.z_offset_mm
+    }
+
+    /// Update runtime Z-axis settings from the active profile when idle.
+    pub fn sync_z_axis_config(&mut self, z_axis: GalvoZAxisConfig) {
+        self.settings.z_axis = z_axis;
     }
 
     pub fn detected_identity(&self) -> PositiveControllerIdentity {
@@ -563,10 +755,6 @@ impl JczRuntimeSession {
     /// small piece per tick, so Stop stays reachable between pieces.
     pub fn start_job(&mut self, built: JczBuiltJob) -> Result<JczRuntimeJob, String> {
         let kind = built.job.kind;
-        self.session
-            .start(built.job)
-            .map_err(|error| error.to_string())?;
-        self.active = Some(kind);
         let rotary = built.rotary.map(|plan| JczRotaryState {
             remaining: VecDeque::from(plan.remaining),
             steps_per_rotation: plan.steps_per_rotation,
@@ -574,6 +762,55 @@ impl JczRuntimeSession {
             phase: JczRotaryPhase::MarkingStrip,
             paused_during_turn: false,
         });
+        let z_state = if let Some(plan) = built.z_plan {
+            let mut remaining = VecDeque::from(plan.remaining);
+            if plan.first_z_delta_steps != 0 {
+                remaining.push_front(JczBuiltZStretch {
+                    job: built.job,
+                    z_delta_steps: plan.first_z_delta_steps,
+                    pass_starts: built.pass_starts,
+                });
+                self.session
+                    .start_z_move(plan.first_z_delta_steps, plan.z_axis.steps_per_mm)
+                    .map_err(|e| e.to_string())?;
+                self.active = Some(kind);
+                return Ok(JczRuntimeJob {
+                    state: JobState::Running,
+                    kind,
+                    started_at: Instant::now(),
+                    paused_at: None,
+                    paused_duration: Duration::ZERO,
+                    steps_done: 0,
+                    steps_total: 0,
+                    packets_sent: 0,
+                    packets_total: 0,
+                    pass_starts: Vec::new(),
+                    estimated_secs: built.estimated_secs,
+                    error_message: None,
+                    rotary: None,
+                    z_state: Some(JczZState {
+                        remaining,
+                        z_axis: plan.z_axis,
+                        total_moved_steps: plan.first_z_delta_steps,
+                        phase: JczZPhase::SteppingBeforeStretch,
+                        paused_during_move: false,
+                    }),
+                });
+            }
+            Some(JczZState {
+                remaining,
+                z_axis: plan.z_axis,
+                total_moved_steps: 0,
+                phase: JczZPhase::MarkingStretch,
+                paused_during_move: false,
+            })
+        } else {
+            None
+        };
+        self.session
+            .start(built.job)
+            .map_err(|error| error.to_string())?;
+        self.active = Some(kind);
         Ok(JczRuntimeJob {
             state: JobState::Running,
             kind,
@@ -588,7 +825,68 @@ impl JczRuntimeSession {
             estimated_secs: built.estimated_secs,
             error_message: None,
             rotary,
+            z_state,
         })
+    }
+
+    /// Manually jog the JCZ motorized Z-axis by `delta_mm` millimetres
+    /// (`+` = up/away from material, `-` = down/closer) while idle, with a
+    /// fail-closed `max_travel_mm` clamp. Interruptible by `cancelled`.
+    pub fn move_z_axis(
+        &mut self,
+        delta_mm: f64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<f64, String> {
+        if !self.connected {
+            return Err("Not connected".into());
+        }
+        if self.active.is_some() || self.session.phase() != JczPhase::Ready {
+            return Err("The JCZ board must be idle before moving the Z axis.".into());
+        }
+        let z_axis = self.settings.z_axis;
+        if !z_axis.enabled {
+            return Err("Galvo motorized Z-axis is not enabled on this profile.".into());
+        }
+        z_axis.validate().map_err(|e| e.to_string())?;
+        if !delta_mm.is_finite() || delta_mm == 0.0 {
+            return Err("Z-axis move distance must be a non-zero finite number.".into());
+        }
+        let next_offset = self.z_offset_mm + delta_mm;
+        if delta_mm.abs() > z_axis.max_travel_mm + 1e-9
+            || next_offset.abs() > z_axis.max_travel_mm + 1e-9
+        {
+            return Err(format!(
+                "Requested Z move ({delta_mm:+.2} mm, target {next_offset:+.2} mm) exceeds the maximum travel limit of {:.1} mm.",
+                z_axis.max_travel_mm
+            ));
+        }
+        if cancelled() {
+            return Ok(self.z_offset_mm);
+        }
+        let sign = if z_axis.reverse { -1.0 } else { 1.0 };
+        let steps = (delta_mm * z_axis.steps_per_mm * sign).round() as i64;
+        if !self
+            .session
+            .start_z_move(steps, z_axis.steps_per_mm)
+            .map_err(|e| e.to_string())?
+        {
+            return Ok(self.z_offset_mm);
+        }
+        loop {
+            if cancelled() {
+                self.stop_outputs()?;
+                return Err("Z-axis move was interrupted by Stop.".into());
+            }
+            if self
+                .session
+                .advance_axis_move()
+                .map_err(|e| e.to_string())?
+            {
+                self.z_offset_mm = next_offset;
+                return Ok(self.z_offset_mm);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     /// Turn the JCZ extra-axis rotary motor while the session is idle,
@@ -682,6 +980,21 @@ struct JczRotaryState {
     paused_during_turn: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JczZPhase {
+    MarkingStretch,
+    SteppingBeforeStretch,
+    ReturningToOrigin,
+}
+
+struct JczZState {
+    remaining: VecDeque<JczBuiltZStretch>,
+    z_axis: GalvoZAxisConfig,
+    total_moved_steps: i64,
+    phase: JczZPhase,
+    paused_during_move: bool,
+}
+
 pub struct JczRuntimeJob {
     state: JobState,
     kind: JczJobKind,
@@ -696,6 +1009,7 @@ pub struct JczRuntimeJob {
     estimated_secs: f64,
     error_message: Option<String>,
     rotary: Option<JczRotaryState>,
+    z_state: Option<JczZState>,
 }
 
 impl JczRuntimeJob {
@@ -705,11 +1019,53 @@ impl JczRuntimeJob {
         }
         if session.active.is_none() && session.session.phase() == JczPhase::Ready {
             // Emergency Stop reached the board through the session and the
-            // board confirmed it. Discard any remaining rotary strips and do
+            // board confirmed it. Discard any remaining rotary/Z stretches and do
             // NOT return to origin.
             self.rotary = None;
+            self.z_state = None;
             self.state = JobState::Cancelled;
             return self.progress();
+        }
+        if let Some(phase) = self.z_state.as_ref().map(|z| z.phase)
+            && phase != JczZPhase::MarkingStretch
+        {
+            match session.session.advance_axis_move() {
+                Ok(false) => return self.progress(),
+                Ok(true) => {
+                    let Some(z_state) = self.z_state.as_mut() else {
+                        return self.progress();
+                    };
+                    if z_state.phase == JczZPhase::ReturningToOrigin {
+                        self.z_state = None;
+                        self.state = JobState::Completed;
+                        session.active = None;
+                        return self.progress();
+                    }
+                    if z_state.paused_during_move {
+                        return self.progress();
+                    }
+                    if let Some(next) = z_state.remaining.pop_front() {
+                        if let Err(error) = session.session.start(next.job) {
+                            self.z_state = None;
+                            self.fail(session, error.to_string());
+                            return self.progress();
+                        }
+                        self.packets_sent = 0;
+                        self.pass_starts = next.pass_starts;
+                        z_state.phase = JczZPhase::MarkingStretch;
+                    } else {
+                        self.z_state = None;
+                        self.state = JobState::Completed;
+                        session.active = None;
+                    }
+                    return self.progress();
+                }
+                Err(error) => {
+                    self.z_state = None;
+                    self.fail(session, error.to_string());
+                    return self.progress();
+                }
+            }
         }
         if let Some(phase) = self.rotary.as_ref().map(|r| r.phase)
             && phase != JczRotaryPhase::MarkingStrip
@@ -804,6 +1160,50 @@ impl JczRuntimeJob {
                             self.state = JobState::Completed;
                             session.active = None;
                         }
+                    } else if let Some(z_state) = self.z_state.as_mut() {
+                        if let Some(next) = z_state.remaining.front() {
+                            let delta = next.z_delta_steps;
+                            let spm = z_state.z_axis.steps_per_mm;
+                            if delta != 0 {
+                                match session.session.start_z_move(delta, spm) {
+                                    Ok(_) => {
+                                        z_state.total_moved_steps =
+                                            z_state.total_moved_steps.saturating_add(delta);
+                                        z_state.phase = JczZPhase::SteppingBeforeStretch;
+                                    }
+                                    Err(error) => {
+                                        self.z_state = None;
+                                        self.fail(session, error.to_string());
+                                    }
+                                }
+                            } else if let Some(next) = z_state.remaining.pop_front() {
+                                self.packets_sent = 0;
+                                self.pass_starts = next.pass_starts;
+                                if let Err(error) = session.session.start(next.job) {
+                                    self.z_state = None;
+                                    self.fail(session, error.to_string());
+                                }
+                            }
+                        } else if z_state.total_moved_steps != 0 {
+                            let back = -z_state.total_moved_steps;
+                            let spm = z_state.z_axis.steps_per_mm;
+                            match session.session.start_z_move(back, spm) {
+                                Ok(_) => {
+                                    z_state.total_moved_steps = 0;
+                                    z_state.phase = JczZPhase::ReturningToOrigin;
+                                }
+                                Err(error) => {
+                                    self.z_state = None;
+                                    self.fail(session, error.to_string());
+                                }
+                            }
+                        } else {
+                            self.z_state = None;
+                            self.packets_sent = self.packets_total;
+                            self.steps_done = self.steps_total;
+                            self.state = JobState::Completed;
+                            session.active = None;
+                        }
                     } else {
                         self.packets_sent = self.packets_total;
                         self.steps_done = self.steps_total;
@@ -820,6 +1220,7 @@ impl JczRuntimeJob {
             }
             Err(error) => {
                 self.rotary = None;
+                self.z_state = None;
                 self.fail(session, error.to_string());
             }
         }
@@ -843,6 +1244,14 @@ impl JczRuntimeJob {
             self.state = JobState::Paused;
             return Ok(self.progress());
         }
+        if let Some(z_state) = self.z_state.as_mut()
+            && z_state.phase != JczZPhase::MarkingStretch
+        {
+            z_state.paused_during_move = true;
+            self.paused_at.get_or_insert_with(Instant::now);
+            self.state = JobState::Paused;
+            return Ok(self.progress());
+        }
         session.session.pause().map_err(|error| error.to_string())?;
         self.paused_at.get_or_insert_with(Instant::now);
         self.state = JobState::Paused;
@@ -854,6 +1263,16 @@ impl JczRuntimeJob {
             && rotary.paused_during_turn
         {
             rotary.paused_during_turn = false;
+            if let Some(paused_at) = self.paused_at.take() {
+                self.paused_duration += paused_at.elapsed();
+            }
+            self.state = JobState::Running;
+            return Ok(self.progress());
+        }
+        if let Some(z_state) = self.z_state.as_mut()
+            && z_state.paused_during_move
+        {
+            z_state.paused_during_move = false;
             if let Some(paused_at) = self.paused_at.take() {
                 self.paused_duration += paused_at.elapsed();
             }
@@ -872,8 +1291,9 @@ impl JczRuntimeJob {
     }
 
     pub fn cancel(&mut self, session: &mut JczRuntimeSession) -> Result<JobProgress, String> {
-        // Never return to origin or start remaining strips after Stop.
+        // Never return to origin or start remaining strips/stretches after Stop.
         self.rotary = None;
+        self.z_state = None;
         let result = session.stop_outputs();
         self.state = if result.is_ok() {
             JobState::Cancelled
@@ -1763,5 +2183,123 @@ mod tests {
                 GalvoSourceKind::Diode => unreachable!(),
             }
         }
+    }
+
+    #[test]
+    fn manual_z_axis_jog_sends_enable_z_and_enforces_max_travel_fail_closed() {
+        let board = SharedBoard::new();
+        let mut s = settings();
+        s.z_axis = GalvoZAxisConfig {
+            enabled: true,
+            steps_per_mm: 800.0,
+            reverse: false,
+            max_travel_mm: 5.0,
+        };
+        let mut session = JczIdentifiedBoard::identify(board.clone(), virtual_device(), s)
+            .unwrap()
+            .into_session(true, None)
+            .unwrap();
+        let init_enable_z = board.with(|b| b.single_count(SingleCommand::EnableZ));
+
+        // Down 2 mm -> -1600 steps.
+        let pos = session.move_z_axis(-2.0, &|| false).unwrap();
+        assert!((pos - (-2.0)).abs() < 1e-9);
+        assert_eq!(
+            board.with(|b| b.single_count(SingleCommand::EnableZ)),
+            init_enable_z + 1
+        );
+        assert_eq!(board.with(|b| b.axis_moves().to_vec()), vec![-1600]);
+
+        // Down another 4 mm would reach -6 mm (> 5 mm limit) -> fail-closed refusal!
+        let err = session.move_z_axis(-4.0, &|| false).unwrap_err();
+        assert!(err.contains("5.0 mm"), "{err}");
+        assert_eq!(board.with(|b| b.axis_moves().to_vec()), vec![-1600]);
+        assert!((session.z_offset_mm() - (-2.0)).abs() < 1e-9);
+
+        // Up 2 mm returns cleanly to 0 mm.
+        let back = session.move_z_axis(2.0, &|| false).unwrap();
+        assert!(back.abs() < 1e-9);
+        assert_eq!(board.with(|b| b.axis_moves().to_vec()), vec![-1600, 0]);
+    }
+
+    #[test]
+    fn automatic_focus_drop_z_stepping_steps_between_depth_passes_and_returns_on_completion() {
+        let board = SharedBoard::new();
+        let mut s = settings();
+        s.z_axis = GalvoZAxisConfig {
+            enabled: true,
+            steps_per_mm: 1000.0,
+            reverse: false,
+            max_travel_mm: 10.0,
+        };
+        let mut session = JczIdentifiedBoard::identify(board.clone(), virtual_device(), s)
+            .unwrap()
+            .into_session(true, None)
+            .unwrap();
+        let mut layer = Layer::new("Depth", OperationType::Image);
+        layer.primary_entry_mut().raster_settings = Some(beambench_core::RasterSettings {
+            mode: beambench_common::RasterMode::DepthMap,
+            depth_layers: 3,
+            depth_focus_step_mm: 0.5,
+            ..Default::default()
+        });
+        let segments = vec![
+            depth_pass_segment(&layer, 1, 3, false),
+            depth_pass_segment(&layer, 2, 3, false),
+            depth_pass_segment(&layer, 3, 3, false),
+        ];
+        let built = build_jcz_mark_job(
+            &session.job_inputs(),
+            &plan(segments),
+            std::slice::from_ref(&layer),
+            None,
+        )
+        .unwrap();
+        assert!(built.z_plan.is_some());
+        let mut job = session.start_job(built).unwrap();
+        let done = run_to_end(&mut session, &mut job);
+        assert_eq!(done.state, JobState::Completed);
+        // Pass 1 at 0 mm, Pass 2 at -0.5 mm (-500), Pass 3 at -1.0 mm (-1000), return to 0!
+        assert_eq!(
+            board.with(|b| b.axis_moves().to_vec()),
+            vec![-500, -1000, 0]
+        );
+        assert!(board.with(|b| b.is_dark()));
+    }
+
+    #[test]
+    fn focus_drop_exceeding_max_travel_mm_is_refused_fail_closed() {
+        let board = SharedBoard::new();
+        let mut s = settings();
+        s.z_axis = GalvoZAxisConfig {
+            enabled: true,
+            steps_per_mm: 1000.0,
+            reverse: false,
+            max_travel_mm: 0.8,
+        };
+        let session = JczIdentifiedBoard::identify(board.clone(), virtual_device(), s)
+            .unwrap()
+            .into_session(true, None)
+            .unwrap();
+        let mut layer = Layer::new("Depth", OperationType::Image);
+        layer.primary_entry_mut().raster_settings = Some(beambench_core::RasterSettings {
+            mode: beambench_common::RasterMode::DepthMap,
+            depth_layers: 3,
+            depth_focus_step_mm: 0.5, // pass 3 asks for 1.0 mm > 0.8 mm
+            ..Default::default()
+        });
+        let segments = vec![
+            depth_pass_segment(&layer, 1, 3, false),
+            depth_pass_segment(&layer, 2, 3, false),
+            depth_pass_segment(&layer, 3, 3, false),
+        ];
+        let err = build_jcz_mark_job(
+            &session.job_inputs(),
+            &plan(segments),
+            std::slice::from_ref(&layer),
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("0.8 mm"), "{err}");
     }
 }

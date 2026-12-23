@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Wykryto wejście {n} ({polarity}). Zapisz, aby zastosować.",
       "galvo_io_connect_to_detect": "Połącz się z laserem galvo w stanie spoczynku, aby wykrywać piny na żywo.",
       "galvo_io_save": "Zapisz ustawienia WE/WY",
-      "galvo_io_saved": "Ustawienia WE/WY zapisane."
+      "galvo_io_saved": "Ustawienia WE/WY zapisane.",
+      "galvo_rotary_overlap": "Zakładka pasków",
+      "galvo_rotary_overlap_hint": "0 mm dla gołego metalu, 0,05–0,15 mm aby ukryć łączenia na powlekanych kubkach.",
+      "galvo_rotary_run_whole_shapes": "Znakuj całe kształty, gdy to możliwe",
+      "galvo_rotary_max_shape_size": "Maks. rozmiar całego kształtu",
+      "galvo_z_axis": "Zmotoryzowana oś Z",
+      "galvo_z_axis_enable": "Włącz zmotoryzowaną oś Z",
+      "galvo_z_axis_steps_per_mm": "Kroki na mm",
+      "galvo_z_axis_max_travel": "Maks. skok Z",
+      "galvo_z_axis_reverse": "Odwróć kierunek Z",
+      "galvo_z_axis_bsl_note": "Ogólne krokowanie BSL Z porusza się tylko w dół (do materiału), z limitem {max} mm na zadanie. Podnieś głowicę ręcznie na kolumnie."
     },
     "machine_profile": {
       "title": "Profile maszyn",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Nieznane źródło lasera w tym profilu: {sources}. Zaktualizuj odpowiednie warstwy przed uruchomieniem.",
         "visible_source_framing_toggle": "Ramkowanie za pomocą {source}",
         "visible_source_framing_notice": "Ramkowanie używa źródła {source} (widoczny znacznik). Uruchomienie zadania przywraca skonfigurowane źródło każdej warstwy.",
-        "visible_source_framing_ir_notice": "Warstwy robocze używają niewidocznego źródła podczerwieni. Ramkowanie używa {source} (widoczny znacznik), a uruchomienie zadania przywraca właściwe źródło każdej warstwy."
+        "visible_source_framing_ir_notice": "Warstwy robocze używają niewidocznego źródła podczerwieni. Ramkowanie używa {source} (widoczny znacznik), a uruchomienie zadania przywraca właściwe źródło każdej warstwy.",
+        "galvo_rotary_title": "Przystawka obrotowa Galvo",
+        "galvo_rotary_frame_centerline": "Obrys linii środkowej",
+        "galvo_rotary_frame_centerline_hint": "Wyświetl czerwoną kropką linię szczytową i okno paska",
+        "galvo_rotary_quick_test": "Test obrotu",
+        "galvo_z_title": "Zmotoryzowana oś Z",
+        "galvo_z_up": "Podnieś Z",
+        "galvo_z_down": "Opuść Z",
+        "galvo_z_bsl_downward_only": "Porusza się tylko w dół (maks. {max} mm). Podnieś głowicę ręcznie na kolumnie."
       },
       "panel": {
         "positioning": "Pozycjonowanie",

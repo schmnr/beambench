@@ -22,6 +22,8 @@ use thiserror::Error;
 pub const DEFAULT_STRIP_WIDTH_MM: f64 = 5.0;
 /// Minimum clamped strip width in millimetres.
 pub const MIN_STRIP_WIDTH_MM: f64 = 0.5;
+/// Maximum symmetric overlap between adjacent strips in millimetres.
+pub const MAX_OVERLAP_MM: f64 = 2.0;
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum GalvoRotaryError {
@@ -33,6 +35,10 @@ pub enum GalvoRotaryError {
     InvalidSurfaceDiameter,
     #[error("galvo rotary strip width must be finite and positive when set")]
     InvalidStripWidth,
+    #[error("galvo rotary overlap must be finite and between 0 and 2 mm")]
+    InvalidOverlap,
+    #[error("galvo rotary max shape size must be finite and non-negative")]
+    InvalidMaxShapeSize,
     #[error("the rotary job has nothing to mark")]
     EmptyProgram,
 }
@@ -43,12 +49,18 @@ pub struct GalvoRotaryConfig {
     pub field_width_mm: f64,
     pub field_height_mm: f64,
     pub strip_width_mm: f64,
+    pub overlap_mm: f64,
+    pub run_whole_shapes: bool,
+    pub max_shape_size_mm: f64,
     pub front_to_back: bool,
     pub steps_per_rotation: f64,
     pub surface_per_rotation_mm: f64,
     pub is_roller: bool,
     pub reverse: bool,
 }
+
+/// Alias matching roadmap terminology for rotary strip-splitting configuration.
+pub type SplitConfig = GalvoRotaryConfig;
 
 impl GalvoRotaryConfig {
     /// Derive a validated galvo rotary configuration from a machine profile
@@ -77,16 +89,38 @@ impl GalvoRotaryConfig {
             Some(_) => return Err(GalvoRotaryError::InvalidStripWidth),
             None => DEFAULT_STRIP_WIDTH_MM,
         };
+        if !(profile.galvo_rotary_overlap_mm.is_finite()
+            && (0.0..=MAX_OVERLAP_MM).contains(&profile.galvo_rotary_overlap_mm))
+        {
+            return Err(GalvoRotaryError::InvalidOverlap);
+        }
+        if !(profile.galvo_rotary_max_shape_size_mm.is_finite()
+            && profile.galvo_rotary_max_shape_size_mm >= 0.0)
+        {
+            return Err(GalvoRotaryError::InvalidMaxShapeSize);
+        }
         Ok(Self {
             field_width_mm: settings.field_width_mm,
             field_height_mm: settings.field_height_mm,
             strip_width_mm,
+            overlap_mm: profile.galvo_rotary_overlap_mm,
+            run_whole_shapes: profile.galvo_rotary_run_whole_shapes,
+            max_shape_size_mm: profile.galvo_rotary_max_shape_size_mm,
             front_to_back: profile.galvo_rotary_front_to_back_value(),
             steps_per_rotation,
             surface_per_rotation_mm,
             is_roller: matches!(profile.rotary_type, RotaryType::Roller),
             reverse: profile.rotary_reverse_direction,
         })
+    }
+
+    /// Field extent along the rotary slicing axis in millimetres.
+    pub fn rotary_field_span_mm(&self) -> f64 {
+        if self.front_to_back {
+            self.field_width_mm
+        } else {
+            self.field_height_mm
+        }
     }
 
     /// Effective strip width in millimetres, clamped to `0.5..=field`.
@@ -96,12 +130,29 @@ impl GalvoRotaryConfig {
         } else {
             DEFAULT_STRIP_WIDTH_MM
         };
-        let field = if self.front_to_back {
-            self.field_width_mm
-        } else {
-            self.field_height_mm
-        };
+        let field = self.rotary_field_span_mm();
         w.clamp(MIN_STRIP_WIDTH_MM, field.max(MIN_STRIP_WIDTH_MM))
+    }
+
+    /// Effective symmetric strip overlap in millimetres, clamped to `0.0..=2.0`
+    /// and bounded so `strip_width + overlap <= field_span`.
+    pub fn effective_overlap_mm(&self) -> f64 {
+        if !self.overlap_mm.is_finite() || self.overlap_mm <= 0.0 {
+            return 0.0;
+        }
+        let max_by_field = (self.rotary_field_span_mm() - self.effective_strip_width_mm()).max(0.0);
+        self.overlap_mm.clamp(0.0, MAX_OVERLAP_MM).min(max_by_field)
+    }
+
+    /// Effective maximum discrete shape span along the rotary axis when
+    /// `run_whole_shapes` is enabled (`<= 0.0` defaults to strip width).
+    pub fn effective_max_shape_size_mm(&self) -> f64 {
+        let raw = if self.max_shape_size_mm.is_finite() && self.max_shape_size_mm > 0.0 {
+            self.max_shape_size_mm
+        } else {
+            self.effective_strip_width_mm()
+        };
+        raw.min(self.rotary_field_span_mm())
     }
 
     /// Motor steps per millimetre of workpiece surface, signed for turn
@@ -144,6 +195,76 @@ pub fn estimated_turn_secs(strips: &[GalvoRotaryStrip], steps_per_rotation: f64)
         .sum();
     let return_turn = total_turn(strips).unsigned_abs() as f64 * per_step;
     between + return_turn
+}
+
+/// Alias for [`split_galvo_program`].
+pub fn split_for_rotary(
+    program: &GalvoProgram,
+    config: &GalvoRotaryConfig,
+) -> Vec<GalvoRotaryStrip> {
+    split_galvo_program(program, config)
+}
+
+/// Build a closed red-dot framing path in workspace millimetres (`[0, field_w]`
+/// × `[0, field_h]`) that traces the rotary apex centerline and the active
+/// strip window (`±strip_width/2` around the field centre).
+///
+/// `artwork_span` optionally supplies `(min, max)` along the non-rotary axis
+/// (`X` when `!front_to_back`, `Y` when `front_to_back`); when absent or
+/// degenerate, defaults to the central 80% of the field along that axis.
+pub fn rotary_centerline_frame_points(
+    config: &GalvoRotaryConfig,
+    artwork_span: Option<(f64, f64)>,
+) -> Vec<Point2D> {
+    let fw = config.field_width_mm.max(1.0);
+    let fh = config.field_height_mm.max(1.0);
+    let cx = fw / 2.0;
+    let cy = fh / 2.0;
+    let hw = config.effective_strip_width_mm() / 2.0;
+
+    let clamp_span = |limit: f64| -> (f64, f64) {
+        if let Some((a, b)) = artwork_span
+            && a.is_finite()
+            && b.is_finite()
+        {
+            let lo = a.min(b).clamp(0.0, limit);
+            let hi = a.max(b).clamp(0.0, limit);
+            if hi - lo >= 1.0 {
+                return (lo, hi);
+            }
+        }
+        (limit * 0.1, limit * 0.9)
+    };
+
+    if config.front_to_back {
+        let (y0, y1) = clamp_span(fh);
+        let x_lo = (cx - hw).clamp(0.0, fw);
+        let x_hi = (cx + hw).clamp(0.0, fw);
+        vec![
+            Point2D::new(cx, y0),
+            Point2D::new(cx, y1),
+            Point2D::new(x_lo, y1),
+            Point2D::new(x_lo, y0),
+            Point2D::new(x_hi, y0),
+            Point2D::new(x_hi, y1),
+            Point2D::new(cx, y1),
+            Point2D::new(cx, y0),
+        ]
+    } else {
+        let (x0, x1) = clamp_span(fw);
+        let y_lo = (cy - hw).clamp(0.0, fh);
+        let y_hi = (cy + hw).clamp(0.0, fh);
+        vec![
+            Point2D::new(x0, cy),
+            Point2D::new(x1, cy),
+            Point2D::new(x1, y_lo),
+            Point2D::new(x0, y_lo),
+            Point2D::new(x0, y_hi),
+            Point2D::new(x1, y_hi),
+            Point2D::new(x1, cy),
+            Point2D::new(x0, cy),
+        ]
+    }
 }
 
 /// Split a galvo marking program into strips across the rotary surface axis.
@@ -252,21 +373,79 @@ fn split_across_y(
     }
 
     let w = config.effective_strip_width_mm();
+    let half_overlap = config.effective_overlap_mm() / 2.0;
+    let field_span = config.rotary_field_span_mm();
+    let max_whole_span = config.effective_max_shape_size_mm();
     let k = config.steps_per_mm();
     let n = (((bottom - top) / w).ceil() as usize).max(1);
+
+    // Pre-assign discrete vector shapes kept intact when `run_whole_shapes` is on.
+    // A stroke with non-zero rotary-axis span `<= max_whole_span` that fits inside
+    // `[0, field_span]` when shifted to its owning strip is emitted whole in that
+    // strip only rather than sliced across strip boundaries.
+    let whole_owner: Vec<Option<usize>> = if config.run_whole_shapes {
+        program
+            .strokes
+            .iter()
+            .enumerate()
+            .map(|(idx, stroke)| {
+                if !matches!(stroke.kind, GalvoStrokeKind::Mark { .. }) {
+                    return None;
+                }
+                let flags = program
+                    .smooth_points
+                    .get(idx)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let mut y_min = f64::INFINITY;
+                let mut y_max = f64::NEG_INFINITY;
+                let mut count = 0usize;
+                for (p, _) in stroke.samples(flags) {
+                    if p.x.is_finite() && p.y.is_finite() {
+                        y_min = y_min.min(p.y);
+                        y_max = y_max.max(p.y);
+                        count += 1;
+                    }
+                }
+                if count < 2 {
+                    return None;
+                }
+                let span = y_max - y_min;
+                if span <= 1e-6 || span > max_whole_span + 1e-9 {
+                    return None;
+                }
+                let y_mid = 0.5 * (y_min + y_max);
+                let owner = (((bottom - y_mid) / w).floor() as isize)
+                    .clamp(0, n.saturating_sub(1) as isize) as usize;
+                let a_owner = bottom - (owner + 1) as f64 * w;
+                let shift_owner = centre - (a_owner + w / 2.0);
+                if y_min + shift_owner >= -1e-6 && y_max + shift_owner <= field_span + 1e-6 {
+                    Some(owner)
+                } else {
+                    None
+                }
+            })
+            .collect()
+    } else {
+        vec![None; program.strokes.len()]
+    };
 
     let mut out = Vec::new();
     let mut turned = 0_i64;
 
     for i in 0..n {
-        // The first strip includes the bottom edge itself.
-        let b = if i == 0 {
+        // Nominal strip window `[a_nom, b_nom)`; the first strip includes the
+        // bottom edge itself. Overlap extends the clipping window symmetrically
+        // by `overlap_mm / 2` without changing the rotary step pitch `w`.
+        let b_nom = if i == 0 {
             bottom + 1e-9
         } else {
             bottom - i as f64 * w
         };
-        let a = bottom - (i + 1) as f64 * w;
-        let shift = centre - (a + w / 2.0);
+        let a_nom = bottom - (i + 1) as f64 * w;
+        let shift = centre - (a_nom + w / 2.0);
+        let a_clip = a_nom - half_overlap;
+        let b_clip = b_nom + half_overlap;
 
         let mut strip_strokes = Vec::new();
         let mut strip_smooth = Vec::new();
@@ -280,11 +459,35 @@ fn split_across_y(
                 .get(idx)
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
+            if let Some(owner) = whole_owner[idx] {
+                if owner == i {
+                    let mut pts = Vec::new();
+                    let mut smooth = Vec::new();
+                    for (p, is_smooth) in stroke.samples(flags) {
+                        pts.push(Point2D::new(p.x, p.y + shift));
+                        smooth.push(is_smooth);
+                    }
+                    if pts.len() >= 2 {
+                        if let Some(last) = smooth.last_mut() {
+                            *last = false;
+                        }
+                        strip_strokes.push(GalvoStroke {
+                            kind: stroke.kind,
+                            z_offset_mm: stroke.z_offset_mm,
+                            focus_drop_mm: stroke.focus_drop_mm,
+                            points: pts,
+                            motion: None,
+                        });
+                        strip_smooth.push(smooth);
+                    }
+                }
+                continue;
+            }
             clip_stroke(
                 stroke,
                 flags,
-                a,
-                b,
+                a_clip,
+                b_clip,
                 shift,
                 &mut strip_strokes,
                 &mut strip_smooth,
@@ -439,6 +642,9 @@ mod tests {
             field_width_mm: 140.0,
             field_height_mm: 140.0,
             strip_width_mm: 10.0,
+            overlap_mm: 0.0,
+            run_whole_shapes: false,
+            max_shape_size_mm: 0.0,
             front_to_back: false,
             steps_per_rotation: 3200.0,
             surface_per_rotation_mm: 100.0, // 32 steps/mm
@@ -649,5 +855,142 @@ mod tests {
         let secs = estimated_turn_secs(&strips, 3200.0);
         // 3 strips (0, -320, -320) + return (+640) = 1280 steps * (2.5/3200) = 1.0s + 3*0.4 = 2.2s
         approx(secs, 2.2);
+    }
+
+    #[test]
+    fn symmetric_overlap_extends_adjacent_strip_windows_without_changing_step_pitch() {
+        let mut cfg = test_config();
+        cfg.overlap_mm = 0.2; // +0.1 mm on each side
+        let prog = program_with_strokes(vec![vec![(50.0, 100.0), (50.0, 125.0)]]);
+        let strips = split_for_rotary(&prog, &cfg);
+        assert_eq!(strips.len(), 3);
+        // Step pitch stays 10 mm * 32 = -320 steps per strip.
+        assert_eq!(
+            strips.iter().map(|s| s.turn).collect::<Vec<_>>(),
+            vec![0, -320, -320]
+        );
+        // Strip 0 covers [30 - 0.1, 40] -> shifted to [64.9, 75.0].
+        let p0 = &strips[0].program.strokes[0].points;
+        approx(p0[0].y, 75.0);
+        approx(p0[1].y, 64.9);
+        // Strip 1 covers [20 - 0.1, 30 + 0.1] -> shifted to [64.9, 75.1].
+        let p1 = &strips[1].program.strokes[0].points;
+        approx(p1[0].y, 75.1);
+        approx(p1[1].y, 64.9);
+        // Strip 2 covers [15, 20 + 0.1] -> shifted to [70.0, 75.1].
+        let p2 = &strips[2].program.strokes[0].points;
+        approx(p2[0].y, 75.1);
+        approx(p2[1].y, 70.0);
+    }
+
+    #[test]
+    fn run_whole_shapes_keeps_small_straddling_vector_intact_and_slices_large_ones() {
+        // After 180° half-turn about (70, 70):
+        // - Tall reference line y=100..125 -> y=40..15 (span 25 mm -> sliced across 3 strips)
+        // - Small 6 mm square at y=107..113 -> y=33..27 (straddles strip 0/1 boundary at y=30!)
+        let small_square = vec![
+            (30.0, 107.0),
+            (36.0, 107.0),
+            (36.0, 113.0),
+            (30.0, 113.0),
+            (30.0, 107.0),
+        ];
+        let prog = program_with_strokes(vec![vec![(50.0, 100.0), (50.0, 125.0)], small_square]);
+
+        // Without run_whole_shapes: the small square is sliced across strip 0 and strip 1.
+        let sliced = split_galvo_program(&prog, &test_config());
+        assert!(sliced[0].program.strokes.len() >= 2);
+        assert!(sliced[1].program.strokes.len() >= 2);
+
+        // With run_whole_shapes (max 8 mm): the 6 mm square stays intact in one strip!
+        let mut cfg = test_config();
+        cfg.run_whole_shapes = true;
+        cfg.max_shape_size_mm = 8.0;
+        let whole = split_galvo_program(&prog, &cfg);
+        let square_strokes: Vec<(usize, usize)> = whole
+            .iter()
+            .enumerate()
+            .flat_map(|(si, strip)| {
+                strip
+                    .program
+                    .strokes
+                    .iter()
+                    .filter(|st| st.points.len() == 5)
+                    .map(move |st| (si, st.points.len()))
+            })
+            .collect();
+        // Appears exactly once, intact with all 5 closed vertices, and never sliced.
+        assert_eq!(square_strokes.len(), 1);
+        assert_eq!(square_strokes[0].1, 5);
+        // The tall 25 mm line (> 8 mm) is still sliced across all 3 strips.
+        assert_eq!(whole.len(), 3);
+        let total_strokes: usize = whole.iter().map(|s| s.program.strokes.len()).sum();
+        assert_eq!(total_strokes, 4); // 3 line pieces + 1 intact square
+    }
+
+    #[test]
+    fn from_profile_validates_overlap_and_max_shape_size() {
+        let settings = GalvoProfileSettings {
+            field_width_mm: 140.0,
+            field_height_mm: 140.0,
+            ..Default::default()
+        };
+        let mut profile = MachineProfile {
+            rotary_enabled: true,
+            galvo_rotary_overlap_mm: 2.5,
+            ..Default::default()
+        };
+        assert_eq!(
+            GalvoRotaryConfig::from_profile(&profile, &settings),
+            Err(GalvoRotaryError::InvalidOverlap)
+        );
+        profile.galvo_rotary_overlap_mm = -0.1;
+        assert_eq!(
+            GalvoRotaryConfig::from_profile(&profile, &settings),
+            Err(GalvoRotaryError::InvalidOverlap)
+        );
+        profile.galvo_rotary_overlap_mm = 0.1;
+        profile.galvo_rotary_max_shape_size_mm = -1.0;
+        assert_eq!(
+            GalvoRotaryConfig::from_profile(&profile, &settings),
+            Err(GalvoRotaryError::InvalidMaxShapeSize)
+        );
+        profile.galvo_rotary_run_whole_shapes = true;
+        profile.galvo_rotary_max_shape_size_mm = 12.0;
+        let cfg = GalvoRotaryConfig::from_profile(&profile, &settings).unwrap();
+        approx(cfg.overlap_mm, 0.1);
+        assert!(cfg.run_whole_shapes);
+        approx(cfg.max_shape_size_mm, 12.0);
+    }
+
+    #[test]
+    fn centerline_frame_traces_apex_and_strip_window_in_both_orientations() {
+        let cfg = test_config(); // 140x140, strip 10 mm, !front_to_back -> cy=70, window y=65..75
+        let pts = rotary_centerline_frame_points(&cfg, Some((20.0, 120.0)));
+        assert_eq!(pts.first(), pts.last());
+        assert!(
+            pts.iter()
+                .all(|p| p.x >= 20.0 - 1e-9 && p.x <= 120.0 + 1e-9)
+        );
+        assert!(pts.iter().all(|p| p.y >= 65.0 - 1e-9 && p.y <= 75.0 + 1e-9));
+        // Includes apex centerline at y = 70.
+        assert!(pts.iter().any(|p| (p.y - 70.0).abs() < 1e-9));
+
+        let mut ftb = cfg;
+        ftb.front_to_back = true;
+        let ftb_pts = rotary_centerline_frame_points(&ftb, None);
+        assert_eq!(ftb_pts.first(), ftb_pts.last());
+        // Default 80% span along Y: 14..126; strip window X: 65..75; apex at x=70.
+        assert!(
+            ftb_pts
+                .iter()
+                .all(|p| p.x >= 65.0 - 1e-9 && p.x <= 75.0 + 1e-9)
+        );
+        assert!(
+            ftb_pts
+                .iter()
+                .all(|p| p.y >= 14.0 - 1e-9 && p.y <= 126.0 + 1e-9)
+        );
+        assert!(ftb_pts.iter().any(|p| (p.x - 70.0).abs() < 1e-9));
     }
 }

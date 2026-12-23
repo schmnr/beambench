@@ -456,6 +456,10 @@ pub fn bootstrap_profile(
             galvo_rotary_steps_per_rotation: None,
             galvo_rotary_strip_width_mm: None,
             galvo_rotary_front_to_back: None,
+            galvo_rotary_overlap_mm: 0.0,
+            galvo_rotary_run_whole_shapes: false,
+            galvo_rotary_max_shape_size_mm: 0.0,
+            galvo_z_axis: None,
             gcode_sources: Vec::new(),
         },
     )?;

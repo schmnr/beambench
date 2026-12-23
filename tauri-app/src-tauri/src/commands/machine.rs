@@ -575,6 +575,40 @@ pub async fn galvo_rotary_turn(
 }
 
 #[tauri::command]
+pub async fn frame_galvo_rotary_centerline(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Option<JobProgress>, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::frame_galvo_rotary_centerline(&svc, generation)
+    })
+    .await
+    .map_err(|e| format!("Galvo rotary centerline framing failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn move_galvo_z_axis(
+    svc: State<'_, Arc<ServiceContext>>,
+    delta_mm: f64,
+) -> Result<machine::GalvoZMoveResult, String> {
+    let svc = Arc::clone(svc.inner());
+    let epoch = svc.session_epoch.load(std::sync::atomic::Ordering::Acquire);
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::move_galvo_z_axis(&svc, delta_mm, generation, epoch)
+    })
+    .await
+    .map_err(|e| format!("Galvo Z-axis move failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
 pub async fn gcode_rotary_test_turn(
     svc: State<'_, Arc<ServiceContext>>,
     direction: i8,
@@ -1021,6 +1055,10 @@ pub fn save_machine_profile(
             galvo_rotary_steps_per_rotation: profile.galvo_rotary_steps_per_rotation,
             galvo_rotary_strip_width_mm: profile.galvo_rotary_strip_width_mm,
             galvo_rotary_front_to_back: profile.galvo_rotary_front_to_back,
+            galvo_rotary_overlap_mm: profile.galvo_rotary_overlap_mm,
+            galvo_rotary_run_whole_shapes: profile.galvo_rotary_run_whole_shapes,
+            galvo_rotary_max_shape_size_mm: profile.galvo_rotary_max_shape_size_mm,
+            galvo_z_axis: profile.galvo.as_ref().map(|g| g.z_axis),
             gcode_sources: profile.gcode_sources,
         },
     )

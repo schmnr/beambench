@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "已检测到输入 {n}（{polarity}）。请保存以应用。",
       "galvo_io_connect_to_detect": "请在振镜激光器空闲并连接时实时检测引脚。",
       "galvo_io_save": "保存 IO 设置",
-      "galvo_io_saved": "IO 设置已保存。"
+      "galvo_io_saved": "IO 设置已保存。",
+      "galvo_rotary_overlap": "条带重叠",
+      "galvo_rotary_overlap_hint": "裸金属设为 0 mm，涂层杯具可设 0.05–0.15 mm 以消除接缝。",
+      "galvo_rotary_run_whole_shapes": "尽可能保持单个图形完整",
+      "galvo_rotary_max_shape_size": "完整图形最大尺寸",
+      "galvo_z_axis": "电动 Z 轴",
+      "galvo_z_axis_enable": "启用电动 Z 轴",
+      "galvo_z_axis_steps_per_mm": "每毫米步数",
+      "galvo_z_axis_max_travel": "最大 Z 行程",
+      "galvo_z_axis_reverse": "反转 Z 方向",
+      "galvo_z_axis_bsl_note": "通用 BSL Z 轴步进仅支持向下移动（朝向材料），单次作业上限为 {max} mm。请通过立柱手动升起激光头。"
     },
     "machine_profile": {
       "title": "机器简介",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "此配置中存在未知激光光源：{sources}。开始前请更新受影响的图层。",
         "visible_source_framing_toggle": "使用 {source} 预览边框",
         "visible_source_framing_notice": "边框预览使用 {source}（可见引导光）。开始加工时会恢复每个图层配置的光源。",
-        "visible_source_framing_ir_notice": "加工图层使用不可见红外光源。边框预览使用 {source}（可见引导光），开始加工时会恢复每个图层的实际光源。"
+        "visible_source_framing_ir_notice": "加工图层使用不可见红外光源。边框预览使用 {source}（可见引导光），开始加工时会恢复每个图层的实际光源。",
+        "galvo_rotary_title": "振镜旋转轴",
+        "galvo_rotary_frame_centerline": "红光中心线",
+        "galvo_rotary_frame_centerline_hint": "使用红光指示旋转轴顶线与当前条带窗口",
+        "galvo_rotary_quick_test": "测试旋转",
+        "galvo_z_title": "电动 Z 轴",
+        "galvo_z_up": "升高 Z",
+        "galvo_z_down": "降低 Z",
+        "galvo_z_bsl_downward_only": "仅支持向下移动（上限 {max} mm）。请通过立柱手动升起激光头。"
       },
       "panel": {
         "positioning": "定位",

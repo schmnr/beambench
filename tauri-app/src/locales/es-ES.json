@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Entrada {n} detectada ({polarity}). Guarde para aplicar.",
       "galvo_io_connect_to_detect": "Conéctese al láser galvo en reposo para detectar pines en directo.",
       "galvo_io_save": "Guardar ajustes de E/S",
-      "galvo_io_saved": "Ajustes de E/S guardados."
+      "galvo_io_saved": "Ajustes de E/S guardados.",
+      "galvo_rotary_overlap": "Solapamiento de franjas",
+      "galvo_rotary_overlap_hint": "0 mm para metal desnudo, 0,05–0,15 mm para disimular juntas en vasos recubiertos.",
+      "galvo_rotary_run_whole_shapes": "Marcar formas completas cuando sea posible",
+      "galvo_rotary_max_shape_size": "Tamaño máx. de forma completa",
+      "galvo_z_axis": "Eje Z motorizado",
+      "galvo_z_axis_enable": "Activar eje Z motorizado",
+      "galvo_z_axis_steps_per_mm": "Pasos por mm",
+      "galvo_z_axis_max_travel": "Recorrido máx. Z",
+      "galvo_z_axis_reverse": "Invertir sentido Z",
+      "galvo_z_axis_bsl_note": "El paso Z genérico BSL solo desciende (hacia el material), limitado a {max} mm por trabajo. Eleve el cabezal manualmente en la columna."
     },
     "machine_profile": {
       "title": "Perfiles de máquina",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Fuente láser desconocida en este perfil: {sources}. Actualiza las capas afectadas antes de empezar.",
         "visible_source_framing_toggle": "Encuadrar con {source}",
         "visible_source_framing_notice": "El encuadre usa {source} (guía visible). Al iniciar el trabajo se restaura la fuente configurada de cada capa.",
-        "visible_source_framing_ir_notice": "Las capas de grabado usan una fuente infrarroja invisible. El encuadre usa {source} (guía visible) y al iniciar el trabajo se restaura la fuente real de cada capa."
+        "visible_source_framing_ir_notice": "Las capas de grabado usan una fuente infrarroja invisible. El encuadre usa {source} (guía visible) y al iniciar el trabajo se restaura la fuente real de cada capa.",
+        "galvo_rotary_title": "Rotatorio Galvo",
+        "galvo_rotary_frame_centerline": "Enmarcar eje central",
+        "galvo_rotary_frame_centerline_hint": "Trazar la línea superior del rotatorio y la ventana de franja con el punto rojo",
+        "galvo_rotary_quick_test": "Giro de prueba",
+        "galvo_z_title": "Eje Z motorizado",
+        "galvo_z_up": "Subir Z",
+        "galvo_z_down": "Bajar Z",
+        "galvo_z_bsl_downward_only": "Solo desciende (máx. {max} mm). Eleve el cabezal manualmente en la columna."
       },
       "panel": {
         "positioning": "Posicionamiento",

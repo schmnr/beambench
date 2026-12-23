@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Oppdaget inngang {n} ({polarity}). Lagre for å ta i bruk.",
       "galvo_io_connect_to_detect": "Koble til galvolaseren i hvilemodus for å oppdage pinner direkte.",
       "galvo_io_save": "Lagre I/O-innstillinger",
-      "galvo_io_saved": "I/O-innstillinger lagret."
+      "galvo_io_saved": "I/O-innstillinger lagret.",
+      "galvo_rotary_overlap": "Strimmeloverlapp",
+      "galvo_rotary_overlap_hint": "0 mm for bart metall, 0,05–0,15 mm for å skjule skjøter på lakkerte krus.",
+      "galvo_rotary_run_whole_shapes": "Kjør hele former når det er mulig",
+      "galvo_rotary_max_shape_size": "Maks. størrelse på hel form",
+      "galvo_z_axis": "Motorisert Z-akse",
+      "galvo_z_axis_enable": "Aktiver motorisert Z-akse",
+      "galvo_z_axis_steps_per_mm": "Steg per mm",
+      "galvo_z_axis_max_travel": "Maks. Z-vandring",
+      "galvo_z_axis_reverse": "Snu Z-retning",
+      "galvo_z_axis_bsl_note": "Generisk BSL Z-steg beveger seg kun nedover (mot materialet), begrenset til {max} mm per jobb. Hev hodet manuelt på søylen."
     },
     "machine_profile": {
       "title": "Maskinprofiler",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Ukjent laserkilde i denne profilen: {sources}. Oppdater berørte lag før start.",
         "visible_source_framing_toggle": "Ramme inn med {source}",
         "visible_source_framing_notice": "Innramming bruker {source} (synlig guide). Start av jobben gjenoppretter hvert lags valgte kilde.",
-        "visible_source_framing_ir_notice": "Brennlag bruker en usynlig infrarød kilde. Innramming bruker {source} (synlig guide), og jobbstart gjenoppretter hvert lags virkelige kilde."
+        "visible_source_framing_ir_notice": "Brennlag bruker en usynlig infrarød kilde. Innramming bruker {source} (synlig guide), og jobbstart gjenoppretter hvert lags virkelige kilde.",
+        "galvo_rotary_title": "Galvo-rotasjon",
+        "galvo_rotary_frame_centerline": "Ramm inn senterlinje",
+        "galvo_rotary_frame_centerline_hint": "Følg rotasjonslinjen og strimmelvinduet med den røde prikken",
+        "galvo_rotary_quick_test": "Testrotasjon",
+        "galvo_z_title": "Motorisert Z-akse",
+        "galvo_z_up": "Hev Z",
+        "galvo_z_down": "Senk Z",
+        "galvo_z_bsl_downward_only": "Beveger seg kun nedover (maks. {max} mm). Hev hodet manuelt på søylen."
       },
       "panel": {
         "positioning": "Posisjonering",

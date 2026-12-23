@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Felismert bemenet: {n} ({polarity}). Mentse az alkalmazáshoz.",
       "galvo_io_connect_to_detect": "Csatlakozzon az üresjáratban lévő galvo lézerhez az élő lábfelismeréshez.",
       "galvo_io_save": "I/O beállítások mentése",
-      "galvo_io_saved": "I/O beállítások mentve."
+      "galvo_io_saved": "I/O beállítások mentve.",
+      "galvo_rotary_overlap": "Sávátfedés",
+      "galvo_rotary_overlap_hint": "0 mm csupasz fémhez, 0,05–0,15 mm a bevont poharak illesztéseinek eltüntetéséhez.",
+      "galvo_rotary_run_whole_shapes": "Egész alakzatok futtatása, ha lehetséges",
+      "galvo_rotary_max_shape_size": "Max. egész alakzatméret",
+      "galvo_z_axis": "Motoros Z-tengely",
+      "galvo_z_axis_enable": "Motoros Z-tengely engedélyezése",
+      "galvo_z_axis_steps_per_mm": "Lépés / mm",
+      "galvo_z_axis_max_travel": "Max. Z elmozdulás",
+      "galvo_z_axis_reverse": "Z irány megfordítása",
+      "galvo_z_axis_bsl_note": "Az általános BSL Z-léptetés csak lefelé (az anyag felé) mozog, feladatonként legfeljebb {max} mm-t. Emelje fel a fejet kézzel az oszlopon."
     },
     "machine_profile": {
       "title": "Gépprofilok",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Ismeretlen lézerforrás ebben a profilban: {sources}. Indítás előtt frissítse az érintett rétegeket.",
         "visible_source_framing_toggle": "Keretezés ezzel: {source}",
         "visible_source_framing_notice": "A keretezés a(z) {source} forrást használja (látható vezetőfény). A feladat indítása visszaállítja az egyes rétegek beállított forrását.",
-        "visible_source_framing_ir_notice": "A gravírozási rétegek láthatatlan infravörös forrást használnak. A keretezés a(z) {source} forrást használja (látható vezetőfény), és a feladat indítása visszaállítja az egyes rétegek valódi forrását."
+        "visible_source_framing_ir_notice": "A gravírozási rétegek láthatatlan infravörös forrást használnak. A keretezés a(z) {source} forrást használja (látható vezetőfény), és a feladat indítása visszaállítja az egyes rétegek valódi forrását.",
+        "galvo_rotary_title": "Galvo forgató",
+        "galvo_rotary_frame_centerline": "Középvonal keretezése",
+        "galvo_rotary_frame_centerline_hint": "A forgató tengelyvonalának és sávablakának kijelzése a piros ponttal",
+        "galvo_rotary_quick_test": "Tesztforgatás",
+        "galvo_z_title": "Motoros Z-tengely",
+        "galvo_z_up": "Z emelése",
+        "galvo_z_down": "Z süllyesztése",
+        "galvo_z_bsl_downward_only": "Csak lefelé mozog (max. {max} mm). Emelje fel a fejet kézzel az oszlopon."
       },
       "panel": {
         "positioning": "Elhelyezés",

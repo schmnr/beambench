@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Ingang {n} gedetecteerd ({polarity}). Sla op om toe te passen.",
       "galvo_io_connect_to_detect": "Verbind met de galvolaser in rust om pinnen live te detecteren.",
       "galvo_io_save": "I/O-instellingen opslaan",
-      "galvo_io_saved": "I/O-instellingen opgeslagen."
+      "galvo_io_saved": "I/O-instellingen opgeslagen.",
+      "galvo_rotary_overlap": "Strokenoverlap",
+      "galvo_rotary_overlap_hint": "0 mm voor blank metaal, 0,05–0,15 mm om naden op gecoate bekers te verbergen.",
+      "galvo_rotary_run_whole_shapes": "Hele vormen uitvoeren indien mogelijk",
+      "galvo_rotary_max_shape_size": "Max. grootte hele vorm",
+      "galvo_z_axis": "Gemotoriseerde Z-as",
+      "galvo_z_axis_enable": "Gemotoriseerde Z-as inschakelen",
+      "galvo_z_axis_steps_per_mm": "Stappen per mm",
+      "galvo_z_axis_max_travel": "Max. Z-verplaatsing",
+      "galvo_z_axis_reverse": "Z-richting omkeren",
+      "galvo_z_axis_bsl_note": "Generieke BSL Z-stappen bewegen alleen omlaag (naar het materiaal), begrensd op {max} mm per taak. Breng de kop handmatig omhoog op de kolom."
     },
     "machine_profile": {
       "title": "Machineprofielen",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Onbekende laserbron in dit profiel: {sources}. Werk de betrokken lagen bij voordat u start.",
         "visible_source_framing_toggle": "Kaderen met {source}",
         "visible_source_framing_notice": "Kaderen gebruikt {source} (zichtbare geleider). Het starten van een taak herstelt de ingestelde bron van elke laag.",
-        "visible_source_framing_ir_notice": "Graveerlagen gebruiken een onzichtbare infraroodbron. Kaderen gebruikt {source} (zichtbare geleider) en starten herstelt de echte bron van elke laag."
+        "visible_source_framing_ir_notice": "Graveerlagen gebruiken een onzichtbare infraroodbron. Kaderen gebruikt {source} (zichtbare geleider) en starten herstelt de echte bron van elke laag.",
+        "galvo_rotary_title": "Galvo-rotatie",
+        "galvo_rotary_frame_centerline": "Middellijn kaderen",
+        "galvo_rotary_frame_centerline_hint": "Volg de rotatie-as en het strookvenster met de rode stip",
+        "galvo_rotary_quick_test": "Testdraai",
+        "galvo_z_title": "Gemotoriseerde Z-as",
+        "galvo_z_up": "Z omhoog",
+        "galvo_z_down": "Z omlaag",
+        "galvo_z_bsl_downward_only": "Beweegt alleen omlaag (max. {max} mm). Breng de kop handmatig omhoog op de kolom."
       },
       "panel": {
         "positioning": "Positionering",

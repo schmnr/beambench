@@ -8,8 +8,8 @@ pub use bsl_artwork::{
     rehearse_configured_bsl_artwork, summarize_bsl_artwork_for_profile,
 };
 pub use bsl_frame::{
-    BslFramePlanner, BslFrameRehearsal, FrameShape, preview_bsl_frame, rehearse_bsl_frame,
-    update_bsl_frame,
+    BslFramePlanner, BslFrameRehearsal, FrameShape, preview_bsl_frame,
+    preview_bsl_rotary_centerline, rehearse_bsl_frame, update_bsl_frame,
 };
 pub(crate) use bsl_frame::{LiveFrame, bed_field_point, outline_preview, preview_bsl_frame_of};
 pub use bsl_job::{

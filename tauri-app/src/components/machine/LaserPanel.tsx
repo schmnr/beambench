@@ -38,6 +38,8 @@ import { focusCapabilities } from './focusCapabilities';
 import { BslFocusCard } from './BslFocusCard';
 import { BslLensField } from './BslLensField';
 import { CylinderCorrectionCard } from './CylinderCorrectionCard';
+import { GalvoRotaryQuickControl } from './GalvoRotaryQuickControl';
+import { GalvoZAxisCard } from './GalvoZAxisCard';
 import { RotaryQuickControl } from './RotaryQuickControl';
 import { BslWorkLight } from './BslWorkLight';
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
@@ -438,7 +440,7 @@ function LocalLaserPanel() {
     positioningReady;
   const canConfigureFrame = capabilities?.can_frame === true && canUseMotionControls;
   const showFrameControls =
-    isConnected && !isJobActive && ((!bslSession && !xtoolV2Session) || capabilities?.can_frame === true);
+    isConnected && !isJobActive && !(isGalvo && activeProfile?.rotary_enabled) && ((!bslSession && !xtoolV2Session) || capabilities?.can_frame === true);
   const canFrame = canConfigureFrame && positioningReady && !loading;
   const canPause = jobProgress?.state === 'running';
   const showResume = pauseAvailable && jobProgress?.state === 'paused';
@@ -786,6 +788,32 @@ function LocalLaserPanel() {
           />
         )}
 
+        {activeProfile && isGalvo && activeFeatures.galvoRotary && (
+          <GalvoRotaryQuickControl
+            profile={activeProfile}
+            displayUnit={displayUnit}
+            connected={isConnected && (bslSession || jczSession)}
+            ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
+            framing={bslSession ? useMachineStore.getState().bslFrame !== null : continuousFrame !== undefined}
+            disabled={placementLocked || loading}
+            onSaveProfile={(updated) => {
+              void saveProfile(updated);
+            }}
+            onFrameStarted={(progress) => {
+              if (progress) {
+                useMachineStore.setState({ jobProgress: progress });
+              }
+            }}
+            onStopFrame={async () => {
+              if (continuousFrame) {
+                await finishFraming(continuousFrame.id);
+              } else {
+                await emergencyStop(t('panels.machine.laser.framing_stopped'));
+              }
+            }}
+          />
+        )}
+
         {/* 3. Progress, then Start or Resume, then Pause and Stop (when connected) */}
         <GalvoCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
         {bslStatusOnly && isConnected && (
@@ -975,6 +1003,16 @@ function LocalLaserPanel() {
         {showCylinderCorrection && (
           <CylinderCorrectionCard project={project!} profile={activeProfile!} displayUnit={displayUnit}
             disabled={isJobActive || startInFlight} />
+        )}
+
+        {/* Generic motorized Z-axis strictly for JCZ and non-G3 BSL profiles (never Gweike G3). */}
+        {activeProfile?.galvo?.z_axis?.enabled && activeFeatures.genericGalvoZ && (
+          <GalvoZAxisCard
+            key={`${activeProfile.id}-${stopCount}`}
+            zAxis={activeProfile.galvo.z_axis}
+            downwardOnly={activeFeatures.bsl}
+            ready={isConnected && (bslSession || jczSession) && effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
+          />
         )}
 
         {/* The galvo controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}

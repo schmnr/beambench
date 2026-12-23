@@ -1135,6 +1135,7 @@ fn install(
         galvo.pointer_scale_x_pct = saved.pointer_scale_x_pct;
         galvo.pointer_scale_y_pct = saved.pointer_scale_y_pct;
         galvo.mirror_distance_mm = saved.mirror_distance_mm;
+        galvo.z_axis = saved.z_axis;
         galvo.timing = saved.timing;
         if saved.cover_input_bit == galvo.cover_input_bit
             && saved.cover_alarm_high == galvo.cover_alarm_high

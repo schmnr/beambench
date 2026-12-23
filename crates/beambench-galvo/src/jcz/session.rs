@@ -893,6 +893,81 @@ impl<Io: JczUsbIo> JczSession<Io> {
         Ok(true)
     }
 
+    /// Start a relative motorized Z-axis move on the JCZ extra axis. Sends
+    /// `EnableZ`, `SetAxisMotionParam`, `SetAxisOriginParam`, and `MoveAxisTo`
+    /// with sign-magnitude position encoding. Poll [`Self::advance_axis_move`]
+    /// (or [`Self::advance_rotary_turn`]) until it returns `Ok(true)`, or call
+    /// [`Self::stop`] to abort.
+    pub fn start_z_move(
+        &mut self,
+        relative_steps: i64,
+        steps_per_mm: f64,
+    ) -> Result<bool, JczError> {
+        if self.phase != JczPhase::Ready {
+            return Err(JczError::InvalidPhase {
+                action: "move the Z axis",
+                phase: self.phase,
+            });
+        }
+        if self.axis_turn.is_some() {
+            return Err(JczError::Rotary(
+                "An extra-axis move is already in progress.".into(),
+            ));
+        }
+        if !(steps_per_mm.is_finite() && steps_per_mm > 0.0) {
+            return Err(JczError::Rotary(
+                "Invalid Z-axis steps-per-mm setting.".into(),
+            ));
+        }
+        if relative_steps == 0 {
+            return Ok(false);
+        }
+        if !self.axis_initialized {
+            self.axis_initialized = true;
+            let reply = self.single(SingleCommand::GetAxisPos, &[]).ok().flatten();
+            self.axis_position = initial_axis_position(reply, self.axis_position);
+        }
+        let target = self
+            .axis_position
+            .checked_add(relative_steps)
+            .ok_or_else(|| {
+                JczError::Rotary("The Z axis move exceeds the JCZ controller step limit.".into())
+            })?;
+        let [lo, hi] = super::rotary::encode_axis_position(target).map_err(JczError::Rotary)?;
+        let top = (steps_per_mm * 5.0).round().clamp(200.0, 10_000.0) as u16;
+        let start = crate::bsl::rotary::rotary_start(top);
+        let commands: [(SingleCommand, [u16; 5]); 4] = [
+            (SingleCommand::EnableZ, [0; 5]),
+            (SingleCommand::SetAxisMotionParam, [start, top, 0, 0, 0]),
+            (
+                SingleCommand::SetAxisOriginParam,
+                [super::rotary::AXIS_ACCEL_TIME, 0, 0, 0, 0],
+            ),
+            (SingleCommand::MoveAxisTo, [lo, hi, 0, 0, 0]),
+        ];
+        for (command, args) in commands {
+            if let Err(error) = self.single(command, &args) {
+                self.fail_safe(error.recovery_reason());
+                return Err(error);
+            }
+        }
+        self.axis_position = target;
+        let secs = relative_steps.unsigned_abs() as f64 / f64::from(top);
+        self.axis_turn = Some(AxisTurn {
+            started: Instant::now(),
+            timeout: Duration::from_secs_f64(5.0 + secs * 3.0),
+            seen_moving: false,
+        });
+        Ok(true)
+    }
+
+    /// Poll `STATUS_AXIS` (`0x0040`) once for an active rotary or Z-axis move.
+    /// Returns `Ok(true)` once the move has finished (or none is active), and
+    /// `Ok(false)` while the axis is still moving.
+    pub fn advance_axis_move(&mut self) -> Result<bool, JczError> {
+        self.advance_rotary_turn()
+    }
+
     /// Poll `STATUS_AXIS` (`0x0040`) once for an active rotary turn. Returns
     /// `Ok(true)` once the turn has finished (or none is active), and
     /// `Ok(false)` while the axis is still moving.
@@ -1978,6 +2053,9 @@ mod tests {
             field_width_mm: 100.0,
             field_height_mm: 100.0,
             strip_width_mm: 10.0,
+            overlap_mm: 0.0,
+            run_whole_shapes: false,
+            max_shape_size_mm: 0.0,
             front_to_back: false,
             steps_per_rotation: 3200.0,
             surface_per_rotation_mm: 100.0,

@@ -1581,7 +1581,17 @@
       "galvo_io_detected": "Entrée {n} détectée ({polarity}). Enregistrez pour appliquer.",
       "galvo_io_connect_to_detect": "Connectez-vous au laser galvo au repos pour détecter les broches en direct.",
       "galvo_io_save": "Enregistrer les réglages E/S",
-      "galvo_io_saved": "Réglages E/S enregistrés."
+      "galvo_io_saved": "Réglages E/S enregistrés.",
+      "galvo_rotary_overlap": "Chevauchement des bandes",
+      "galvo_rotary_overlap_hint": "0 mm pour le métal nu, 0,05–0,15 mm pour masquer les raccords sur gobelets revêtus.",
+      "galvo_rotary_run_whole_shapes": "Marquer les formes entières si possible",
+      "galvo_rotary_max_shape_size": "Taille max. de forme entière",
+      "galvo_z_axis": "Axe Z motorisé",
+      "galvo_z_axis_enable": "Activer l’axe Z motorisé",
+      "galvo_z_axis_steps_per_mm": "Pas par mm",
+      "galvo_z_axis_max_travel": "Course Z maximale",
+      "galvo_z_axis_reverse": "Inverser le sens Z",
+      "galvo_z_axis_bsl_note": "Le pas-à-pas Z générique BSL descend uniquement (vers la matière), plafonné à {max} mm par tâche. Remontez la tête manuellement sur la colonne."
     },
     "machine_profile": {
       "title": "Profils de machines",
@@ -3530,7 +3540,15 @@
         "gcode_source_unknown_notice": "Source laser inconnue sur ce profil : {sources}. Mettez à jour les calques concernés avant de démarrer.",
         "visible_source_framing_toggle": "Cadrer avec {source}",
         "visible_source_framing_notice": "Le cadrage utilise {source} (guide visible). Le démarrage de la tâche rétablit la source configurée de chaque calque.",
-        "visible_source_framing_ir_notice": "Les calques de gravure utilisent une source infrarouge invisible. Le cadrage utilise {source} (guide visible) et le démarrage rétablit la source réelle de chaque calque."
+        "visible_source_framing_ir_notice": "Les calques de gravure utilisent une source infrarouge invisible. Le cadrage utilise {source} (guide visible) et le démarrage rétablit la source réelle de chaque calque.",
+        "galvo_rotary_title": "Rotatif Galvo",
+        "galvo_rotary_frame_centerline": "Cadrer l’axe central",
+        "galvo_rotary_frame_centerline_hint": "Tracer la ligne de crête rotative et la fenêtre de bande avec le point rouge",
+        "galvo_rotary_quick_test": "Test rotation",
+        "galvo_z_title": "Axe Z motorisé",
+        "galvo_z_up": "Monter Z",
+        "galvo_z_down": "Descendre Z",
+        "galvo_z_bsl_downward_only": "Descend uniquement (max {max} mm). Remontez la tête manuellement sur la colonne."
       },
       "panel": {
         "positioning": "Positionnement",

@@ -332,6 +332,14 @@ export const machineService = {
     return invoke<boolean>('galvo_rotary_turn', { steps, stepsPerRotation });
   },
 
+  async frameGalvoRotaryCenterline() {
+    return invoke<JobProgress | null>('frame_galvo_rotary_centerline');
+  },
+
+  async moveGalvoZAxis(deltaMm: number) {
+    return invoke<{ offset_mm: number | null; completed: boolean }>('move_galvo_z_axis', { deltaMm });
+  },
+
   async gcodeRotaryTestTurn(
     direction: 1 | -1,
     options?: {

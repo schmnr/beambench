@@ -11965,6 +11965,10 @@ pub fn save_profile(
             galvo_rotary_steps_per_rotation: profile.galvo_rotary_steps_per_rotation,
             galvo_rotary_strip_width_mm: profile.galvo_rotary_strip_width_mm,
             galvo_rotary_front_to_back: profile.galvo_rotary_front_to_back,
+            galvo_rotary_overlap_mm: profile.galvo_rotary_overlap_mm,
+            galvo_rotary_run_whole_shapes: profile.galvo_rotary_run_whole_shapes,
+            galvo_rotary_max_shape_size_mm: profile.galvo_rotary_max_shape_size_mm,
+            galvo_z_axis: profile.galvo.as_ref().map(|g| g.z_axis),
             gcode_sources: profile.gcode_sources,
         },
     )
@@ -12041,6 +12045,257 @@ pub fn galvo_rotary_turn(
     };
     jcz.turn_rotary(steps, spr, &cancelled)
         .map_err(ServiceError::machine)
+}
+
+/// Result of a manual generic galvo Z-axis jog (`move_galvo_z_axis`).
+#[derive(Debug, Clone, Serialize)]
+pub struct GalvoZMoveResult {
+    /// Cumulative Z offset from session start in millimetres (`+` up, `-` down).
+    /// `None` on non-G3 BSL controllers where `03 a0` is open-loop downward-only.
+    pub offset_mm: Option<f64>,
+    /// True when the move completed; false if interrupted by Stop.
+    pub completed: bool,
+}
+
+/// Manually jog a generic galvo motorized Z-axis (JCZ LMC or non-G3 BSL) by
+/// `delta_mm` millimetres (`+` = up/away from material, `-` = down/closer).
+/// Refuses Gweike G3 profiles (which use calibrated focus lift), refuses when
+/// rotary mode is active, enforces `max_travel_mm`, and enforces downward-only
+/// + `MAX_DOWN_MM = 20.0` on non-G3 BSL boards.
+pub fn move_galvo_z_axis(
+    ctx: &ServiceContext,
+    delta_mm: f64,
+    generation: u64,
+    epoch: u64,
+) -> ServiceResult<GalvoZMoveResult> {
+    if !delta_mm.is_finite() || delta_mm == 0.0 {
+        return Err(ServiceError::invalid_input(
+            "Z-axis jog distance must be a non-zero finite number.",
+        ));
+    }
+    let profile = active_profile(ctx)?;
+    if profile.rotary_enabled {
+        return Err(ServiceError::invalid_state(
+            "Disable rotary mode before moving the galvo Z axis.",
+        ));
+    }
+    if profile.focus_step_pulses_per_mm().is_some() {
+        return Err(ServiceError::invalid_state(
+            "Use the calibrated G3 focus lift controls on this machine.",
+        ));
+    }
+    if !profile.is_generic_galvo_z_profile() {
+        return Err(ServiceError::invalid_state(
+            "Generic galvo Z-axis control is available only on JCZ and non-G3 BSL galvo profiles.",
+        ));
+    }
+    let galvo = profile
+        .galvo
+        .as_ref()
+        .ok_or_else(|| ServiceError::invalid_state("Missing galvo settings on active profile."))?;
+    if !galvo.z_axis.enabled {
+        return Err(ServiceError::invalid_state(
+            "Enable the motorized Z-axis in Device Settings before jogging Z.",
+        ));
+    }
+    galvo
+        .z_axis
+        .validate()
+        .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+
+    let is_bsl = {
+        let session = ctx.session.try_lock().map_err(|_| {
+            ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
+        })?;
+        match session.as_ref() {
+            Some(MachineSessionHandle::Bsl(_)) => true,
+            Some(MachineSessionHandle::Jcz(_)) => false,
+            _ => {
+                return Err(ServiceError::invalid_state(
+                    "Connect to a JCZ or BSL galvo laser before moving its Z axis.",
+                ));
+            }
+        }
+    };
+    if is_bsl {
+        if delta_mm > 0.0 {
+            return Err(ServiceError::invalid_input(
+                "Generic BSL Z-stepping supports downward moves only (toward the material). Raise the head manually on the column.",
+            ));
+        }
+        let down_mm = -delta_mm;
+        beambench_galvo::bsl::z_axis::validate_downward_z_step(
+            0.0,
+            down_mm,
+            galvo.z_axis.max_travel_mm,
+        )
+        .map_err(ServiceError::invalid_input)?;
+        let completed =
+            crate::bsl_runtime::step_generic_z(ctx, down_mm, &galvo.z_axis, generation, epoch)?;
+        return Ok(GalvoZMoveResult {
+            offset_mm: None,
+            completed,
+        });
+    }
+
+    let job = ctx
+        .job
+        .try_lock()
+        .map_err(|_| ServiceError::busy("The laser is busy."))?;
+    if job.is_some()
+        || ctx.session_epoch.load(Ordering::Acquire) != epoch
+        || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    {
+        return Err(ServiceError::invalid_state(
+            "The laser is busy or its connection changed.",
+        ));
+    }
+    let mut handle = ctx.session.try_lock().map_err(|_| {
+        ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
+    })?;
+    let Some(MachineSessionHandle::Jcz(jcz)) = handle.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Connect to a JCZ or BSL galvo laser before moving its Z axis.",
+        ));
+    };
+    jcz.sync_z_axis_config(galvo.z_axis);
+    let cancelled = || {
+        ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+            || ctx.session_epoch.load(Ordering::Acquire) != epoch
+    };
+    let offset_mm = jcz
+        .move_z_axis(delta_mm, &cancelled)
+        .map_err(ServiceError::machine)?;
+    Ok(GalvoZMoveResult {
+        offset_mm: Some(offset_mm),
+        completed: true,
+    })
+}
+
+/// Trace the rotary apex centerline and active strip window with the red dot
+/// on a connected BSL or JCZ galvo machine while `rotary_enabled` is true.
+pub fn frame_galvo_rotary_centerline(
+    ctx: &ServiceContext,
+    estop_generation: u64,
+) -> ServiceResult<Option<JobProgress>> {
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    let profile = active_profile(ctx)?;
+    if !profile.rotary_enabled {
+        return Err(ServiceError::invalid_state(
+            "Enable rotary mode before framing the rotary centerline.",
+        ));
+    }
+    let settings = profile
+        .galvo
+        .as_ref()
+        .ok_or_else(|| ServiceError::invalid_state("Active profile has no galvo settings."))?;
+    let rotary_cfg = beambench_galvo::GalvoRotaryConfig::from_profile(&profile, settings)
+        .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+
+    // Use the open project's artwork span along the non-rotary axis when
+    // available; fall back to the central 80% of the field otherwise.
+    let artwork_span = ctx
+        .project
+        .try_lock()
+        .ok()
+        .and_then(|proj| proj.as_ref().and_then(calculate_job_origin_bounds))
+        .map(|b| {
+            if rotary_cfg.front_to_back {
+                (b.min.y, b.max.y)
+            } else {
+                (b.min.x, b.max.x)
+            }
+        });
+    let points = beambench_galvo::rotary_centerline_frame_points(&rotary_cfg, artwork_span);
+
+    let is_bsl = {
+        let session = ctx.session.try_lock().map_err(|_| {
+            ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
+        })?;
+        match session.as_ref() {
+            Some(MachineSessionHandle::Bsl(_)) => true,
+            Some(MachineSessionHandle::Jcz(_)) => false,
+            _ => {
+                return Err(ServiceError::invalid_state(
+                    "Rotary centerline framing requires a connected BSL or JCZ galvo laser.",
+                ));
+            }
+        }
+    };
+    if is_bsl {
+        crate::ops::planning::preview_bsl_rotary_centerline(
+            ctx,
+            &profile,
+            settings,
+            &points,
+            estop_generation,
+        )?;
+        return Ok(None);
+    }
+
+    let sleep = crate::power::SleepGuard::acquire();
+    let job_lock = lock_job_unless_macro(ctx)?;
+    if ctx.shutting_down.load(Ordering::Acquire) {
+        return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
+    }
+    if job_lock.is_some() {
+        return Err(ServiceError::conflict(
+            "A job is already active. Cancel or wait for it to finish.",
+        ));
+    }
+    let bounds = points
+        .iter()
+        .map(|&p| Bounds::new(p, p))
+        .reduce(|a, b| a.union(&b))
+        .unwrap_or_else(|| {
+            Bounds::new(
+                Point2D::new(0.0, 0.0),
+                Point2D::new(settings.field_width_mm, settings.field_height_mm),
+            )
+        });
+    let frame_plan = ExecutionPlan {
+        id: uuid::Uuid::new_v4(),
+        project_id: uuid::Uuid::nil(),
+        revision_hash: "galvo-rotary-centerline".to_string(),
+        created_at: chrono::Utc::now(),
+        bounds,
+        total_distance_mm: 0.0,
+        estimated_duration_secs: 0.25,
+        segments: vec![beambench_planner::PlanSegment::Frame {
+            path: points,
+            power_percent: 0.0,
+            speed_mm_min: 6000.0,
+        }],
+        layer_order: Vec::new(),
+        warnings: Vec::new(),
+        failed_entries: Vec::new(),
+    };
+    let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    let Some(MachineSessionHandle::Jcz(jcz)) = session_lock.as_ref() else {
+        return Err(ServiceError::invalid_state(
+            "Rotary centerline framing requires a connected BSL or JCZ galvo laser.",
+        ));
+    };
+    let prepared = PreparedFrame::Jcz(Box::new(
+        build_jcz_frame_job(&jcz.job_inputs(), &frame_plan, None)
+            .map_err(ServiceError::invalid_state)?,
+    ));
+    let progress = finish_frame_start(
+        ctx,
+        prepared,
+        session_lock,
+        job_lock,
+        sleep,
+        estop_generation,
+        FrameStartOptions {
+            repeat: true,
+            relative_fingerprint: None,
+            bounds,
+        },
+    )?;
+    Ok(Some(progress))
 }
 
 /// Perform a laser-off 1-rotation (`+360°` / `-360°`) test turn on the
