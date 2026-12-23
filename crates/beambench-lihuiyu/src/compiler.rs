@@ -418,6 +418,8 @@ struct JobBuilder {
     position: NativePoint,
     x_positive: bool,
     y_positive: bool,
+    /// Axis currently selected by the last B/T, R/L or M command.
+    active_direction: u8,
     beam_on: bool,
     uses_beam: bool,
     bounds: Option<NativeBounds>,
@@ -432,6 +434,7 @@ impl JobBuilder {
             position,
             x_positive: true,
             y_positive: false,
+            active_direction: b'B',
             beam_on: false,
             uses_beam: false,
             bounds: None,
@@ -460,11 +463,12 @@ impl JobBuilder {
         self.bytes.push(b'N');
         if horizontal_major {
             self.bytes.push(y_direction(self.y_positive));
-            self.bytes.push(x_direction(self.x_positive));
+            self.active_direction = x_direction(self.x_positive);
         } else {
             self.bytes.push(x_direction(self.x_positive));
-            self.bytes.push(y_direction(self.y_positive));
+            self.active_direction = y_direction(self.y_positive);
         }
+        self.bytes.push(self.active_direction);
         self.bytes.extend_from_slice(b"S1E");
         self.beam_on = false;
         Ok(())
@@ -616,15 +620,26 @@ impl JobBuilder {
         if self.motion_commands > self.max_motion_commands {
             return Err(LihuiyuCompilationError::MotionLimit);
         }
-        if step_x != 0 && self.x_positive != (step_x > 0) {
+        // Changing from X to Y (or leaving a diagonal) needs an axis
+        // command even when the motor's previously selected sign matches.
+        if step_x != 0
+            && (self.x_positive != (step_x > 0)
+                || (step_y == 0 && self.active_direction != x_direction(step_x > 0)))
+        {
             self.x_positive = step_x > 0;
-            self.bytes.push(x_direction(self.x_positive));
+            self.active_direction = x_direction(self.x_positive);
+            self.bytes.push(self.active_direction);
         }
-        if step_y != 0 && self.y_positive != (step_y > 0) {
+        if step_y != 0
+            && (self.y_positive != (step_y > 0)
+                || (step_x == 0 && self.active_direction != y_direction(step_y > 0)))
+        {
             self.y_positive = step_y > 0;
-            self.bytes.push(y_direction(self.y_positive));
+            self.active_direction = y_direction(self.y_positive);
+            self.bytes.push(self.active_direction);
         }
         if step_x != 0 && step_y != 0 {
+            self.active_direction = b'M';
             self.bytes.push(b'M');
         }
         if self.beam_on != beam_on {
@@ -1077,6 +1092,20 @@ mod tests {
         assert!(job.summary.uses_beam);
         assert!(job.summary.hardware_set_power);
         assert_eq!(job.bounds_steps, [787, 787, 1181, 1181]);
+    }
+
+    #[test]
+    fn changing_axes_reselects_the_motor_even_if_its_sign_is_unchanged() {
+        let start = NativePoint { x: 10, y: 10 };
+        let mut builder = JobBuilder::new(start, 100);
+        builder.begin_program(start, 15., Some((1, 0))).unwrap();
+        let header = builder.bytes.len();
+        for (dx, dy) in [(1, 0), (0, -1), (1, 0), (1, -1), (0, -1)] {
+            builder.emit_step_run(dx, dy, 2, true).unwrap();
+        }
+        // The preamble selected B (right). Distances continue on that axis
+        // until L (up), B, M (diagonal) or another axis command is sent.
+        assert_eq!(&builder.bytes[header..], b"DbLbBbMbLb");
     }
 
     #[test]

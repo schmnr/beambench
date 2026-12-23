@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Lihuiyu M2 and M3 Nano jobs now select the correct motor when switching
+  axes between raster rows, at corners and after diagonal moves.
+
 - Manual fire keeps stop requests tied to the original hold. A delayed
   laser-off retry can no longer clear the stop protection for a new hold.
   Closing the app blocks new holds. If shutdown fails, the app keeps
