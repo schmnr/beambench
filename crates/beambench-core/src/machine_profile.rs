@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::custom_gcode::CustomGcodeDialect;
 use crate::galvo::GalvoProfileSettings;
 use crate::quality_test::QualityTestSettings;
 use crate::workspace::WorkspaceOrigin;
@@ -512,6 +513,9 @@ pub struct MachineProfile {
     /// Selectable laser sources on a multi-source G-code machine (empty on single-source machines).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gcode_sources: Vec<GcodeLaserSource>,
+    /// Optional custom G-code template dialect (Safe Template Mode).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_gcode_dialect: Option<CustomGcodeDialect>,
 }
 
 impl Default for MachineProfile {
@@ -597,6 +601,7 @@ impl Default for MachineProfile {
             xtool_v2_credentials: None,
             xtool_v2_focus_v_mm: None,
             gcode_sources: Vec::new(),
+            custom_gcode_dialect: None,
         }
     }
 }

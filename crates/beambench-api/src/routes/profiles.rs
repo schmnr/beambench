@@ -52,6 +52,12 @@ fn present_ruida_magic_key<'de, D: serde::Deserializer<'de>>(
     Option::deserialize(deserializer).map(Some)
 }
 
+fn present_custom_gcode_dialect<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<beambench_core::CustomGcodeDialect>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SaveProfileRequest {
@@ -169,6 +175,8 @@ struct SaveProfileRequest {
     galvo_z_axis: Option<beambench_core::galvo::GalvoZAxisConfig>,
     #[serde(default)]
     gcode_sources: Option<Vec<beambench_core::GcodeLaserSource>>,
+    #[serde(default, deserialize_with = "present_custom_gcode_dialect")]
+    custom_gcode_dialect: Option<Option<beambench_core::CustomGcodeDialect>>,
 }
 
 #[derive(Deserialize)]
@@ -358,6 +366,7 @@ fn create_save_input(
             .unwrap_or(defaults.galvo_rotary_max_shape_size_mm),
         galvo_z_axis: body.galvo_z_axis,
         gcode_sources: body.gcode_sources.unwrap_or(defaults.gcode_sources),
+        custom_gcode_dialect: body.custom_gcode_dialect.flatten(),
     })
 }
 
@@ -505,6 +514,9 @@ fn merge_save_input(
             .unwrap_or(existing.galvo_rotary_max_shape_size_mm),
         galvo_z_axis: body.galvo_z_axis,
         gcode_sources: body.gcode_sources.unwrap_or(existing.gcode_sources),
+        custom_gcode_dialect: body
+            .custom_gcode_dialect
+            .unwrap_or(existing.custom_gcode_dialect),
     }
 }
 

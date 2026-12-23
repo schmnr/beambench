@@ -3,7 +3,8 @@
 use crate::error::GrblError;
 use beambench_common::geometry::Point2D;
 use beambench_core::{
-    FinishPosition, FocusTestZMode, GcodeLaserSource, LayerPowerMode, RotaryAxis, TransferMode,
+    CustomGcodeDialect, FinishPosition, FocusTestZMode, GcodeLaserSource, LayerPowerMode,
+    RotaryAxis, TransferMode,
 };
 use beambench_planner::{
     ExecutionPlan, PlanSegment, PowerMode, ScanAxis, ScanDirection, Scanline, z_offset_command,
@@ -106,6 +107,9 @@ pub struct GcodeConfig {
     /// (e.g. visible 450 nm diode when burn layers use invisible IR).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame_gcode_source_id: Option<String>,
+    /// Optional custom G-code template dialect (Safe Template Mode).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_dialect: Option<CustomGcodeDialect>,
 }
 
 /// Runtime values needed to map a 2D surface plan onto a rotary controller
@@ -174,6 +178,7 @@ impl Default for GcodeConfig {
             gcode_sources: Vec::new(),
             gcode_source_cut_entry_ids: Vec::new(),
             frame_gcode_source_id: None,
+            custom_dialect: None,
         }
     }
 }
@@ -558,6 +563,11 @@ pub fn generate_gcode_indexed_to(
     config: &GcodeConfig,
     write: &mut dyn FnMut(String) -> Result<(), GrblError>,
 ) -> Result<GcodeIndex, GrblError> {
+    if let Some(dialect) = config.custom_dialect.as_ref().filter(|d| d.enabled) {
+        return crate::custom_dialect::generate_custom_dialect_indexed_to(
+            plan, config, dialect, write,
+        );
+    }
     validate_rotary_config(config)?;
     let resolved_sources = validate_and_resolve_gcode_sources(plan, config)?;
     let mut frame_feed: Option<f64> = None;

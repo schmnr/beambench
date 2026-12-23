@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added **Custom G-Code Dialect (Safe Template Mode)** for G-code machine
+  profiles, allowing owners of uncommon G-code controllers to customize output
+  templates (`job_header`, `job_footer`, `laser_on`, mandatory `laser_off`,
+  `rapid_move`, `linear_move`, `dwell`, `air_on`, `air_off`) with starter
+  presets for GRBL, Marlin, and Smoothieware, fail-closed placeholder and
+  control-character validation, guaranteed `laser_off` boundaries before rapids,
+  at layer switches, and during shutdown, a live ~10-line sample G-code preview,
+  Export-Only protection by default, and explicit opt-in synchronous
+  acknowledged-line live streaming.
 - Added **Pin-Point Positioning** (**Laser Tools → Pin-Point Positioning...**,
   available on all gantry and galvo profiles): capture 2 opposite corners
   (Rectangle) or 3–24 vertices (Polygon) from the connected laser's live head

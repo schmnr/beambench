@@ -3,6 +3,7 @@
 
 pub mod adapter;
 pub mod commands;
+pub mod custom_dialect;
 pub mod error;
 pub mod gcode;
 pub mod identity;
@@ -22,6 +23,10 @@ pub use beambench_common::{
     GrblFamilyDialect, GrblFamilyIdentity, GrblFamilyIdentityEvidence, GrblFamilyIdentityStatus,
 };
 pub use commands::firmware_requires_g91_jog_fallback;
+pub use custom_dialect::{
+    CustomGcodePreview, TemplateValues, generate_custom_dialect_indexed_to,
+    preview_custom_gcode_dialect, render_template_lines,
+};
 pub use error::GrblError;
 pub use gcode::{
     GcodeConfig, GcodeIndex, RestartKind, RestartPoint, RotaryGcodeConfig, generate_gcode,

@@ -11,6 +11,8 @@ import type {
   PreflightReport,
   JobProgress,
   MachineProfile,
+  CustomGcodeDialect,
+  CustomGcodePreview,
   MachineProfilePreset,
   ProfileFieldDiff,
   ApplyPresetResult,
@@ -612,6 +614,16 @@ export const machineService = {
 
   async saveMachineProfile(profile: MachineProfile): Promise<MachineProfile> {
     return invoke<MachineProfile>('save_machine_profile', { profile });
+  },
+
+  async previewCustomGcodeDialect(
+    dialect: CustomGcodeDialect,
+    sValueMax?: number,
+  ): Promise<CustomGcodePreview> {
+    return invoke<CustomGcodePreview>('preview_custom_gcode_dialect', {
+      dialect,
+      sValueMax,
+    });
   },
 
   async pickMachineProfileImportPath(): Promise<string | null> {

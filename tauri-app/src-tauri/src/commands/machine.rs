@@ -1206,9 +1206,18 @@ pub fn save_machine_profile(
             galvo_rotary_max_shape_size_mm: profile.galvo_rotary_max_shape_size_mm,
             galvo_z_axis: profile.galvo.as_ref().map(|g| g.z_axis),
             gcode_sources: profile.gcode_sources,
+            custom_gcode_dialect: profile.custom_gcode_dialect,
         },
     )
     .map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn preview_custom_gcode_dialect(
+    dialect: beambench_core::CustomGcodeDialect,
+    s_value_max: Option<u32>,
+) -> beambench_grbl::CustomGcodePreview {
+    beambench_grbl::preview_custom_gcode_dialect(&dialect, s_value_max.unwrap_or(1000))
 }
 
 #[tauri::command]

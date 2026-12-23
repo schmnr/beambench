@@ -881,6 +881,30 @@ export interface GcodeLaserSource {
   power_scale_max?: number | null;
 }
 
+export type CustomGcodeBaseFlavor = 'grbl' | 'marlin' | 'smoothieware';
+
+/** Safe template-based G-code dialect configuration for uncommon G-code controllers. */
+export interface CustomGcodeDialect {
+  enabled: boolean;
+  base_flavor: CustomGcodeBaseFlavor;
+  job_header: string;
+  job_footer: string;
+  laser_on: string;
+  laser_off: string;
+  rapid_move: string;
+  linear_move: string;
+  dwell: string;
+  air_on: string;
+  air_off: string;
+  allow_live_streaming: boolean;
+}
+
+export interface CustomGcodePreview {
+  valid: boolean;
+  lines: string[];
+  errors: string[];
+}
+
 export interface ScanningOffsetEntry {
   speed_mm_min: number;
   offset_mm: number;
@@ -1065,6 +1089,8 @@ export interface MachineProfile {
   xtool_v2_focus_v_mm?: number | null;
   /** Selectable laser sources on a multi-source G-code machine (absent/empty on single-source machines). */
   gcode_sources?: GcodeLaserSource[];
+  /** Optional custom G-code template dialect (Safe Template Mode). */
+  custom_gcode_dialect?: CustomGcodeDialect | null;
 }
 
 export interface XToolV2MeasureResult {

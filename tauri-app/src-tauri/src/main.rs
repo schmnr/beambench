@@ -751,6 +751,7 @@ fn main() {
             commands::machine::finish_framing,
             commands::machine::get_machine_profiles,
             commands::machine::save_machine_profile,
+            commands::machine::preview_custom_gcode_dialect,
             commands::machine::export_machine_profile,
             commands::machine::import_machine_profile,
             commands::machine::preview_device_file_import,

@@ -42,6 +42,9 @@ export function cloneProfile(profile: MachineProfile): MachineProfile {
     ...(profile.gcode_sources
       ? { gcode_sources: profile.gcode_sources.map((source) => ({ ...source })) }
       : {}),
+    ...(profile.custom_gcode_dialect
+      ? { custom_gcode_dialect: { ...profile.custom_gcode_dialect } }
+      : {}),
   };
 }
 
@@ -150,6 +153,7 @@ export function sameProfileSnapshot(draft: MachineProfile, saved?: MachineProfil
     grbl_jog_mode: jogA,
     ruida_table_axis: tableAxisA,
     ruida_magic_key: magicKeyA,
+    custom_gcode_dialect: customDialectA,
     ...draftFields
   } = draft;
   const {
@@ -158,6 +162,7 @@ export function sameProfileSnapshot(draft: MachineProfile, saved?: MachineProfil
     grbl_jog_mode: jogB,
     ruida_table_axis: tableAxisB,
     ruida_magic_key: magicKeyB,
+    custom_gcode_dialect: customDialectB,
     ...savedFields
   } = saved;
   return (
@@ -166,6 +171,7 @@ export function sameProfileSnapshot(draft: MachineProfile, saved?: MachineProfil
     (jogA ?? 'auto') === (jogB ?? 'auto') &&
     (tableAxisA ?? 'disabled') === (tableAxisB ?? 'disabled') &&
     normalizedRuidaMagicKey(magicKeyA) === normalizedRuidaMagicKey(magicKeyB) &&
+    JSON.stringify(customDialectA ?? null) === JSON.stringify(customDialectB ?? null) &&
     JSON.stringify(draftFields) === JSON.stringify(savedFields)
   );
 }

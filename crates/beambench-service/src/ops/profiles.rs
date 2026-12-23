@@ -11,10 +11,11 @@ use beambench_core::import_lbdev::{
     DeviceFileImportReport, MAX_DEVICE_FILE_BYTES, MAX_DEVICES_PER_IMPORT, parse_device_file_bytes,
 };
 use beambench_core::{
-    GcodeLaserSource, GcodeSourceKind, GrblJogMode, MachineConnectionPreference, MachineProfile,
-    MachineProfileId, MarlinLaserCommandMode, QualityTestSettings, RotaryAxis, RotaryType,
-    RuidaRotaryAxis, RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode,
-    TransferMode, ZAxisMode, is_valid_ruida_magic_key,
+    CustomGcodeDialect, GcodeLaserSource, GcodeSourceKind, GrblJogMode,
+    MachineConnectionPreference, MachineProfile, MachineProfileId, MarlinLaserCommandMode,
+    QualityTestSettings, RotaryAxis, RotaryType, RuidaRotaryAxis, RuidaTableAxis,
+    SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode, ZAxisMode,
+    is_valid_ruida_magic_key,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,7 @@ pub struct SaveProfileInput {
     pub galvo_rotary_max_shape_size_mm: f64,
     pub galvo_z_axis: Option<beambench_core::galvo::GalvoZAxisConfig>,
     pub gcode_sources: Vec<GcodeLaserSource>,
+    pub custom_gcode_dialect: Option<CustomGcodeDialect>,
 }
 
 #[derive(Debug, Clone)]
@@ -534,6 +536,20 @@ fn validate_profile(profile: &MachineProfile) -> ServiceResult<()> {
         if source.power_scale_max == Some(0) {
             return Err(ServiceError::invalid_input(format!(
                 "Machine profile G-code laser source '{id}' power_scale_max must be greater than zero"
+            )));
+        }
+    }
+
+    if let Some(dialect) = &profile.custom_gcode_dialect {
+        let validation = if dialect.enabled {
+            dialect.validate()
+        } else {
+            dialect.validate_structural_safety()
+        };
+        if let Err(errors) = validation {
+            return Err(ServiceError::invalid_input(format!(
+                "Machine profile Custom G-Code Dialect is invalid: {}",
+                errors.join("; ")
             )));
         }
     }
@@ -5619,6 +5635,7 @@ pub fn save_profile(
         xtool_v2_credentials: None,
         xtool_v2_focus_v_mm: None,
         gcode_sources: input.gcode_sources,
+        custom_gcode_dialect: input.custom_gcode_dialect,
     };
     if let Some(z_axis) = input.galvo_z_axis {
         z_axis
@@ -7471,6 +7488,7 @@ mod tests {
             galvo_rotary_max_shape_size_mm: 0.0,
             galvo_z_axis: None,
             gcode_sources: Vec::new(),
+            custom_gcode_dialect: None,
         }
     }
 
@@ -11592,6 +11610,39 @@ mod tests {
         assert!(
             frame_gcode.iter().all(|l| l != "M18S0"),
             "framing must not fire invisible 1064 nm M18S0: {frame_gcode:?}"
+        );
+    }
+
+    #[test]
+    fn custom_gcode_dialect_save_roundtrip_and_validation() {
+        use beambench_core::{CustomGcodeBaseFlavor, CustomGcodeDialect};
+
+        let ctx = ServiceContext::with_settings(beambench_core::AppSettings::default());
+        let mut dialect = CustomGcodeDialect::preset_for_flavor(CustomGcodeBaseFlavor::Marlin);
+        dialect.enabled = true;
+        dialect.laser_off = "M107".to_string();
+        dialect.allow_live_streaming = false;
+
+        let mut input = sample_input();
+        input.custom_gcode_dialect = Some(dialect.clone());
+        let saved = save_profile(&ctx, input).expect("valid custom dialect should save");
+        assert_eq!(saved.custom_gcode_dialect, Some(dialect));
+
+        let loaded = get_profile(&ctx, ProfileLookup::Id(saved.id)).expect("profile should load");
+        assert_eq!(loaded.custom_gcode_dialect, saved.custom_gcode_dialect);
+
+        // Enabled dialect with empty laser_off must fail closed on save.
+        let mut bad_dialect = CustomGcodeDialect::preset_for_flavor(CustomGcodeBaseFlavor::Grbl);
+        bad_dialect.enabled = true;
+        bad_dialect.laser_off.clear();
+        let mut bad_input = sample_input();
+        bad_input.name = "Bad Dialect".to_string();
+        bad_input.custom_gcode_dialect = Some(bad_dialect);
+        let err = save_profile(&ctx, bad_input).unwrap_err();
+        assert!(
+            err.message.contains("laser_off"),
+            "expected laser_off validation error, got: {}",
+            err.message
         );
     }
 }

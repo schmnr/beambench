@@ -215,6 +215,9 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
       await chooseOptionByValue('DTR Signal', 'off');
       await chooseOptionByValue('GRBL Jog Mode', 'g91_fallback');
 
+      // CustomGcodeDialectEditor present on GRBL
+      expect(screen.getByTestId('custom-gcode-dialect-section')).toBeInTheDocument();
+
       // LaserOffsetFields
       fireEvent.click(screen.getByRole('checkbox', { name: 'Enable Laser Pointer Offset' }));
       fireEvent.change(screen.getByLabelText('Pointer X Offset (mm)'), {
@@ -278,6 +281,7 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
 
       // GRBL/G-code controls strictly absent
       expect(screen.queryByTestId('serial-advanced-section')).toBeNull();
+      expect(screen.queryByTestId('custom-gcode-dialect-section')).toBeNull();
       expect(screen.queryByTestId('z-axis-fields')).toBeNull();
       expect(screen.queryByText('Output policy')).toBeNull();
       expect(screen.queryByLabelText('S-value Max')).toBeNull();
@@ -305,6 +309,7 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
 
       expect(screen.queryByText('Output policy')).toBeNull();
       expect(screen.queryByTestId('serial-advanced-section')).toBeNull();
+      expect(screen.queryByTestId('custom-gcode-dialect-section')).toBeNull();
       expect(screen.queryByTestId('z-axis-fields')).toBeNull();
       expect(screen.queryByTestId('ruida-magic-key-section')).toBeNull();
       expect(screen.queryByLabelText('Ruida lift table axis')).toBeNull();
@@ -338,6 +343,7 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
       expect(screen.queryByRole('combobox', { name: 'Baud Rate' })).toBeNull();
       expect(screen.queryByText('Output policy')).toBeNull();
       expect(screen.queryByTestId('serial-advanced-section')).toBeNull();
+      expect(screen.queryByTestId('custom-gcode-dialect-section')).toBeNull();
       expect(screen.queryByTestId('z-axis-fields')).toBeNull();
       expect(screen.queryByTestId('ruida-magic-key-section')).toBeNull();
       expect(screen.queryByLabelText('Ruida lift table axis')).toBeNull();

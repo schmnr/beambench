@@ -2,7 +2,7 @@ use beambench_common::StartFromMode;
 use beambench_common::machine::MachineStatus;
 use beambench_core::{
     FinishPosition, LayerPowerMode, MachineProfile, Project, ProjectOptimization, RotaryAxis,
-    ScanningOffsetEntry,
+    ScanningOffsetEntry, TransferMode,
 };
 use beambench_grbl::{GcodeConfig, RotaryGcodeConfig};
 use beambench_planner::{ExecutionPlan, PlanSegment, PlannerCalibration, ScanAxis};
@@ -17,6 +17,20 @@ use beambench_planner::{ExecutionPlan, PlanSegment, PlannerCalibration, ScanAxis
 pub fn build_gcode_config(_opt: &ProjectOptimization, profile: &MachineProfile) -> GcodeConfig {
     let mut scanning_offsets = profile.scanning_offsets.clone();
     normalize_scanning_offsets(&mut scanning_offsets);
+
+    let active_custom_dialect = profile
+        .custom_gcode_dialect
+        .as_ref()
+        .filter(|dialect| dialect.enabled)
+        .cloned();
+    // Active custom G-code dialects always use safe synchronous acknowledged
+    // line streaming (never buffered RX-window streaming) when live streaming
+    // is opted in.
+    let transfer_mode = if active_custom_dialect.is_some() {
+        TransferMode::Synchronous
+    } else {
+        profile.transfer_mode
+    };
 
     GcodeConfig {
         // The planner already materializes finish-position travel into the
@@ -35,7 +49,7 @@ pub fn build_gcode_config(_opt: &ProjectOptimization, profile: &MachineProfile) 
         air_assist_on_gcode: profile.air_assist_on_gcode.clone(),
         air_assist_off_gcode: profile.air_assist_off_gcode.clone(),
         air_assist_on_delay_ms: profile.air_assist_on_delay_ms,
-        transfer_mode: profile.transfer_mode,
+        transfer_mode,
         z_moves_enabled: profile.supports_z_moves,
         z_move_feed_mm_min: profile.z_move_feed_mm_min,
         z_mode: profile.z_mode.to_focus_test_z_mode(),
@@ -47,6 +61,7 @@ pub fn build_gcode_config(_opt: &ProjectOptimization, profile: &MachineProfile) 
             .collect(),
         enable_scanning_offset: profile.enable_scanning_offset,
         gcode_sources: profile.gcode_sources.clone(),
+        custom_dialect: active_custom_dialect,
         ..GcodeConfig::default()
     }
 }
@@ -1283,5 +1298,53 @@ mod tests {
         let err = compile_lihuiyu_job(&plan, &LihuiyuCompilationConfig::default())
             .expect_err("Lihuiyu must reject Dot Mode");
         assert!(err.to_string().contains("dot mode"), "{err}");
+    }
+
+    #[test]
+    fn custom_gcode_dialect_routes_output_and_forces_synchronous_transfer() {
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+        use beambench_core::{CustomGcodeBaseFlavor, CustomGcodeDialect};
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::build_plan;
+
+        let mut dialect = CustomGcodeDialect::preset_for_flavor(CustomGcodeBaseFlavor::Marlin);
+        dialect.enabled = true;
+        dialect.laser_on = "M106 S{s}".to_string();
+        dialect.laser_off = "M107".to_string();
+        dialect.job_header = "G90\nG21".to_string();
+        dialect.job_footer = "M107".to_string();
+
+        let mut profile = MachineProfile::default();
+        profile.transfer_mode = TransferMode::Buffered;
+        profile.s_value_max = 255;
+        profile.custom_gcode_dialect = Some(dialect);
+
+        let mut project = Project::new("Custom Dialect");
+        let layer = Layer::new("Cut", OperationType::Line);
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        project.add_object(ProjectObject::new(
+            "Box",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        ));
+
+        let plan = build_plan(&project).expect("plan");
+        let mut config = build_gcode_config(&project.optimization, &profile);
+        apply_project_gcode_metadata(&mut config, &project);
+
+        assert_eq!(config.transfer_mode, TransferMode::Synchronous);
+        let gcode = generate_gcode(&plan, &config).expect("custom dialect gcode");
+        assert!(gcode.iter().any(|line| line.starts_with("M106 S")));
+        assert!(gcode.iter().any(|line| line == "M107"));
+        assert!(!gcode.iter().any(|line| line == "M5"));
+        assert_eq!(gcode.last().map(String::as_str), Some("M107"));
     }
 }

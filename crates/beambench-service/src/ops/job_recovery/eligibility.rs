@@ -77,6 +77,9 @@ pub fn job_recovery_eligibility(
     if config.gcode_sources.len() > 1 {
         return Err(ContinueBlocker::JobContent);
     }
+    if config.custom_dialect.as_ref().is_some_and(|d| d.enabled) {
+        return Err(ContinueBlocker::JobContent);
+    }
     let custom = [
         &config.gcode_prefix,
         &config.gcode_suffix,

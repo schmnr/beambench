@@ -368,12 +368,36 @@ fn snapmaker_gcode_config(gcode: beambench_grbl::GcodeConfig) -> SnapmakerGcodeC
     SnapmakerGcodeConfig { gcode, laser_mode }
 }
 
+pub(crate) fn enforce_custom_gcode_dialect_live_policy(
+    profile: &MachineProfile,
+) -> ServiceResult<()> {
+    let Some(dialect) = profile.custom_gcode_dialect.as_ref().filter(|d| d.enabled) else {
+        return Ok(());
+    };
+    dialect.validate().map_err(|errors| {
+        ServiceError::invalid_input(format!(
+            "Custom G-Code Dialect configuration is invalid: {}",
+            errors.join("; ")
+        ))
+    })?;
+    if !dialect.allow_live_streaming {
+        return Err(ServiceError::invalid_state(
+            "Custom G-Code Dialect is in Export-Only mode. Export G-code to a file, or enable \"Allow live streaming (opt-in)\" in Device Settings to stream directly to the controller.",
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn acknowledged_gcode_commands_for_profile(
     driver: ControllerDriverId,
     plan: &beambench_planner::ExecutionPlan,
     gcode: beambench_grbl::GcodeConfig,
     profile: &MachineProfile,
 ) -> Result<Vec<String>, String> {
+    if gcode.custom_dialect.as_ref().is_some_and(|d| d.enabled) {
+        return beambench_grbl::generate_gcode(plan, &gcode)
+            .map_err(|error| format!("Custom dialect G-code generation failed: {error}"));
+    }
     match driver {
         ControllerDriverId::Marlin => generate_marlin_gcode(
             plan,
@@ -424,6 +448,10 @@ pub(crate) fn smoothieware_gcode_commands_for_scale(
     plan: &beambench_planner::ExecutionPlan,
     gcode: beambench_grbl::GcodeConfig,
 ) -> Result<Vec<String>, String> {
+    if gcode.custom_dialect.as_ref().is_some_and(|d| d.enabled) {
+        return beambench_grbl::generate_gcode(plan, &gcode)
+            .map_err(|error| format!("Custom dialect G-code generation failed: {error}"));
+    }
     let maximum_s_value = laser_maximum_s_value
         .ok_or_else(|| "Smoothieware laser power scale is unavailable".to_string())?;
     let power_mode = if gcode.use_constant_power {
@@ -7144,6 +7172,17 @@ fn run_preflight_for_snapshot(
         report.outcome = PreflightOutcome::Fail;
     }
 
+    if let Err(err) = enforce_custom_gcode_dialect_live_policy(&profile) {
+        report.checks.push(PreflightCheck {
+            category: "custom_gcode_dialect".to_string(),
+            description: "Custom G-Code Dialect allows live streaming".to_string(),
+            passed: false,
+            message: err.message,
+            detail: None,
+        });
+        report.outcome = PreflightOutcome::Fail;
+    }
+
     if let Some(fingerprint) = relative_fingerprint {
         let framed = ctx
             .relative_frame_confirmation
@@ -7659,6 +7698,9 @@ pub fn start_job_at_generation(
     estop_generation: u64,
 ) -> ServiceResult<JobProgress> {
     let gate = begin_job_launch(ctx, estop_generation)?;
+    if let Ok(profile) = active_profile(ctx) {
+        enforce_custom_gcode_dialect_live_policy(&profile)?;
+    }
     refuse_finished_serial(ctx, job_options)?;
 
     let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
@@ -7757,6 +7799,7 @@ fn launch_preflighted_job(
     let (plan, project_for_gcode, profile, bsl_job) = preflight_plan.ok_or_else(|| {
         ServiceError::invalid_state("Preflight did not produce an executable plan")
     })?;
+    enforce_custom_gcode_dialect_live_policy(&profile)?;
 
     // Build GcodeConfig from the project's persisted optimization + active machine profile.
     // Runtime overlay (current_position) isn't read here — G-code emission
@@ -7764,6 +7807,13 @@ fn launch_preflighted_job(
     // runtime overlay upstream via the offset pass.
     let mut gcode_config =
         super::output::build_gcode_config(&project_for_gcode.optimization, &profile);
+    if gcode_config
+        .custom_dialect
+        .as_ref()
+        .is_some_and(|d| d.enabled)
+    {
+        gcode_config.transfer_mode = beambench_core::TransferMode::Synchronous;
+    }
     super::output::apply_project_gcode_metadata(&mut gcode_config, &project_for_gcode);
     super::output::validate_rotary_feed_limit(&plan, &profile)
         .map_err(ServiceError::invalid_state)?;
@@ -10104,6 +10154,9 @@ fn start_frame_with_policy(
         ));
     }
 
+    // Check Export-Only Custom G-Code Dialect policy before touching the controller.
+    enforce_custom_gcode_dialect_live_policy(&active_profile(ctx)?)?;
+
     // Rotary jobs start at the head, so a controller that cannot run them
     // must say so before any placement or position message.
     if active_profile(ctx)?.rotary_enabled {
@@ -10130,6 +10183,7 @@ fn start_frame_with_policy(
     let subject = frame_subject(&project, selected_object_ids)?;
 
     let profile = active_profile(ctx)?;
+    enforce_custom_gcode_dialect_live_policy(&profile)?;
     let ruida_frame = {
         let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         matches!(
@@ -10220,9 +10274,13 @@ fn start_frame_with_policy(
     let prepared = match session {
         MachineSessionHandle::Grbl(grbl) => {
             let mut config = frame_gcode_config;
-            // The framing control is in mm/min even if a previous console
-            // command or custom header selected inverse-time feed mode.
-            config.gcode_prefix.push_str("\nG94");
+            if config.custom_dialect.as_ref().is_some_and(|d| d.enabled) {
+                config.transfer_mode = beambench_core::TransferMode::Synchronous;
+            } else {
+                // The framing control is in mm/min even if a previous console
+                // command or custom header selected inverse-time feed mode.
+                config.gcode_prefix.push_str("\nG94");
+            }
             super::output::apply_rotary_runtime(
                 &mut config,
                 &project,
@@ -10463,6 +10521,7 @@ fn start_grbl_frame_in_work_coordinates_inner(
         ));
     }
     let profile = active_profile(ctx)?;
+    enforce_custom_gcode_dialect_live_policy(&profile)?;
     let frame_plan = build_frame_plan(bounds, 0.0, DEFAULT_MOVE_FEED_RATE_MM_MIN);
 
     // No job header or footer: this frame is not a job, and the saved job's
@@ -12293,6 +12352,7 @@ pub fn save_profile(
             galvo_rotary_max_shape_size_mm: profile.galvo_rotary_max_shape_size_mm,
             galvo_z_axis: profile.galvo.as_ref().map(|g| g.z_axis),
             gcode_sources: profile.gcode_sources,
+            custom_gcode_dialect: profile.custom_gcode_dialect,
         },
     )
 }
@@ -24346,6 +24406,63 @@ mod rotary_and_lihuiyu_ergonomics_tests {
             paused[1].final_position_steps,
             unpaused[0].final_position_steps
         );
+    }
+
+    #[test]
+    fn custom_gcode_dialect_export_only_refuses_live_job_and_frame_and_allows_opt_in_sync() {
+        use beambench_core::{CustomGcodeBaseFlavor, CustomGcodeDialect, TransferMode};
+
+        let (ctx, _wire) = tests::homed_grbl_context(false);
+        let mut project = beambench_core::Project::new("Dialect Live Test");
+        let layer = Layer::new("Cut", OperationType::Line);
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        project.add_object(ProjectObject::new(
+            "rect",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        ));
+        *ctx.project.lock().unwrap() = Some(project);
+
+        let mut dialect = CustomGcodeDialect::preset_for_flavor(CustomGcodeBaseFlavor::Grbl);
+        dialect.enabled = true;
+        dialect.allow_live_streaming = false;
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            settings.machine_profiles[0].transfer_mode = TransferMode::Buffered;
+            settings.machine_profiles[0].custom_gcode_dialect = Some(dialect.clone());
+        }
+
+        // Export-Only refuses both start_job and frame_job.
+        let job_err = start_job(&ctx).unwrap_err();
+        assert!(
+            job_err.message.contains("Export-Only"),
+            "expected Export-Only refusal on start_job, got: {}",
+            job_err.message
+        );
+        let frame_err = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
+        assert!(
+            frame_err.message.contains("Export-Only"),
+            "expected Export-Only refusal on frame_job, got: {}",
+            frame_err.message
+        );
+
+        // Enabling allow_live_streaming passes live policy and forces Synchronous streaming.
+        dialect.allow_live_streaming = true;
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            settings.machine_profiles[0].custom_gcode_dialect = Some(dialect);
+        }
+        let profile = active_profile(&ctx).unwrap();
+        enforce_custom_gcode_dialect_live_policy(&profile).expect("opt-in live streaming allowed");
+        let cfg = crate::ops::output::build_gcode_config(&Default::default(), &profile);
+        assert_eq!(cfg.transfer_mode, TransferMode::Synchronous);
     }
 }
 

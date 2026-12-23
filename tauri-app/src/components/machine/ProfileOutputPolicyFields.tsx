@@ -10,6 +10,7 @@ import { TextArea } from '../shared/TextArea';
 import { TextInput } from '../shared/TextInput';
 import { Toggle } from '../shared/Toggle';
 import { SerialAdvancedFields } from './SerialAdvancedFields';
+import { CustomGcodeDialectEditor } from './CustomGcodeDialectEditor';
 import { ProfileLaserFramingAndFireFields } from './ProfileMotionAndSafetyFields';
 
 type Capabilities = ReturnType<typeof machineCapabilities>;
@@ -160,6 +161,11 @@ export function ProfileOutputPolicyFields({
         showGrblJogMode={features.grbl}
         onChangeDtrMode={(mode) => updateField('serial_dtr_mode', mode)}
         onChangeGrblJogMode={(mode) => updateField('grbl_jog_mode', mode)}
+      />
+      <CustomGcodeDialectEditor
+        profile={profile}
+        features={features}
+        updateField={updateField}
       />
     </>
   );

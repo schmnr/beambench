@@ -7,6 +7,7 @@ pub mod array_ops;
 pub mod art_library;
 pub mod asset;
 pub mod barcode_gen;
+pub mod custom_gcode;
 pub mod diagnostics;
 mod double_option;
 pub mod export_bitmap;
@@ -56,6 +57,10 @@ pub use art_library::{
 };
 pub use asset::{Asset, AssetId, AssetMediaType};
 pub use barcode_gen::generate_barcode;
+pub use custom_gcode::{
+    ALLOWED_CUSTOM_GCODE_PLACEHOLDERS, CustomGcodeBaseFlavor, CustomGcodeDialect,
+    MAX_COMMAND_TEMPLATE_BYTES, MAX_HEADER_FOOTER_TEMPLATE_BYTES,
+};
 pub use export_bitmap::save_processed_bitmap;
 pub use export_dxf::export_dxf;
 pub use export_eps::{export_ai, export_eps};
