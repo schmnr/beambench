@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Rotary: artwork that wraps exactly once around the object is no longer refused
+  as too large when you Frame or Start.
+
 - Moving images and pasting layer settings now preserve image processing and
   pass-through size. Moves that would change other images on the destination
   layer stop with an explanation. The layer picker also recognizes linked
