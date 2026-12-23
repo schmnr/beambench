@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Eksporter Trocen (.ud5)",
       "save_topwisdom_out": "Eksporter TopWisdom (.out)",
       "save_hpgl_plt": "Eksporter HPGL (.plt) — Eksperimentel",
-      "print_and_cut": "Print og skær..."
+      "print_and_cut": "Print og skær...",
+      "pin_point_positioning": "Punktpositionering..."
     },
     "window": {
       "label": "Vindue",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Mindsk Y-skala med {step} %",
       "increase_scale_y": "Øg Y-skala med {step} %",
       "save_instructions": "Gennemse den kalibrerede rødpunktsforskydning og skalering nedenfor. Gem stopper live indramning og opdaterer maskinprofilen."
+    },
+    "pin_point": {
+      "title": "Punktpositionering",
+      "description": "Marker hjørner eller knudepunkter på dit emne med lasermarkøren eller manuelle koordinater for at placere en låst, ikke-brændende hjælpekontur på lærredet.",
+      "mode_heading": "Omridsform",
+      "mode_rectangle": "2-punkts rektangel",
+      "mode_polygon": "Flerpunkts-polygon",
+      "mode_rectangle_desc": "Marker to modstående hjørner for at oprette en rektangulær materialeguide.",
+      "mode_polygon_desc": "Marker 3 til 24 punkter omkring uregelmæssigt eller skråt materiale for at oprette en lukket polygonguide.",
+      "capture_heading": "Marker punkter",
+      "capture_current_position": "Registrer aktuel laserposition",
+      "live_capture_hint": "Tilgængelig ved forbindelse til en controller med live-positionslæsning, eller indtast koordinater nedenfor.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Tilføj punkt",
+      "points_heading": "Registrerede punkter ({count}/{max})",
+      "no_points_yet": "Ingen punkter registreret endnu.",
+      "source_live": "Live",
+      "source_manual": "Manuel",
+      "remove_point": "Fjern punkt #{index}",
+      "preview_heading": "Forhåndsvisning af omrids",
+      "bounds_label": "Mål",
+      "hint_rect_need_points": "Registrer eller indtast to modstående hjørner for at definere rektanglet.",
+      "hint_rect_one_more": "Tilføj 1 hjørne mere for at fuldføre rektanglet.",
+      "hint_rect_too_many": "Rektangeltilstand bruger nøjagtigt 2 punkter. Fjern ekstra punkter eller skift til polygon.",
+      "hint_rect_degenerate": "Rektanglets bredde og højde skal hver være mindst 1 mm.",
+      "hint_poly_need_points": "Registrer eller indtast mindst 3 punkter for at definere polygonen.",
+      "hint_poly_remaining": "Tilføj {count} punkt(er) mere for at lukke polygonen.",
+      "hint_poly_degenerate": "Polygonpunkter må ikke ligge på samme linje og skal omslutte mindst 1 mm².",
+      "lock_boundary": "Lås omridsobjekt",
+      "clear_points": "Ryd alle",
+      "place_outline": "Placer materialeomrids"
     }
   },
   "toolbars": {

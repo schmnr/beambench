@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Trocen (.ud5) 내보내기",
       "save_topwisdom_out": "TopWisdom (.out) 내보내기",
       "save_hpgl_plt": "HPGL (.plt) 내보내기 — 실험적",
-      "print_and_cut": "인쇄 및 커팅..."
+      "print_and_cut": "인쇄 및 커팅...",
+      "pin_point_positioning": "핀포인트 위치 지정..."
     },
     "window": {
       "label": "창",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Y 스케일 {step}% 감소",
       "increase_scale_y": "Y 스케일 {step}% 증가",
       "save_instructions": "아래 보정된 레드닷 오프셋과 스케일을 확인하세요. 저장하면 실시간 프레이밍이 중지되고 장비 프로필이 업데이트됩니다."
+    },
+    "pin_point": {
+      "title": "핀포인트 위치 지정",
+      "description": "레이저 포인터 또는 수동 좌표로 소재의 모서리나 꼭짓점을 지정해 캔버스에 잠긴 비출력 가이드 윤곽을 배치합니다.",
+      "mode_heading": "윤곽 형태",
+      "mode_rectangle": "2점 사각형",
+      "mode_polygon": "다점 다각형",
+      "mode_rectangle_desc": "대각선 두 모서리를 지정해 사각형 소재 가이드를 만듭니다.",
+      "mode_polygon_desc": "비정형이거나 기울어진 소재 둘레에 3~24개 꼭짓점을 지정해 닫힌 다각형 가이드를 만듭니다.",
+      "capture_heading": "포인트 지정",
+      "capture_current_position": "현재 레이저 위치 캡처",
+      "live_capture_hint": "실시간 위치 읽기를 지원하는 컨트롤러 연결 시 사용할 수 있으며, 아래에서 좌표를 직접 입력할 수도 있습니다.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "포인트 추가",
+      "points_heading": "캡처된 포인트 ({count}/{max})",
+      "no_points_yet": "아직 캡처된 포인트가 없습니다.",
+      "source_live": "실시간",
+      "source_manual": "수동",
+      "remove_point": "#{index}번 포인트 삭제",
+      "preview_heading": "윤곽 미리보기",
+      "bounds_label": "경계 크기",
+      "hint_rect_need_points": "사각형을 정의하려면 대각선 두 모서리를 캡처하거나 입력하세요.",
+      "hint_rect_one_more": "사각형을 완성하려면 모서리를 1개 더 추가하세요.",
+      "hint_rect_too_many": "사각형 모드는 정확히 2개의 포인트만 사용합니다. 남는 포인트를 삭제하거나 다각형으로 전환하세요.",
+      "hint_rect_degenerate": "사각형의 너비와 높이는 각각 1 mm 이상이어야 합니다.",
+      "hint_poly_need_points": "다각형을 정의하려면 최소 3개의 꼭짓점을 캡처하거나 입력하세요.",
+      "hint_poly_remaining": "다각형을 닫으려면 {count}개의 포인트를 더 추가하세요.",
+      "hint_poly_degenerate": "다각형 포인트는 일직선상에 놓일 수 없으며 면적이 최소 1 mm² 이상이어야 합니다.",
+      "lock_boundary": "윤곽 개체 잠금",
+      "clear_points": "모두 지우기",
+      "place_outline": "소재 윤곽 배치"
     }
   },
   "toolbars": {

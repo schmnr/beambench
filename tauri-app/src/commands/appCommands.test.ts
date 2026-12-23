@@ -310,17 +310,24 @@ describe('app command bridge', () => {
     const openMaterialTest = vi.fn();
     const openFocusTest = vi.fn();
     const openIntervalTest = vi.fn();
+    const openPinPointPositioning = vi.fn();
+    useProjectStore.setState({ project: makeProject() });
 
     await executeAppCommand(APP_COMMANDS.LASER_MATERIAL_TEST, { openMaterialTest });
     await executeAppCommand(APP_COMMANDS.LASER_FOCUS_TEST, { openFocusTest });
     await executeAppCommand(APP_COMMANDS.LASER_INTERVAL_TEST, { openIntervalTest });
+    await executeAppCommand(APP_COMMANDS.LASER_PIN_POINT_POSITIONING, { openPinPointPositioning });
 
     expect(getAppCommandState().items).toContainEqual(expect.objectContaining({
       id: APP_COMMANDS.LASER_FOCUS_TEST, enabled: true,
     }));
+    expect(getAppCommandState().items).toContainEqual(expect.objectContaining({
+      id: APP_COMMANDS.LASER_PIN_POINT_POSITIONING, enabled: true,
+    }));
     expect(openMaterialTest).toHaveBeenCalledOnce();
     expect(openFocusTest).toHaveBeenCalledOnce();
     expect(openIntervalTest).toHaveBeenCalledOnce();
+    expect(openPinPointPositioning).toHaveBeenCalledOnce();
   });
 
   it('keeps Paste enabled for the system clipboard; Paste In Place needs the object clipboard', () => {

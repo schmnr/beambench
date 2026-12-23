@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Trocen (.ud5) を書き出し",
       "save_topwisdom_out": "TopWisdom (.out) を書き出し",
       "save_hpgl_plt": "HPGL (.plt) を書き出し — 試験的",
-      "print_and_cut": "プリント＆カット..."
+      "print_and_cut": "プリント＆カット...",
+      "pin_point_positioning": "ピンポイント位置合わせ..."
     },
     "window": {
       "label": "ウィンドウ",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Yスケールを {step}% 縮小",
       "increase_scale_y": "Yスケールを {step}% 拡大",
       "save_instructions": "下のキャリブレーション済みオフセットとスケールを確認してください。保存するとライブフレーミングが停止し、マシンプロファイルが更新されます。"
+    },
+    "pin_point": {
+      "title": "ピンポイント位置合わせ",
+      "description": "レーザーポインターまたは手動座標で素材の角や頂点を指定し、出力されないロック済みのガイド輪郭をキャンバスに配置します。",
+      "mode_heading": "輪郭形状",
+      "mode_rectangle": "2点長方形",
+      "mode_polygon": "多点ポリゴン",
+      "mode_rectangle_desc": "対角の2点を指定して長方形の素材ガイドを作成します。",
+      "mode_polygon_desc": "不定形や斜めに置いた素材の周囲に3〜24点を指定して閉じたポリゴンガイドを作成します。",
+      "capture_heading": "ポイントを指定",
+      "capture_current_position": "現在のレーザー位置を取得",
+      "live_capture_hint": "位置読み取り対応コントローラー接続時に利用可能。下の欄から手動入力もできます。",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "ポイントを追加",
+      "points_heading": "取得済みポイント ({count}/{max})",
+      "no_points_yet": "ポイントはまだ登録されていません。",
+      "source_live": "実測",
+      "source_manual": "手動",
+      "remove_point": "ポイント #{index} を削除",
+      "preview_heading": "輪郭プレビュー",
+      "bounds_label": "外形寸法",
+      "hint_rect_need_points": "長方形を定義するため、対角の2点を取得または入力してください。",
+      "hint_rect_one_more": "長方形を完成させるため、もう1つの角を追加してください。",
+      "hint_rect_too_many": "長方形モードは2点のみ使用します。余分な点を削除するかポリゴンに切り替えてください。",
+      "hint_rect_degenerate": "長方形の幅と高さはそれぞれ1 mm以上必要です。",
+      "hint_poly_need_points": "ポリゴンを定義するため、少なくとも3つの頂点を取得または入力してください。",
+      "hint_poly_remaining": "ポリゴンを閉じるため、あと {count} 点追加してください。",
+      "hint_poly_degenerate": "ポリゴンの頂点は一直線に並べず、面積1 mm²以上にしてください。",
+      "lock_boundary": "輪郭オブジェクトをロック",
+      "clear_points": "すべてクリア",
+      "place_outline": "素材輪郭を配置"
     }
   },
   "toolbars": {

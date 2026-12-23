@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Exportera Trocen (.ud5)",
       "save_topwisdom_out": "Exportera TopWisdom (.out)",
       "save_hpgl_plt": "Exportera HPGL (.plt) — Experimentell",
-      "print_and_cut": "Skriv ut och skär..."
+      "print_and_cut": "Skriv ut och skär...",
+      "pin_point_positioning": "Punktpositionering..."
     },
     "window": {
       "label": "Fönster",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Minska Y-skala med {step} %",
       "increase_scale_y": "Öka Y-skala med {step} %",
       "save_instructions": "Granska kalibrerad förskjutning och skala nedan. Spara stoppar inramningen och uppdaterar maskinprofilen."
+    },
+    "pin_point": {
+      "title": "Punktpositionering",
+      "description": "Markera hörn eller brytpunkter på materialet med laserpekaren eller manuella koordinater för att placera en låst, icke-brännande hjälpkontur på arbetsytan.",
+      "mode_heading": "Konturform",
+      "mode_rectangle": "2-punktsrektangel",
+      "mode_polygon": "Flerpunktspolygon",
+      "mode_rectangle_desc": "Markera två motsatta hörn för att skapa en rektangulär materialguide.",
+      "mode_polygon_desc": "Markera 3 till 24 punkter runt oregelbundet eller vinklat material för att skapa en sluten polygonguide.",
+      "capture_heading": "Markera punkter",
+      "capture_current_position": "Registrera aktuell laserposition",
+      "live_capture_hint": "Tillgängligt vid anslutning till en styrenhet med direkt positionsavläsning, eller ange koordinater nedan.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Lägg till punkt",
+      "points_heading": "Registrerade punkter ({count}/{max})",
+      "no_points_yet": "Inga punkter registrerade ännu.",
+      "source_live": "Live",
+      "source_manual": "Manuell",
+      "remove_point": "Ta bort punkt #{index}",
+      "preview_heading": "Förhandsvisning av kontur",
+      "bounds_label": "Mått",
+      "hint_rect_need_points": "Registrera eller ange två motsatta hörn för att definiera rektangeln.",
+      "hint_rect_one_more": "Lägg till 1 hörn till för att slutföra rektangeln.",
+      "hint_rect_too_many": "Rektangelläget använder exakt 2 punkter. Ta bort extra punkter eller byt till Polygon.",
+      "hint_rect_degenerate": "Rektangelns bredd och höjd måste vardera vara minst 1 mm.",
+      "hint_poly_need_points": "Registrera eller ange minst 3 punkter för att definiera polygonen.",
+      "hint_poly_remaining": "Lägg till {count} punkt(er) till för att sluta polygonen.",
+      "hint_poly_degenerate": "Polygonpunkter får inte ligga i linje och måste omsluta minst 1 mm².",
+      "lock_boundary": "Lås konturobjekt",
+      "clear_points": "Rensa alla",
+      "place_outline": "Placera materialkontur"
     }
   },
   "toolbars": {

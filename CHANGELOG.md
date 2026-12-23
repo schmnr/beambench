@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added **Pin-Point Positioning** (**Laser Tools → Pin-Point Positioning...**,
+  available on all gantry and galvo profiles): capture 2 opposite corners
+  (Rectangle) or 3–24 vertices (Polygon) from the connected laser's live head
+  position (mapped through the active `WorkspaceOrigin`) or manual X/Y entry,
+  preview the outline and bounding box inside the bed schematic, and place a
+  locked, non-burning material guide outline on a dedicated Tool layer with
+  full undo support and fail-closed bed-bounds/geometry validation.
 - Added **Direct Frame & Burn** inside the **Galvo Field Calibration** dialog
   and **Center Crosshair (`+`) Framing** for connected, idle, flat BSL and JCZ
   galvo controllers:

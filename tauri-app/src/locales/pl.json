@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Eksportuj Trocen (.ud5)",
       "save_topwisdom_out": "Eksportuj TopWisdom (.out)",
       "save_hpgl_plt": "Eksportuj HPGL (.plt) — Eksperymentalne",
-      "print_and_cut": "Druk i cięcie..."
+      "print_and_cut": "Druk i cięcie...",
+      "pin_point_positioning": "Pozycjonowanie punktowe..."
     },
     "window": {
       "label": "Okno",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Zmniejsz skalę Y o {step}%",
       "increase_scale_y": "Zwiększ skalę Y o {step}%",
       "save_instructions": "Sprawdź skalibrowane przesunięcie i skalę poniżej. Zapisanie zatrzyma podgląd na żywo i zaktualizuje profil maszyny."
+    },
+    "pin_point": {
+      "title": "Pozycjonowanie punktowe",
+      "description": "Zaznacz narożniki lub wierzchołki materiału wskaźnikiem lasera albo wpisz współrzędne ręcznie, aby umieścić na obszarze roboczym zablokowany, niewypalany obrys pomocniczy.",
+      "mode_heading": "Kształt obrysu",
+      "mode_rectangle": "Prostokąt 2-punktowy",
+      "mode_polygon": "Wielokąt wielopunktowy",
+      "mode_rectangle_desc": "Zaznacz dwa przeciwległe narożniki, aby utworzyć prostokątną prowadnicę materiału.",
+      "mode_polygon_desc": "Zaznacz od 3 do 24 wierzchołków wokół nieregularnego lub ukośnego materiału, aby utworzyć zamknięty obrys wielokątny.",
+      "capture_heading": "Zaznacz punkty",
+      "capture_current_position": "Zapisz bieżącą pozycję lasera",
+      "live_capture_hint": "Dostępne po połączeniu ze sterownikiem raportującym pozycję na żywo lub wpisz współrzędne poniżej.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Dodaj punkt",
+      "points_heading": "Zapisane punkty ({count}/{max})",
+      "no_points_yet": "Nie zapisano jeszcze żadnych punktów.",
+      "source_live": "Na żywo",
+      "source_manual": "Ręcznie",
+      "remove_point": "Usuń punkt #{index}",
+      "preview_heading": "Podgląd obrysu",
+      "bounds_label": "Wymiary",
+      "hint_rect_need_points": "Zapisz lub wpisz dwa przeciwległe narożniki, aby określić prostokąt.",
+      "hint_rect_one_more": "Dodaj jeszcze 1 narożnik, aby zamknąć prostokąt.",
+      "hint_rect_too_many": "Tryb prostokąta wymaga dokładnie 2 punktów. Usuń nadmiarowe punkty lub przełącz na wielokąt.",
+      "hint_rect_degenerate": "Szerokość i wysokość prostokąta muszą wynosić co najmniej po 1 mm.",
+      "hint_poly_need_points": "Zapisz lub wpisz co najmniej 3 wierzchołki, aby określić wielokąt.",
+      "hint_poly_remaining": "Dodaj jeszcze {count} punkt(ów), aby zamknąć wielokąt.",
+      "hint_poly_degenerate": "Punkty wielokąta nie mogą być współliniowe i muszą obejmować co najmniej 1 mm².",
+      "lock_boundary": "Zablokuj obiekt obrysu",
+      "clear_points": "Wyczyść wszystko",
+      "place_outline": "Umieść obrys materiału"
     }
   },
   "toolbars": {

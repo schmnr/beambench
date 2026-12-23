@@ -199,6 +199,10 @@ describe('command registry product ids', () => {
       label: 'Interval Test',
       group: 'Laser Tools',
     });
+    expect(getCommand(APP_COMMANDS.LASER_PIN_POINT_POSITIONING)).toMatchObject({
+      label: 'Pin-Point Positioning',
+      group: 'Laser Tools',
+    });
   });
 
   it('maps every command to Hotkey Editor translation keys', () => {

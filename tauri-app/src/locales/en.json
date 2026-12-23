@@ -378,7 +378,8 @@
       "save_trocen_ud5": "Export Trocen (.ud5)",
       "save_topwisdom_out": "Export TopWisdom (.out)",
       "save_hpgl_plt": "Export HPGL (.plt) — Experimental",
-      "print_and_cut": "Print & Cut..."
+      "print_and_cut": "Print & Cut...",
+      "pin_point_positioning": "Pin-Point Positioning..."
     },
     "window": {
       "label": "Window",
@@ -2834,6 +2835,38 @@
       "decrease_scale_y": "Decrease Y scale by {step}%",
       "increase_scale_y": "Increase Y scale by {step}%",
       "save_instructions": "Review the calibrated red-dot offset and scale below. Saving stops live framing and updates this machine profile."
+    },
+    "pin_point": {
+      "title": "Pin-Point Positioning",
+      "description": "Mark corners or vertices on your stock using the laser pointer or manual coordinates to place a locked, non-burning guide outline on the canvas.",
+      "mode_heading": "Boundary Shape",
+      "mode_rectangle": "2-Point Rectangle",
+      "mode_polygon": "Multi-Point Polygon",
+      "mode_rectangle_desc": "Mark two opposite corners to create a rectangular material guide.",
+      "mode_polygon_desc": "Mark 3 to 24 vertices around irregular or angled stock to create a closed polygon guide.",
+      "capture_heading": "Mark Points",
+      "capture_current_position": "Capture Current Laser Position",
+      "live_capture_hint": "Available when connected to a controller with live position readback, or enter coordinates below.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Add Point",
+      "points_heading": "Captured Points ({count}/{max})",
+      "no_points_yet": "No points captured yet.",
+      "source_live": "Live",
+      "source_manual": "Manual",
+      "remove_point": "Remove point #{index}",
+      "preview_heading": "Outline Preview",
+      "bounds_label": "Bounds",
+      "hint_rect_need_points": "Capture or enter two opposite corners to define the rectangle.",
+      "hint_rect_one_more": "Add 1 more corner to complete the rectangle.",
+      "hint_rect_too_many": "Rectangle mode uses exactly 2 points. Remove extra points or switch to Polygon.",
+      "hint_rect_degenerate": "Rectangle width and height must each be at least 1 mm.",
+      "hint_poly_need_points": "Capture or enter at least 3 vertices to define the polygon.",
+      "hint_poly_remaining": "Add {count} more point(s) to close the polygon.",
+      "hint_poly_degenerate": "Polygon points cannot be collinear and must enclose at least 1 mm².",
+      "lock_boundary": "Lock boundary object",
+      "clear_points": "Clear All",
+      "place_outline": "Place Material Outline"
     }
   },
   "toolbars": {

@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Izvozi Trocen (.ud5)",
       "save_topwisdom_out": "Izvozi TopWisdom (.out)",
       "save_hpgl_plt": "Izvozi HPGL (.plt) — Poskusno",
-      "print_and_cut": "Tisk in izrez..."
+      "print_and_cut": "Tisk in izrez...",
+      "pin_point_positioning": "Točkovno pozicioniranje..."
     },
     "window": {
       "label": "Okno",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Zmanjšaj merilo Y za {step} %",
       "increase_scale_y": "Povečaj merilo Y za {step} %",
       "save_instructions": "Spodaj preglejte umerjen odmik in merilo. Shranjevanje ustavi okvirjanje v živo in posodobi profil stroja."
+    },
+    "pin_point": {
+      "title": "Točkovno pozicioniranje",
+      "description": "Označite vogale ali oglišča materiala z laserskim kazalcem ali ročnimi koordinatami, da na delovno površino postavite zaklenjen vodilni obris brez žganja.",
+      "mode_heading": "Oblika obrisa",
+      "mode_rectangle": "2-točkovni pravokotnik",
+      "mode_polygon": "Večtočkovni mnogokotnik",
+      "mode_rectangle_desc": "Označite dva nasprotna vogala za ustvarjanje pravokotnega vodila materiala.",
+      "mode_polygon_desc": "Označite od 3 do 24 oglišč okoli nepravilnega ali poševnega materiala za zaprto vodilo mnogokotnika.",
+      "capture_heading": "Označi točke",
+      "capture_current_position": "Zajemi trenutni položaj laserja",
+      "live_capture_hint": "Na voljo ob povezavi s krmilnikom s sprotnim branjem položaja, ali pa spodaj vnesite koordinate.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Dodaj točko",
+      "points_heading": "Zajete točke ({count}/{max})",
+      "no_points_yet": "Nobena točka še ni zajeta.",
+      "source_live": "V živo",
+      "source_manual": "Ročno",
+      "remove_point": "Odstrani točko #{index}",
+      "preview_heading": "Predogled obrisa",
+      "bounds_label": "Mere",
+      "hint_rect_need_points": "Zajemite ali vnesite dva nasprotna vogala za določitev pravokotnika.",
+      "hint_rect_one_more": "Dodajte še 1 vogal za dokončanje pravokotnika.",
+      "hint_rect_too_many": "Način pravokotnika uporablja natanko 2 točki. Odstranite odvečne točke ali preklopite na mnogokotnik.",
+      "hint_rect_degenerate": "Širina in višina pravokotnika morata biti vsaj po 1 mm.",
+      "hint_poly_need_points": "Zajemite ali vnesite vsaj 3 oglišča za določitev mnogokotnika.",
+      "hint_poly_remaining": "Dodajte še {count} točk(o/i) za zaprtje mnogokotnika.",
+      "hint_poly_degenerate": "Točke mnogokotnika ne smejo ležati na isti premici in morajo obsegati vsaj 1 mm².",
+      "lock_boundary": "Zakleni objekt obrisa",
+      "clear_points": "Počisti vse",
+      "place_outline": "Postavi obris materiala"
     }
   },
   "toolbars": {

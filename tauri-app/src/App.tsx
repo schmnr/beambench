@@ -34,6 +34,7 @@ import { MaterialTestDialog } from './components/dialogs/MaterialTestDialog';
 import { FocusTestDialog } from './components/dialogs/FocusTestDialog';
 import { IntervalTestDialog } from './components/dialogs/IntervalTestDialog';
 import { PrintAndCutDialog } from './components/dialogs/PrintAndCutDialog';
+import { PinPointPositioningDialog } from './components/dialogs/PinPointPositioningDialog';
 import { PrintDialog } from './components/dialogs/PrintDialog';
 import { FeedbackErrorBoundary } from './components/dialogs/FeedbackErrorBoundary';
 import { FeedbackReportDialog } from './components/dialogs/FeedbackReportDialog';
@@ -647,6 +648,7 @@ function App() {
   const [showFocusTestDialog, setShowFocusTestDialog] = useState(false);
   const [showIntervalTestDialog, setShowIntervalTestDialog] = useState(false);
   const [showPrintAndCutDialog, setShowPrintAndCutDialog] = useState(false);
+  const [showPinPointDialog, setShowPinPointDialog] = useState(false);
   const deleteDuplicatesResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
 
   useAutosave();
@@ -708,6 +710,7 @@ function App() {
     openFocusTest: () => setShowFocusTestDialog(true),
     openIntervalTest: () => setShowIntervalTestDialog(true),
     openPrintAndCut: () => setShowPrintAndCutDialog(true),
+    openPinPointPositioning: () => setShowPinPointDialog(true),
     openReportBug: () => setFeedbackDialog({
       kind: 'bug',
       title: '',
@@ -2211,6 +2214,9 @@ function App() {
       )}
       {showPrintAndCutDialog && (
         <PrintAndCutDialog onClose={() => setShowPrintAndCutDialog(false)} />
+      )}
+      {showPinPointDialog && (
+        <PinPointPositioningDialog onClose={() => setShowPinPointDialog(false)} />
       )}
       {feedbackDialog && (
         <FeedbackReportDialog

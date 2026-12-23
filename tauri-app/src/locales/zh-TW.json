@@ -309,7 +309,8 @@
       "save_trocen_ud5": "匯出 Trocen (.ud5)",
       "save_topwisdom_out": "匯出 TopWisdom (.out)",
       "save_hpgl_plt": "匯出 HPGL (.plt) — 實驗性",
-      "print_and_cut": "列印與切割..."
+      "print_and_cut": "列印與切割...",
+      "pin_point_positioning": "定點定位..."
     },
     "window": {
       "label": "視窗",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Y 縮放減少 {step}%",
       "increase_scale_y": "Y 縮放增加 {step}%",
       "save_instructions": "請確認下方校正後的紅光偏移與縮放數值。儲存將會停止即時預覽並更新此機器設定檔。"
+    },
+    "pin_point": {
+      "title": "定點定位",
+      "description": "使用雷射定位點或手動座標標記材料角點或頂點，在畫布上放置鎖定且不燒刻的參考輪廓。",
+      "mode_heading": "輪廓形狀",
+      "mode_rectangle": "兩點矩形",
+      "mode_polygon": "多點多邊形",
+      "mode_rectangle_desc": "標記兩個對角點以建立矩形材料參考框。",
+      "mode_polygon_desc": "圍繞不規則或斜放材料標記 3 至 24 個頂點以建立閉合多邊形參考框。",
+      "capture_heading": "標記點位",
+      "capture_current_position": "擷取目前雷射位置",
+      "live_capture_hint": "連接支援即時位置回讀的控制器時可用，或在下方手動輸入座標。",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "新增點",
+      "points_heading": "已擷取點位 ({count}/{max})",
+      "no_points_yet": "尚未擷取任何點位。",
+      "source_live": "即時",
+      "source_manual": "手動",
+      "remove_point": "移除第 {index} 個點",
+      "preview_heading": "輪廓預覽",
+      "bounds_label": "邊界尺寸",
+      "hint_rect_need_points": "擷取或輸入兩個對角點以定義矩形。",
+      "hint_rect_one_more": "再新增 1 個角點即可完成矩形。",
+      "hint_rect_too_many": "矩形模式僅使用 2 個點。請移除多餘點位或切換至多邊形模式。",
+      "hint_rect_degenerate": "矩形的寬度與高度均須不少於 1 mm。",
+      "hint_poly_need_points": "至少擷取或輸入 3 個頂點以定義多邊形。",
+      "hint_poly_remaining": "再新增 {count} 個點即可閉合多邊形。",
+      "hint_poly_degenerate": "多邊形頂點不可共線，且面積須不少於 1 mm²。",
+      "lock_boundary": "鎖定輪廓物件",
+      "clear_points": "全部清除",
+      "place_outline": "放置材料輪廓"
     }
   },
   "toolbars": {

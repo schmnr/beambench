@@ -159,6 +159,7 @@ export const APP_COMMANDS = {
   LASER_FOCUS_TEST: 'laser.focus_test',
   LASER_INTERVAL_TEST: 'laser.interval_test',
   LASER_PRINT_AND_CUT: 'laser.print_and_cut',
+  LASER_PIN_POINT_POSITIONING: 'laser.pin_point_positioning',
   FILE_SAVE_MACHINE_FILES: 'file.save_machine_files',
 
   VIEW_TOGGLE_GRID: 'view.toggle_grid',

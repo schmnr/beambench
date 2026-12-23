@@ -309,7 +309,8 @@
       "save_trocen_ud5": "导出 Trocen (.ud5)",
       "save_topwisdom_out": "导出 TopWisdom (.out)",
       "save_hpgl_plt": "导出 HPGL (.plt) — 实验性",
-      "print_and_cut": "打印与切割..."
+      "print_and_cut": "打印与切割...",
+      "pin_point_positioning": "定点定位..."
     },
     "window": {
       "label": "窗口",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Y 缩放减小 {step}%",
       "increase_scale_y": "Y 缩放增大 {step}%",
       "save_instructions": "请核对下方校准后的红光偏移和缩放值。保存将停止实时预览并更新此设备配置。"
+    },
+    "pin_point": {
+      "title": "定点定位",
+      "description": "使用激光定位点或手动坐标标记材料角点或顶点，在画布上放置锁定且不烧刻的参考轮廓。",
+      "mode_heading": "轮廓形状",
+      "mode_rectangle": "两点矩形",
+      "mode_polygon": "多点多边形",
+      "mode_rectangle_desc": "标记两个对角点以生成矩形材料参考框。",
+      "mode_polygon_desc": "围绕异形或斜放材料标记 3 至 24 个顶点以生成闭合多边形参考框。",
+      "capture_heading": "标记点位",
+      "capture_current_position": "采集当前激光位置",
+      "live_capture_hint": "连接支持实时位置回读的控制器时可用，或在下方手动输入坐标。",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "添加点",
+      "points_heading": "已采集点位 ({count}/{max})",
+      "no_points_yet": "尚未采集任何点位。",
+      "source_live": "实时",
+      "source_manual": "手动",
+      "remove_point": "删除第 {index} 个点",
+      "preview_heading": "轮廓预览",
+      "bounds_label": "边界尺寸",
+      "hint_rect_need_points": "采集或输入两个对角点以定义矩形。",
+      "hint_rect_one_more": "再添加 1 个角点即可完成矩形。",
+      "hint_rect_too_many": "矩形模式仅使用 2 个点。请删除多余点位或切换到多边形模式。",
+      "hint_rect_degenerate": "矩形的宽度和高度均须不少于 1 mm。",
+      "hint_poly_need_points": "至少采集或输入 3 个顶点以定义多边形。",
+      "hint_poly_remaining": "再添加 {count} 个点即可闭合多边形。",
+      "hint_poly_degenerate": "多边形顶点不能共线，且面积须不少于 1 mm²。",
+      "lock_boundary": "锁定轮廓对象",
+      "clear_points": "全部清除",
+      "place_outline": "放置材料轮廓"
     }
   },
   "toolbars": {

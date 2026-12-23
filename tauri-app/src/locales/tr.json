@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Trocen (.ud5) Dışa Aktar",
       "save_topwisdom_out": "TopWisdom (.out) Dışa Aktar",
       "save_hpgl_plt": "HPGL (.plt) Dışa Aktar — Deneysel",
-      "print_and_cut": "Yazdır ve Kes..."
+      "print_and_cut": "Yazdır ve Kes...",
+      "pin_point_positioning": "Nokta Konumlandırma..."
     },
     "window": {
       "label": "Pencere",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Y ölçeğini %{step} azalt",
       "increase_scale_y": "Y ölçeğini %{step} artır",
       "save_instructions": "Kalibre edilen kırmızı nokta ofseti ve ölçeğini aşağıda inceleyin. Kaydetme canlı çerçevelemeyi durdurur ve makine profilini günceller."
+    },
+    "pin_point": {
+      "title": "Nokta Konumlandırma",
+      "description": "Tuval üzerine kilitli, yakmayan bir kılavuz dış hat yerleştirmek için lazer işaretçi veya manuel koordinatlarla malzeme köşelerini ya da tepe noktalarını işaretleyin.",
+      "mode_heading": "Sınır Şekli",
+      "mode_rectangle": "2 Noktalı Dikdörtgen",
+      "mode_polygon": "Çok Noktalı Çokgen",
+      "mode_rectangle_desc": "Dikdörtgen bir malzeme kılavuzu oluşturmak için iki karşıt köşeyi işaretleyin.",
+      "mode_polygon_desc": "Kapalı bir çokgen kılavuzu oluşturmak için düzensiz veya açılı malzeme çevresinde 3 ila 24 nokta işaretleyin.",
+      "capture_heading": "Noktaları İşaretle",
+      "capture_current_position": "Mevcut Lazer Konumunu Yakala",
+      "live_capture_hint": "Canlı konum okuma destekli bir denetleyiciye bağlıyken kullanılabilir veya koordinatları aşağıya girin.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Nokta Ekle",
+      "points_heading": "Yakalanan Noktalar ({count}/{max})",
+      "no_points_yet": "Henüz yakalanan nokta yok.",
+      "source_live": "Canlı",
+      "source_manual": "Manuel",
+      "remove_point": "#{index} noktasını kaldır",
+      "preview_heading": "Dış Hat Önizlemesi",
+      "bounds_label": "Sınırlar",
+      "hint_rect_need_points": "Dikdörtgeni tanımlamak için iki karşıt köşe yakalayın veya girin.",
+      "hint_rect_one_more": "Dikdörtgeni tamamlamak için 1 köşe daha ekleyin.",
+      "hint_rect_too_many": "Dikdörtgen modu tam olarak 2 nokta kullanır. Fazla noktaları kaldırın veya Çokgen moduna geçin.",
+      "hint_rect_degenerate": "Dikdörtgen genişliği ve yüksekliği ayrı ayrı en az 1 mm olmalıdır.",
+      "hint_poly_need_points": "Çokgeni tanımlamak için en az 3 köşe yakalayın veya girin.",
+      "hint_poly_remaining": "Çokgeni kapatmak için {count} nokta daha ekleyin.",
+      "hint_poly_degenerate": "Çokgen noktaları doğrusal olamaz ve en az 1 mm² alan kapsamalıdır.",
+      "lock_boundary": "Sınır nesnesini kilitle",
+      "clear_points": "Tümünü Temizle",
+      "place_outline": "Malzeme Dış Hattını Yerleştir"
     }
   },
   "toolbars": {

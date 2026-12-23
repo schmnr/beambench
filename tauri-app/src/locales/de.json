@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Trocen (.ud5) exportieren",
       "save_topwisdom_out": "TopWisdom (.out) exportieren",
       "save_hpgl_plt": "HPGL (.plt) exportieren — Experimentell",
-      "print_and_cut": "Drucken & Schneiden..."
+      "print_and_cut": "Drucken & Schneiden...",
+      "pin_point_positioning": "Punktgenaue Positionierung..."
     },
     "window": {
       "label": "Fenster",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Y-Skalierung um {step} % verringern",
       "increase_scale_y": "Y-Skalierung um {step} % erhöhen",
       "save_instructions": "Prüfen Sie unten den kalibrierten Rotpunkt-Versatz und die Skalierung. Beim Speichern wird die Rahmenfahrt beendet und das Profil aktualisiert."
+    },
+    "pin_point": {
+      "title": "Punktgenaue Positionierung",
+      "description": "Markieren Sie Ecken oder Scheitelpunkte auf Ihrem Werkstück mit dem Laserpointer oder manuellen Koordinaten, um eine gesperrte, nicht brennende Hilfskontur auf der Arbeitsfläche zu platzieren.",
+      "mode_heading": "Konturform",
+      "mode_rectangle": "2-Punkt-Rechteck",
+      "mode_polygon": "Mehrpunkt-Polygon",
+      "mode_rectangle_desc": "Markieren Sie zwei gegenüberliegende Ecken für eine rechteckige Materialkontur.",
+      "mode_polygon_desc": "Markieren Sie 3 bis 24 Punkte um unregelmäßiges oder schräges Material für ein geschlossenes Polygon.",
+      "capture_heading": "Punkte markieren",
+      "capture_current_position": "Aktuelle Laserposition erfassen",
+      "live_capture_hint": "Verfügbar bei Verbindung mit einer Steuerung mit Live-Positionsrückmeldung, oder Koordinaten unten eingeben.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Punkt hinzufügen",
+      "points_heading": "Erfasste Punkte ({count}/{max})",
+      "no_points_yet": "Noch keine Punkte erfasst.",
+      "source_live": "Live",
+      "source_manual": "Manuell",
+      "remove_point": "Punkt #{index} entfernen",
+      "preview_heading": "Konturvorschau",
+      "bounds_label": "Abmessungen",
+      "hint_rect_need_points": "Erfassen oder geben Sie zwei gegenüberliegende Ecken für das Rechteck ein.",
+      "hint_rect_one_more": "Fügen Sie 1 weitere Ecke hinzu, um das Rechteck abzuschließen.",
+      "hint_rect_too_many": "Der Rechteckmodus verwendet genau 2 Punkte. Entfernen Sie überzählige Punkte oder wechseln Sie zu Polygon.",
+      "hint_rect_degenerate": "Breite und Höhe des Rechtecks müssen jeweils mindestens 1 mm betragen.",
+      "hint_poly_need_points": "Erfassen oder geben Sie mindestens 3 Punkte für das Polygon ein.",
+      "hint_poly_remaining": "Fügen Sie noch {count} Punkt(e) hinzu, um das Polygon zu schließen.",
+      "hint_poly_degenerate": "Polygonpunkte dürfen nicht auf einer Geraden liegen und müssen mindestens 1 mm² einschließen.",
+      "lock_boundary": "Konturobjekt sperren",
+      "clear_points": "Alle löschen",
+      "place_outline": "Materialkontur platzieren"
     }
   },
   "toolbars": {

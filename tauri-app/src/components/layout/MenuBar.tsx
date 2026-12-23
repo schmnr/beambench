@@ -38,6 +38,7 @@ import { MaterialTestDialog } from '../dialogs/MaterialTestDialog';
 import { FocusTestDialog } from '../dialogs/FocusTestDialog';
 import { IntervalTestDialog } from '../dialogs/IntervalTestDialog';
 import { PrintAndCutDialog } from '../dialogs/PrintAndCutDialog';
+import { PinPointPositioningDialog } from '../dialogs/PinPointPositioningDialog';
 import { PrintDialog } from '../dialogs/PrintDialog';
 import { CopyAlongPathDialog } from '../dialogs/CopyAlongPathDialog';
 import { NestDialog } from '../dialogs/NestDialog';
@@ -158,6 +159,7 @@ export function MenuBar() {
   const [showFocusTestDialog, setShowFocusTestDialog] = useState(false);
   const [showIntervalTestDialog, setShowIntervalTestDialog] = useState(false);
   const [showPrintAndCutDialog, setShowPrintAndCutDialog] = useState(false);
+  const [showPinPointDialog, setShowPinPointDialog] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const startInFlightRef = useRef(false);
   const [startInFlight, setStartInFlight] = useState(false);
@@ -1189,19 +1191,25 @@ export function MenuBar() {
                 setShowIntervalTestDialog(true);
               }}
             />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             {!galvo && (
-              <>
-                <div className="mx-1 my-1 border-t border-bb-border" />
-                <MenuItem
-                  label={ml("Print & Cut...")}
-                  disabled={!project}
-                  onClick={() => {
-                    setOpenMenu(null);
-                    setShowPrintAndCutDialog(true);
-                  }}
-                />
-              </>
+              <MenuItem
+                label={ml("Print & Cut...")}
+                disabled={!project}
+                onClick={() => {
+                  setOpenMenu(null);
+                  setShowPrintAndCutDialog(true);
+                }}
+              />
             )}
+            <MenuItem
+              label={ml("Pin-Point Positioning...")}
+              disabled={!project}
+              onClick={() => {
+                setOpenMenu(null);
+                setShowPinPointDialog(true);
+              }}
+            />
           </div>
         )}
       </div>
@@ -1506,6 +1514,9 @@ export function MenuBar() {
       )}
       {showPrintAndCutDialog && (
         <PrintAndCutDialog onClose={() => setShowPrintAndCutDialog(false)} />
+      )}
+      {showPinPointDialog && (
+        <PinPointPositioningDialog onClose={() => setShowPinPointDialog(false)} />
       )}
       {showPrintDialog && (
         <PrintDialog onClose={() => setShowPrintDialog(false)} />

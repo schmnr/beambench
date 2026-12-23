@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Trocen (.ud5) exporteren",
       "save_topwisdom_out": "TopWisdom (.out) exporteren",
       "save_hpgl_plt": "HPGL (.plt) exporteren — Experimenteel",
-      "print_and_cut": "Printen en snijden..."
+      "print_and_cut": "Printen en snijden...",
+      "pin_point_positioning": "Puntpositionering..."
     },
     "window": {
       "label": "Venster",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Y-schaal met {step}% verkleinen",
       "increase_scale_y": "Y-schaal met {step}% vergroten",
       "save_instructions": "Controleer de gekalibreerde verschuiving en schaal hieronder. Opslaan stopt het kaderen en werkt dit machineprofiel bij."
+    },
+    "pin_point": {
+      "title": "Puntpositionering",
+      "description": "Markeer hoeken of hoekpunten op uw materiaal met de laserpointer of handmatige coördinaten om een vergrendelde, niet-brandende hulplijn op het canvas te plaatsen.",
+      "mode_heading": "Omtrekvorm",
+      "mode_rectangle": "2-punts rechthoek",
+      "mode_polygon": "Meerpunts polygoon",
+      "mode_rectangle_desc": "Markeer twee tegenoverliggende hoeken om een rechthoekige materiaalhulplijn te maken.",
+      "mode_polygon_desc": "Markeer 3 tot 24 hoekpunten rond onregelmatig of schuin materiaal om een gesloten polygoonhulplijn te maken.",
+      "capture_heading": "Punten markeren",
+      "capture_current_position": "Huidige laserpositie vastleggen",
+      "live_capture_hint": "Beschikbaar bij verbinding met een controller met live positie-uitlezing, of voer hieronder coördinaten in.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Punt toevoegen",
+      "points_heading": "Vastgelegde punten ({count}/{max})",
+      "no_points_yet": "Nog geen punten vastgelegd.",
+      "source_live": "Live",
+      "source_manual": "Handmatig",
+      "remove_point": "Punt #{index} verwijderen",
+      "preview_heading": "Voorbeeld van omtrek",
+      "bounds_label": "Afmetingen",
+      "hint_rect_need_points": "Leg twee tegenoverliggende hoeken vast of voer ze in voor de rechthoek.",
+      "hint_rect_one_more": "Voeg nog 1 hoek toe om de rechthoek te voltooien.",
+      "hint_rect_too_many": "Rechthoekmodus gebruikt precies 2 punten. Verwijder extra punten of schakel over naar Polygoon.",
+      "hint_rect_degenerate": "Breedte en hoogte van de rechthoek moeten elk minstens 1 mm zijn.",
+      "hint_poly_need_points": "Leg minstens 3 hoekpunten vast of voer ze in voor de polygoon.",
+      "hint_poly_remaining": "Voeg nog {count} punt(en) toe om de polygoon te sluiten.",
+      "hint_poly_degenerate": "Polygoonpunten mogen niet op één lijn liggen en moeten minstens 1 mm² omsluiten.",
+      "lock_boundary": "Omtrekobject vergrendelen",
+      "clear_points": "Alles wissen",
+      "place_outline": "Materiaalcontour plaatsen"
     }
   },
   "toolbars": {

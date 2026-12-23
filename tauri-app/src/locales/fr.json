@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Exporter Trocen (.ud5)",
       "save_topwisdom_out": "Exporter TopWisdom (.out)",
       "save_hpgl_plt": "Exporter HPGL (.plt) — Expérimental",
-      "print_and_cut": "Imprimer et découper..."
+      "print_and_cut": "Imprimer et découper...",
+      "pin_point_positioning": "Positionnement par points..."
     },
     "window": {
       "label": "Fenêtre",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Réduire l’échelle Y de {step} %",
       "increase_scale_y": "Augmenter l’échelle Y de {step} %",
       "save_instructions": "Vérifiez le décalage et l’échelle calibrés ci-dessous. L’enregistrement arrête le cadrage et met à jour le profil."
+    },
+    "pin_point": {
+      "title": "Positionnement par points",
+      "description": "Marquez les coins ou sommets de votre matériau à l'aide du pointeur laser ou de coordonnées manuelles pour placer un contour guide verrouillé et non gravé sur le canevas.",
+      "mode_heading": "Forme du contour",
+      "mode_rectangle": "Rectangle à 2 points",
+      "mode_polygon": "Polygone multipoint",
+      "mode_rectangle_desc": "Marquez deux coins opposés pour créer un guide rectangulaire du matériau.",
+      "mode_polygon_desc": "Marquez de 3 à 24 sommets autour d'un matériau irrégulier ou incliné pour créer un guide polygonal fermé.",
+      "capture_heading": "Marquer des points",
+      "capture_current_position": "Capturer la position actuelle du laser",
+      "live_capture_hint": "Disponible lorsqu'un contrôleur connecté fournit la position en direct, ou saisissez les coordonnées ci-dessous.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Ajouter un point",
+      "points_heading": "Points capturés ({count}/{max})",
+      "no_points_yet": "Aucun point capturé pour l'instant.",
+      "source_live": "Direct",
+      "source_manual": "Manuel",
+      "remove_point": "Supprimer le point #{index}",
+      "preview_heading": "Aperçu du contour",
+      "bounds_label": "Dimensions",
+      "hint_rect_need_points": "Capturez ou saisissez deux coins opposés pour définir le rectangle.",
+      "hint_rect_one_more": "Ajoutez encore 1 coin pour terminer le rectangle.",
+      "hint_rect_too_many": "Le mode rectangle utilise exactement 2 points. Supprimez les points en trop ou passez au polygone.",
+      "hint_rect_degenerate": "La largeur et la hauteur du rectangle doivent chacune mesurer au moins 1 mm.",
+      "hint_poly_need_points": "Capturez ou saisissez au moins 3 sommets pour définir le polygone.",
+      "hint_poly_remaining": "Ajoutez encore {count} point(s) pour fermer le polygone.",
+      "hint_poly_degenerate": "Les points du polygone ne peuvent pas être alignés et doivent délimiter au moins 1 mm².",
+      "lock_boundary": "Verrouiller l'objet de contour",
+      "clear_points": "Tout effacer",
+      "place_outline": "Placer le contour du matériau"
     }
   },
   "toolbars": {

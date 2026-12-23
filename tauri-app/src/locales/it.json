@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Esporta Trocen (.ud5)",
       "save_topwisdom_out": "Esporta TopWisdom (.out)",
       "save_hpgl_plt": "Esporta HPGL (.plt) — Sperimentale",
-      "print_and_cut": "Stampa e taglia..."
+      "print_and_cut": "Stampa e taglia...",
+      "pin_point_positioning": "Posizionamento a punti..."
     },
     "window": {
       "label": "Finestra",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Riduci scala Y del {step}%",
       "increase_scale_y": "Aumenta scala Y del {step}%",
       "save_instructions": "Verifica lo scostamento e la scala calibrati sotto. Il salvataggio interrompe l’inquadratura e aggiorna il profilo macchina."
+    },
+    "pin_point": {
+      "title": "Posizionamento a punti",
+      "description": "Segna gli angoli o i vertici del materiale usando il puntatore laser o coordinate manuali per inserire sull'area di lavoro una guida bloccata non incisa.",
+      "mode_heading": "Forma del contorno",
+      "mode_rectangle": "Rettangolo a 2 punti",
+      "mode_polygon": "Poligono multipunto",
+      "mode_rectangle_desc": "Segna due angoli opposti per creare una guida rettangolare del materiale.",
+      "mode_polygon_desc": "Segna da 3 a 24 vertici attorno a un materiale irregolare o inclinato per creare una guida poligonale chiusa.",
+      "capture_heading": "Segna punti",
+      "capture_current_position": "Acquisisci posizione attuale del laser",
+      "live_capture_hint": "Disponibile quando è connesso un controller con lettura della posizione in tempo reale, oppure inserisci le coordinate sotto.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Aggiungi punto",
+      "points_heading": "Punti acquisiti ({count}/{max})",
+      "no_points_yet": "Nessun punto acquisito.",
+      "source_live": "Live",
+      "source_manual": "Manuale",
+      "remove_point": "Rimuovi punto #{index}",
+      "preview_heading": "Anteprima contorno",
+      "bounds_label": "Ingombro",
+      "hint_rect_need_points": "Acquisisci o inserisci due angoli opposti per definire il rettangolo.",
+      "hint_rect_one_more": "Aggiungi ancora 1 angolo per completare il rettangolo.",
+      "hint_rect_too_many": "La modalità rettangolo usa esattamente 2 punti. Rimuovi i punti in eccesso o passa a Poligono.",
+      "hint_rect_degenerate": "Larghezza e altezza del rettangolo devono essere ciascuna di almeno 1 mm.",
+      "hint_poly_need_points": "Acquisisci o inserisci almeno 3 vertici per definire il poligono.",
+      "hint_poly_remaining": "Aggiungi ancora {count} punto/i per chiudere il poligono.",
+      "hint_poly_degenerate": "I punti del poligono non possono essere allineati e devono racchiudere almeno 1 mm².",
+      "lock_boundary": "Blocca oggetto contorno",
+      "clear_points": "Cancella tutto",
+      "place_outline": "Posiziona contorno materiale"
     }
   },
   "toolbars": {

@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Vie Trocen (.ud5)",
       "save_topwisdom_out": "Vie TopWisdom (.out)",
       "save_hpgl_plt": "Vie HPGL (.plt) — Kokeellinen",
-      "print_and_cut": "Tulosta ja leikkaa..."
+      "print_and_cut": "Tulosta ja leikkaa...",
+      "pin_point_positioning": "Pistepaikannus..."
     },
     "window": {
       "label": "Ikkuna",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Pienennä Y-skaalaa {step} %",
       "increase_scale_y": "Suurenna Y-skaalaa {step} %",
       "save_instructions": "Tarkista kalibroitu punapisteen siirtymä ja skaalaus alta. Tallennus pysäyttää rajauksen ja päivittää koneprofiilin."
+    },
+    "pin_point": {
+      "title": "Pistepaikannus",
+      "description": "Merkitse kappaleen kulmat tai kärkipisteet laserosoittimella tai käsin syötetyillä koordinaateilla sijoittaaksesi lukitun, polttamattoman ohjausääriviivan työalueelle.",
+      "mode_heading": "Ääriviivan muoto",
+      "mode_rectangle": "2 pisteen suorakulmio",
+      "mode_polygon": "Monipistemonikulmio",
+      "mode_rectangle_desc": "Merkitse kaksi vastakkaista kulmaa suorakulmaisen materiaalioppaan luomiseksi.",
+      "mode_polygon_desc": "Merkitse 3–24 kärkipistettä epäsäännöllisen tai vinon kappaleen ympärille suljetun monikulmio-oppaan luomiseksi.",
+      "capture_heading": "Merkitse pisteet",
+      "capture_current_position": "Tallenna nykyinen laserin sijainti",
+      "live_capture_hint": "Käytettävissä, kun ohjain raportoi reaaliaikaisen sijainnin, tai syötä koordinaatit alla.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Lisää piste",
+      "points_heading": "Tallennetut pisteet ({count}/{max})",
+      "no_points_yet": "Pisteitä ei ole vielä tallennettu.",
+      "source_live": "Live",
+      "source_manual": "Manuaali",
+      "remove_point": "Poista piste #{index}",
+      "preview_heading": "Ääriviivan esikatselu",
+      "bounds_label": "Mitat",
+      "hint_rect_need_points": "Tallenna tai syötä kaksi vastakkaista kulmaa suorakulmion määrittämiseksi.",
+      "hint_rect_one_more": "Lisää vielä 1 kulma suorakulmion viimeistelemiseksi.",
+      "hint_rect_too_many": "Suorakulmiotila käyttää tasan 2 pistettä. Poista ylimääräiset pisteet tai vaihda monikulmioon.",
+      "hint_rect_degenerate": "Suorakulmion leveyden ja korkeuden on oltava vähintään 1 mm.",
+      "hint_poly_need_points": "Tallenna tai syötä vähintään 3 kärkipistettä monikulmion määrittämiseksi.",
+      "hint_poly_remaining": "Lisää vielä {count} piste(ttä) monikulmion sulkemiseksi.",
+      "hint_poly_degenerate": "Monikulmion pisteet eivät saa olla samalla suoralla ja pinta-alan on oltava vähintään 1 mm².",
+      "lock_boundary": "Lukitse ääriviivaobjekti",
+      "clear_points": "Tyhjennä kaikki",
+      "place_outline": "Aseta materiaalin ääriviiva"
     }
   },
   "toolbars": {

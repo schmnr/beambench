@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Exportar Trocen (.ud5)",
       "save_topwisdom_out": "Exportar TopWisdom (.out)",
       "save_hpgl_plt": "Exportar HPGL (.plt) — Experimental",
-      "print_and_cut": "Imprimir e cortar..."
+      "print_and_cut": "Imprimir e cortar...",
+      "pin_point_positioning": "Posicionamento por pontos..."
     },
     "window": {
       "label": "Janela",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Reduzir escala Y em {step}%",
       "increase_scale_y": "Aumentar escala Y em {step}%",
       "save_instructions": "Revise o deslocamento e a escala calibrados abaixo. Salvar interrompe o enquadramento ao vivo e atualiza o perfil da máquina."
+    },
+    "pin_point": {
+      "title": "Posicionamento por pontos",
+      "description": "Marque cantos ou vértices do material usando o ponteiro laser ou coordenadas manuais para colocar um contorno guia bloqueado e não queimável na tela.",
+      "mode_heading": "Formato do contorno",
+      "mode_rectangle": "Retângulo de 2 pontos",
+      "mode_polygon": "Polígono multiponto",
+      "mode_rectangle_desc": "Marque dois cantos opostos para criar uma guia retangular do material.",
+      "mode_polygon_desc": "Marque de 3 a 24 vértices ao redor de material irregular ou inclinado para criar uma guia poligonal fechada.",
+      "capture_heading": "Marcar pontos",
+      "capture_current_position": "Capturar posição atual do laser",
+      "live_capture_hint": "Disponível ao conectar um controlador com leitura de posição ao vivo, ou informe as coordenadas abaixo.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Adicionar ponto",
+      "points_heading": "Pontos capturados ({count}/{max})",
+      "no_points_yet": "Nenhum ponto capturado ainda.",
+      "source_live": "Ao vivo",
+      "source_manual": "Manual",
+      "remove_point": "Remover ponto #{index}",
+      "preview_heading": "Prévia do contorno",
+      "bounds_label": "Limites",
+      "hint_rect_need_points": "Capture ou informe dois cantos opostos para definir o retângulo.",
+      "hint_rect_one_more": "Adicione mais 1 canto para concluir o retângulo.",
+      "hint_rect_too_many": "O modo retângulo usa exatamente 2 pontos. Remova os pontos extras ou mude para Polígono.",
+      "hint_rect_degenerate": "A largura e a altura do retângulo devem ter pelo menos 1 mm cada.",
+      "hint_poly_need_points": "Capture ou informe pelo menos 3 vértices para definir o polígono.",
+      "hint_poly_remaining": "Adicione mais {count} ponto(s) para fechar o polígono.",
+      "hint_poly_degenerate": "Os pontos do polígono não podem ser colineares e devem abranger pelo menos 1 mm².",
+      "lock_boundary": "Bloquear objeto de contorno",
+      "clear_points": "Limpar tudo",
+      "place_outline": "Posicionar contorno do material"
     }
   },
   "toolbars": {

@@ -815,6 +815,9 @@ fn main() {
             commands::print_and_cut::capture_print_and_cut_machine_position,
             commands::print_and_cut::activate_print_and_cut,
             commands::print_and_cut::clear_print_and_cut,
+            // Pin-Point Positioning
+            commands::pin_point::capture_pin_point_position,
+            commands::pin_point::apply_pin_point_boundary,
             // Quality Tests (M3)
             commands::quality_test::quality_test_preview,
             commands::quality_test::quality_test_export_gcode,

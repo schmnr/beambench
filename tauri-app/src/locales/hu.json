@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Trocen (.ud5) exportálása",
       "save_topwisdom_out": "TopWisdom (.out) exportálása",
       "save_hpgl_plt": "HPGL (.plt) exportálása — Kísérleti",
-      "print_and_cut": "Nyomtatás és vágás..."
+      "print_and_cut": "Nyomtatás és vágás...",
+      "pin_point_positioning": "Pontos pozicionálás..."
     },
     "window": {
       "label": "Ablak",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Y méretarány csökkentése {step}%-kal",
       "increase_scale_y": "Y méretarány növelése {step}%-kal",
       "save_instructions": "Ellenőrizze lent a kalibrált eltolást és méretarányt. A mentés leállítja a keretezést és frissíti a gépprofilt."
+    },
+    "pin_point": {
+      "title": "Pontos pozicionálás",
+      "description": "Jelölje meg az anyag sarkait vagy csúcspontjait a lézermutatóval vagy kézi koordinátákkal egy zárolt, nem égető segédkörvonal vászonra helyezéséhez.",
+      "mode_heading": "Körvonal alakja",
+      "mode_rectangle": "2 pontos téglalap",
+      "mode_polygon": "Többpontos sokszög",
+      "mode_rectangle_desc": "Jelöljön ki két átellenes sarkot téglalap alakú anyagsegédvonal létrehozásához.",
+      "mode_polygon_desc": "Jelöljön ki 3–24 csúcspontot szabálytalan vagy ferde anyag körül zárt sokszög-segédvonalhoz.",
+      "capture_heading": "Pontok kijelölése",
+      "capture_current_position": "Aktuális lézerpozíció rögzítése",
+      "live_capture_hint": "Élő pozíció-visszajelzésű vezérlőhöz csatlakozva érhető el, vagy adja meg lent a koordinátákat.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Pont hozzáadása",
+      "points_heading": "Rögzített pontok ({count}/{max})",
+      "no_points_yet": "Még nincsenek rögzített pontok.",
+      "source_live": "Élő",
+      "source_manual": "Kézi",
+      "remove_point": "#{index}. pont eltávolítása",
+      "preview_heading": "Körvonal előnézete",
+      "bounds_label": "Méretek",
+      "hint_rect_need_points": "Rögzítsen vagy adjon meg két átellenes sarkot a téglalaphoz.",
+      "hint_rect_one_more": "Adjon hozzá még 1 sarkot a téglalap befejezéséhez.",
+      "hint_rect_too_many": "A téglalap mód pontosan 2 pontot használ. Távolítsa el a felesleges pontokat vagy váltson sokszögre.",
+      "hint_rect_degenerate": "A téglalap szélességének és magasságának legalább 1 mm-nek kell lennie.",
+      "hint_poly_need_points": "Rögzítsen vagy adjon meg legalább 3 csúcspontot a sokszöghöz.",
+      "hint_poly_remaining": "Adjon hozzá még {count} pontot a sokszög bezárásához.",
+      "hint_poly_degenerate": "A sokszög pontjai nem eshetnek egy egyenesre, és legalább 1 mm² területet kell bezárniuk.",
+      "lock_boundary": "Körvonal-objektum zárolása",
+      "clear_points": "Összes törlése",
+      "place_outline": "Anyagkörvonal elhelyezése"
     }
   },
   "toolbars": {

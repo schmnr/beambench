@@ -94,6 +94,7 @@ export interface AppCommandDialogActions {
   openFocusTest?: () => void;
   openIntervalTest?: () => void;
   openPrintAndCut?: () => void;
+  openPinPointPositioning?: () => void;
 }
 
 export interface NativeMenuItemState {
@@ -641,6 +642,10 @@ export async function executeAppCommand(
     case APP_COMMANDS.LASER_PRINT_AND_CUT:
       if (activeMachineIsGalvo() || !ps.project) return;
       dialogActions.openPrintAndCut?.();
+      return;
+    case APP_COMMANDS.LASER_PIN_POINT_POSITIONING:
+      if (!ps.project) return;
+      dialogActions.openPinPointPositioning?.();
       return;
     case APP_COMMANDS.FILE_PRINT:
       if (ps.project) dialogActions.openPrint?.();
@@ -1361,6 +1366,7 @@ export function getAppCommandState(): NativeMenuStateUpdate {
       },
       { id: APP_COMMANDS.LASER_FOCUS_TEST, enabled: supportsFocusTest(machine) },
       { id: APP_COMMANDS.LASER_PRINT_AND_CUT, enabled: !galvo && projectLoaded },
+      { id: APP_COMMANDS.LASER_PIN_POINT_POSITIONING, enabled: projectLoaded },
       { id: APP_COMMANDS.FILE_PRINT, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_PRINT) },
       { id: APP_COMMANDS.FILE_IMPORT, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_IMPORT) },
       { id: APP_COMMANDS.FILE_NOTES, enabled: projectLoaded, title: i18n.t('menus.file.project_notes') },

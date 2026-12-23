@@ -13,6 +13,7 @@ pub mod machine;
 pub mod onboarding;
 pub mod payload;
 pub mod persistence;
+pub mod pin_point;
 pub mod planner;
 pub mod preview;
 pub mod print_and_cut;

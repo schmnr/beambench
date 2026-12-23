@@ -309,7 +309,8 @@
       "save_trocen_ud5": "Exportovat Trocen (.ud5)",
       "save_topwisdom_out": "Exportovat TopWisdom (.out)",
       "save_hpgl_plt": "Exportovat HPGL (.plt) — Experimentální",
-      "print_and_cut": "Tisk a řez..."
+      "print_and_cut": "Tisk a řez...",
+      "pin_point_positioning": "Bodové polohování..."
     },
     "window": {
       "label": "Okno",
@@ -2765,6 +2766,38 @@
       "decrease_scale_y": "Zmenšit měřítko Y o {step} %",
       "increase_scale_y": "Zvětšit měřítko Y o {step} %",
       "save_instructions": "Zkontrolujte kalibrovaný posun a měřítko červeného bodu. Uložení zastaví živé rámování a aktualizuje tento profil stroje."
+    },
+    "pin_point": {
+      "title": "Bodové polohování",
+      "description": "Označte rohy nebo vrcholy materiálu pomocí laserového zaměřovače nebo ručních souřadnic a vložte na plátno uzamčený nevypalovací vodící obrys.",
+      "mode_heading": "Tvar obrysu",
+      "mode_rectangle": "2bodový obdélník",
+      "mode_polygon": "Vícebodový mnohoúhelník",
+      "mode_rectangle_desc": "Označte dva protilehlé rohy pro vytvoření obdélníkového vodítka materiálu.",
+      "mode_polygon_desc": "Označte 3 až 24 vrcholů kolem nepravidelného nebo šikmého materiálu pro vytvoření uzavřeného mnohoúhelníkového vodítka.",
+      "capture_heading": "Označit body",
+      "capture_current_position": "Zachytit aktuální pozici laseru",
+      "live_capture_hint": "Dostupné po připojení k řídicí jednotce s živým čtením pozice, případně zadejte souřadnice níže.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "add_point": "Přidat bod",
+      "points_heading": "Zachycené body ({count}/{max})",
+      "no_points_yet": "Zatím nebyly zachyceny žádné body.",
+      "source_live": "Živě",
+      "source_manual": "Ručně",
+      "remove_point": "Odebrat bod #{index}",
+      "preview_heading": "Náhled obrysu",
+      "bounds_label": "Rozměry",
+      "hint_rect_need_points": "Zachyťte nebo zadejte dva protilehlé rohy pro definování obdélníku.",
+      "hint_rect_one_more": "Přidejte ještě 1 roh pro dokončení obdélníku.",
+      "hint_rect_too_many": "Režim obdélníku používá přesně 2 body. Odeberte nadbytečné body nebo přepněte na mnohoúhelník.",
+      "hint_rect_degenerate": "Šířka i výška obdélníku musí být alespoň 1 mm.",
+      "hint_poly_need_points": "Zachyťte nebo zadejte alespoň 3 vrcholy pro definování mnohoúhelníku.",
+      "hint_poly_remaining": "Přidejte ještě {count} bod(ů) pro uzavření mnohoúhelníku.",
+      "hint_poly_degenerate": "Body mnohoúhelníku nesmí ležet v jedné přímce a musí ohraničovat plochu alespoň 1 mm².",
+      "lock_boundary": "Uzamknout objekt obrysu",
+      "clear_points": "Vymazat vše",
+      "place_outline": "Umístit obrys materiálu"
     }
   },
   "toolbars": {

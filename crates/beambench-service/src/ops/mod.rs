@@ -26,6 +26,7 @@ pub mod onboarding;
 pub mod onboarding_progress;
 pub mod output;
 pub mod persistence;
+pub mod pin_point;
 pub mod planning;
 pub mod preferences;
 pub mod print_and_cut;
