@@ -26,9 +26,9 @@ pub fn validate_gcode_sources(
         .collect();
     for segment in &plan.segments {
         let cut_entry_id = match segment {
-            PlanSegment::Vector { cut_entry_id, .. } | PlanSegment::Raster { cut_entry_id, .. } => {
-                cut_entry_id.as_str()
-            }
+            PlanSegment::Vector { cut_entry_id, .. }
+            | PlanSegment::Dot { cut_entry_id, .. }
+            | PlanSegment::Raster { cut_entry_id, .. } => cut_entry_id.as_str(),
             _ => continue,
         };
         if let Some(Some(source_id)) = entry_sources.get(cut_entry_id)
@@ -177,6 +177,24 @@ pub fn validate_bounds(
                         FP_TOLERANCE_MM,
                         idx,
                         &format!("vector point {}", pt_idx),
+                        source_object_id.as_deref(),
+                    );
+                }
+            }
+            PlanSegment::Dot {
+                points,
+                source_object_id,
+                ..
+            } => {
+                for (pt_idx, point) in points.iter().enumerate() {
+                    record_point_violations(
+                        &mut worst_violation,
+                        point,
+                        bed_width_mm,
+                        bed_height_mm,
+                        FP_TOLERANCE_MM,
+                        idx,
+                        &format!("dot point {}", pt_idx),
                         source_object_id.as_deref(),
                     );
                 }

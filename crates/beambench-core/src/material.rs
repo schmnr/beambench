@@ -195,6 +195,12 @@ pub struct CutSettings {
     pub start_pause_ms: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_pause_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dot_mode_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dot_time_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dot_spacing_mm: Option<f64>,
 }
 
 #[cfg(test)]
@@ -369,6 +375,9 @@ mod tests {
             lead_out_angle_deg: Some(30.0),
             start_pause_ms: Some(150),
             end_pause_ms: Some(50),
+            dot_mode_enabled: Some(true),
+            dot_time_ms: Some(2.0),
+            dot_spacing_mm: Some(0.75),
         };
         let json = serde_json::to_string(&settings).unwrap();
         let restored: CutSettings = serde_json::from_str(&json).unwrap();

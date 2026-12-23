@@ -575,6 +575,11 @@ pub(crate) fn extract_offline_parts(
                 check_finite_point(*start)?;
                 check_finite_point(*end)?;
             }
+            PlanSegment::Dot { .. } => {
+                return Err(ServiceError::invalid_state(format!(
+                    "{format_name} offline export does not support Dot Mode."
+                )));
+            }
             PlanSegment::Vector {
                 polyline,
                 closed,
@@ -2183,5 +2188,37 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.message.contains("minimum power"), "{}", err.message);
+    }
+
+    #[test]
+    fn offline_exporters_reject_dot_mode_fail_closed() {
+        let profile = MachineProfile {
+            bed_width_mm: 400.0,
+            bed_height_mm: 400.0,
+            ..MachineProfile::default()
+        };
+        let plan = plan_with_segments(vec![PlanSegment::Dot {
+            points: vec![Point2D::new(10.0, 10.0), Point2D::new(12.0, 10.0)],
+            dot_time_ms: 2.0,
+            power_percent: 50.0,
+            speed_mm_min: 1_200.0,
+            layer_id: "l1".to_string(),
+            cut_entry_id: "e1".to_string(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        }]);
+        for format in [
+            OfflineMachineFileFormat::TopwisdomOut,
+            OfflineMachineFileFormat::TrocenUd5,
+            OfflineMachineFileFormat::HpglPlt,
+        ] {
+            let err = compile_offline_machine_file(&plan, &profile, format).unwrap_err();
+            assert!(
+                err.message.contains("Dot Mode"),
+                "{format:?}: {}",
+                err.message
+            );
+        }
     }
 }

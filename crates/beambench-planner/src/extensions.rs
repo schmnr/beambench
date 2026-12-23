@@ -499,6 +499,12 @@ pub fn translate_segments(segments: &mut [PlanSegment], dx: f64, dy: f64) {
                     point.y += dy;
                 }
             }
+            PlanSegment::Dot { points, .. } => {
+                for point in points.iter_mut() {
+                    point.x += dx;
+                    point.y += dy;
+                }
+            }
             PlanSegment::Raster {
                 scanlines,
                 scan_origin,
@@ -590,6 +596,16 @@ pub fn apply_workspace_origin_transform(
             }
             PlanSegment::Vector { polyline, .. } => {
                 for point in polyline.iter_mut() {
+                    if flip_x {
+                        flip_point_x(point, bed_width_mm);
+                    }
+                    if flip_y {
+                        flip_point_y(point, bed_height_mm);
+                    }
+                }
+            }
+            PlanSegment::Dot { points, .. } => {
+                for point in points.iter_mut() {
                     if flip_x {
                         flip_point_x(point, bed_width_mm);
                     }

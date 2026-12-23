@@ -57,6 +57,9 @@ pub struct VectorPreview {
     /// Execution order index for timeline interleaving.
     #[serde(default)]
     pub sequence: usize,
+    /// When set, `points` are stationary Dot Mode pulse positions with this dwell duration (ms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dot_time_ms: Option<f64>,
 }
 
 /// A distilled raster region — bounding box with fill density instead of per-pixel data.

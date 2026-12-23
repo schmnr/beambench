@@ -32,6 +32,7 @@ fn segment_distance(segment: &PlanSegment) -> f64 {
         PlanSegment::Vector {
             polyline, closed, ..
         } => crate::plan::vector_path_length(polyline, *closed),
+        PlanSegment::Dot { points, .. } => points.windows(2).map(|w| w[0].distance_to(&w[1])).sum(),
         PlanSegment::Frame { path, .. } => path.windows(2).map(|w| w[0].distance_to(&w[1])).sum(),
         PlanSegment::Raster {
             scanlines,
@@ -127,6 +128,18 @@ pub fn segment_duration_with_calibration(
                     effective_speed(*speed_mm_min, calibration),
                     acceleration,
                 )
+            }
+            PlanSegment::Dot {
+                points,
+                dot_time_ms,
+                ..
+            } => {
+                let travel_secs: f64 = points
+                    .windows(2)
+                    .map(|w| move_duration_secs(w[0].distance_to(&w[1]), rapid_speed, acceleration))
+                    .sum();
+                let dwell_secs = (points.len() as f64) * (*dot_time_ms / 1000.0);
+                travel_secs + dwell_secs
             }
             PlanSegment::Frame {
                 path, speed_mm_min, ..

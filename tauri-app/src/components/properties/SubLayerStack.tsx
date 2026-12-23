@@ -1188,6 +1188,14 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                         {t('common.disable')} {t('panels.sub_layer_stack.perforation')} · {t('common.machine_unsupported')}
                       </Button>
                     )}
+                    {isLineSurface && !features.dotMode && entry.vector_settings?.dot_mode_enabled && (
+                      <Button tone="caution" wrap className="self-start"
+                        onClick={() => void updateCutEntry(layer.id, entry.id, {
+                          vector_settings: { ...(entry.vector_settings ?? defaultVectorSettings()), dot_mode_enabled: false },
+                        })}>
+                        {t('common.disable')} {t('panels.sub_layer_stack.dot_mode')} · {t('common.machine_unsupported')}
+                      </Button>
+                    )}
                     {isLineSurface && features.perforation && (
                       <PerforationFields
                         settings={entry.vector_settings ?? defaultVectorSettings()}
@@ -1224,6 +1232,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                           settings={entry.vector_settings ?? defaultVectorSettings()}
                           displayUnit={displayUnit}
                           showCutThrough={features.cutThrough}
+                          showDotMode={features.dotMode}
                           fieldWidthClassName={CORE_FIELD_WIDTH}
                           onChange={(vector_settings) => void updateCutEntry(layer.id, entry.id, { vector_settings })}
                         />

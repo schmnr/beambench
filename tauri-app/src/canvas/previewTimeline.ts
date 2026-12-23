@@ -257,7 +257,9 @@ export function buildTimeline(
     } else if (item.kind === 'vector') {
       const len = item.data.wobble?.distance ?? polylineLength(item.data.points);
       const speed = item.data.speed_mm_min;
-      const duration = speed > 0 ? (len / speed) * 60 : 0;
+      const duration = item.data.dot_time_ms != null
+        ? (rapidSpeedMmMin > 0 ? (len / rapidSpeedMmMin) * 60 : 0) + item.data.points.length * (item.data.dot_time_ms / 1000)
+        : (speed > 0 ? (len / speed) * 60 : 0);
       segments.push({
         type: 'vector',
         layerIndex: item.layerIndex,

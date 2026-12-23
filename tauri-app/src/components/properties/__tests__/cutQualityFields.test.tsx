@@ -160,4 +160,60 @@ describe('Cut Quality Pack UI in SubLayerStack', () => {
     });
     expect(lastPatch(update)).toEqual({ power_percent: 15, power_min_percent: 15 });
   });
+
+  it('enables Dot Mode, clamps Dot Time & Spacing, and disables Perforation mutually exclusively', async () => {
+    const update = await show(withEntry(lineLayer, (e) => {
+      e.vector_settings = makeVectorSettings({
+        perforation_enabled: true,
+      });
+    }));
+
+    const section = screen.getByTestId('cut-quality-section');
+    fireEvent.click(within(section).getByRole('button', { name: 'Lead-In / Lead-Out & Cut Through' }));
+
+    // Enabling Dot Mode automatically turns off Perforation in the same patch.
+    fireEvent.click(within(section).getByRole('checkbox', { name: 'Dot Mode' }));
+    expect(lastPatch(update).vector_settings).toMatchObject({
+      dot_mode_enabled: true,
+      perforation_enabled: false,
+    });
+  });
+
+  it('auto-expands Cut Quality when Dot Mode is enabled, clamps fields, and turns off Dot Mode when Perforation is enabled', async () => {
+    const update = await show(withEntry(lineLayer, (e) => {
+      e.vector_settings = makeVectorSettings({
+        dot_mode_enabled: true,
+        dot_time_ms: 2,
+        dot_spacing_mm: 1,
+      });
+    }));
+
+    const section = screen.getByTestId('cut-quality-section');
+    expect(within(section).getByTestId('cut-quality-dot-mode-hint')).toBeInTheDocument();
+
+    // Clamp Dot Time (0.1..5000 ms) and Dot Spacing (0.05..50 mm).
+    typeAndBlur(within(section).getByRole('spinbutton', { name: 'Dot Time (ms)' }), '0.01');
+    expect(lastPatch(update).vector_settings.dot_time_ms).toBe(0.1);
+    typeAndBlur(within(section).getByRole('spinbutton', { name: 'Dot Time (ms)' }), '9999');
+    expect(lastPatch(update).vector_settings.dot_time_ms).toBe(5000);
+
+    typeAndBlur(within(section).getByRole('spinbutton', { name: 'Dot Spacing (mm)' }), '0.01');
+    expect(lastPatch(update).vector_settings.dot_spacing_mm).toBe(0.05);
+    typeAndBlur(within(section).getByRole('spinbutton', { name: 'Dot Spacing (mm)' }), '100');
+    expect(lastPatch(update).vector_settings.dot_spacing_mm).toBe(50);
+
+    // Enabling Perforation automatically turns off Dot Mode in the same patch.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Perforation' }));
+    expect(lastPatch(update).vector_settings).toMatchObject({
+      perforation_enabled: true,
+      dot_mode_enabled: false,
+    });
+  });
+
+  it('hides Dot Mode on Galvo machines', async () => {
+    await show(galvoBsl);
+    const section = screen.getByTestId('cut-quality-section');
+    fireEvent.click(within(section).getByRole('button', { name: 'Lead-In / Lead-Out' }));
+    expect(within(section).queryByRole('checkbox', { name: 'Dot Mode' })).not.toBeInTheDocument();
+  });
 });

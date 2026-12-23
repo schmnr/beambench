@@ -2633,6 +2633,7 @@ fn global_pass_units(segments: &[PlanSegment]) -> usize {
         .map(|segment| match segment {
             PlanSegment::GalvoPath { .. } => 1,
             PlanSegment::Vector { polyline, .. } => polyline.len(),
+            PlanSegment::Dot { points, .. } => points.len(),
             PlanSegment::Raster { scanlines, .. } => {
                 2 * scanlines.iter().map(|row| row.runs.len()).sum::<usize>()
             }
@@ -3172,6 +3173,7 @@ fn build_plan_inner(
     let mut entry_waits: Vec<EntryWait> = Vec::new();
     let mut raster_budget = RasterPlanBudget::default();
     let mut depth_budget = RasterPlanBudget::depth_stacks();
+    let mut remaining_dot_budget = crate::cut_quality::MAX_DOTS_PER_JOB;
     let mut next_depth_stack: u32 = 0;
     let mut warnings = Vec::new();
     let mut failed_entries = Vec::new();
@@ -4582,8 +4584,10 @@ fn build_plan_inner(
 
                         // 5g. Apply Cut Quality Pack geometry (Overcut on final pass,
                         // Lead-In / Lead-Out on closed vector loops) and pierce pauses.
+                        let dot_mode_enabled = cut_quality.is_some_and(|cq| cq.dot_mode_enabled);
                         let is_final_pass = pass_idx + 1 == passes;
-                        if let Some(cq) = cut_quality
+                        if !dot_mode_enabled
+                            && let Some(cq) = cut_quality
                             && cq.has_geometry_effect(is_final_pass)
                         {
                             let warn_outside_bed =
@@ -4627,13 +4631,59 @@ fn build_plan_inner(
                             }
                         }
 
-                        if let Some(cq) = cut_quality
+                        if !dot_mode_enabled
+                            && let Some(cq) = cut_quality
                             && (cq.start_pause_ms > 0 || cq.end_pause_ms > 0)
                         {
                             for seg in &mut all_segments[pre_vector_count..] {
                                 if let PlanSegment::Vector { wait, .. } = seg {
                                     wait.start_pause_ms = cq.start_pause_ms;
                                     wait.end_pause_ms = cq.end_pause_ms;
+                                }
+                            }
+                        }
+
+                        // 5h. Resample vector paths into stationary Dot Mode pulses when enabled.
+                        if let Some(cq) = cut_quality
+                            && cq.dot_mode_enabled
+                        {
+                            let pass_segments: Vec<PlanSegment> =
+                                all_segments.drain(pre_vector_count..).collect();
+                            for seg in pass_segments {
+                                match seg {
+                                    PlanSegment::Vector {
+                                        polyline,
+                                        closed,
+                                        power_percent,
+                                        speed_mm_min,
+                                        layer_id,
+                                        cut_entry_id,
+                                        source_object_id,
+                                        source_subpath_index,
+                                        wait,
+                                        ..
+                                    } => {
+                                        let points = crate::cut_quality::resample_polyline_to_dots(
+                                            &polyline,
+                                            closed,
+                                            cq.dot_spacing_mm,
+                                            &mut remaining_dot_budget,
+                                        )?;
+                                        if !points.is_empty() {
+                                            all_segments.push(PlanSegment::Dot {
+                                                points,
+                                                dot_time_ms: cq.dot_time_ms,
+                                                power_percent,
+                                                speed_mm_min,
+                                                layer_id,
+                                                cut_entry_id,
+                                                source_object_id,
+                                                source_subpath_index,
+                                                wait,
+                                            });
+                                        }
+                                    }
+                                    other => all_segments.push(other),
                                 }
                             }
                         }
@@ -4676,6 +4726,7 @@ fn build_plan_inner(
                 match segment {
                     PlanSegment::GalvoPath { cut_entry_id, .. }
                     | PlanSegment::Vector { cut_entry_id, .. }
+                    | PlanSegment::Dot { cut_entry_id, .. }
                     | PlanSegment::Raster { cut_entry_id, .. } => {
                         *cut_entry_id = entry.id.to_string();
                     }
@@ -4905,6 +4956,7 @@ fn build_plan_inner(
             .filter_map(|segment| match segment {
                 PlanSegment::GalvoPath { speed_mm_min, .. }
                 | PlanSegment::Vector { speed_mm_min, .. }
+                | PlanSegment::Dot { speed_mm_min, .. }
                 | PlanSegment::Raster { speed_mm_min, .. }
                 | PlanSegment::Frame { speed_mm_min, .. } => Some(*speed_mm_min),
                 _ => None,
@@ -5264,6 +5316,11 @@ fn calculate_bounds(segments: &[PlanSegment], include_travel: bool) -> Bounds {
             }
             PlanSegment::Vector { polyline, .. } => {
                 for point in polyline {
+                    update_bounds(&mut min_x, &mut min_y, &mut max_x, &mut max_y, point);
+                }
+            }
+            PlanSegment::Dot { points, .. } => {
+                for point in points {
                     update_bounds(&mut min_x, &mut min_y, &mut max_x, &mut max_y, point);
                 }
             }

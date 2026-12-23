@@ -725,6 +725,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -805,6 +808,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -890,6 +896,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 2500,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -970,6 +979,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 2000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1040,6 +1052,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1086,6 +1101,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1125,6 +1143,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1198,6 +1219,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1278,6 +1302,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1373,6 +1400,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1453,6 +1483,9 @@ describe('Material test', () => {
           "raster_settings": null,
           "speed_mm_min": 1000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1542,6 +1575,9 @@ describe('Material test on a galvo laser', () => {
           "raster_settings": null,
           "speed_mm_min": 60000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1625,6 +1661,9 @@ describe('Material test on a galvo laser', () => {
           "raster_settings": null,
           "speed_mm_min": 60000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1705,6 +1744,9 @@ describe('Material test on a galvo laser', () => {
           "raster_settings": null,
           "speed_mm_min": 60000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,
@@ -1788,6 +1830,9 @@ describe('Material test on a galvo laser', () => {
           "raster_settings": null,
           "speed_mm_min": 60000,
           "vector_settings": {
+            "dot_mode_enabled": false,
+            "dot_spacing_mm": 0.5,
+            "dot_time_ms": 1,
             "end_pause_ms": 0,
             "kerf_offset_mm": 0,
             "lead_in_angle_deg": 45,

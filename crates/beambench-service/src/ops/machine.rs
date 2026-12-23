@@ -579,6 +579,7 @@ pub(crate) fn compile_lihuiyu_execution_plan(
 fn segment_layer_id(segment: &PlanSegment) -> Option<&str> {
     match segment {
         PlanSegment::Vector { layer_id, .. }
+        | PlanSegment::Dot { layer_id, .. }
         | PlanSegment::Raster { layer_id, .. }
         | PlanSegment::GalvoPath { layer_id, .. }
         | PlanSegment::OffsetFill { layer_id, .. } => Some(layer_id.as_str()),

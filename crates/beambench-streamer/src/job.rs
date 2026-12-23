@@ -811,6 +811,11 @@ fn build_progress_buckets(plan: &ExecutionPlan) -> Vec<JobProgressBucket> {
                 cut_entry_id,
                 ..
             }
+            | PlanSegment::Dot {
+                layer_id,
+                cut_entry_id,
+                ..
+            }
             | PlanSegment::Raster {
                 layer_id,
                 cut_entry_id,

@@ -20,6 +20,12 @@ export const LEAD_ANGLE_MIN_DEG = 5;
 export const LEAD_ANGLE_MAX_DEG = 180;
 export const DEFAULT_LEAD_ANGLE_DEG = 45;
 export const CUT_PAUSE_MAX_MS = 5000;
+export const DOT_TIME_MIN_MS = 0.1;
+export const DOT_TIME_MAX_MS = 5000;
+export const DEFAULT_DOT_TIME_MS = 1;
+export const DOT_SPACING_MIN_MM = 0.05;
+export const DOT_SPACING_MAX_MM = 50;
+export const DEFAULT_DOT_SPACING_MM = 0.5;
 
 interface OvercutFieldProps {
   settings: VectorSettings;
@@ -60,17 +66,19 @@ interface CutQualityFieldsProps {
   settings: VectorSettings;
   displayUnit: DisplayUnit;
   showCutThrough: boolean;
+  showDotMode?: boolean;
   fieldWidthClassName?: string;
   onChange: (settings: VectorSettings) => void;
 }
 
 /**
- * Collapsible Lead-In / Lead-Out & Cut Through controls for Line/Vector sub-layers.
+ * Collapsible Lead-In / Lead-Out, Cut Through & Dot Mode controls for Line/Vector sub-layers.
  */
 export function CutQualityFields({
   settings,
   displayUnit,
   showCutThrough,
+  showDotMode = false,
   fieldWidthClassName,
   onChange,
 }: CutQualityFieldsProps) {
@@ -80,10 +88,14 @@ export function CutQualityFields({
   const leadOutEnabled = settings.lead_out_enabled ?? false;
   const startPauseMs = settings.start_pause_ms ?? 0;
   const endPauseMs = settings.end_pause_ms ?? 0;
+  const dotModeEnabled = settings.dot_mode_enabled ?? false;
+  const dotTimeMs = settings.dot_time_ms ?? DEFAULT_DOT_TIME_MS;
+  const dotSpacingMm = settings.dot_spacing_mm ?? DEFAULT_DOT_SPACING_MM;
   const hasConfigured =
     leadInEnabled ||
     leadOutEnabled ||
-    (showCutThrough && (startPauseMs > 0 || endPauseMs > 0));
+    (showCutThrough && (startPauseMs > 0 || endPauseMs > 0)) ||
+    (showDotMode && dotModeEnabled);
 
   const [expanded, setExpanded] = useState(hasConfigured);
   const update = (patch: Partial<VectorSettings>) => onChange({ ...settings, ...patch });
@@ -248,6 +260,67 @@ export function CutQualityFields({
               inputWidthClassName={fieldWidthClassName}
               testId="cut-quality-end-pause"
             />
+          </div>
+        )}
+
+        {showDotMode && (
+          <div className="flex flex-col gap-1.5 pt-1">
+            <Toggle
+              label={t('panels.sub_layer_stack.dot_mode')}
+              checked={dotModeEnabled}
+              onChange={(checked) =>
+                update({
+                  dot_mode_enabled: checked,
+                  ...(checked ? { perforation_enabled: false } : {}),
+                })
+              }
+            />
+            {dotModeEnabled && (
+              <div className="flex flex-col gap-1.5 pl-3">
+                <NumberInput
+                  commit="blur"
+                  label={t('panels.sub_layer_stack.dot_time_ms')}
+                  value={dotTimeMs}
+                  onChange={(v) =>
+                    update({
+                      dot_time_ms: Math.max(
+                        DOT_TIME_MIN_MS,
+                        Math.min(DOT_TIME_MAX_MS, Math.round(v * 10) / 10),
+                      ),
+                    })
+                  }
+                  min={DOT_TIME_MIN_MS}
+                  max={DOT_TIME_MAX_MS}
+                  step={0.1}
+                  inputWidthClassName={fieldWidthClassName}
+                  testId="cut-quality-dot-time"
+                />
+                <NumberInput
+                  commit="blur"
+                  label={labelWithUnit(t('panels.sub_layer_stack.dot_spacing'), unitLabel)}
+                  value={roundDisplayLength(mmToDisplay(dotSpacingMm, displayUnit), displayUnit)}
+                  onChange={(v) =>
+                    update({
+                      dot_spacing_mm: Math.max(
+                        DOT_SPACING_MIN_MM,
+                        Math.min(DOT_SPACING_MAX_MM, displayToMm(v, displayUnit)),
+                      ),
+                    })
+                  }
+                  min={mmToDisplay(DOT_SPACING_MIN_MM, displayUnit)}
+                  max={mmToDisplay(DOT_SPACING_MAX_MM, displayUnit)}
+                  step={lengthStep(displayUnit, 0.05, 0.002)}
+                  inputWidthClassName={fieldWidthClassName}
+                  testId="cut-quality-dot-spacing"
+                />
+                <p
+                  className="text-hint text-bb-text-muted"
+                  data-testid="cut-quality-dot-mode-hint"
+                >
+                  {t('panels.sub_layer_stack.dot_mode_hint')}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>

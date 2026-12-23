@@ -75,6 +75,19 @@ export function drawVectorPreview(
   ctx.lineWidth = 1.5;
 
   for (const vec of vectors) {
+    if (vec.dot_time_ms != null) {
+      if (vec.points.length === 0) continue;
+      ctx.fillStyle = '#000000';
+      const radius = Math.max(1.25, Math.min(3.5, vp.zoom * 0.12));
+      ctx.beginPath();
+      for (const pt of vec.points) {
+        const p = worldToScreen(pt, vp);
+        ctx.moveTo(p.x + radius, p.y);
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      continue;
+    }
     if (vec.points.length < 2) continue;
     if (vec.wobble) {
       drawWobble(ctx, vec.points, vec.wobble, vp);

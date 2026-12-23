@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added **Dot Mode** to the Line/Vector Cut Quality Pack (`0.1–5000 ms` pulse
+  duration, `0.05–50 mm` arc-length dot spacing, mutually exclusive with
+  Perforation and capped at 250,000 dots per job): resamples open and closed
+  paths after kerf compensation, emits stationary `G0` + `M3 S<power>` +
+  `G4 P<secs>` + `M5` pulses (restoring dynamic `M4` afterward) on GRBL,
+  compiles to `LASER_ON_DELAY` (`0xC6 0x12`) with native `0x88`/`0xA8` dot
+  pulses on Ruida within bed bounds, previews dot positions and dwell timing,
+  supports Print & Cut transforms, and fails closed on unsupported controllers
+  and offline exporters.
 - Added a 4-step **Guided Galvo Red-Dot Alignment Wizard** for connected, idle
   BSL and JCZ galvo controllers (opened from **Device Settings → Machine →
   Galvo Hardware Tuning**): burns a centered 10–80 mm reference square

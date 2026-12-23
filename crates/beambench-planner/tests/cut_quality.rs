@@ -221,3 +221,132 @@ fn start_and_end_pause_propagate_to_plan_wait_and_duration() {
         "expected +0.5 s from 300 ms + 200 ms pause"
     );
 }
+
+#[test]
+fn dot_mode_resamples_after_kerf_accounts_duration_and_supports_print_and_cut() {
+    use beambench_core::{PrintAndCutAlignment, PrintAndCutMode};
+    use beambench_planner::{RasterRotationPolicy, apply_transform_to_segments};
+
+    let mut project = Project::new("DotMode");
+    project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
+    project.workspace.bed_width_mm = 200.0;
+    project.workspace.bed_height_mm = 200.0;
+    let mut layer = Layer::new("Dots", OperationType::Line);
+    let vs = layer.primary_entry_mut().vector_settings.as_mut().unwrap();
+    vs.dot_mode_enabled = true;
+    vs.dot_time_ms = 5.0;
+    vs.dot_spacing_mm = 2.0;
+    vs.kerf_offset_mm = 1.0; // expands 20x20 rect to 22x22 (perimeter 88 mm -> 44 dots)
+    let layer_id = layer.id;
+    project.layers.push(layer);
+    project
+        .objects
+        .push(make_rect_object("Box", layer_id, 20.0, 20.0, 20.0, 20.0));
+
+    let mut plan = build_plan(&project).expect("dot mode plan should build");
+    let dot_segments: Vec<(&[Point2D], f64)> = plan
+        .segments
+        .iter()
+        .filter_map(|seg| match seg {
+            PlanSegment::Dot {
+                points,
+                dot_time_ms,
+                ..
+            } => Some((points.as_slice(), *dot_time_ms)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(dot_segments.len(), 1);
+    assert_eq!(dot_segments[0].1, 5.0);
+    // Kerf expanded perimeter = 88 mm at 2.0 mm spacing -> 44 dots (no duplicate closing dot).
+    assert_eq!(dot_segments[0].0.len(), 44);
+    // Duration includes at least 44 * 5 ms = 0.22 s of stationary dwell time.
+    assert!(plan.estimated_duration_secs >= 0.22);
+
+    // Print & Cut transform translates all dot positions cleanly.
+    let first_before = dot_segments[0].0[0];
+    let alignment = PrintAndCutAlignment::solve(
+        Point2D::new(0.0, 0.0),
+        Point2D::new(20.0, 0.0),
+        Point2D::new(10.0, 5.0),
+        Point2D::new(30.0, 5.0),
+        PrintAndCutMode::AlignNoScale,
+    )
+    .expect("translation alignment should solve");
+    apply_transform_to_segments(
+        &mut plan.segments,
+        &alignment,
+        RasterRotationPolicy::RotateScanAngle,
+    )
+    .expect("Print & Cut transform should apply to Dot segments");
+    let first_after = plan
+        .segments
+        .iter()
+        .find_map(|seg| match seg {
+            PlanSegment::Dot { points, .. } => points.first().copied(),
+            _ => None,
+        })
+        .unwrap();
+    assert!((first_after.x - (first_before.x + 10.0)).abs() < 1e-6);
+    assert!((first_after.y - (first_before.y + 5.0)).abs() < 1e-6);
+}
+
+#[test]
+fn dot_mode_fails_closed_with_perforation_or_excessive_dot_count_or_galvo() {
+    use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
+    use beambench_planner::{GalvoPlanError, lower_plan_to_galvo};
+
+    let mut project = Project::new("DotConflict");
+    project.workspace.bed_width_mm = 200.0;
+    project.workspace.bed_height_mm = 200.0;
+    let mut layer = Layer::new("Dots", OperationType::Line);
+    let vs = layer.primary_entry_mut().vector_settings.as_mut().unwrap();
+    vs.dot_mode_enabled = true;
+    vs.perforation_enabled = true;
+    let layer_id = layer.id;
+    project.layers.push(layer);
+    project
+        .objects
+        .push(make_rect_object("Box", layer_id, 20.0, 20.0, 20.0, 20.0));
+
+    let err = build_plan(&project).expect_err("dot mode + perforation must fail closed");
+    assert!(matches!(err, PlannerError::InvalidSettings(_)));
+
+    // Turning perforation off and requesting > 250_000 dots fails closed cleanly.
+    let mut huge = project.clone();
+    let vs = huge.layers[0]
+        .primary_entry_mut()
+        .vector_settings
+        .as_mut()
+        .unwrap();
+    vs.perforation_enabled = false;
+    vs.dot_spacing_mm = 0.05;
+    vs.passes = 40; // 40 passes * 8000 mm / 0.05 = 6.4M dots -> hits 250k cap
+    huge.workspace.bed_width_mm = 5000.0;
+    huge.workspace.bed_height_mm = 5000.0;
+    huge.objects[0] = make_rect_object("Huge", layer_id, 10.0, 10.0, 2000.0, 2000.0);
+    let cap_err = build_plan(&huge).expect_err("excessive dot count must fail closed");
+    assert!(matches!(cap_err, PlannerError::InvalidSettings(_)));
+
+    // Valid dot mode plan fails closed on galvo lowering.
+    let mut valid = project;
+    valid.layers[0]
+        .primary_entry_mut()
+        .vector_settings
+        .as_mut()
+        .unwrap()
+        .perforation_enabled = false;
+    let plan = build_plan(&valid).unwrap();
+    let galvo_settings = GalvoProfileSettings {
+        field_width_mm: 200.0,
+        field_height_mm: 200.0,
+        sources: vec![GalvoSource::default()],
+        ..Default::default()
+    };
+    let galvo_err =
+        lower_plan_to_galvo(&plan, &valid.layers, &galvo_settings).expect_err("galvo must reject");
+    assert!(matches!(
+        galvo_err,
+        GalvoPlanError::DotModeUnsupported { .. }
+    ));
+}

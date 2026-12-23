@@ -122,6 +122,7 @@ fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<(u32, bool), 
         PlanSegment::Travel { .. } | PlanSegment::GalvoPath { .. } | PlanSegment::Vector { .. } => {
             true
         }
+        PlanSegment::Dot { points, .. } => !points.is_empty(),
         PlanSegment::Raster {
             scanlines,
             depth_pass,
@@ -286,6 +287,7 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                             power_percent: *power_percent,
                             speed_mm_min: *speed_mm_min,
                             sequence,
+                            dot_time_ms: None,
                             repeats: Vec::new(),
                             wobble: (path.per_loop() > 0).then(|| crate::types::WobblePreview {
                                 radius: path.radius(),
@@ -319,9 +321,35 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                         power_percent: *power_percent,
                         speed_mm_min: *speed_mm_min,
                         sequence,
+                        dot_time_ms: None,
                     });
                 }
                 burn_distance_mm += beambench_planner::plan::vector_path_length(polyline, *closed);
+            }
+            PlanSegment::Dot {
+                points,
+                dot_time_ms,
+                power_percent,
+                speed_mm_min,
+                layer_id,
+                cut_entry_id,
+                ..
+            } => {
+                if let Some(sequence) = drawn_sequence {
+                    let entry = layer_map.entry(layer_id.clone()).or_default();
+                    entry.0.push(VectorPreview {
+                        wobble: None,
+                        repeats: Vec::new(),
+                        cut_entry_id: cut_entry_id.clone(),
+                        points: points.clone(),
+                        closed: false,
+                        power_percent: *power_percent,
+                        speed_mm_min: *speed_mm_min,
+                        sequence,
+                        dot_time_ms: Some(*dot_time_ms),
+                    });
+                }
+                travel_distance_mm += polyline_distance(points);
             }
             PlanSegment::Raster {
                 scanlines,
@@ -3431,5 +3459,39 @@ mod tests {
             raster.local_height_mm > 0.0,
             "local_height_mm should be > 0"
         );
+    }
+
+    #[test]
+    fn dot_mode_distills_positions_and_accounts_dwell_time() {
+        let seg = PlanSegment::Dot {
+            points: vec![
+                Point2D::new(0.0, 0.0),
+                Point2D::new(1.0, 0.0),
+                Point2D::new(2.0, 0.0),
+            ],
+            dot_time_ms: 100.0,
+            power_percent: 75.0,
+            speed_mm_min: 1_000.0,
+            layer_id: "layer1".to_string(),
+            cut_entry_id: "entry1".to_string(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        };
+        let duration = segment_duration(&seg);
+        // 3 dots * 100 ms = 0.3 s dwell + 2 mm rapid travel.
+        assert!(duration >= 0.3, "expected dwell >= 0.3 s, got {duration}");
+
+        let mut plan = make_plan(vec![seg]);
+        plan.estimated_duration_secs = duration;
+        let preview = distill_preview(&plan);
+        assert_eq!(preview.layers.len(), 1);
+        assert_eq!(preview.layers[0].vector_paths.len(), 1);
+        let dots = &preview.layers[0].vector_paths[0];
+        assert_eq!(dots.points.len(), 3);
+        assert_eq!(dots.dot_time_ms, Some(100.0));
+        assert!(!dots.closed);
+        assert!((preview.stats.travel_distance_mm - 2.0).abs() < 1e-6);
+        assert!((preview.stats.estimated_duration_secs - duration).abs() < 1e-9);
     }
 }

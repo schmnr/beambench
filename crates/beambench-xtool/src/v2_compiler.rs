@@ -983,6 +983,11 @@ pub(crate) fn lower_plan(
                     &mut bounds,
                 )?;
             }
+            PlanSegment::Dot { .. } => {
+                return Err(XToolV2CompileError::UnsupportedFeature(
+                    "Dot Mode is not supported on xTool v2 controllers".into(),
+                ));
+            }
             PlanSegment::GalvoPath {
                 path,
                 power_percent,

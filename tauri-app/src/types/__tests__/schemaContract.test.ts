@@ -174,6 +174,9 @@ describe('schema contract tests', () => {
     expect(defaults.lead_out_angle_deg).toBe(45);
     expect(defaults.start_pause_ms).toBe(0);
     expect(defaults.end_pause_ms).toBe(0);
+    expect(defaults.dot_mode_enabled).toBe(false);
+    expect(defaults.dot_time_ms).toBe(1);
+    expect(defaults.dot_spacing_mm).toBe(0.5);
 
     const custom: VectorSettings = makeVectorSettings({
       overcut_mm: 2,
@@ -186,10 +189,16 @@ describe('schema contract tests', () => {
       lead_out_angle_deg: 30,
       start_pause_ms: 200,
       end_pause_ms: 100,
+      dot_mode_enabled: true,
+      dot_time_ms: 2.5,
+      dot_spacing_mm: 1.25,
     });
     expect(custom.overcut_mm).toBe(2);
     expect(custom.lead_in_arc).toBe(true);
     expect(custom.start_pause_ms).toBe(200);
     expect(custom.end_pause_ms).toBe(100);
+    expect(custom.dot_mode_enabled).toBe(true);
+    expect(custom.dot_time_ms).toBe(2.5);
+    expect(custom.dot_spacing_mm).toBe(1.25);
   });
 });

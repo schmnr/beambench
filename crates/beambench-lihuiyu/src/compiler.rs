@@ -305,6 +305,11 @@ pub fn compile_lihuiyu_job(
                     summary.binary_power_conversion_count += 1;
                 }
             }
+            PlanSegment::Dot { .. } => {
+                return Err(LihuiyuCompilationError::UnsupportedSegment {
+                    segment: "dot mode",
+                });
+            }
             PlanSegment::GalvoPath { .. } => {
                 return Err(LihuiyuCompilationError::UnsupportedSegment {
                     segment: "galvo path",

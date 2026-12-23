@@ -60,6 +60,23 @@ pub enum PlanSegment {
         #[serde(default, skip_serializing_if = "PlanWait::is_none")]
         wait: PlanWait,
     },
+    /// Stationary laser pulses fired at fixed arc-length positions along a path.
+    Dot {
+        points: Vec<Point2D>,
+        /// Stationary pulse dwell duration per dot, in milliseconds.
+        dot_time_ms: f64,
+        power_percent: f64,
+        speed_mm_min: f64,
+        layer_id: String,
+        #[serde(default)]
+        cut_entry_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_object_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_subpath_index: Option<usize>,
+        #[serde(default, skip_serializing_if = "PlanWait::is_none")]
+        wait: PlanWait,
+    },
     /// A scheduled galvo stroke. Repeated occurrences own only a placement,
     /// power and waits, and share the ordered contour and exact metrics.
     GalvoPath {
@@ -299,6 +316,7 @@ impl PlanSegment {
         match self {
             Self::GalvoPath { wait, .. }
             | Self::Vector { wait, .. }
+            | Self::Dot { wait, .. }
             | Self::Raster { wait, .. } => *wait,
             Self::Travel { .. } | Self::Frame { .. } | Self::OffsetFill { .. } => {
                 PlanWait::default()
@@ -311,6 +329,7 @@ impl PlanSegment {
         match self {
             Self::GalvoPath { wait, .. }
             | Self::Vector { wait, .. }
+            | Self::Dot { wait, .. }
             | Self::Raster { wait, .. } => Some(wait),
             Self::Travel { .. } | Self::Frame { .. } | Self::OffsetFill { .. } => None,
         }
@@ -325,6 +344,11 @@ impl PlanSegment {
                 power_percent,
                 ..
             } => polyline.len() >= 2 && *power_percent > 0.0,
+            Self::Dot {
+                points,
+                power_percent,
+                ..
+            } => !points.is_empty() && *power_percent > 0.0,
             Self::Raster {
                 scanlines,
                 power_max_percent,
@@ -353,6 +377,7 @@ impl PlanSegment {
             Self::Travel { start, .. } => Some(*start),
             Self::GalvoPath { path, .. } => Some(path.ends()[0]),
             Self::Vector { polyline, .. } => polyline.first().copied(),
+            Self::Dot { points, .. } => points.first().copied(),
             Self::Frame { path, .. } => path.first().copied(),
             Self::Raster {
                 scanlines,
@@ -390,6 +415,7 @@ impl PlanSegment {
                     polyline.last().copied()
                 }
             }
+            Self::Dot { points, .. } => points.last().copied(),
             Self::Frame { path, .. } => path.last().copied(),
             Self::Raster {
                 scanlines,

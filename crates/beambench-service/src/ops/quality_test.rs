@@ -1909,6 +1909,11 @@ fn translate_segment(segment: &mut PlanSegment, dx: f64, dy: f64) {
                 translate_point(point, dx, dy);
             }
         }
+        PlanSegment::Dot { points, .. } => {
+            for point in points.iter_mut() {
+                translate_point(point, dx, dy);
+            }
+        }
         PlanSegment::Raster {
             scanlines,
             scan_origin,
@@ -2361,6 +2366,7 @@ fn stream_job(
                     match segment {
                         PlanSegment::GalvoPath { power_percent, .. }
                         | PlanSegment::Vector { power_percent, .. }
+                        | PlanSegment::Dot { power_percent, .. }
                         | PlanSegment::Frame { power_percent, .. } => *power_percent = 0.0,
                         PlanSegment::Raster {
                             power_max_percent,
@@ -2391,6 +2397,7 @@ fn stream_job(
                     match segment {
                         PlanSegment::GalvoPath { power_percent, .. }
                         | PlanSegment::Vector { power_percent, .. }
+                        | PlanSegment::Dot { power_percent, .. }
                         | PlanSegment::Frame { power_percent, .. } => *power_percent = 0.0,
                         PlanSegment::Raster {
                             power_max_percent,

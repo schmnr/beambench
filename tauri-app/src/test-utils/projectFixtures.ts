@@ -124,6 +124,9 @@ export function makeVectorSettings(overrides: Partial<VectorSettings> = {}): Vec
     lead_out_angle_deg: 45,
     start_pause_ms: 0,
     end_pause_ms: 0,
+    dot_mode_enabled: false,
+    dot_time_ms: 1,
+    dot_spacing_mm: 0.5,
     ...overrides,
   };
 }

@@ -15,6 +15,8 @@ use crate::optimize::{dedupe, inner_first};
 use crate::plan::PlanWarning;
 
 const EPS: f64 = 1e-9;
+/// Safety ceiling on the total number of stationary dot pulses per planned job.
+pub const MAX_DOTS_PER_JOB: usize = 250_000;
 /// Target chord length for discretizing circular lead-in / lead-out arcs (mm).
 const ARC_CHORD_MM: f64 = 0.25;
 const MIN_ARC_STEPS: usize = 4;
@@ -33,6 +35,9 @@ pub struct CutQualityConfig {
     pub lead_out_angle_deg: f64,
     pub start_pause_ms: u32,
     pub end_pause_ms: u32,
+    pub dot_mode_enabled: bool,
+    pub dot_time_ms: f64,
+    pub dot_spacing_mm: f64,
 }
 
 impl CutQualityConfig {
@@ -48,6 +53,9 @@ impl CutQualityConfig {
             lead_out_angle_deg: settings.lead_out_angle_deg,
             start_pause_ms: settings.start_pause_ms,
             end_pause_ms: settings.end_pause_ms,
+            dot_mode_enabled: settings.dot_mode_enabled,
+            dot_time_ms: settings.dot_time_ms,
+            dot_spacing_mm: settings.dot_spacing_mm,
         }
     }
 
@@ -64,6 +72,81 @@ impl CutQualityConfig {
             || self.has_active_lead_in()
             || self.has_active_lead_out()
     }
+}
+
+/// Resample a polyline (open or closed) into evenly spaced dot positions at
+/// `dot_spacing_mm` arc-length intervals.
+///
+/// Decrements `remaining_budget` for every emitted dot and fails closed with
+/// `PlannerError::InvalidSettings` when the job dot budget is exceeded.
+pub fn resample_polyline_to_dots(
+    points: &[Point2D],
+    closed: bool,
+    dot_spacing_mm: f64,
+    remaining_budget: &mut usize,
+) -> Result<Vec<Point2D>, PlannerError> {
+    if !dot_spacing_mm.is_finite() || dot_spacing_mm <= EPS {
+        return Err(PlannerError::InvalidSettings(
+            "Dot spacing must be finite and greater than zero.".to_string(),
+        ));
+    }
+    if points.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut dots = Vec::new();
+    let push_dot = |dots: &mut Vec<Point2D>,
+                    pt: Point2D,
+                    budget: &mut usize|
+     -> Result<(), PlannerError> {
+        if *budget == 0 {
+            return Err(PlannerError::InvalidSettings(format!(
+                "Dot Mode exceeds the maximum limit of {MAX_DOTS_PER_JOB} dots per job. Increase Dot Spacing or reduce artwork size."
+            )));
+        }
+        *budget -= 1;
+        dots.push(pt);
+        Ok(())
+    };
+
+    let first = points[0];
+    push_dot(&mut dots, first, remaining_budget)?;
+
+    if points.len() < 2 {
+        return Ok(dots);
+    }
+
+    let needs_closing_edge = closed && points.last().unwrap().distance_to(&first) > EPS;
+    let mut dist_since_last = 0.0;
+
+    let edge_iter = points
+        .windows(2)
+        .map(|w| (w[0], w[1]))
+        .chain(needs_closing_edge.then_some((*points.last().unwrap(), first)));
+
+    for (a, b) in edge_iter {
+        let edge_len = a.distance_to(&b);
+        if !edge_len.is_finite() || edge_len <= EPS {
+            continue;
+        }
+        let mut cursor = 0.0;
+        while dist_since_last + (edge_len - cursor) >= dot_spacing_mm - 1e-9 {
+            let step = (dot_spacing_mm - dist_since_last).max(0.0);
+            cursor = (cursor + step).min(edge_len);
+            let t = (cursor / edge_len).clamp(0.0, 1.0);
+            let pt = Point2D::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            // Avoid double-firing on top of the starting dot at the end of a closed loop.
+            if closed && pt.distance_to(&first) <= 1e-6 {
+                dist_since_last = 0.0;
+                continue;
+            }
+            push_dot(&mut dots, pt, remaining_budget)?;
+            dist_since_last = 0.0;
+        }
+        dist_since_last += (edge_len - cursor).max(0.0);
+    }
+
+    Ok(dots)
 }
 
 /// Validate cut-quality settings before vector toolpath generation.
@@ -638,6 +721,9 @@ mod tests {
             lead_out_angle_deg: 45.0,
             start_pause_ms: 0,
             end_pause_ms: 0,
+            dot_mode_enabled: false,
+            dot_time_ms: 1.0,
+            dot_spacing_mm: 0.5,
         };
         let mut warnings = Vec::new();
         assert!(
@@ -671,6 +757,9 @@ mod tests {
             lead_out_angle_deg: 45.0,
             start_pause_ms: 0,
             end_pause_ms: 0,
+            dot_mode_enabled: false,
+            dot_time_ms: 1.0,
+            dot_spacing_mm: 0.5,
         };
         let mut warnings = Vec::new();
         let expanded =
@@ -718,6 +807,9 @@ mod tests {
                 lead_out_angle_deg: 45.0,
                 start_pause_ms: 0,
                 end_pause_ms: 0,
+                dot_mode_enabled: false,
+                dot_time_ms: 1.0,
+                dot_spacing_mm: 0.5,
             };
 
             let mut warnings = Vec::new();
@@ -782,6 +874,9 @@ mod tests {
             lead_out_angle_deg: 45.0,
             start_pause_ms: 0,
             end_pause_ms: 0,
+            dot_mode_enabled: false,
+            dot_time_ms: 1.0,
+            dot_spacing_mm: 0.5,
         };
         let mut warnings = Vec::new();
         let expanded = apply_cut_quality_to_contour(
@@ -818,6 +913,9 @@ mod tests {
             lead_out_angle_deg: 45.0,
             start_pause_ms: 0,
             end_pause_ms: 0,
+            dot_mode_enabled: false,
+            dot_time_ms: 1.0,
+            dot_spacing_mm: 0.5,
         };
         let mut warnings = Vec::new();
         let expanded = apply_cut_quality_to_contour(
@@ -856,5 +954,29 @@ mod tests {
                 .any(|w| w.message.contains("scrap side")),
             "expected scrap-side warning for tiny hole, got {hole_warnings:?}"
         );
+    }
+
+    #[test]
+    fn dot_resampling_handles_open_and_closed_paths_and_budget_cap() {
+        let mut budget = MAX_DOTS_PER_JOB;
+        let open = vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)];
+        let dots = resample_polyline_to_dots(&open, false, 2.0, &mut budget).unwrap();
+        assert_eq!(dots.len(), 6);
+        assert_eq!(dots[0], Point2D::new(0.0, 0.0));
+        assert!((dots[5].x - 10.0).abs() < 1e-9);
+        assert_eq!(budget, MAX_DOTS_PER_JOB - 6);
+
+        // Closed 10x10 square (perimeter 40 mm) at 1 mm spacing -> 40 dots (no duplicate at seam).
+        let sq = square(0.0, 0.0, 10.0, false);
+        let mut sq_budget = MAX_DOTS_PER_JOB;
+        let sq_dots = resample_polyline_to_dots(&sq.points, true, 1.0, &mut sq_budget).unwrap();
+        assert_eq!(sq_dots.len(), 40);
+        assert_eq!(sq_dots[0], Point2D::new(0.0, 0.0));
+        assert!(sq_dots.last().unwrap().distance_to(&sq_dots[0]) > 0.9);
+
+        // Exceeding remaining dot budget fails closed.
+        let mut tiny_budget = 3;
+        let err = resample_polyline_to_dots(&open, false, 1.0, &mut tiny_budget).unwrap_err();
+        assert!(matches!(err, PlannerError::InvalidSettings(_)));
     }
 }

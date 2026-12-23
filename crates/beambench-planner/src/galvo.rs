@@ -291,6 +291,8 @@ pub enum GalvoPlanError {
     GrayscaleStrokeLimit,
     #[error("layer `{layer_id}` uses perforation, which galvo output does not support")]
     PerforationUnsupported { layer_id: String },
+    #[error("layer `{layer_id}` uses Dot Mode, which galvo output does not support")]
+    DotModeUnsupported { layer_id: String },
     #[error("the plan contains a `{segment}` step that galvo output does not support")]
     UnsupportedSegment { segment: &'static str },
     #[error("the plan contains a coordinate that is not a number")]
@@ -609,6 +611,11 @@ fn lower_plan(
                     z_offset_mm,
                     focus_drop_mm,
                     points,
+                });
+            }
+            PlanSegment::Dot { layer_id, .. } => {
+                return Err(GalvoPlanError::DotModeUnsupported {
+                    layer_id: layer_id.clone(),
                 });
             }
             PlanSegment::Raster {

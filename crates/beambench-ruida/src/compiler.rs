@@ -269,13 +269,15 @@ struct NativeOperation {
     cut_entry_id: String,
     paths: Vec<Vec<NativePoint>>,
     perforation_paths: Vec<Vec<NativePathMotion>>,
+    dot_paths: Vec<Vec<NativePoint>>,
     raster_lines: Vec<NativeRasterLine>,
     raster_axis: Option<ScanAxis>,
+    is_dot: bool,
     speed_mm_min: f64,
     min_power_percent: f64,
     max_power_percent: f64,
-    start_pause_ms: u32,
-    end_pause_ms: u32,
+    laser_on_delay_us: i32,
+    laser_off_delay_us: i32,
     air_assist: bool,
     burn: bool,
     bounds: NativeBounds,
@@ -472,6 +474,39 @@ pub fn compile_ruida_job(
                     )?;
                 }
             }
+            PlanSegment::Dot {
+                points,
+                dot_time_ms,
+                power_percent,
+                speed_mm_min,
+                layer_id,
+                cut_entry_id,
+                ..
+            } => {
+                if points.is_empty() {
+                    continue;
+                }
+                if !dot_time_ms.is_finite() || *dot_time_ms <= 0.0 || *dot_time_ms > 5_000.0 {
+                    return Err(RuidaCompilationError::InvalidNumericValue { field: "dot time" });
+                }
+                let laser_on_delay_us =
+                    ((*dot_time_ms * 1_000.0).round() as i32).clamp(1, 5_000_000);
+                let min_power = minimum_power
+                    .get(cut_entry_id.as_str())
+                    .copied()
+                    .unwrap_or(*power_percent);
+                add_dot_operation(
+                    &mut operations,
+                    layer_id.clone(),
+                    cut_entry_id.clone(),
+                    transform_points(points, &config.coordinate_transform, enforce_origin_bounds)?,
+                    *speed_mm_min,
+                    min_power,
+                    *power_percent,
+                    laser_on_delay_us,
+                    air_assist.contains(cut_entry_id.as_str()),
+                )?;
+            }
             PlanSegment::Frame {
                 path,
                 power_percent,
@@ -612,13 +647,16 @@ pub fn compile_ruida_job(
             part: index as u8,
             layer_id: operation.layer_id.clone(),
             cut_entry_id: operation.cut_entry_id.clone(),
-            path_count: operation.paths.len() + operation.perforation_paths.len(),
+            path_count: operation.paths.len()
+                + operation.perforation_paths.len()
+                + operation.dot_paths.len(),
             point_count: operation.paths.iter().map(Vec::len).sum::<usize>()
                 + operation
                     .perforation_paths
                     .iter()
                     .map(Vec::len)
-                    .sum::<usize>(),
+                    .sum::<usize>()
+                + operation.dot_paths.iter().map(Vec::len).sum::<usize>(),
             raster_scanline_count: operation.raster_lines.len(),
             raster_motion_count: operation
                 .raster_lines
@@ -732,6 +770,8 @@ fn add_operation(
 ) -> Result<(), RuidaCompilationError> {
     validate_operation_settings(speed_mm_min, min_power_percent, max_power_percent)?;
     validate_laser_delays(start_pause_ms, end_pause_ms)?;
+    let laser_on_delay_us = (start_pause_ms as i32) * 1_000;
+    let laser_off_delay_us = (end_pause_ms as i32) * 1_000;
     let path_bounds = NativeBounds::from_points(&points);
     let burn = max_power_percent > 0.0;
     if let Some(operation) = operations.last_mut().filter(|operation| {
@@ -740,11 +780,12 @@ fn add_operation(
             && operation.speed_mm_min.to_bits() == speed_mm_min.to_bits()
             && operation.min_power_percent.to_bits() == min_power_percent.to_bits()
             && operation.max_power_percent.to_bits() == max_power_percent.to_bits()
-            && operation.start_pause_ms == start_pause_ms
-            && operation.end_pause_ms == end_pause_ms
+            && operation.laser_on_delay_us == laser_on_delay_us
+            && operation.laser_off_delay_us == laser_off_delay_us
             && operation.air_assist == air_assist
             && operation.burn == burn
             && operation.raster_axis.is_none()
+            && !operation.is_dot
     }) {
         operation.bounds = operation.bounds.include(path_bounds);
         operation.paths.push(points);
@@ -756,13 +797,68 @@ fn add_operation(
             burn,
             paths: vec![points],
             perforation_paths: Vec::new(),
+            dot_paths: Vec::new(),
             raster_lines: Vec::new(),
             raster_axis: None,
+            is_dot: false,
             speed_mm_min,
             min_power_percent,
             max_power_percent,
-            start_pause_ms,
-            end_pause_ms,
+            laser_on_delay_us,
+            laser_off_delay_us,
+            air_assist,
+        });
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_dot_operation(
+    operations: &mut Vec<NativeOperation>,
+    layer_id: String,
+    cut_entry_id: String,
+    points: Vec<NativePoint>,
+    speed_mm_min: f64,
+    min_power_percent: f64,
+    max_power_percent: f64,
+    laser_on_delay_us: i32,
+    air_assist: bool,
+) -> Result<(), RuidaCompilationError> {
+    validate_operation_settings(speed_mm_min, min_power_percent, max_power_percent)?;
+    let path_bounds = NativeBounds::from_points(&points);
+    let burn = max_power_percent > 0.0;
+    if let Some(operation) = operations.last_mut().filter(|operation| {
+        operation.layer_id == layer_id
+            && operation.cut_entry_id == cut_entry_id
+            && operation.speed_mm_min.to_bits() == speed_mm_min.to_bits()
+            && operation.min_power_percent.to_bits() == min_power_percent.to_bits()
+            && operation.max_power_percent.to_bits() == max_power_percent.to_bits()
+            && operation.laser_on_delay_us == laser_on_delay_us
+            && operation.laser_off_delay_us == 0
+            && operation.air_assist == air_assist
+            && operation.burn == burn
+            && operation.raster_axis.is_none()
+            && operation.is_dot
+    }) {
+        operation.bounds = operation.bounds.include(path_bounds);
+        operation.dot_paths.push(points);
+    } else {
+        operations.push(NativeOperation {
+            layer_id,
+            cut_entry_id,
+            bounds: path_bounds,
+            burn,
+            paths: Vec::new(),
+            perforation_paths: Vec::new(),
+            dot_paths: vec![points],
+            raster_lines: Vec::new(),
+            raster_axis: None,
+            is_dot: true,
+            speed_mm_min,
+            min_power_percent,
+            max_power_percent,
+            laser_on_delay_us,
+            laser_off_delay_us: 0,
             air_assist,
         });
     }
@@ -784,6 +880,8 @@ fn add_perforation_operation(
 ) -> Result<(), RuidaCompilationError> {
     validate_operation_settings(speed_mm_min, min_power_percent, max_power_percent)?;
     validate_laser_delays(start_pause_ms, end_pause_ms)?;
+    let laser_on_delay_us = (start_pause_ms as i32) * 1_000;
+    let laser_off_delay_us = (end_pause_ms as i32) * 1_000;
     let path_bounds =
         NativeBounds::from_path_motions(&motions).ok_or(RuidaCompilationError::EmptyJob)?;
     let burn = max_power_percent > 0.0;
@@ -793,11 +891,12 @@ fn add_perforation_operation(
             && operation.speed_mm_min.to_bits() == speed_mm_min.to_bits()
             && operation.min_power_percent.to_bits() == min_power_percent.to_bits()
             && operation.max_power_percent.to_bits() == max_power_percent.to_bits()
-            && operation.start_pause_ms == start_pause_ms
-            && operation.end_pause_ms == end_pause_ms
+            && operation.laser_on_delay_us == laser_on_delay_us
+            && operation.laser_off_delay_us == laser_off_delay_us
             && operation.air_assist == air_assist
             && operation.burn == burn
             && operation.raster_axis.is_none()
+            && !operation.is_dot
     }) {
         operation.bounds = operation.bounds.include(path_bounds);
         operation.perforation_paths.push(motions);
@@ -807,13 +906,15 @@ fn add_perforation_operation(
             cut_entry_id,
             paths: Vec::new(),
             perforation_paths: vec![motions],
+            dot_paths: Vec::new(),
             raster_lines: Vec::new(),
             raster_axis: None,
+            is_dot: false,
             speed_mm_min,
             min_power_percent,
             max_power_percent,
-            start_pause_ms,
-            end_pause_ms,
+            laser_on_delay_us,
+            laser_off_delay_us,
             air_assist,
             burn,
             bounds: path_bounds,
@@ -955,13 +1056,15 @@ fn add_raster_operation(
             cut_entry_id,
             paths: Vec::new(),
             perforation_paths: Vec::new(),
+            dot_paths: Vec::new(),
             raster_lines,
             raster_axis: Some(raster_axis),
+            is_dot: false,
             speed_mm_min,
             min_power_percent,
             max_power_percent,
-            start_pause_ms: 0,
-            end_pause_ms: 0,
+            laser_on_delay_us: 0,
+            laser_off_delay_us: 0,
             air_assist,
             burn,
             bounds: raster_bounds,
@@ -1383,9 +1486,9 @@ fn write_operation(
     builder.push(SPEED_LASER_1);
     builder.push(&encode_speed_mm_s(operation.speed_mm_min / 60.0)?);
     builder.push(LASER_ON_DELAY);
-    builder.push(&encode_i32((operation.start_pause_ms as i32) * 1_000));
+    builder.push(&encode_i32(operation.laser_on_delay_us));
     builder.push(LASER_OFF_DELAY);
-    builder.push(&encode_i32((operation.end_pause_ms as i32) * 1_000));
+    builder.push(&encode_i32(operation.laser_off_delay_us));
     push_power(builder, MIN_POWER_1, operation.min_power_percent)?;
     push_power(builder, MAX_POWER_1, operation.max_power_percent)?;
     push_power(builder, MIN_POWER_2, operation.min_power_percent)?;
@@ -1414,6 +1517,18 @@ fn write_operation(
             };
             builder.push(command);
             builder.push_point(point);
+        }
+    }
+    for path in &operation.dot_paths {
+        for &dot in path {
+            builder.push(MOVE_ABS_XY);
+            builder.push_point(dot);
+            builder.push(if operation.burn {
+                CUT_ABS_XY
+            } else {
+                MOVE_ABS_XY
+            });
+            builder.push_point(dot);
         }
     }
     let mut active_raster_power = (
@@ -2212,6 +2327,94 @@ mod tests {
             Err(RuidaCompilationError::InvalidNumericValue {
                 field: "laser on delay"
             })
+        ));
+    }
+
+    #[test]
+    fn dot_mode_compiles_to_laser_on_delay_and_move_cut_pulses_within_bed() {
+        let dot_seg = PlanSegment::Dot {
+            points: vec![Point2D::new(10.0, 20.0), Point2D::new(15.0, 20.0)],
+            dot_time_ms: 2.5,
+            power_percent: 60.0,
+            speed_mm_min: 1_200.0,
+            layer_id: "dots".into(),
+            cut_entry_id: "entry-dots".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        };
+        let config = RuidaCompilationConfig {
+            coordinate_transform: RuidaCoordinateTransform {
+                bed_width_mm: 100.0,
+                bed_height_mm: 100.0,
+                ..RuidaCoordinateTransform::default()
+            },
+            ..RuidaCompilationConfig::default()
+        };
+        let compiled = compile_ruida_job(&plan(vec![dot_seg.clone()]), &config)
+            .expect("Ruida dot compile should succeed");
+        assert_eq!(compiled.layers.len(), 1);
+        assert_eq!(compiled.layers[0].point_count, 2);
+
+        // LASER_ON_DELAY (0xC6 0x12) with 2.5 ms = 2_500 us.
+        let mut expected_delay = LASER_ON_DELAY.to_vec();
+        expected_delay.extend_from_slice(&encode_i32(2_500));
+        assert!(
+            compiled
+                .clear_bytes
+                .windows(expected_delay.len())
+                .any(|w| w == expected_delay.as_slice()),
+            "expected LASER_ON_DELAY with 2500 us"
+        );
+
+        // MOVE_ABS_XY (0x88) + CUT_ABS_XY (0xA8) pulse at (10 mm, 20 mm) = (10_000, 20_000) um.
+        let mut expected_pulse = Vec::new();
+        expected_pulse.extend_from_slice(MOVE_ABS_XY);
+        expected_pulse.extend_from_slice(&encode_i32(10_000));
+        expected_pulse.extend_from_slice(&encode_i32(20_000));
+        expected_pulse.extend_from_slice(CUT_ABS_XY);
+        expected_pulse.extend_from_slice(&encode_i32(10_000));
+        expected_pulse.extend_from_slice(&encode_i32(20_000));
+        assert!(
+            compiled
+                .clear_bytes
+                .windows(expected_pulse.len())
+                .any(|w| w == expected_pulse.as_slice()),
+            "expected MOVE_ABS_XY + CUT_ABS_XY pulse at (10, 20) mm"
+        );
+
+        // Dot time > 5000 ms fails closed.
+        let over_time = PlanSegment::Dot {
+            points: vec![Point2D::new(10.0, 20.0)],
+            dot_time_ms: 5_001.0,
+            power_percent: 60.0,
+            speed_mm_min: 1_200.0,
+            layer_id: "dots".into(),
+            cut_entry_id: "entry-dots".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        };
+        assert!(matches!(
+            compile_ruida_job(&plan(vec![over_time]), &config),
+            Err(RuidaCompilationError::InvalidNumericValue { field: "dot time" })
+        ));
+
+        // Dot outside bed fails closed.
+        let outside = PlanSegment::Dot {
+            points: vec![Point2D::new(150.0, 20.0)],
+            dot_time_ms: 1.0,
+            power_percent: 60.0,
+            speed_mm_min: 1_200.0,
+            layer_id: "dots".into(),
+            cut_entry_id: "entry-dots".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        };
+        assert!(matches!(
+            compile_ruida_job(&plan(vec![outside]), &config),
+            Err(RuidaCompilationError::OutsideBed)
         ));
     }
 }

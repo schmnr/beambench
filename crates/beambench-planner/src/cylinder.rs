@@ -349,6 +349,7 @@ impl CylinderWarp {
                     include(polyline);
                 }
                 PlanSegment::Frame { path, .. } => include(path),
+                PlanSegment::Dot { points, .. } => include(points),
                 PlanSegment::Raster {
                     scanlines,
                     scan_axis,

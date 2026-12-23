@@ -109,9 +109,29 @@ pub const LEAD_ANGLE_MAX_DEG: f64 = 180.0;
 pub const DEFAULT_LEAD_ANGLE_DEG: f64 = 45.0;
 /// Largest cut-through start or end pause duration, in milliseconds.
 pub const CUT_PAUSE_MAX_MS: u32 = 5_000;
+/// Smallest stationary dot pulse duration, in milliseconds.
+pub const DOT_TIME_MIN_MS: f64 = 0.1;
+/// Largest stationary dot pulse duration, in milliseconds.
+pub const DOT_TIME_MAX_MS: f64 = 5_000.0;
+/// Default stationary dot pulse duration, in milliseconds.
+pub const DEFAULT_DOT_TIME_MS: f64 = 1.0;
+/// Smallest arc-length spacing between consecutive dots, in millimetres.
+pub const DOT_SPACING_MIN_MM: f64 = 0.05;
+/// Largest arc-length spacing between consecutive dots, in millimetres.
+pub const DOT_SPACING_MAX_MM: f64 = 50.0;
+/// Default arc-length spacing between consecutive dots, in millimetres.
+pub const DEFAULT_DOT_SPACING_MM: f64 = 0.5;
 
 fn default_lead_angle_deg() -> f64 {
     DEFAULT_LEAD_ANGLE_DEG
+}
+
+fn default_dot_time_ms() -> f64 {
+    DEFAULT_DOT_TIME_MS
+}
+
+fn default_dot_spacing_mm() -> f64 {
+    DEFAULT_DOT_SPACING_MM
 }
 
 fn is_zero_f64(value: &f64) -> bool {
@@ -128,6 +148,14 @@ fn is_zero_u32(value: &u32) -> bool {
 
 fn is_default_lead_angle_deg(value: &f64) -> bool {
     *value == DEFAULT_LEAD_ANGLE_DEG
+}
+
+fn is_default_dot_time_ms(value: &f64) -> bool {
+    *value == DEFAULT_DOT_TIME_MS
+}
+
+fn is_default_dot_spacing_mm(value: &f64) -> bool {
+    *value == DEFAULT_DOT_SPACING_MM
 }
 
 fn default_one() -> u32 {
@@ -482,6 +510,21 @@ pub struct VectorSettings {
     /// Cut-through end dwell before turning the beam off, in milliseconds.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub end_pause_ms: u32,
+    /// Fire stationary laser pulses at fixed arc-length spacing along vector paths.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub dot_mode_enabled: bool,
+    /// Stationary laser pulse duration per dot, in milliseconds.
+    #[serde(
+        default = "default_dot_time_ms",
+        skip_serializing_if = "is_default_dot_time_ms"
+    )]
+    pub dot_time_ms: f64,
+    /// Arc-length spacing between consecutive dots along vector paths, in millimetres.
+    #[serde(
+        default = "default_dot_spacing_mm",
+        skip_serializing_if = "is_default_dot_spacing_mm"
+    )]
+    pub dot_spacing_mm: f64,
 }
 
 impl VectorSettings {
@@ -530,6 +573,23 @@ impl VectorSettings {
                 "End pause must be between 0 and {CUT_PAUSE_MAX_MS} ms."
             ));
         }
+        if self.dot_mode_enabled && self.perforation_enabled {
+            return Err("Dot Mode and Perforation cannot be enabled at the same time.".to_string());
+        }
+        if !self.dot_time_ms.is_finite()
+            || !(DOT_TIME_MIN_MS..=DOT_TIME_MAX_MS).contains(&self.dot_time_ms)
+        {
+            return Err(format!(
+                "Dot time must be between {DOT_TIME_MIN_MS} and {DOT_TIME_MAX_MS} ms."
+            ));
+        }
+        if !self.dot_spacing_mm.is_finite()
+            || !(DOT_SPACING_MIN_MM..=DOT_SPACING_MAX_MM).contains(&self.dot_spacing_mm)
+        {
+            return Err(format!(
+                "Dot spacing must be between {DOT_SPACING_MIN_MM} and {DOT_SPACING_MAX_MM} mm."
+            ));
+        }
         Ok(())
     }
 }
@@ -567,6 +627,9 @@ impl Default for VectorSettings {
             lead_out_angle_deg: DEFAULT_LEAD_ANGLE_DEG,
             start_pause_ms: 0,
             end_pause_ms: 0,
+            dot_mode_enabled: false,
+            dot_time_ms: DEFAULT_DOT_TIME_MS,
+            dot_spacing_mm: DEFAULT_DOT_SPACING_MM,
         }
     }
 }
@@ -1729,6 +1792,9 @@ mod tests {
         assert_eq!(defaults.lead_out_angle_deg, 45.0);
         assert_eq!(defaults.start_pause_ms, 0);
         assert_eq!(defaults.end_pause_ms, 0);
+        assert!(!defaults.dot_mode_enabled);
+        assert_eq!(defaults.dot_time_ms, 1.0);
+        assert_eq!(defaults.dot_spacing_mm, 0.5);
         assert!(defaults.validate_cut_quality().is_ok());
 
         let json = serde_json::to_value(&defaults).unwrap();
@@ -1743,6 +1809,9 @@ mod tests {
             "lead_out_angle_deg",
             "start_pause_ms",
             "end_pause_ms",
+            "dot_mode_enabled",
+            "dot_time_ms",
+            "dot_spacing_mm",
         ] {
             assert!(
                 json.get(key).is_none(),
@@ -1769,6 +1838,9 @@ mod tests {
             lead_out_angle_deg: 30.0,
             start_pause_ms: 250,
             end_pause_ms: 100,
+            dot_mode_enabled: true,
+            dot_time_ms: 2.5,
+            dot_spacing_mm: 1.25,
             ..VectorSettings::default()
         };
         assert!(custom.validate_cut_quality().is_ok());
@@ -1837,6 +1909,41 @@ mod tests {
             },
             VectorSettings {
                 end_pause_ms: 5001,
+                ..Default::default()
+            },
+            VectorSettings {
+                dot_mode_enabled: true,
+                perforation_enabled: true,
+                ..Default::default()
+            },
+            VectorSettings {
+                dot_mode_enabled: true,
+                dot_time_ms: 0.05,
+                ..Default::default()
+            },
+            VectorSettings {
+                dot_mode_enabled: true,
+                dot_time_ms: 5000.1,
+                ..Default::default()
+            },
+            VectorSettings {
+                dot_mode_enabled: true,
+                dot_time_ms: f64::NAN,
+                ..Default::default()
+            },
+            VectorSettings {
+                dot_mode_enabled: true,
+                dot_spacing_mm: 0.04,
+                ..Default::default()
+            },
+            VectorSettings {
+                dot_mode_enabled: true,
+                dot_spacing_mm: 50.1,
+                ..Default::default()
+            },
+            VectorSettings {
+                dot_mode_enabled: true,
+                dot_spacing_mm: f64::INFINITY,
                 ..Default::default()
             },
         ];

@@ -1005,10 +1005,22 @@ fn emit_final_z_return(
 
 fn segment_cut_entry_id(segment: &PlanSegment) -> Option<&str> {
     match segment {
-        PlanSegment::Vector { cut_entry_id, .. } | PlanSegment::Raster { cut_entry_id, .. } => {
-            Some(cut_entry_id.as_str())
-        }
+        PlanSegment::Vector { cut_entry_id, .. }
+        | PlanSegment::Dot { cut_entry_id, .. }
+        | PlanSegment::Raster { cut_entry_id, .. } => Some(cut_entry_id.as_str()),
         _ => None,
+    }
+}
+
+/// Format stationary dot dwell duration in seconds for `G4 P<secs>`.
+/// Uses 3 decimal places for whole milliseconds (matching cut-through pauses)
+/// and 4 decimal places for fractional milliseconds (down to 0.1 ms = 0.0001 s).
+fn fmt_dot_dwell_secs(dot_time_ms: f64) -> String {
+    let secs = dot_time_ms / 1000.0;
+    if (dot_time_ms - dot_time_ms.round()).abs() < 1e-6 {
+        format!("{secs:.3}")
+    } else {
+        format!("{secs:.4}")
     }
 }
 
@@ -1613,6 +1625,39 @@ fn generate_segment(
                     lines.push(format!("G4 P{:.3}", f64::from(end_pause_ms) / 1000.0));
                 }
                 lines.push("M5".to_string());
+            }
+        }
+        PlanSegment::Dot {
+            points,
+            dot_time_ms,
+            power_percent,
+            ..
+        } => {
+            if points.is_empty() {
+                return Ok(());
+            }
+            if !dot_time_ms.is_finite() || *dot_time_ms <= 0.0 {
+                return Err(GrblError::GcodeError(
+                    "Dot Mode dwell time must be positive and finite.".into(),
+                ));
+            }
+            let s_value = percent_to_s_value(*power_percent, s_value_max);
+            let dwell = fmt_dot_dwell_secs(*dot_time_ms);
+
+            for (idx, point) in points.iter().enumerate() {
+                lines.push_rapid(mapped_motion("G0", *point, None, "", config));
+                if idx == 0 {
+                    lines.mark_restart(RestartKind::VectorPath);
+                }
+                if s_value > 0 {
+                    // Stationary pulses require constant-power M3 on GRBL ($32=1).
+                    lines.push(format!("M3 S{s_value}"));
+                    lines.push(format!("G4 P{dwell}"));
+                    lines.push("M5".to_string());
+                }
+            }
+            if !use_constant_power && s_value > 0 {
+                lines.push("M4 S0".to_string());
             }
         }
         PlanSegment::Frame {
@@ -6096,5 +6141,59 @@ mod tests {
         assert_eq!(m3_count, 1, "M3 mode should emit one M3 S800: {m3_lines:?}");
         assert!(m3_lines.iter().any(|l| l == "G4 P0.250"));
         assert!(m3_lines.iter().any(|l| l == "G4 P0.100"));
+    }
+
+    #[test]
+    fn dot_mode_emits_g0_m3_g4_m5_per_dot_and_restores_m4_when_dynamic() {
+        let dot_seg = PlanSegment::Dot {
+            points: vec![Point2D::new(10.0, 20.0), Point2D::new(10.5, 20.0)],
+            dot_time_ms: 2.0,
+            power_percent: 50.0,
+            speed_mm_min: 1000.0,
+            layer_id: "l1".to_string(),
+            cut_entry_id: "e1".to_string(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: PlanWait::default(),
+        };
+
+        // Dynamic M4 mode: switches to M3 for each stationary dot pulse and restores M4 afterward.
+        let m4_lines = generate_gcode(&make_plan(vec![dot_seg.clone()]), &GcodeConfig::default())
+            .expect("dynamic M4 dot gcode");
+        let first_dot = m4_lines
+            .iter()
+            .position(|l| l == "G0 X10.000 Y20.000")
+            .unwrap();
+        assert_eq!(m4_lines[first_dot + 1], "M3 S500");
+        assert_eq!(m4_lines[first_dot + 2], "G4 P0.002");
+        assert_eq!(m4_lines[first_dot + 3], "M5");
+        assert_eq!(m4_lines[first_dot + 4], "G0 X10.500 Y20.000");
+        assert_eq!(m4_lines[first_dot + 5], "M3 S500");
+        assert_eq!(m4_lines[first_dot + 6], "G4 P0.002");
+        assert_eq!(m4_lines[first_dot + 7], "M5");
+        assert_eq!(m4_lines[first_dot + 8], "M4 S0");
+
+        // Constant M3 mode does not emit M4 S0.
+        let m3_config = GcodeConfig {
+            use_constant_power: true,
+            ..GcodeConfig::default()
+        };
+        let m3_lines = generate_gcode(&make_plan(vec![dot_seg]), &m3_config).unwrap();
+        assert!(!m3_lines.iter().any(|l| l.starts_with("M4")));
+
+        // Sub-millisecond dot time (0.1 ms) preserves 4-decimal precision (G4 P0.0001).
+        let sub_ms = PlanSegment::Dot {
+            points: vec![Point2D::new(5.0, 5.0)],
+            dot_time_ms: 0.1,
+            power_percent: 25.0,
+            speed_mm_min: 1000.0,
+            layer_id: "l1".to_string(),
+            cut_entry_id: "e1".to_string(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: PlanWait::default(),
+        };
+        let sub_lines = generate_gcode(&make_plan(vec![sub_ms]), &GcodeConfig::default()).unwrap();
+        assert!(sub_lines.iter().any(|l| l == "G4 P0.0001"), "{sub_lines:?}");
     }
 }

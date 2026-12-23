@@ -59,7 +59,12 @@ export function PerforationFields({ settings, speedMmMin, displayUnit, onChange 
           className="min-w-0 flex-1"
           label={label}
           checked={settings.perforation_enabled}
-          onChange={(perforation_enabled) => update({ perforation_enabled })}
+          onChange={(perforation_enabled) =>
+            update({
+              perforation_enabled,
+              ...(perforation_enabled ? { dot_mode_enabled: false } : {}),
+            })
+          }
         />
         {settings.perforation_enabled && (
           <Select

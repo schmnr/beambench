@@ -38,6 +38,7 @@ export interface VectorPreview {
   power_percent: number;
   speed_mm_min: number;
   sequence: number;
+  dot_time_ms?: number;
 }
 
 export interface FillOutline {

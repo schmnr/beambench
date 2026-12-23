@@ -76,12 +76,13 @@ pub use import_pdf::{
 };
 pub use layer::{
     CUT_PAUSE_MAX_MS, CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate,
-    DEFAULT_LEAD_ANGLE_DEG, DEPTH_LAYERS_MAX, DepthCleanup, FOCUS_STEP_MAX_MM,
-    FOCUS_STEP_TOTAL_MAX_MM, GLOBAL_PASSES_MAX, LEAD_ANGLE_MAX_DEG, LEAD_ANGLE_MIN_DEG,
-    LEAD_LENGTH_MAX_MM, Layer, LayerBatchToggle, LayerId, LayerPatch, LayerPowerMode,
-    OVERCUT_MAX_MM, OperationType, PatternLayoutTag, RasterSettings, VectorSettings, focus_drop_mm,
-    validate_focus_step, validate_focus_total, validate_focus_travel, validate_global_passes,
-    validate_round_angle_step,
+    DEFAULT_DOT_SPACING_MM, DEFAULT_DOT_TIME_MS, DEFAULT_LEAD_ANGLE_DEG, DEPTH_LAYERS_MAX,
+    DOT_SPACING_MAX_MM, DOT_SPACING_MIN_MM, DOT_TIME_MAX_MS, DOT_TIME_MIN_MS, DepthCleanup,
+    FOCUS_STEP_MAX_MM, FOCUS_STEP_TOTAL_MAX_MM, GLOBAL_PASSES_MAX, LEAD_ANGLE_MAX_DEG,
+    LEAD_ANGLE_MIN_DEG, LEAD_LENGTH_MAX_MM, Layer, LayerBatchToggle, LayerId, LayerPatch,
+    LayerPowerMode, OVERCUT_MAX_MM, OperationType, PatternLayoutTag, RasterSettings,
+    VectorSettings, focus_drop_mm, validate_focus_step, validate_focus_total,
+    validate_focus_travel, validate_global_passes, validate_round_angle_step,
 };
 pub use machine_profile::{
     GcodeLaserSource, GcodeSourceKind, GrblJogMode, MachineConnectionPreference, MachineProfile,

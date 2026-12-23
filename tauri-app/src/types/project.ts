@@ -182,6 +182,9 @@ export interface VectorSettings {
   lead_out_angle_deg?: number;
   start_pause_ms?: number;
   end_pause_ms?: number;
+  dot_mode_enabled?: boolean;
+  dot_time_ms?: number;
+  dot_spacing_mm?: number;
 }
 
 export interface GalvoEntrySettings {

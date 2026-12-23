@@ -50,6 +50,9 @@ pub fn apply_transform_to_segments(
             PlanSegment::Vector { polyline, .. } => {
                 alignment.apply_points(polyline);
             }
+            PlanSegment::Dot { points, .. } => {
+                alignment.apply_points(points);
+            }
             PlanSegment::Frame { path, .. } => {
                 alignment.apply_points(path);
             }
