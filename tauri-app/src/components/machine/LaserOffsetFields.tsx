@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Button } from '../shared/Button';
 import { Toggle } from '../shared/Toggle';
 import { NumberInput } from '../shared/NumberInput';
 import type { MachineProfile } from '../../types/machine';
@@ -126,7 +127,7 @@ export function LaserOffsetFields({
       />
       {showXtoolD1Presets && (
         <div
-          className="space-y-1 rounded border border-bb-border/70 bg-bb-surface-subtle/60 p-2"
+          className="space-y-1 rounded-bb-control border border-bb-border/70 bg-bb-surface-subtle/60 p-2"
           data-testid="xtool-d1-pointer-presets"
         >
           <div className="text-micro font-medium text-bb-text-secondary">
@@ -136,20 +137,16 @@ export function LaserOffsetFields({
             {XTOOL_D1_POINTER_PRESETS.map((preset) => {
               const active = isPresetActive(preset, enabled, xMm, yMm);
               return (
-                <button
+                <Button
                   key={preset.id}
-                  type="button"
+                  tone={active ? 'tint' : 'default'}
                   data-testid={`xtool-d1-pointer-preset-${preset.id}`}
                   aria-pressed={active}
                   onClick={() => applyPreset(preset)}
-                  className={
-                    active
-                      ? 'rounded border border-bb-accent bg-bb-accent/15 px-2 py-0.5 text-micro font-medium text-bb-text-primary transition-colors'
-                      : 'rounded border border-bb-border bg-bb-bg-elevated px-2 py-0.5 text-micro text-bb-text-secondary transition-colors hover:border-bb-border-strong hover:text-bb-text-primary'
-                  }
+                  wrap
                 >
                   {t(preset.labelKey)}
-                </button>
+                </Button>
               );
             })}
           </div>
