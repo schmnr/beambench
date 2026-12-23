@@ -40,7 +40,7 @@ import type { AppEvent } from './types/events';
 import type { JobProgress, MachineProfile } from './types/machine';
 import type { DiagnosticBundleV1, DiagnosticPanic } from './types/feedback';
 import { makeMachineStatus, makeLayer, makeTextObjectData, makeStarObjectData, makeProject, makeProjectObject, makeTransformLocks } from './test-utils/projectFixtures';
-import { createDefaultLayout } from './panels/layoutState';
+import { createDefaultLayout, getWorkspacePanelLayout } from './panels/layoutState';
 
 const mockListen = vi.fn();
 
@@ -556,6 +556,9 @@ describe('App bootstrap', () => {
       right_panel_width: 520,
       left_panel_width: 336,
       bottom_panel_height: 144,
+      run_right_panel_width: 410,
+      run_left_panel_width: 0,
+      run_bottom_panel_height: 90,
     };
     vi.spyOn(appService, 'getSettings').mockImplementation(() => {
       const settings = makeSettings({ panel_layout: structuredClone(savedLayout) });
@@ -582,6 +585,9 @@ describe('App bootstrap', () => {
           right_panel_width: 520,
           left_panel_width: 336,
           bottom_panel_height: 144,
+          run_right_panel_width: 410,
+          run_left_panel_width: 0,
+          run_bottom_panel_height: 90,
           zones: { 'top-right': { panel_ids: ['outliner', 'cuts_layers', 'properties'] } },
         });
         await act(async () => {
@@ -590,11 +596,50 @@ describe('App bootstrap', () => {
         });
         expect(savedLayout.zones['top-right'].active_tab).toBe('outliner');
         expect(savedLayout.right_panel_width).toBe(520);
+        expect(savedLayout.run_right_panel_width).toBe(410);
         cleanup();
       }
     } finally {
       invokeSpy.mockRestore();
     }
+  });
+
+  describe('Run panel sizes', () => {
+    const runCameraLayout = (sizes: Record<string, number>) => ({
+      ...makePersistedDesignLayout(['cuts_layers', 'properties', 'outliner']),
+      layout_version: 9,
+      run_zones: {
+        'middle-left': { panel_ids: ['camera'], active_tab: 'camera' },
+        'top-left': { panel_ids: [], active_tab: '' },
+        'top-right': { panel_ids: ['laser'], active_tab: 'laser' },
+      },
+      run_hidden_panel_ids: ['move'],
+      ...sizes,
+    });
+    const displayedInRun = async (sizes: Record<string, number>) => {
+      vi.spyOn(appService, 'getSettings').mockResolvedValue(makeSettings({
+        panel_layout: runCameraLayout(sizes),
+      }));
+      render(<App />);
+      await waitFor(() => expect(useUiStore.getState().panelLayout.runZones['middle-left'].panelIds).toContain('camera'));
+      const { panelLayout } = useUiStore.getState();
+      return getWorkspacePanelLayout(panelLayout, 'run');
+    };
+
+    it('uses the old shared sizes for a layout saved before Run had its own', async () => {
+      expect(await displayedInRun({ left_panel_width: 336, right_panel_width: 520, bottom_panel_height: 144 }))
+        .toMatchObject({ leftPanelWidth: 336, rightPanelWidth: 520, bottomPanelHeight: 144 });
+    });
+
+    it('brings back a Run side that closing the empty Design side had hidden', async () => {
+      expect((await displayedInRun({ left_panel_width: 0 })).leftPanelWidth).toBe(360);
+      expect(useUiStore.getState().panelLayout.leftPanelWidth).toBe(0);
+    });
+
+    it('keeps a Run side closed once Run has its own size', async () => {
+      expect((await displayedInRun({ left_panel_width: 300, run_left_panel_width: 0 })).leftPanelWidth).toBe(0);
+      expect(useUiStore.getState().panelLayout.leftPanelWidth).toBe(300);
+    });
   });
 
   it('keeps a saved Run right column split instead of the new default', async () => {

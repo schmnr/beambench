@@ -25,18 +25,18 @@ import { isNativeMenuActive } from '../../utils/platform';
 import { panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import {
   COLUMN_ZONES,
-  DEFAULT_LEFT_PANEL_WIDTH,
-  DEFAULT_RIGHT_PANEL_WIDTH,
-  DEFAULT_RUN_LEFT_PANEL_WIDTH,
+  getOpenDockSize,
   getWorkspacePanelLayout,
+  type DockSide,
 } from '../../panels';
 
 const LEFT_COLUMN = 'left' as const;
 const RIGHT_COLUMN = 'right' as const;
+const BOTTOM_DOCK = 'bottom' as const;
 const PROPERTIES_PANEL_ID = 'properties';
 const DESIGN_WORKSPACE = 'design';
 
-function getDockRecoveryKey(workspaceMode: 'design' | 'run', side: 'left' | 'right') {
+function getDockRecoveryKey(workspaceMode: 'design' | 'run', side: DockSide) {
   return `${workspaceMode}-${side}`;
 }
 
@@ -110,9 +110,6 @@ function BottomDockRecovery({ onOpen }: { onOpen: () => void }) {
 }
 
 export function AppShell() {
-  const rightPanelWidth = useUiStore((s) => s.panelLayout.rightPanelWidth);
-  const leftPanelWidth = useUiStore((s) => s.panelLayout.leftPanelWidth);
-  const bottomPanelHeight = useUiStore((s) => s.panelLayout.bottomPanelHeight);
   const setRightPanelWidth = useUiStore((s) => s.setRightPanelWidth);
   const setLeftPanelWidth = useUiStore((s) => s.setLeftPanelWidth);
   const setBottomPanelHeight = useUiStore((s) => s.setBottomPanelHeight);
@@ -122,10 +119,6 @@ export function AppShell() {
   const modifierPropertiesSession = useUiStore((s) => s.modifierPropertiesSession);
   const selectionKey = useProjectStore((s) => s.selectedObjectIds.join('|'));
   const runMode = workspaceMode === 'run';
-  const displayedLeftWidth = (width: number) => runMode && width === DEFAULT_LEFT_PANEL_WIDTH
-    ? DEFAULT_RUN_LEFT_PANEL_WIDTH
-    : width;
-  const effectiveLeftWidth = displayedLeftWidth(leftPanelWidth);
 
   useEffect(() => {
     if (workspaceMode !== DESIGN_WORKSPACE || !['text', 'node', 'radius', 'warp', 'measure'].includes(activeTool)) return;
@@ -143,26 +136,29 @@ export function AppShell() {
   const galvo = useActiveMachineIsGalvo();
   const toolbarVisibility = panelLayout.toolbarVisibility;
   const [openedEmptyDocks, setOpenedEmptyDocks] = useState<Record<string, boolean>>({});
-  const [bottomDockRequested, setBottomDockRequested] = useState(false);
 
   // A release can supply a final delta before React renders the previous one.
+  const currentLayout = () => {
+    const ui = useUiStore.getState();
+    return getWorkspacePanelLayout(ui.panelLayout, ui.workspaceMode);
+  };
   const handleRightResize = (delta: number) => {
-    setRightPanelWidth(useUiStore.getState().panelLayout.rightPanelWidth + delta);
+    setRightPanelWidth(currentLayout().rightPanelWidth + delta);
     appService.persistLayout(useUiStore.getState().panelLayout);
   };
 
   const handleLeftResize = (delta: number) => {
-    const current = useUiStore.getState().panelLayout.leftPanelWidth;
-    setLeftPanelWidth(displayedLeftWidth(current) + delta);
+    setLeftPanelWidth(currentLayout().leftPanelWidth + delta);
     appService.persistLayout(useUiStore.getState().panelLayout);
   };
 
   const handleBottomResize = (delta: number) => {
-    setBottomPanelHeight(useUiStore.getState().panelLayout.bottomPanelHeight + delta);
+    setBottomPanelHeight(currentLayout().bottomPanelHeight + delta);
     appService.persistLayout(useUiStore.getState().panelLayout);
   };
 
   const workspaceLayout = getWorkspacePanelLayout(panelLayout, workspaceMode);
+  const { leftPanelWidth, rightPanelWidth, bottomPanelHeight } = workspaceLayout;
   const sideDocksEnabled = runMode || sidePanelsVisible;
   const shownPanel = (panelId: string) => !workspaceLayout.hiddenPanelIds.includes(panelId)
     && !panelUnusedByMachine(panelId, galvo);
@@ -176,28 +172,26 @@ export function AppShell() {
     && (leftHasContent || (sideDocksEnabled && openedEmptyDocks[getDockRecoveryKey(workspaceMode, 'left')]));
   const rightDockOpen = rightPanelWidth > 0
     && (rightHasContent || (sideDocksEnabled && openedEmptyDocks[getDockRecoveryKey(workspaceMode, 'right')]));
-  const bottomDockOpen = bottomPanelHeight > 0 && (bottomHasContent || bottomDockRequested);
-  const openEmptyDock = (side: 'left' | 'right') => {
-    if (side === 'left' && leftPanelWidth <= 0) {
-      setLeftPanelWidth(runMode ? DEFAULT_RUN_LEFT_PANEL_WIDTH : DEFAULT_LEFT_PANEL_WIDTH);
-    }
-    if (side === 'right' && rightPanelWidth <= 0) setRightPanelWidth(DEFAULT_RIGHT_PANEL_WIDTH);
+  const bottomDockOpen = bottomPanelHeight > 0 && (bottomHasContent || openedEmptyDocks[getDockRecoveryKey(workspaceMode, 'bottom')]);
+  const openEmptyDock = (side: DockSide) => {
+    const size = getOpenDockSize(workspaceMode, side);
+    if (side === 'left' && leftPanelWidth <= 0) setLeftPanelWidth(size);
+    if (side === 'right' && rightPanelWidth <= 0) setRightPanelWidth(size);
+    if (side === 'bottom' && bottomPanelHeight < size) setBottomPanelHeight(size);
     setOpenedEmptyDocks((current) => ({ ...current, [getDockRecoveryKey(workspaceMode, side)]: true }));
   };
 
   useEffect(() => {
-    if (!leftHasContent && !rightHasContent) return;
+    if (!leftHasContent && !rightHasContent && !bottomHasContent) return;
     setOpenedEmptyDocks((current) => {
       const next = { ...current };
       if (leftHasContent) delete next[getDockRecoveryKey(workspaceMode, 'left')];
       if (rightHasContent) delete next[getDockRecoveryKey(workspaceMode, 'right')];
+      if (bottomHasContent) delete next[getDockRecoveryKey(workspaceMode, 'bottom')];
       return next;
     });
-  }, [leftHasContent, rightHasContent, workspaceMode]);
+  }, [leftHasContent, rightHasContent, bottomHasContent, workspaceMode]);
 
-  useEffect(() => {
-    if (bottomHasContent) setBottomDockRequested(false);
-  }, [bottomHasContent]);
   return (
     <PanelDndProvider>
       <div className="h-full flex flex-col">
@@ -225,13 +219,13 @@ export function AppShell() {
             {/* Configurable left dock column */}
             {leftDockOpen ? (
               <>
-                <div className="flex-shrink-0" style={{ width: effectiveLeftWidth }}>
+                <div className="flex-shrink-0" style={{ width: leftPanelWidth }}>
                   <PanelColumn side={LEFT_COLUMN} />
                 </div>
                 <PanelResizer
                   direction="left"
                   onResize={(delta) => handleLeftResize(delta)}
-                  size={effectiveLeftWidth}
+                  size={leftPanelWidth}
                   minSize={DOCK_SIZE_LIMITS.left.min}
                   maxSize={DOCK_SIZE_LIMITS.left.max}
                 />
@@ -288,12 +282,7 @@ export function AppShell() {
               </div>
             </>
           ) : (
-            <BottomDockRecovery
-              onOpen={() => {
-                if (bottomPanelHeight < 200) setBottomPanelHeight(200);
-                setBottomDockRequested(true);
-              }}
-            />
+            <BottomDockRecovery onOpen={() => openEmptyDock(BOTTOM_DOCK)} />
           )}
         </div>
         <StatusBar />

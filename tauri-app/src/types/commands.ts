@@ -106,6 +106,9 @@ export interface AppSettings {
     right_panel_width: number;
     left_panel_width: number;
     bottom_panel_height: number;
+    run_right_panel_width?: number;
+    run_left_panel_width?: number;
+    run_bottom_panel_height?: number;
     side_panels_visible: boolean;
     toolbar_visibility?: Record<string, boolean>;
     floating_panels: Array<{

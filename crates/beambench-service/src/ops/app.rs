@@ -641,6 +641,9 @@ mod tests {
             floating_panels: vec![],
             left_panel_width: 280.0,
             bottom_panel_height: 200.0,
+            run_right_panel_width: None,
+            run_left_panel_width: None,
+            run_bottom_panel_height: None,
             side_panels_visible: true,
             toolbar_visibility: std::collections::HashMap::new(),
         };

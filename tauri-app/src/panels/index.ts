@@ -18,6 +18,8 @@ export type {
 } from './panelRegistry';
 export {
   createDefaultLayout,
+  getOpenDockSize,
+  getRunSizeFromShared,
   getWorkspacePanelLayout,
   setWorkspacePanelLayout,
   normalizeToolbarVisibility,
@@ -30,9 +32,11 @@ export {
   DEFAULT_LEFT_PANEL_WIDTH,
   DEFAULT_RUN_LEFT_PANEL_WIDTH,
   DEFAULT_BOTTOM_PANEL_HEIGHT,
+  DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT,
   DEFAULT_TOOLBAR_VISIBILITY,
 } from './layoutState';
 export type {
+  DockSide,
   ZoneState,
   FloatingPanelState,
   PanelLayoutState,

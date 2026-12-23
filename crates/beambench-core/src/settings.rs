@@ -122,6 +122,13 @@ pub struct PanelLayout {
     pub left_panel_width: f64,
     #[serde(default = "default_bottom_panel_height")]
     pub bottom_panel_height: f64,
+    /// Run's own sizes. Layouts saved while Design and Run shared them have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_right_panel_width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_left_panel_width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_bottom_panel_height: Option<f64>,
     #[serde(default = "default_side_panels_visible")]
     pub side_panels_visible: bool,
     #[serde(default = "default_toolbar_visibility")]
@@ -1161,6 +1168,9 @@ mod tests {
             floating_panels: vec![],
             left_panel_width: 280.0,
             bottom_panel_height: 200.0,
+            run_right_panel_width: None,
+            run_left_panel_width: None,
+            run_bottom_panel_height: None,
             side_panels_visible: true,
             toolbar_visibility: default_toolbar_visibility(),
         });
@@ -1244,6 +1254,9 @@ mod tests {
             ],
             left_panel_width: 280.0,
             bottom_panel_height: 200.0,
+            run_right_panel_width: None,
+            run_left_panel_width: None,
+            run_bottom_panel_height: None,
             side_panels_visible: true,
             toolbar_visibility: default_toolbar_visibility(),
         });
@@ -1277,6 +1290,37 @@ mod tests {
         assert!(layout.floating_panels.is_empty());
         assert_eq!(layout.zones.len(), 2);
         assert_eq!(layout.toolbar_visibility, default_toolbar_visibility());
+    }
+
+    #[test]
+    fn run_panel_sizes_are_kept_and_optional() {
+        let layout = serde_json::json!({
+            "zones": {},
+            "hidden_panel_ids": [],
+            "upper_split_ratio": 1.0,
+            "right_panel_width": 384.0,
+        });
+        let keep = |layout: &serde_json::Value| -> serde_json::Value {
+            let layout: PanelLayout = serde_json::from_value(layout.clone()).unwrap();
+            serde_json::to_value(layout).unwrap()
+        };
+        let sizes = [
+            ("run_right_panel_width", 410.0),
+            ("run_left_panel_width", 0.0),
+            ("run_bottom_panel_height", 90.0),
+        ];
+
+        // An older layout stays without them, so the app can tell the difference.
+        let older = keep(&layout);
+        let mut with_sizes = layout;
+        for (key, size) in sizes {
+            assert!(older.get(key).is_none(), "{key}");
+            with_sizes[key] = size.into();
+        }
+        let saved = keep(&with_sizes);
+        for (key, size) in sizes {
+            assert_eq!(saved[key], size, "{key}");
+        }
     }
 
     #[test]

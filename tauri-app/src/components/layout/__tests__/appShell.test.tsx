@@ -279,7 +279,61 @@ describe('AppShell workspace modes', () => {
     useUiStore.setState({ workspaceMode: 'run' });
     render(<AppShell />);
     fireEvent.click(screen.getByTestId('resize-left'));
-    expect(useUiStore.getState().panelLayout.leftPanelWidth).toBe(385);
+    expect(useUiStore.getState().panelLayout.runLeftPanelWidth).toBe(385);
+  });
+
+  it('keeps the Run camera open when the empty Design left side is closed', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    useUiStore.getState().dockPanel('camera', 'middle-left');
+    emptyDesignLeftDock();
+    render(<AppShell />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open left dock' }));
+    act(() => useUiStore.getState().setLeftPanelWidth(0));
+    expect(screen.queryByText('PanelColumn-left')).toBeNull();
+
+    act(() => useUiStore.getState().setWorkspaceMode('run'));
+    expect(screen.getByText('PanelColumn-left')).toBeDefined();
+    act(() => useUiStore.getState().setWorkspaceMode('design'));
+    expect(screen.queryByText('PanelColumn-left')).toBeNull();
+  });
+
+  it.each([
+    ['design', 'run'],
+    ['run', 'design'],
+  ] as const)('sizes every side in %s without changing %s', (changed, other) => {
+    const ui = useUiStore.getState();
+    ui.setWorkspaceMode(other);
+    ui.dockPanel('camera', 'top-left');
+    ui.dockPanel('console', 'bottom');
+    render(<AppShell />);
+    const sizes = () => ({
+      left: screen.getByText('PanelColumn-left').parentElement?.style.width,
+      right: screen.getByText('RightPanel').parentElement?.style.width,
+      bottom: screen.getByTestId('bottom-dock').style.height,
+    });
+    const before = sizes();
+
+    act(() => {
+      ui.setWorkspaceMode(changed);
+      ui.setLeftPanelWidth(0);
+      ui.setRightPanelWidth(222);
+      ui.setBottomPanelHeight(0);
+      ui.setWorkspaceMode(other);
+    });
+
+    expect(sizes()).toEqual(before);
+  });
+
+  it('opens an empty bottom dock only in the workspace that asked for it', () => {
+    useUiStore.setState({ workspaceMode: 'design' });
+    render(<AppShell />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open bottom dock' }));
+    act(() => useUiStore.getState().setWorkspaceMode('run'));
+    // A height of its own keeps this about the request, not the size.
+    act(() => useUiStore.getState().setBottomPanelHeight(200));
+    expect(screen.queryByTestId('bottom-dock')).toBeNull();
+    act(() => useUiStore.getState().setWorkspaceMode('design'));
+    expect(screen.getByTestId('bottom-dock')).toBeDefined();
   });
 
   it('widens the untouched default left dock for the Run Move panel', () => {

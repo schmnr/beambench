@@ -19,6 +19,7 @@ import type {
   PanelColumnSide,
   PhysicalDockZone,
   PanelLayoutState,
+  PanelWorkspaceMode,
   FloatingPanelState,
   ToolbarId,
   WorkspacePanelLayout,
@@ -27,9 +28,9 @@ import {
   COLUMN_ZONES,
   createPanelInstanceId,
   createDefaultLayout,
-  DEFAULT_LEFT_PANEL_WIDTH,
-  DEFAULT_RIGHT_PANEL_WIDTH,
+  DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT,
   getColumnForZone,
+  getOpenDockSize,
   getPanelById,
   getPanelTypeId,
   getWorkspacePanelLayout,
@@ -449,7 +450,6 @@ const clampZoom = (z: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
 
 /** M4: how long a flash highlight stays visible before auto-clearing. */
 const FLASH_DURATION_MS = 600;
-const DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT = 200;
 const BOTTOM_DOCK_COLLAPSE_THRESHOLD = 32;
 /** Dock sizes below these collapse the dock; the largest sizes a dock can reach. */
 export const DOCK_SIZE_LIMITS = {
@@ -460,21 +460,34 @@ export const DOCK_SIZE_LIMITS = {
 
 function revealPhysicalDock(
   layout: PanelLayoutState,
+  mode: PanelWorkspaceMode,
   zone: PhysicalDockZone,
 ): PanelLayoutState {
+  const workspace = getWorkspacePanelLayout(layout, mode);
+  const resize = (size: Partial<WorkspacePanelLayout>) =>
+    setWorkspacePanelLayout(layout, mode, { ...workspace, ...size });
   if (zone === 'bottom') {
-    return layout.bottomPanelHeight >= DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT
+    return workspace.bottomPanelHeight >= DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT
       ? layout
-      : { ...layout, bottomPanelHeight: DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT };
+      : resize({ bottomPanelHeight: DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT });
   }
   const side = getColumnForZone(zone);
-  if (side === 'left' && layout.leftPanelWidth <= 0) {
-    return { ...layout, leftPanelWidth: DEFAULT_LEFT_PANEL_WIDTH };
+  if (side === 'left' && workspace.leftPanelWidth <= 0) {
+    return resize({ leftPanelWidth: getOpenDockSize(mode, side) });
   }
-  if (side === 'right' && layout.rightPanelWidth <= 0) {
-    return { ...layout, rightPanelWidth: DEFAULT_RIGHT_PANEL_WIDTH };
+  if (side === 'right' && workspace.rightPanelWidth <= 0) {
+    return resize({ rightPanelWidth: getOpenDockSize(mode, side) });
   }
   return layout;
+}
+
+/** Resize one side of the workspace on screen; the other workspace keeps its own. */
+function resizeDock(
+  s: Pick<UiStoreState, 'panelLayout' | 'workspaceMode'>,
+  size: Partial<Pick<WorkspacePanelLayout, 'leftPanelWidth' | 'rightPanelWidth' | 'bottomPanelHeight'>>,
+) {
+  const workspace = getWorkspacePanelLayout(s.panelLayout, s.workspaceMode);
+  return { panelLayout: setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, { ...workspace, ...size }) };
 }
 
 /** Fix active tab after removing a panel from a zone. */
@@ -505,6 +518,7 @@ function sanitizePanelLayout(layout: PanelLayoutState): PanelLayoutState {
       };
     }
     return {
+      ...workspace,
       zones,
       hiddenPanelIds,
       floatingPanels: workspace.floatingPanels.filter((fp) => getPanelById(fp.panelId)),
@@ -713,7 +727,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
 
       let newLayout = setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, nextWorkspace);
       if (activatedDockZone) {
-        newLayout = revealPhysicalDock(newLayout, activatedDockZone);
+        newLayout = revealPhysicalDock(newLayout, s.workspaceMode, activatedDockZone);
       }
       appService.persistLayout(newLayout);
       return { panelLayout: newLayout };
@@ -805,7 +819,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
       };
       let layout = setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, nextWorkspace);
       if (activatedDockZone) {
-        layout = revealPhysicalDock(layout, activatedDockZone);
+        layout = revealPhysicalDock(layout, s.workspaceMode, activatedDockZone);
       }
       appService.persistLayout(layout);
       return {
@@ -974,27 +988,18 @@ export const useUiStore = create<UiStoreState>((set) => ({
     }),
 
   setRightPanelWidth: (width) =>
-    set((s) => ({
-      panelLayout: {
-        ...s.panelLayout,
-        rightPanelWidth: width < DOCK_SIZE_LIMITS.right.min ? 0 : Math.min(DOCK_SIZE_LIMITS.right.max, width),
-      },
+    set((s) => resizeDock(s, {
+      rightPanelWidth: width < DOCK_SIZE_LIMITS.right.min ? 0 : Math.min(DOCK_SIZE_LIMITS.right.max, width),
     })),
 
   setLeftPanelWidth: (width) =>
-    set((s) => ({
-      panelLayout: {
-        ...s.panelLayout,
-        leftPanelWidth: width < DOCK_SIZE_LIMITS.left.min ? 0 : Math.min(DOCK_SIZE_LIMITS.left.max, width),
-      },
+    set((s) => resizeDock(s, {
+      leftPanelWidth: width < DOCK_SIZE_LIMITS.left.min ? 0 : Math.min(DOCK_SIZE_LIMITS.left.max, width),
     })),
 
   setBottomPanelHeight: (height) =>
-    set((s) => ({
-      panelLayout: {
-        ...s.panelLayout,
-        bottomPanelHeight: height < DOCK_SIZE_LIMITS.bottom.min ? 0 : Math.min(DOCK_SIZE_LIMITS.bottom.max, height),
-      },
+    set((s) => resizeDock(s, {
+      bottomPanelHeight: height < DOCK_SIZE_LIMITS.bottom.min ? 0 : Math.min(DOCK_SIZE_LIMITS.bottom.max, height),
     })),
 
   resetLayout: () => {
@@ -1033,6 +1038,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
       }, targetZone);
       const layout = revealPhysicalDock(
         setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, nextWorkspace),
+        s.workspaceMode,
         targetZone,
       );
       appService.persistLayout(layout);
@@ -1131,6 +1137,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
       }, targetZone);
       const layout = revealPhysicalDock(
         setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, nextWorkspace),
+        s.workspaceMode,
         targetZone,
       );
       appService.persistLayout(layout);
@@ -1222,6 +1229,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
       const nextWorkspace = revealWorkspaceZone({ ...workspace, zones: newZones }, toZone);
       const layout = revealPhysicalDock(
         setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, nextWorkspace),
+        s.workspaceMode,
         toZone,
       );
       appService.persistLayout(layout);
@@ -1469,6 +1477,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
           }, dockedZoneKey);
           const layout = revealPhysicalDock(
             setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, nextWorkspace),
+            s.workspaceMode,
             dockedZoneKey,
           );
           appService.persistLayout(layout);

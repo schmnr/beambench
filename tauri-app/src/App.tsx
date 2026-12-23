@@ -104,12 +104,14 @@ import { defaultHotkeyIsOverriddenByEvent, findCommandForKeyboardEvent } from '.
 import { appService } from './services/appService';
 import { feedbackService } from './services/feedbackService';
 import { machineService } from './services/machineService';
-import type { ColumnSplitRatios, PhysicalDockZone } from './panels';
+import type { ColumnSplitRatios, DockSide, PhysicalDockZone } from './panels';
 import {
   COLUMN_ZONES,
   createDefaultLayout,
+  DEFAULT_LEFT_PANEL_WIDTH,
   normalizeToolbarVisibility,
   getPanelById,
+  getRunSizeFromShared,
   PANEL_LAYOUT_VERSION,
 } from './panels';
 import { discardRecoveryBatch } from './utils/recovery';
@@ -1024,6 +1026,16 @@ function App() {
             };
           }
         }
+        const leftPanelWidth = pl.left_panel_width ?? DEFAULT_LEFT_PANEL_WIDTH;
+        const bottomPanelHeight = pl.bottom_panel_height ?? 80;
+        const runSizeFromShared = (shared: number, side: DockSide) => {
+          const sideZones: readonly PhysicalDockZone[] = side === 'bottom' ? ['bottom'] : COLUMN_ZONES[side];
+          const shows = (zones: typeof designZones, hidden: string[]) =>
+            sideZones.some((zone) => zones[zone].panelIds.some((id) => !hidden.includes(id)));
+          return getRunSizeFromShared(
+            shared, side, shows(designZones, hiddenPanelIds), shows(runZones, runHiddenPanelIds),
+          );
+        };
         useUiStore.getState().setPanelLayout({
           layoutVersion: PANEL_LAYOUT_VERSION,
           zones: designZones,
@@ -1055,8 +1067,11 @@ function App() {
             right: restoreColumnRatios('run_right', defaults.runColumnRatios.right),
           },
           rightPanelWidth: pl.right_panel_width,
-          leftPanelWidth: pl.left_panel_width ?? 280,
-          bottomPanelHeight: pl.bottom_panel_height ?? 80,
+          leftPanelWidth,
+          bottomPanelHeight,
+          runRightPanelWidth: pl.run_right_panel_width ?? runSizeFromShared(pl.right_panel_width, 'right'),
+          runLeftPanelWidth: pl.run_left_panel_width ?? runSizeFromShared(leftPanelWidth, 'left'),
+          runBottomPanelHeight: pl.run_bottom_panel_height ?? runSizeFromShared(bottomPanelHeight, 'bottom'),
           sidePanelsVisible,
           toolbarVisibility: normalizeToolbarVisibility(pl.toolbar_visibility),
         });

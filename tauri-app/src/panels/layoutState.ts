@@ -18,6 +18,7 @@ export interface FloatingPanelState {
 }
 
 export type PanelWorkspaceMode = 'design' | 'run';
+export type DockSide = PanelColumnSide | 'bottom';
 export type ColumnSplitRatios = [number, number, number];
 export type WorkspaceColumnRatios = Record<PanelColumnSide, ColumnSplitRatios>;
 
@@ -27,6 +28,9 @@ export interface WorkspacePanelLayout {
   floatingPanels: FloatingPanelState[];
   upperSplitRatio: number;
   columnRatios: WorkspaceColumnRatios;
+  rightPanelWidth: number;
+  leftPanelWidth: number;
+  bottomPanelHeight: number;
 }
 
 export interface PanelLayoutState {
@@ -41,9 +45,12 @@ export interface PanelLayoutState {
   runUpperSplitRatio: number;
   columnRatios: WorkspaceColumnRatios;
   runColumnRatios: WorkspaceColumnRatios;
-  rightPanelWidth: number;   // px, default 384
-  leftPanelWidth: number;    // px, default 280
-  bottomPanelHeight: number; // px, default 200
+  rightPanelWidth: number;   // px; 0 closes the side
+  leftPanelWidth: number;
+  bottomPanelHeight: number;
+  runRightPanelWidth: number;
+  runLeftPanelWidth: number;
+  runBottomPanelHeight: number;
   sidePanelsVisible: boolean; // global side-panel collapsed/expanded state
   toolbarVisibility: ToolbarVisibility;
 }
@@ -59,6 +66,9 @@ export function getWorkspacePanelLayout(
         floatingPanels: layout.runFloatingPanels,
         upperSplitRatio: layout.runUpperSplitRatio,
         columnRatios: layout.runColumnRatios,
+        rightPanelWidth: layout.runRightPanelWidth,
+        leftPanelWidth: layout.runLeftPanelWidth,
+        bottomPanelHeight: layout.runBottomPanelHeight,
       }
     : {
         zones: layout.zones,
@@ -66,6 +76,9 @@ export function getWorkspacePanelLayout(
         floatingPanels: layout.floatingPanels,
         upperSplitRatio: layout.upperSplitRatio,
         columnRatios: layout.columnRatios,
+        rightPanelWidth: layout.rightPanelWidth,
+        leftPanelWidth: layout.leftPanelWidth,
+        bottomPanelHeight: layout.bottomPanelHeight,
       };
 }
 
@@ -82,6 +95,9 @@ export function setWorkspacePanelLayout(
         runFloatingPanels: next.floatingPanels,
         runUpperSplitRatio: next.upperSplitRatio,
         runColumnRatios: next.columnRatios,
+        runRightPanelWidth: next.rightPanelWidth,
+        runLeftPanelWidth: next.leftPanelWidth,
+        runBottomPanelHeight: next.bottomPanelHeight,
       }
     : {
         ...layout,
@@ -90,7 +106,33 @@ export function setWorkspacePanelLayout(
         floatingPanels: next.floatingPanels,
         upperSplitRatio: next.upperSplitRatio,
         columnRatios: next.columnRatios,
+        rightPanelWidth: next.rightPanelWidth,
+        leftPanelWidth: next.leftPanelWidth,
+        bottomPanelHeight: next.bottomPanelHeight,
       };
+}
+
+/** What a closed side opens to. */
+export function getOpenDockSize(workspace: PanelWorkspaceMode, side: DockSide): number {
+  if (side === 'bottom') return DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT;
+  if (side === 'right') return DEFAULT_RIGHT_PANEL_WIDTH;
+  return workspace === 'run' ? DEFAULT_RUN_LEFT_PANEL_WIDTH : DEFAULT_LEFT_PANEL_WIDTH;
+}
+
+/**
+ * Run's size for a side saved while Design and Run shared one. Closing a side
+ * that was empty in Design also hid Run's panels there, so those come back.
+ */
+export function getRunSizeFromShared(
+  shared: number,
+  side: DockSide,
+  shownInDesign: boolean,
+  shownInRun: boolean,
+): number {
+  if (shared <= 0 && shownInRun && !shownInDesign) return getOpenDockSize('run', side);
+  // Run always showed the untouched default left side wider.
+  if (side === 'left' && shared === DEFAULT_LEFT_PANEL_WIDTH) return DEFAULT_RUN_LEFT_PANEL_WIDTH;
+  return shared;
 }
 
 export const PANEL_LAYOUT_VERSION = 9;
@@ -110,6 +152,7 @@ export const DEFAULT_RIGHT_PANEL_WIDTH = 440;
 export const DEFAULT_LEFT_PANEL_WIDTH = 280;
 export const DEFAULT_RUN_LEFT_PANEL_WIDTH = 360;
 export const DEFAULT_BOTTOM_PANEL_HEIGHT = 36;
+export const DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT = 200;
 export const DEFAULT_TOOLBAR_VISIBILITY = {
   main: true,
   arrange: true,
@@ -161,6 +204,9 @@ export function createDefaultLayout(): PanelLayoutState {
     rightPanelWidth: DEFAULT_RIGHT_PANEL_WIDTH,
     leftPanelWidth: DEFAULT_LEFT_PANEL_WIDTH,
     bottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
+    runRightPanelWidth: DEFAULT_RIGHT_PANEL_WIDTH,
+    runLeftPanelWidth: DEFAULT_RUN_LEFT_PANEL_WIDTH,
+    runBottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
     sidePanelsVisible: true,
     toolbarVisibility: { ...DEFAULT_TOOLBAR_VISIBILITY },
   };

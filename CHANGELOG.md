@@ -8,6 +8,8 @@
 - Take a new camera picture while you design. The button is next to Camera
   Overlay in the top bar, and the shortcut is Alt+C (Option+C on a Mac). The
   old picture stays until the new one is ready.
+- Design and Run now remember their own panel sizes. Closing an empty side in
+  Design no longer hides the panels you keep there in Run.
 
 ## 0.2.63
 
