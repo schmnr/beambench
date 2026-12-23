@@ -114,7 +114,12 @@
     "galvo_correction_none": "Aucun fichier choisi. Les marquages peuvent être déformés vers les bords du champ.",
     "galvo_correction_choose": "Choisir un fichier",
     "galvo_correction_clear": "Retirer",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Clé de protocole",
+    "ruida_magic_key_standard": "Par défaut ({key})",
+    "ruida_magic_key_alt": "Alternative ({key})",
+    "ruida_magic_key_other": "Clé connue ({key})",
+    "ruida_magic_key_hint": "Utilisée pour Ethernet, USB et l'export .rd. L'USB utilise toujours cette clé directement sans sondage automatique."
   },
   "galvo_first_use": {
     "title": "Avant de connecter cette carte galvo",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Puissance min. laser 1",
           "laser1_max_power_pct": "Puissance max. laser 1"
         }
-      }
+      },
+      "ruida_rotary_axis": "Axe rotatif",
+      "ruida_rotary_axis_y": "Axe Y (remplace le moteur Y du plateau)",
+      "ruida_rotary_axis_u": "Axe U (port rotatif dédié, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Pas par rotation",
+      "ruida_rotary_apply_verify": "Appliquer et vérifier",
+      "ruida_rotary_applying": "Application…",
+      "ruida_rotary_test_360": "Tester 360°",
+      "ruida_rotary_testing": "Test en cours…",
+      "ruida_rotary_connect_hint": "Connectez un contrôleur Ruida inactif pour appliquer les réglages ou lancer le test 360°.",
+      "ruida_rotary_verified_summary": "Vérifié sur l'EEPROM du contrôleur : Axe {axis} · {steps} pas/tour · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Rotation test de 360° laser éteint et retour envoyés sur l'axe {axis}.",
+      "ruida_rotary_checklist_title": "Liste de contrôle rotatif Ruida",
+      "ruida_rotary_checklist_power_cycle": "Redémarrez l'alimentation du contrôleur Ruida après l'application afin que l'EEPROM soit prise en compte.",
+      "ruida_rotary_checklist_esc_y": "Appuyez sur Esc sur le clavier du contrôleur au démarrage pour ignorer le référencement Y lorsque le rotatif est sur le port Y.",
+      "ruida_rotary_checklist_u_axis": "Vérifiez que votre firmware RDC6445G/S (15.01.30+) dispose du pilote dédié axe U câblé et activé.",
+      "ruida_rotary_checklist_current_position": "Démarrer depuis est verrouillé sur Position actuelle lorsque le mode rotatif est actif."
     },
     "machine_profile": {
       "title": "Profils de machines",

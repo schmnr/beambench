@@ -114,7 +114,12 @@
     "galvo_correction_none": "未选择。靠近幅面边缘的打标可能会变形。",
     "galvo_correction_choose": "选择文件",
     "galvo_correction_clear": "移除",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "协议密钥",
+    "ruida_magic_key_standard": "标准 ({key})",
+    "ruida_magic_key_alt": "备用 ({key})",
+    "ruida_magic_key_other": "已知密钥 ({key})",
+    "ruida_magic_key_hint": "用于以太网、USB 与 .rd 导出。USB 始终直接使用此密钥，不会自动探测。"
   },
   "galvo_first_use": {
     "title": "连接此振镜控制卡之前",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "激光 1 最小功率限制",
           "laser1_max_power_pct": "激光 1 最大功率限制"
         }
-      }
+      },
+      "ruida_rotary_axis": "旋转轴",
+      "ruida_rotary_axis_y": "Y 轴（替换平板 Y 轴电机）",
+      "ruida_rotary_axis_u": "U 轴（专用旋转轴端口，RDC6445G/S）",
+      "ruida_rotary_steps_per_rotation": "每圈脉冲数",
+      "ruida_rotary_apply_verify": "应用并校验",
+      "ruida_rotary_applying": "正在应用…",
+      "ruida_rotary_test_360": "测试 360°",
+      "ruida_rotary_testing": "正在测试…",
+      "ruida_rotary_connect_hint": "请先连接处于空闲状态的 Ruida 控制器，再应用设置或执行 360° 测试。",
+      "ruida_rotary_verified_summary": "已在控制器 EEPROM 校验通过：轴 {axis} · {steps} 步/圈 · Ø {diameter} {unit}。",
+      "ruida_rotary_test_done": "已在 {axis} 轴发送关闭激光的 360° 测试旋转与回位指令。",
+      "ruida_rotary_checklist_title": "Ruida 旋转轴检查清单",
+      "ruida_rotary_checklist_power_cycle": "应用旋转轴设置后，请重新给 Ruida 控制器断电上电，使 EEPROM 更改生效。",
+      "ruida_rotary_checklist_esc_y": "旋转轴接在 Y 端口时，开机请按控制器面板上的 Esc 键以跳过 Y 轴复位。",
+      "ruida_rotary_checklist_u_axis": "请确认 RDC6445G/S 固件（15.01.30+）已接好并启用专用 U 轴驱动器。",
+      "ruida_rotary_checklist_current_position": "启用旋转轴模式时，“起始位置”会锁定为“当前位置”。"
     },
     "machine_profile": {
       "title": "机器简介",

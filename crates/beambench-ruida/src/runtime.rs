@@ -11,11 +11,14 @@ use thiserror::Error;
 
 use crate::{
     MACHINE_STATUS_JOB_RUNNING, MACHINE_STATUS_MOVING, MACHINE_STATUS_PART_END,
+    MEMORY_ROTATE_DIAMETER, MEMORY_ROTATE_PULSE, MEMORY_SYSTEM_SETTINGS, MEMORY_U_AXIS_CONTROL,
     RuidaCompatibilityTarget, RuidaCompiledJob, RuidaJogAxis, RuidaPositionMicrometres,
-    RuidaProcessAction, RuidaSettingValue, RuidaStorageClient, RuidaStoredFile,
-    RuidaTransferConfig, RuidaTransferError, RuidaTransport, RuidaUploadProgress,
-    RuidaUploadReceipt, absolute_move_command, home_xy_command, jog_speed_command,
-    process_control_command, relative_jog_command, select_document_command,
+    RuidaProcessAction, RuidaRotaryAxisChannel, RuidaRotaryReadback, RuidaRotarySettings,
+    RuidaSettingValue, RuidaStorageClient, RuidaStoredFile, RuidaTransferConfig,
+    RuidaTransferError, RuidaTransport, RuidaUploadProgress, RuidaUploadReceipt,
+    SYSTEM_SETTINGS_ROTARY_ENABLE_BIT, U_AXIS_CONTROL_ENABLE_BIT, absolute_move_command,
+    home_xy_command, jog_speed_command, process_control_command, relative_jog_command,
+    select_document_command,
     transport::{RuidaUploadCursor, RuidaUploadStep},
 };
 
@@ -133,6 +136,8 @@ pub enum RuidaRuntimeError {
         bed_width_mm: f64,
         bed_height_mm: f64,
     },
+    #[error("Ruida rotary settings invalid: {reason}")]
+    InvalidRotarySettings { reason: &'static str },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -799,6 +804,140 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         Ok(self.storage.write_setting(address, raw)?)
     }
 
+    /// Read the controller's current rotary EEPROM registers without mutating state.
+    pub fn read_rotary_settings(&mut self) -> Result<RuidaRotaryReadback, RuidaRuntimeError> {
+        self.require_phase("read rotary settings", &[RuidaRuntimePhase::Ready])?;
+        let system_settings = self.storage.read_memory_register(MEMORY_SYSTEM_SETTINGS)?;
+        let steps_raw = self.storage.read_memory_register(MEMORY_ROTATE_PULSE)?;
+        let diameter_um = self.storage.read_memory_register(MEMORY_ROTATE_DIAMETER)?;
+        let u_axis_control = self
+            .storage
+            .read_memory_register(MEMORY_U_AXIS_CONTROL)
+            .ok();
+        let axis = if u_axis_control.is_some_and(|bits| bits & U_AXIS_CONTROL_ENABLE_BIT != 0) {
+            RuidaRotaryAxisChannel::U
+        } else {
+            RuidaRotaryAxisChannel::Y
+        };
+        Ok(RuidaRotaryReadback {
+            enabled: system_settings & SYSTEM_SETTINGS_ROTARY_ENABLE_BIT != 0,
+            axis,
+            steps_per_rotation: u32::try_from(steps_raw).unwrap_or(u32::MAX),
+            diameter_mm: diameter_um as f64 / 1_000.0,
+            system_settings_raw: system_settings,
+            u_axis_control_raw: u_axis_control,
+        })
+    }
+
+    /// Write Ruida rotary EEPROM registers (`0x021F` Rotate Pulse, `0x0221` Rotate D,
+    /// `0x0200` System Settings via read-modify-write, plus `0x0050` U-axis control
+    /// when `axis == U`) and read every written register back to verify persistence.
+    pub fn apply_rotary_settings(
+        &mut self,
+        settings: RuidaRotarySettings,
+    ) -> Result<RuidaRotaryReadback, RuidaRuntimeError> {
+        self.require_phase("apply rotary settings", &[RuidaRuntimePhase::Ready])?;
+        if settings.steps_per_rotation == 0 || settings.steps_per_rotation > 1_000_000 {
+            return Err(RuidaRuntimeError::InvalidRotarySettings {
+                reason: "steps per rotation must be between 1 and 1,000,000",
+            });
+        }
+        if !settings.diameter_mm.is_finite()
+            || settings.diameter_mm <= 0.0
+            || settings.diameter_mm > 1_000.0
+        {
+            return Err(RuidaRuntimeError::InvalidRotarySettings {
+                reason: "rotary diameter must be a finite value between 0 and 1,000 mm",
+            });
+        }
+
+        let diameter_um = (settings.diameter_mm * 1_000.0).round() as u64;
+        if diameter_um == 0 {
+            return Err(RuidaRuntimeError::InvalidRotarySettings {
+                reason: "rotary diameter must be at least 0.001 mm",
+            });
+        }
+
+        // Read-modify-write System Settings (0x0200) so unrelated bits (such as
+        // Return Position 0x4000/0x8000) are preserved intact.
+        let current_system_settings = self.storage.read_memory_register(MEMORY_SYSTEM_SETTINGS)?;
+        let updated_system_settings = if settings.enabled {
+            current_system_settings | SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
+        } else {
+            current_system_settings & !SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
+        };
+
+        let verified_steps = self.storage.write_rotary_register_verified(
+            MEMORY_ROTATE_PULSE,
+            u64::from(settings.steps_per_rotation),
+        )?;
+        let verified_diameter_um = self
+            .storage
+            .write_rotary_register_verified(MEMORY_ROTATE_DIAMETER, diameter_um)?;
+        let verified_system_settings = self
+            .storage
+            .write_rotary_register_verified(MEMORY_SYSTEM_SETTINGS, updated_system_settings)?;
+
+        let verified_u_axis = if settings.axis == RuidaRotaryAxisChannel::U {
+            let current_u = self.storage.read_memory_register(MEMORY_U_AXIS_CONTROL)?;
+            let updated_u = if settings.enabled {
+                current_u | U_AXIS_CONTROL_ENABLE_BIT
+            } else {
+                current_u
+            };
+            Some(
+                self.storage
+                    .write_rotary_register_verified(MEMORY_U_AXIS_CONTROL, updated_u)?,
+            )
+        } else {
+            None
+        };
+
+        Ok(RuidaRotaryReadback {
+            enabled: verified_system_settings & SYSTEM_SETTINGS_ROTARY_ENABLE_BIT != 0,
+            axis: settings.axis,
+            steps_per_rotation: verified_steps as u32,
+            diameter_mm: verified_diameter_um as f64 / 1_000.0,
+            system_settings_raw: verified_system_settings,
+            u_axis_control_raw: verified_u_axis,
+        })
+    }
+
+    /// Perform a laser-off 360° rotary test turn (+1 circumference then return to
+    /// start) on the selected `Y` or `U` controller axis using `0xC9 0x02` speed
+    /// and `0xD9 <axis> 0x02` output-disabled relative rapid moves.
+    pub fn rotary_test_turn_360(
+        &mut self,
+        axis: RuidaRotaryAxisChannel,
+        diameter_mm: f64,
+        reverse: bool,
+        speed_mm_min: f64,
+    ) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
+        self.require_phase("run rotary test turn", &[RuidaRuntimePhase::Ready])?;
+        if !diameter_mm.is_finite() || diameter_mm <= 0.0 || diameter_mm > 1_000.0 {
+            return Err(RuidaRuntimeError::InvalidRotarySettings {
+                reason: "rotary diameter must be a finite value between 0 and 1,000 mm",
+            });
+        }
+        let circumference_mm = std::f64::consts::PI * diameter_mm;
+        let signed_distance = if reverse {
+            -circumference_mm
+        } else {
+            circumference_mm
+        };
+        let jog_axis = axis.jog_axis();
+        let speed = jog_speed_command(speed_mm_min).map_err(RuidaTransferError::from)?;
+        let forward =
+            relative_jog_command(jog_axis, signed_distance).map_err(RuidaTransferError::from)?;
+        let back =
+            relative_jog_command(jog_axis, -signed_distance).map_err(RuidaTransferError::from)?;
+
+        self.send_manual_command(&speed, "set rotary test speed")?;
+        self.phase = RuidaRuntimePhase::ManualMotion;
+        self.send_manual_command(&forward, "rotary test 360 forward")?;
+        self.send_manual_command(&back, "rotary test 360 return")?;
+        Ok(self.snapshot())
+    }
     pub fn poll(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         let raw = self.read_status()?;
         self.apply_status(raw)?;
@@ -1859,6 +1998,140 @@ mod tests {
     }
 
     #[test]
+    fn udp_rotary_eeprom_write_and_readback_preserves_unrelated_system_bits_and_alt_magic() {
+        let target = crate::RDC6442S_ETHERNET_TARGET.with_magic(0x11);
+        let mut controller =
+            crate::RuidaVirtualController::for_target(target, "RDC6445G-V15.01.30");
+        controller.set_eeprom_register(MEMORY_SYSTEM_SETTINGS, 0x4000);
+        let mut runtime = RuidaRuntime::new(
+            RuidaVirtualIo::from_controller(controller),
+            RuidaTransferConfig::default(),
+            RuidaRuntimeConfig {
+                status_confirmation_attempts: 2,
+                status_confirmation_delay: Duration::ZERO,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(runtime.connect().unwrap().phase, RuidaRuntimePhase::Ready);
+        assert_eq!(runtime.compatibility_target().unwrap().magic, 0x11);
+
+        let readback = runtime
+            .apply_rotary_settings(RuidaRotarySettings {
+                enabled: true,
+                axis: RuidaRotaryAxisChannel::Y,
+                steps_per_rotation: 10_000,
+                diameter_mm: 64.25,
+            })
+            .expect("apply rotary over UDP with 0x11 magic key");
+
+        assert!(readback.enabled);
+        assert_eq!(readback.axis, RuidaRotaryAxisChannel::Y);
+        assert_eq!(readback.steps_per_rotation, 10_000);
+        assert!((readback.diameter_mm - 64.25).abs() < 1e-6);
+        assert_eq!(
+            readback.system_settings_raw,
+            0x4000 | SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
+        );
+        assert_eq!(
+            runtime
+                .io()
+                .controller()
+                .eeprom_register(MEMORY_ROTATE_PULSE),
+            Some(10_000)
+        );
+        assert_eq!(
+            runtime
+                .io()
+                .controller()
+                .eeprom_register(MEMORY_ROTATE_DIAMETER),
+            Some(64_250)
+        );
+
+        // Disable rotary again and verify unrelated return-position bit (0x4000) remains intact.
+        let disabled = runtime
+            .apply_rotary_settings(RuidaRotarySettings {
+                enabled: false,
+                axis: RuidaRotaryAxisChannel::Y,
+                steps_per_rotation: 10_000,
+                diameter_mm: 64.25,
+            })
+            .expect("disable rotary");
+        assert!(!disabled.enabled);
+        assert_eq!(disabled.system_settings_raw, 0x4000);
+    }
+
+    #[test]
+    fn rotary_eeprom_readback_mismatch_fails_closed() {
+        let mut runtime = runtime();
+        assert_eq!(runtime.connect().unwrap().phase, RuidaRuntimePhase::Ready);
+        runtime
+            .io_mut()
+            .controller_mut()
+            .set_corrupt_next_eeprom_write(true);
+
+        let error = runtime
+            .apply_rotary_settings(RuidaRotarySettings {
+                enabled: true,
+                axis: RuidaRotaryAxisChannel::U,
+                steps_per_rotation: 12_000,
+                diameter_mm: 50.0,
+            })
+            .expect_err("corrupted write must fail readback verification");
+        assert!(matches!(
+            error,
+            RuidaRuntimeError::Transfer(RuidaTransferError::RegisterVerificationFailed {
+                address: MEMORY_ROTATE_PULSE,
+                expected: 12_000,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rotary_test_turn_360_jogs_forward_and_returns_laser_off_on_y_and_u() {
+        let mut runtime = runtime();
+        assert_eq!(runtime.connect().unwrap().phase, RuidaRuntimePhase::Ready);
+
+        // Test Y axis forward + return.
+        let snapshot = runtime
+            .rotary_test_turn_360(RuidaRotaryAxisChannel::Y, 50.0, false, 600.0)
+            .expect("360 test turn on Y");
+        assert_eq!(snapshot.phase, RuidaRuntimePhase::ManualMotion);
+        assert!(!snapshot.output_may_be_active);
+        let expected_um = (std::f64::consts::PI * 50.0 * 1_000.0).round() as i32;
+        assert_eq!(
+            runtime.io().controller().recorded_manual_moves(),
+            &[
+                (RuidaJogAxis::Y, expected_um),
+                (RuidaJogAxis::Y, -expected_um)
+            ]
+        );
+        // Net Y displacement after forward + return is zero.
+        assert_eq!(runtime.io().controller().position_micrometres(), (0, 0));
+
+        assert!(runtime.io_mut().controller_mut().settle_manual_motion());
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Ready);
+
+        // Test U axis reversed + return.
+        runtime
+            .rotary_test_turn_360(RuidaRotaryAxisChannel::U, 40.0, true, 600.0)
+            .expect("360 test turn on U");
+        let expected_u_um = (std::f64::consts::PI * 40.0 * 1_000.0).round() as i32;
+        assert_eq!(
+            &runtime.io().controller().recorded_manual_moves()[2..],
+            &[
+                (RuidaJogAxis::U, -expected_u_um),
+                (RuidaJogAxis::U, expected_u_um)
+            ]
+        );
+        assert_eq!(
+            runtime.io().controller().table_position_micrometres(),
+            (0, 0)
+        );
+    }
+
+    #[test]
     fn settings_read_and_allowlisted_write_enforce_bounds_and_idle_phase() {
         use crate::{
             MEMORY_IDLE_SPEED, MEMORY_X_STEP_LENGTH, RUIDA_SETTING_ALLOWLIST, RuidaSettingsError,
@@ -1920,5 +2193,39 @@ mod tests {
                 phase: RuidaRuntimePhase::Running,
             })
         ));
+    }
+
+    #[test]
+    fn usb_wrong_magic_key_never_auto_brute_forces() {
+        let controller = crate::RuidaVirtualController::for_target(
+            crate::RDC6442S_USB_TARGET.with_magic(0x11),
+            "RDC6442S",
+        );
+        let port = crate::RuidaVirtualUsbPort::from_controller(controller);
+        // Host configured with standard 0x88 talking to a 0x11 USB device must fail cleanly
+        // with only a single card-ID probe frame (never iterating over other magic keys).
+        let transport = crate::RuidaUsbTransport::with_magic(port, crate::DEFAULT_MAGIC);
+        let mut runtime = RuidaRuntime::new(
+            transport,
+            RuidaTransferConfig {
+                acknowledgement_timeout: Duration::from_millis(20),
+                reply_timeout: Duration::from_millis(20),
+                max_attempts: 1,
+                storage_verification_attempts: 1,
+                storage_verification_delay: Duration::ZERO,
+            },
+            RuidaRuntimeConfig {
+                status_confirmation_attempts: 1,
+                status_confirmation_delay: Duration::ZERO,
+            },
+        )
+        .unwrap();
+
+        assert!(runtime.connect().is_err());
+        assert_eq!(
+            runtime.io().port().written_frames().len(),
+            1,
+            "USB probe must send only one card-ID query with the configured magic key"
+        );
     }
 }

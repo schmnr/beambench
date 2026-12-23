@@ -321,9 +321,11 @@ pub fn validate_rotary_feed_limit(
     profile: &MachineProfile,
 ) -> Result<(), String> {
     // Galvo rotary steps the workpiece between strips rather than scaling G-code feed.
+    // Ruida DSP controllers scale rotary motion natively in controller EEPROM.
     if profile.galvo.is_some()
         || profile.firmware_type.eq_ignore_ascii_case("bsl")
         || profile.firmware_type.eq_ignore_ascii_case("jcz")
+        || profile.firmware_type.eq_ignore_ascii_case("ruida")
     {
         return Ok(());
     }

@@ -24,9 +24,9 @@ use crate::{
         MEMORY_POSITION_Y, MEMORY_POSITION_Z, NAK, RUIDA_UDP_PORT, RuidaCodec,
         RuidaPositionMicrometres, RuidaProtocolError, controller_file_transfer_command, decode_i32,
         decode_u35, delete_document_command, document_name_command, enquiry_command,
-        file_transfer_command, memory_read_command, memory_write_command,
-        normalize_controller_filename, normalize_upload_filename, parse_document_name_reply,
-        parse_memory_reply, parse_memory_text_reply,
+        file_transfer_command, is_rotary_writable_address, memory_read_command,
+        memory_write_command, normalize_controller_filename, normalize_upload_filename,
+        parse_document_name_reply, parse_memory_reply, parse_memory_text_reply,
     },
     settings::{
         RUIDA_SETTING_ALLOWLIST, RuidaSettingValue, RuidaSettingsError,
@@ -185,6 +185,7 @@ fn exchange_datagram_io<I: RuidaDatagramIo>(
 pub struct RuidaUdpIo {
     socket: UdpSocket,
     target: SocketAddr,
+    magic: u8,
 }
 
 impl RuidaUdpIo {
@@ -203,7 +204,20 @@ impl RuidaUdpIo {
     pub fn bind(target: SocketAddr, local: SocketAddr) -> io::Result<Self> {
         let socket = UdpSocket::bind(local)?;
         socket.connect(target)?;
-        Ok(Self { socket, target })
+        Ok(Self {
+            socket,
+            target,
+            magic: DEFAULT_MAGIC,
+        })
+    }
+
+    pub const fn with_magic(mut self, magic: u8) -> Self {
+        self.magic = magic;
+        self
+    }
+
+    pub const fn magic(&self) -> u8 {
+        self.magic
     }
 
     pub const fn target(&self) -> SocketAddr {
@@ -239,6 +253,10 @@ impl RuidaDatagramIo for RuidaUdpIo {
 impl RuidaTransport for RuidaUdpIo {
     fn transport_name(&self) -> &'static str {
         RUIDA_TRANSPORT_ETHERNET_UDP
+    }
+
+    fn preferred_magic(&self) -> u8 {
+        self.magic
     }
 
     fn exchange(
@@ -364,6 +382,10 @@ impl RuidaDatagramIo for RuidaVirtualIo {
 impl RuidaTransport for RuidaVirtualIo {
     fn transport_name(&self) -> &'static str {
         RUIDA_TRANSPORT_ETHERNET_UDP
+    }
+
+    fn preferred_magic(&self) -> u8 {
+        self.controller.target().magic
     }
 
     fn exchange(
@@ -1397,6 +1419,16 @@ pub enum RuidaTransferError {
     ReceiptNoLongerUnique,
     #[error("Ruida deletion was acknowledged but the uniquely scoped file is still listed")]
     DeleteNotConfirmed,
+    #[error("Ruida EEPROM address {address:#06x} is not in the rotary write allowlist")]
+    DisallowedRegisterWrite { address: u16 },
+    #[error(
+        "Ruida EEPROM readback mismatch at {address:#06x}: wrote {expected}, read back {actual}"
+    )]
+    RegisterVerificationFailed {
+        address: u16,
+        expected: u64,
+        actual: u64,
+    },
 }
 
 #[derive(Debug)]
@@ -1487,7 +1519,8 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         }
         let card_id = self.read_memory_unverified(MEMORY_CARD_ID)?;
         if !is_usb {
-            let target = target_for_card_id(card_id);
+            let target =
+                target_for_card_id(card_id).map(|target| target.with_magic(self.codec.magic()));
             if target.is_some() {
                 return Ok(RuidaIdentityProbe {
                     card_id,
@@ -1523,6 +1556,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             )
         } else {
             target_for_probe(card_id, mainboard_version.as_deref(), machine_status)
+                .map(|target| target.with_magic(self.codec.magic()))
         };
         Ok(RuidaIdentityProbe {
             card_id,
@@ -1962,6 +1996,35 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             return Err(RuidaTransferError::SettingWriteNotConfirmed {
                 address,
                 expected: raw,
+                actual,
+            });
+        }
+        Ok(actual)
+    }
+
+    pub(crate) fn read_memory_register(&mut self, address: u16) -> Result<u64, RuidaTransferError> {
+        self.ensure_connected()?;
+        self.read_memory_unverified(address)
+    }
+
+    /// Write one allowlisted rotary EEPROM register (`DA 01`) and immediately
+    /// read it back (`DA 00`) to verify persistence on both UDP and USB links.
+    pub(crate) fn write_rotary_register_verified(
+        &mut self,
+        address: u16,
+        value: u64,
+    ) -> Result<u64, RuidaTransferError> {
+        if !is_rotary_writable_address(address) {
+            return Err(RuidaTransferError::DisallowedRegisterWrite { address });
+        }
+        self.ensure_connected()?;
+        let command = memory_write_command(address, value)?;
+        self.exchange(&command, RuidaReplyExpectation::None)?;
+        let actual = self.read_memory_unverified(address)?;
+        if actual != value {
+            return Err(RuidaTransferError::RegisterVerificationFailed {
+                address,
+                expected: value,
                 actual,
             });
         }

@@ -114,7 +114,12 @@
     "galvo_correction_none": "未選擇。靠近幅面邊緣的打標可能會變形。",
     "galvo_correction_choose": "選擇檔案",
     "galvo_correction_clear": "移除",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "通訊協定金鑰",
+    "ruida_magic_key_standard": "標準 ({key})",
+    "ruida_magic_key_alt": "備用 ({key})",
+    "ruida_magic_key_other": "已知金鑰 ({key})",
+    "ruida_magic_key_hint": "用於乙太網路、USB 與 .rd 匯出。USB 始終直接使用此金鑰，不會自動探測。"
   },
   "galvo_first_use": {
     "title": "連接此振鏡控制卡之前",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "雷射 1 最小功率限制",
           "laser1_max_power_pct": "雷射 1 最大功率限制"
         }
-      }
+      },
+      "ruida_rotary_axis": "旋轉軸",
+      "ruida_rotary_axis_y": "Y 軸（取代平面 Y 軸馬達）",
+      "ruida_rotary_axis_u": "U 軸（專用旋轉軸埠，RDC6445G/S）",
+      "ruida_rotary_steps_per_rotation": "每圈步數",
+      "ruida_rotary_apply_verify": "套用並驗證",
+      "ruida_rotary_applying": "套用中…",
+      "ruida_rotary_test_360": "測試 360°",
+      "ruida_rotary_testing": "測試中…",
+      "ruida_rotary_connect_hint": "請連接待機中的 Ruida 控制器以套用設定或執行 360° 測試。",
+      "ruida_rotary_verified_summary": "已在控制器 EEPROM 驗證：軸 {axis} · {steps} 步/圈 · Ø {diameter} {unit}。",
+      "ruida_rotary_test_done": "已在 {axis} 軸送出關閉雷射的 360° 測試旋轉並返回起點。",
+      "ruida_rotary_checklist_title": "Ruida 旋轉軸檢查清單",
+      "ruida_rotary_checklist_power_cycle": "套用旋轉軸設定後，請將 Ruida 控制器重新斷電再開機，讓 EEPROM 變更生效。",
+      "ruida_rotary_checklist_esc_y": "旋轉軸接在 Y 埠時，開機請按控制器面板上的 Esc 鍵以略過 Y 軸歸零。",
+      "ruida_rotary_checklist_u_axis": "請確認 RDC6445G/S 韌體（15.01.30+）已接線並啟用專用 U 軸驅動器。",
+      "ruida_rotary_checklist_current_position": "啟用旋轉軸模式時，「起始位置」會鎖定為「目前位置」。"
     },
     "machine_profile": {
       "title": "機器簡介",

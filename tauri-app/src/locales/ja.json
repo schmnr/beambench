@@ -114,7 +114,12 @@
     "galvo_correction_none": "未選択です。フィールドの端に向かってマーキングが歪むことがあります。",
     "galvo_correction_choose": "ファイルを選択",
     "galvo_correction_clear": "解除",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "プロトコルキー",
+    "ruida_magic_key_standard": "標準 ({key})",
+    "ruida_magic_key_alt": "代替 ({key})",
+    "ruida_magic_key_other": "既知のキー ({key})",
+    "ruida_magic_key_hint": "Ethernet、USB、および .rd 書き出しで使用します。USB 接続では自動探索せず、このキーを直接使用します。"
   },
   "galvo_first_use": {
     "title": "このガルボボードを接続する前に",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "レーザー1 最小出力制限",
           "laser1_max_power_pct": "レーザー1 最大出力制限"
         }
-      }
+      },
+      "ruida_rotary_axis": "ロータリー軸",
+      "ruida_rotary_axis_y": "Y 軸（平面ベッドの Y モーターと差し替え）",
+      "ruida_rotary_axis_u": "U 軸（専用ロータリーポート、RDC6445G/S）",
+      "ruida_rotary_steps_per_rotation": "1回転あたりのステップ数",
+      "ruida_rotary_apply_verify": "適用して検証",
+      "ruida_rotary_applying": "適用中…",
+      "ruida_rotary_test_360": "360°テスト",
+      "ruida_rotary_testing": "テスト中…",
+      "ruida_rotary_connect_hint": "設定を書き込むか 360° テストを実行するには、待機中の Ruida コントローラーを接続してください。",
+      "ruida_rotary_verified_summary": "コントローラー EEPROM で検証済み: 軸 {axis} · {steps} ステップ/回転 · Ø {diameter} {unit}。",
+      "ruida_rotary_test_done": "軸 {axis} へレーザー消灯の 360° テスト回転と復帰を送信しました。",
+      "ruida_rotary_checklist_title": "Ruida ロータリー確認リスト",
+      "ruida_rotary_checklist_power_cycle": "ロータリー設定を適用した後、EEPROM の変更を反映させるために Ruida コントローラーを再起動してください。",
+      "ruida_rotary_checklist_esc_y": "ロータリーを Y ポートに接続している間は、電源投入時にパネルの Esc を押して Y 軸の原点復帰をスキップしてください。",
+      "ruida_rotary_checklist_u_axis": "RDC6445G/S ファームウェア (15.01.30+) で専用 U 軸ロータリードライバーが配線・有効化されていることを確認してください。",
+      "ruida_rotary_checklist_current_position": "ロータリーモードが有効な間、開始基準は「現在位置」に固定されます。"
     },
     "machine_profile": {
       "title": "マシンプロファイル",

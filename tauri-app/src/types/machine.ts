@@ -888,6 +888,54 @@ export const BED_DIMENSION_MAX_MM = 3000;
 export type ZAxisMode = 'relative_temporary' | 'absolute_work_coord';
 
 export type RotaryAxis = 'x' | 'y' | 'z' | 'a';
+export type RuidaRotaryAxis = 'y' | 'u';
+
+/**
+ * Documented Ruida wire-protocol swizzle magic keys (most common first).
+ * Mirrors `beambench_core::RUIDA_KNOWN_MAGIC_KEYS` and `beambench_ruida::KNOWN_RUIDA_MAGIC_KEYS`.
+ */
+export const RUIDA_MAGIC_KEYS = [
+  0x88, 0x11, 0x10, 0x13, 0x16, 0x1a, 0x33, 0x34, 0x38, 0x60, 0x75, 0x76, 0x77, 0x83, 0x99, 0xa1,
+] as const;
+
+export type RuidaMagicKey = (typeof RUIDA_MAGIC_KEYS)[number];
+
+export interface RuidaRotaryApplyInput {
+  enabled?: boolean;
+  axis?: RuidaRotaryAxis;
+  rotary_type?: 'roller' | 'chuck';
+  steps_per_rotation?: number;
+  roller_diameter_mm?: number;
+  object_diameter_mm?: number;
+}
+
+export interface RuidaRotaryApplyResult {
+  verified: boolean;
+  enabled: boolean;
+  axis: RuidaRotaryAxis;
+  steps_per_rotation: number;
+  diameter_mm: number;
+  system_settings_raw: number;
+  u_axis_control_raw: number | null;
+  requires_power_cycle: boolean;
+  requires_esc_homing_skip: boolean;
+}
+
+export interface RuidaRotaryTestTurnInput {
+  axis?: RuidaRotaryAxis;
+  rotary_type?: 'roller' | 'chuck';
+  roller_diameter_mm?: number;
+  object_diameter_mm?: number;
+  reverse_direction?: boolean;
+}
+
+export interface RuidaRotaryTestTurnResult {
+  axis: RuidaRotaryAxis;
+  diameter_mm: number;
+  circumference_mm: number;
+  reverse_direction: boolean;
+  speed_mm_min: number;
+}
 
 export interface MachineProfile {
   speed_time_unit?: 'seconds' | 'minutes' | null;
@@ -956,6 +1004,12 @@ export interface MachineProfile {
   optimize_z_moves?: boolean;
   /** Ruida controller channel used for finite manual lift-table jogging. */
   ruida_table_axis?: 'disabled' | 'z' | 'u';
+  /** Optional Ruida wire-protocol swizzle key (`null`/`undefined` = standard `0x88`). */
+  ruida_magic_key?: number | null;
+  /** Ruida controller axis channel wired to a rotary attachment (`y` or `u`). */
+  ruida_rotary_axis?: RuidaRotaryAxis;
+  /** Stepper pulses per full 360° revolution for a Ruida rotary attachment. */
+  ruida_rotary_steps_per_rotation?: number;
   marlin_laser_command_mode?: 'standard' | 'fan_pwm';
   /** Manual fire button is hidden unless this is explicitly enabled. */
   enable_laser_fire_button?: boolean;

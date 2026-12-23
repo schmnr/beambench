@@ -6,8 +6,8 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use beambench_common::{CameraAlignment, CameraCalibration, Id};
 use beambench_core::{
-    MachineProfileId, MarlinLaserCommandMode, RotaryAxis, RotaryType, RuidaTableAxis,
-    ScanningOffsetEntry, TransferMode, WorkspaceOrigin,
+    MachineProfileId, MarlinLaserCommandMode, RotaryAxis, RotaryType, RuidaRotaryAxis,
+    RuidaTableAxis, ScanningOffsetEntry, TransferMode, WorkspaceOrigin,
 };
 use beambench_service::ServiceContext;
 use beambench_service::ops::bsl_setup;
@@ -43,6 +43,12 @@ pub fn router() -> Router<Arc<ServiceContext>> {
 fn present_unit<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Option<beambench_core::SpeedTimeUnit>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
+}
+
+fn present_ruida_magic_key<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<u8>>, D::Error> {
     Option::deserialize(deserializer).map(Some)
 }
 
@@ -127,6 +133,12 @@ struct SaveProfileRequest {
     #[serde(default)]
     enable_dot_width: Option<bool>,
     ruida_table_axis: Option<RuidaTableAxis>,
+    #[serde(default, deserialize_with = "present_ruida_magic_key")]
+    ruida_magic_key: Option<Option<u8>>,
+    #[serde(default)]
+    ruida_rotary_axis: Option<RuidaRotaryAxis>,
+    #[serde(default)]
+    ruida_rotary_steps_per_rotation: Option<u32>,
     #[serde(default)]
     marlin_laser_command_mode: Option<MarlinLaserCommandMode>,
     #[serde(default)]
@@ -301,6 +313,11 @@ fn create_save_input(
             .unwrap_or(defaults.z_reverse_direction),
         optimize_z_moves: body.optimize_z_moves.unwrap_or(defaults.optimize_z_moves),
         ruida_table_axis: body.ruida_table_axis.unwrap_or(defaults.ruida_table_axis),
+        ruida_magic_key: body.ruida_magic_key.flatten(),
+        ruida_rotary_axis: body.ruida_rotary_axis.unwrap_or(defaults.ruida_rotary_axis),
+        ruida_rotary_steps_per_rotation: body
+            .ruida_rotary_steps_per_rotation
+            .unwrap_or(defaults.ruida_rotary_steps_per_rotation),
         marlin_laser_command_mode: body
             .marlin_laser_command_mode
             .unwrap_or(defaults.marlin_laser_command_mode),
@@ -435,6 +452,11 @@ fn merge_save_input(
             .unwrap_or(existing.z_reverse_direction),
         optimize_z_moves: body.optimize_z_moves.unwrap_or(existing.optimize_z_moves),
         ruida_table_axis: body.ruida_table_axis.unwrap_or(existing.ruida_table_axis),
+        ruida_magic_key: body.ruida_magic_key.unwrap_or(existing.ruida_magic_key),
+        ruida_rotary_axis: body.ruida_rotary_axis.unwrap_or(existing.ruida_rotary_axis),
+        ruida_rotary_steps_per_rotation: body
+            .ruida_rotary_steps_per_rotation
+            .unwrap_or(existing.ruida_rotary_steps_per_rotation),
         marlin_laser_command_mode: body
             .marlin_laser_command_mode
             .unwrap_or(existing.marlin_laser_command_mode),

@@ -114,7 +114,12 @@
     "galvo_correction_none": "Nie wybrano. Znakowanie może być zniekształcone przy krawędziach pola.",
     "galvo_correction_choose": "Wybierz plik",
     "galvo_correction_clear": "Usuń",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Klucz protokołu",
+    "ruida_magic_key_standard": "Standardowy ({key})",
+    "ruida_magic_key_alt": "Alternatywny ({key})",
+    "ruida_magic_key_other": "Znany klucz ({key})",
+    "ruida_magic_key_hint": "Używany dla Ethernetu, USB i eksportu .rd. USB zawsze używa tego klucza bezpośrednio bez automatycznego skanowania."
   },
   "galvo_first_use": {
     "title": "Zanim połączysz tę płytę galvo",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Min. limit mocy lasera 1",
           "laser1_max_power_pct": "Maks. limit mocy lasera 1"
         }
-      }
+      },
+      "ruida_rotary_axis": "Oś obrotowa",
+      "ruida_rotary_axis_y": "Oś Y (zastępuje silnik Y stołu)",
+      "ruida_rotary_axis_u": "Oś U (dedykowany port obrotowy, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Kroki na obrót",
+      "ruida_rotary_apply_verify": "Zastosuj i zweryfikuj",
+      "ruida_rotary_applying": "Zapisywanie…",
+      "ruida_rotary_test_360": "Testuj 360°",
+      "ruida_rotary_testing": "Testowanie…",
+      "ruida_rotary_connect_hint": "Połącz bezczynny sterownik Ruida, aby zapisać ustawienia lub wykonać test 360°.",
+      "ruida_rotary_verified_summary": "Zweryfikowano w pamięci EEPROM sterownika: Oś {axis} · {steps} kroków/obr. · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Wysłano testowy obrót 360° z wyłączonym laserem i powrót na osi {axis}.",
+      "ruida_rotary_checklist_title": "Lista kontrolna osi obrotowej Ruida",
+      "ruida_rotary_checklist_power_cycle": "Po zastosowaniu ustawień wyłącz i ponownie włącz sterownik Ruida, aby zmiany EEPROM weszły w życie.",
+      "ruida_rotary_checklist_esc_y": "Podczas włączania naciśnij Esc na panelu sterownika, aby pominąć bazowanie osi Y, gdy przystawka jest podłączona do portu Y.",
+      "ruida_rotary_checklist_u_axis": "Upewnij się, że oprogramowanie RDC6445G/S (15.01.30+) ma podłączony i włączony dedykowany sterownik osi U.",
+      "ruida_rotary_checklist_current_position": "Punkt startu jest zablokowany na Bieżącej pozycji, gdy tryb obrotowy jest aktywny."
     },
     "machine_profile": {
       "title": "Profile maszyn",

@@ -114,7 +114,12 @@
     "galvo_correction_none": "Ei valittu. Merkkaus voi vääristyä kentän reunoilla.",
     "galvo_correction_choose": "Valitse tiedosto",
     "galvo_correction_clear": "Poista",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Protokolla-avain",
+    "ruida_magic_key_standard": "Vakio ({key})",
+    "ruida_magic_key_alt": "Vaihtoehtoinen ({key})",
+    "ruida_magic_key_other": "Tunnettu avain ({key})",
+    "ruida_magic_key_hint": "Käytetään Ethernet-, USB- ja .rd-viennissä. USB käyttää tätä avainta aina suoraan ilman automaattista etsintää."
   },
   "galvo_first_use": {
     "title": "Ennen kuin yhdistät tämän galvokortin",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Laser 1 minimitehoraja",
           "laser1_max_power_pct": "Laser 1 maksimitehoraja"
         }
-      }
+      },
+      "ruida_rotary_axis": "Pyöritysakseli",
+      "ruida_rotary_axis_y": "Y-akseli (korvaa tasopöydän Y-moottorin)",
+      "ruida_rotary_axis_u": "U-akseli (erillinen pyöritysportti, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Askeltä kierrosta kohti",
+      "ruida_rotary_apply_verify": "Käytä ja vahvista",
+      "ruida_rotary_applying": "Otetaan käyttöön…",
+      "ruida_rotary_test_360": "Kokeile 360°",
+      "ruida_rotary_testing": "Kokeillaan…",
+      "ruida_rotary_connect_hint": "Yhdistä vapaa Ruida-ohjain asetusten tallentamiseksi tai 360°-testin ajamiseksi.",
+      "ruida_rotary_verified_summary": "Vahvistettu ohjaimen EEPROM-muistista: Akseli {axis} · {steps} askelta/kierros · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Lähetettiin 360°-testipyöräytys ilman laseria ja palautus akselille {axis}.",
+      "ruida_rotary_checklist_title": "Ruida-pyörityslaitteen tarkistuslista",
+      "ruida_rotary_checklist_power_cycle": "Katkaise ja kytke Ruida-ohjaimen virta asetusten tallennuksen jälkeen, jotta EEPROM-muutokset astuvat voimaan.",
+      "ruida_rotary_checklist_esc_y": "Paina Esc-näppäintä ohjaimen paneelista käynnistyksessä ohittaaksesi Y-kotiajon, kun pyörityslaite on kytketty Y-porttiin.",
+      "ruida_rotary_checklist_u_axis": "Varmista, että RDC6445G/S-laiteohjelmistossa (15.01.30+) erillinen U-akselin ajuri on johdotettu ja käytössä.",
+      "ruida_rotary_checklist_current_position": "Aloituskohta on lukittu Nykyiseen sijaintiin pyöritystilan ollessa päällä."
     },
     "machine_profile": {
       "title": "Koneen profiilit",

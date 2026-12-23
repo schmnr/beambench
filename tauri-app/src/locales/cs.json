@@ -114,7 +114,12 @@
     "galvo_correction_none": "Žádný není vybrán. Značení může být u okrajů pole zkreslené.",
     "galvo_correction_choose": "Vybrat soubor",
     "galvo_correction_clear": "Odebrat",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Klíč protokolu",
+    "ruida_magic_key_standard": "Standardní ({key})",
+    "ruida_magic_key_alt": "Alternativní ({key})",
+    "ruida_magic_key_other": "Známý klíč ({key})",
+    "ruida_magic_key_hint": "Používá se pro Ethernet, USB a export .rd. USB vždy používá tento klíč přímo bez automatického hledání."
   },
   "galvo_first_use": {
     "title": "Než připojíte tuto galvo desku",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Min. limit výkonu laseru 1",
           "laser1_max_power_pct": "Max. limit výkonu laseru 1"
         }
-      }
+      },
+      "ruida_rotary_axis": "Rotační osa",
+      "ruida_rotary_axis_y": "Osa Y (nahrazuje motor Y plochého stolu)",
+      "ruida_rotary_axis_u": "Osa U (vyhrazený rotační port, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Kroků na otáčku",
+      "ruida_rotary_apply_verify": "Použít a ověřit",
+      "ruida_rotary_applying": "Používá se…",
+      "ruida_rotary_test_360": "Otočit o 360°",
+      "ruida_rotary_testing": "Testuje se…",
+      "ruida_rotary_connect_hint": "Připojte nečinný řídicí modul Ruida pro uložení nastavení nebo test 360°.",
+      "ruida_rotary_verified_summary": "Ověřeno v EEPROM řadiče: osa {axis} · {steps} kroků/ot · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Odeslána zkušební otáčka 360° bez laseru a návrat na ose {axis}.",
+      "ruida_rotary_checklist_title": "Kontrolní seznam rotační osy Ruida",
+      "ruida_rotary_checklist_power_cycle": "Po uložení rotačního nastavení vypněte a zapněte řadič Ruida, aby se změny v EEPROM projevily.",
+      "ruida_rotary_checklist_esc_y": "Při zapnutí stiskněte Esc na panelu řadiče a přeskočte referování osy Y, pokud je rotační osa připojena k portu Y.",
+      "ruida_rotary_checklist_u_axis": "Ověřte, že firmware RDC6445G/S (15.01.30+) má zapojený a povolený samostatný driver osy U.",
+      "ruida_rotary_checklist_current_position": "Při aktivním rotačním režimu je režim Start From uzamčen na Aktuální pozici."
     },
     "machine_profile": {
       "title": "Profily strojů",

@@ -114,7 +114,12 @@
     "galvo_correction_none": "Keine gewählt. Markierungen können zum Feldrand hin verzerrt sein.",
     "galvo_correction_choose": "Datei wählen",
     "galvo_correction_clear": "Entfernen",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Protokollschlüssel",
+    "ruida_magic_key_standard": "Standardschlüssel ({key})",
+    "ruida_magic_key_alt": "Alternativ ({key})",
+    "ruida_magic_key_other": "Bekannter Schlüssel ({key})",
+    "ruida_magic_key_hint": "Wird für Ethernet, USB und den .rd-Export verwendet. Über USB wird dieser Schlüssel immer direkt ohne automatische Suche genutzt."
   },
   "galvo_first_use": {
     "title": "Bevor Sie diese Galvo-Karte verbinden",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Laser 1 Min.-Leistungsgrenze",
           "laser1_max_power_pct": "Laser 1 Max.-Leistungsgrenze"
         }
-      }
+      },
+      "ruida_rotary_axis": "Rotationsachse",
+      "ruida_rotary_axis_y": "Y-Achse (ersetzt Flachbett-Y-Motor)",
+      "ruida_rotary_axis_u": "U-Achse (dedizierter Rotationsport, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Schritte pro Umdrehung",
+      "ruida_rotary_apply_verify": "Übernehmen & prüfen",
+      "ruida_rotary_applying": "Wird übernommen…",
+      "ruida_rotary_test_360": "360°-Test",
+      "ruida_rotary_testing": "Wird getestet…",
+      "ruida_rotary_connect_hint": "Verbinde einen freien Ruida-Controller, um Einstellungen zu schreiben oder den 360°-Test auszuführen.",
+      "ruida_rotary_verified_summary": "Im Controller-EEPROM bestätigt: Achse {axis} · {steps} Schritte/U · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "360°-Testdrehung ohne Laser und Rückfahrt auf Achse {axis} gesendet.",
+      "ruida_rotary_checklist_title": "Ruida-Rotations-Checkliste",
+      "ruida_rotary_checklist_power_cycle": "Starte den Ruida-Controller nach dem Übernehmen neu (Aus/Ein), damit die EEPROM-Änderungen wirksam werden.",
+      "ruida_rotary_checklist_esc_y": "Drücke beim Einschalten Esc am Bedienfeld, um das Y-Homing zu überspringen, solange die Rotationsachse am Y-Port hängt.",
+      "ruida_rotary_checklist_u_axis": "Stelle sicher, dass die RDC6445G/S-Firmware (15.01.30+) den dedizierten U-Achsen-Treiber angeschlossen und aktiviert hat.",
+      "ruida_rotary_checklist_current_position": "Startpunkt ist im aktiven Rotationsmodus auf Aktuelle Position gesperrt."
     },
     "machine_profile": {
       "title": "Maschinenprofile",

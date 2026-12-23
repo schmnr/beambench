@@ -25,7 +25,8 @@ export function RotaryQuickControl({
 }: RotaryQuickControlProps) {
   const { t } = useTranslation();
   const enabled = profile.rotary_enabled === true;
-  const axisLabel = (profile.rotary_axis ?? 'y').toUpperCase();
+  const isRuida = profile.firmware_type?.trim().toLowerCase() === 'ruida';
+  const axisLabel = (isRuida ? (profile.ruida_rotary_axis ?? 'y') : (profile.rotary_axis ?? 'y')).toUpperCase();
   const diameterMm = profile.rotary_object_diameter_mm ?? 75;
   const circumferenceMm = Math.PI * diameterMm;
   const unit = lengthUnitLabel(displayUnit);

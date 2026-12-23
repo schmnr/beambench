@@ -32,7 +32,7 @@ fn ruida_capabilities() -> DeviceCapabilities {
         can_adjust_overrides: false,
         can_send_to_controller: true,
         has_controller_storage: true,
-        supports_rotary: false,
+        supports_rotary: true,
         supports_cylinder: false,
         supports_camera_alignment: false,
     }
@@ -123,6 +123,7 @@ mod tests {
         assert!(descriptor.capabilities.can_send_to_controller);
         assert!(descriptor.capabilities.has_controller_storage);
         assert!(descriptor.capabilities.reports_absolute_position);
+        assert!(descriptor.capabilities.supports_rotary);
         assert!(!descriptor.capabilities.can_set_origin);
         assert!(!descriptor.capabilities.can_unlock);
     }

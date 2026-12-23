@@ -31,6 +31,10 @@ import type {
   DeviceFileImportReport,
   GalvoConfigImportReport,
   ImportedGalvoConfig,
+  RuidaRotaryApplyInput,
+  RuidaRotaryApplyResult,
+  RuidaRotaryTestTurnInput,
+  RuidaRotaryTestTurnResult,
   XToolV2MeasureResult,
   RuidaFileListResult,
   RuidaSendJobResult,
@@ -867,5 +871,17 @@ export const machineService = {
 
   async writeRuidaSettings(writes: RuidaSettingWriteItem[]): Promise<RuidaSettingsWriteResult> {
     return invoke<RuidaSettingsWriteResult>('write_ruida_settings', { writes });
+  },
+
+  async ruidaApplyRotarySettings(input?: RuidaRotaryApplyInput): Promise<RuidaRotaryApplyResult> {
+    return invoke<RuidaRotaryApplyResult>('ruida_apply_rotary_settings', {
+      input: input ?? null,
+    });
+  },
+
+  async ruidaRotaryTestTurn(input?: RuidaRotaryTestTurnInput): Promise<RuidaRotaryTestTurnResult> {
+    return invoke<RuidaRotaryTestTurnResult>('ruida_rotary_test_turn', {
+      input: input ?? null,
+    });
   },
 };

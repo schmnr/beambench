@@ -114,7 +114,12 @@
     "galvo_correction_none": "Seçilmedi. Markalama alanın kenarlarına doğru bozulabilir.",
     "galvo_correction_choose": "Dosya seç",
     "galvo_correction_clear": "Kaldır",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Protokol anahtarı",
+    "ruida_magic_key_standard": "Standart ({key})",
+    "ruida_magic_key_alt": "Alternatif ({key})",
+    "ruida_magic_key_other": "Bilinen anahtar ({key})",
+    "ruida_magic_key_hint": "Ethernet, USB ve .rd dışa aktarma için kullanılır. USB bu anahtarı otomatik tarama yapmadan doğrudan kullanır."
   },
   "galvo_first_use": {
     "title": "Bu galvo kartını bağlamadan önce",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Lazer 1 min. güç sınırı",
           "laser1_max_power_pct": "Lazer 1 maks. güç sınırı"
         }
-      }
+      },
+      "ruida_rotary_axis": "Döner Eksen",
+      "ruida_rotary_axis_y": "Y Ekseni (tabla Y motorunun yerine geçer)",
+      "ruida_rotary_axis_u": "U Ekseni (özel döner port, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Tur Başına Adım",
+      "ruida_rotary_apply_verify": "Uygula ve Doğrula",
+      "ruida_rotary_applying": "Uygulanıyor…",
+      "ruida_rotary_test_360": "360° Dene",
+      "ruida_rotary_testing": "Deneniyor…",
+      "ruida_rotary_connect_hint": "Ayarları yazmak veya 360° denemesi yapmak için boşta bir Ruida denetleyici bağlayın.",
+      "ruida_rotary_verified_summary": "Denetleyici EEPROM üzerinde doğrulandı: Eksen {axis} · {steps} adım/tur · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "{axis} ekseninde lazer kapalı 360° deneme dönüşü ve geri dönüş gönderildi.",
+      "ruida_rotary_checklist_title": "Ruida döner eksen kontrol listesi",
+      "ruida_rotary_checklist_power_cycle": "EEPROM değişikliklerinin geçerli olması için ayarları uyguladıktan sonra Ruida denetleyicinin gücünü kapatıp açın.",
+      "ruida_rotary_checklist_esc_y": "Döner ünite Y portuna takılıyken açılışta Y ekseni sıfırlamasını atlamak için paneldeki Esc tuşuna basın.",
+      "ruida_rotary_checklist_u_axis": "RDC6445G/S yazılımında (15.01.30+) özel U ekseni sürücüsünün bağlı ve etkin olduğundan emin olun.",
+      "ruida_rotary_checklist_current_position": "Döner mod etkinken Başlangıç Konumu, Mevcut Konum olarak kilitlenir."
     },
     "machine_profile": {
       "title": "Makine Profilleri",

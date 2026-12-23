@@ -114,7 +114,12 @@
     "galvo_correction_none": "Не выбран. Маркировка может искажаться у краёв поля.",
     "galvo_correction_choose": "Выбрать файл",
     "galvo_correction_clear": "Убрать",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Ключ протокола",
+    "ruida_magic_key_standard": "Стандартный ({key})",
+    "ruida_magic_key_alt": "Альтернативный ({key})",
+    "ruida_magic_key_other": "Известный ключ ({key})",
+    "ruida_magic_key_hint": "Используется для Ethernet, USB и экспорта .rd. По USB этот ключ всегда применяется напрямую без автоподбора."
   },
   "galvo_first_use": {
     "title": "Перед подключением этой платы гальво",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Мин. предел мощности лазера 1",
           "laser1_max_power_pct": "Макс. предел мощности лазера 1"
         }
-      }
+      },
+      "ruida_rotary_axis": "Поворотная ось",
+      "ruida_rotary_axis_y": "Ось Y (вместо двигателя Y стола)",
+      "ruida_rotary_axis_u": "Ось U (выделенный поворотный порт, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Шагов на оборот",
+      "ruida_rotary_apply_verify": "Применить и проверить",
+      "ruida_rotary_applying": "Применение…",
+      "ruida_rotary_test_360": "Тест 360°",
+      "ruida_rotary_testing": "Тестирование…",
+      "ruida_rotary_connect_hint": "Подключите свободный контроллер Ruida, чтобы записать настройки или выполнить тест 360°.",
+      "ruida_rotary_verified_summary": "Проверено в EEPROM контроллера: Ось {axis} · {steps} шагов/об · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Отправлен тестовый поворот на 360° без лазера и возврат по оси {axis}.",
+      "ruida_rotary_checklist_title": "Памятка по поворотной оси Ruida",
+      "ruida_rotary_checklist_power_cycle": "Перезапустите питание контроллера Ruida после применения настроек, чтобы изменения EEPROM вступили в силу.",
+      "ruida_rotary_checklist_esc_y": "При включении нажмите Esc на панели контроллера, чтобы пропустить возврат в дом по оси Y, пока поворотное устройство подключено к порту Y.",
+      "ruida_rotary_checklist_u_axis": "Убедитесь, что в прошивке RDC6445G/S (15.01.30+) подключён и включён выделенный драйвер оси U.",
+      "ruida_rotary_checklist_current_position": "При активном поворотном режиме параметр «Начинать с» зафиксирован на «Текущая позиция»."
     },
     "machine_profile": {
       "title": "Профили машин",

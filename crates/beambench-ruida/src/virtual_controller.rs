@@ -4,10 +4,12 @@ use crate::protocol::{
     ACK, ENQ, ERR, MACHINE_STATUS_JOB_RUNNING, MACHINE_STATUS_MOVING, MACHINE_STATUS_PART_END,
     MAX_CONTROLLER_FILES, MEMORY_CARD_ID, MEMORY_FILE_COUNT, MEMORY_MACHINE_STATUS,
     MEMORY_MAINBOARD_VERSION, MEMORY_POSITION_U, MEMORY_POSITION_X, MEMORY_POSITION_Y,
-    MEMORY_POSITION_Z, NAK, RuidaCodec, RuidaJogAxis, RuidaManualMotionCommand, RuidaProcessAction,
-    RuidaProtocolError, document_name_reply, encode_i32_as_u35, memory_reply, memory_text_reply,
-    parse_delete_document_command, parse_file_transfer_command, parse_manual_motion_command,
-    parse_memory_write_command, parse_process_control_command, parse_select_document_command,
+    MEMORY_POSITION_Z, MEMORY_ROTATE_DIAMETER, MEMORY_ROTATE_PULSE, MEMORY_SYSTEM_SETTINGS,
+    MEMORY_U_AXIS_CONTROL, NAK, RuidaCodec, RuidaJogAxis, RuidaManualMotionCommand,
+    RuidaProcessAction, RuidaProtocolError, document_name_reply, encode_i32_as_u35,
+    is_rotary_writable_address, memory_reply, memory_text_reply, parse_delete_document_command,
+    parse_file_transfer_command, parse_manual_motion_command, parse_memory_write_command,
+    parse_process_control_command, parse_select_document_command,
 };
 use crate::settings::{default_virtual_settings, validate_ruida_setting_write};
 use crate::target::{RDC6442S_ETHERNET_TARGET, RuidaCompatibilityTarget};
@@ -57,6 +59,9 @@ pub struct RuidaVirtualController {
     table_position_micrometres: (i32, i32),
     jog_speed_micrometres_per_second: Option<u64>,
     settings: BTreeMap<u16, u64>,
+    eeprom_registers: BTreeMap<u16, u64>,
+    corrupt_next_eeprom_write: bool,
+    recorded_manual_moves: Vec<(RuidaJogAxis, i32)>,
 }
 
 impl Default for RuidaVirtualController {
@@ -87,7 +92,33 @@ impl RuidaVirtualController {
             table_position_micrometres: (0, 0),
             jog_speed_micrometres_per_second: None,
             settings: default_virtual_settings(),
+            eeprom_registers: BTreeMap::from([
+                (MEMORY_SYSTEM_SETTINGS, 0x0000),
+                (MEMORY_ROTATE_PULSE, 10_000),
+                (MEMORY_ROTATE_DIAMETER, 50_000),
+                (MEMORY_U_AXIS_CONTROL, 0x0000),
+            ]),
+            corrupt_next_eeprom_write: false,
+            recorded_manual_moves: Vec::new(),
         }
+    }
+
+    pub fn eeprom_register(&self, address: u16) -> Option<u64> {
+        self.eeprom_registers.get(&address).copied()
+    }
+
+    pub fn set_eeprom_register(&mut self, address: u16, value: u64) {
+        self.eeprom_registers.insert(address, value);
+    }
+
+    /// Fault-injection hook for readback-verification tests: when true, the next
+    /// EEPROM write acknowledges normally without updating the stored register.
+    pub fn set_corrupt_next_eeprom_write(&mut self, corrupt: bool) {
+        self.corrupt_next_eeprom_write = corrupt;
+    }
+
+    pub fn recorded_manual_moves(&self) -> &[(RuidaJogAxis, i32)] {
+        &self.recorded_manual_moves
     }
 
     pub const fn target(&self) -> RuidaCompatibilityTarget {
@@ -299,7 +330,12 @@ impl RuidaVirtualController {
             )),
             [0xDA, 0x00, hi, lo] => {
                 let address = u16::from_be_bytes([*hi, *lo]);
-                let Some(&value) = self.settings.get(&address) else {
+                let Some(value) = self
+                    .settings
+                    .get(&address)
+                    .or_else(|| self.eeprom_registers.get(&address))
+                    .copied()
+                else {
                     return self.error_response();
                 };
                 replies.push(self.reply_memory(address, value));
@@ -308,12 +344,20 @@ impl RuidaVirtualController {
                 let Ok(write) = parse_memory_write_command(&clear) else {
                     return self.error_response();
                 };
-                if self.execution_state != RuidaVirtualExecutionState::Idle
-                    || validate_ruida_setting_write(write.address, write.value).is_err()
-                {
+                if self.execution_state != RuidaVirtualExecutionState::Idle {
                     return self.error_response();
                 }
-                self.settings.insert(write.address, write.value);
+                if is_rotary_writable_address(write.address) {
+                    if self.corrupt_next_eeprom_write {
+                        self.corrupt_next_eeprom_write = false;
+                    } else {
+                        self.eeprom_registers.insert(write.address, write.value);
+                    }
+                } else if validate_ruida_setting_write(write.address, write.value).is_ok() {
+                    self.settings.insert(write.address, write.value);
+                } else {
+                    return self.error_response();
+                }
             }
             _ => {
                 if let Ok(filename) = parse_file_transfer_command(&clear) {
@@ -510,6 +554,7 @@ impl RuidaVirtualController {
                     RuidaJogAxis::Z => self.table_position_micrometres.0 = coordinate,
                     RuidaJogAxis::U => self.table_position_micrometres.1 = coordinate,
                 }
+                self.recorded_manual_moves.push((axis, micrometres));
                 self.execution_state = RuidaVirtualExecutionState::ManualMotion;
                 self.machine_status = MACHINE_STATUS_MOVING;
                 true

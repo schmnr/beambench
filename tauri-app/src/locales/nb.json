@@ -114,7 +114,12 @@
     "galvo_correction_none": "Ingen valgt. Merkingen kan bli forvrengt mot kantene av feltet.",
     "galvo_correction_choose": "Velg fil",
     "galvo_correction_clear": "Fjern",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Protokollnøkkel",
+    "ruida_magic_key_standard": "Standardnøkkel ({key})",
+    "ruida_magic_key_alt": "Alternativ ({key})",
+    "ruida_magic_key_other": "Kjent nøkkel ({key})",
+    "ruida_magic_key_hint": "Brukes for Ethernet, USB og .rd-eksport. USB bruker alltid denne nøkkelen direkte uten automatisk søk."
   },
   "galvo_first_use": {
     "title": "Før du kobler til dette galvokortet",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Laser 1 min. effektgrense",
           "laser1_max_power_pct": "Laser 1 maks. effektgrense"
         }
-      }
+      },
+      "ruida_rotary_axis": "Rotasjonsakse",
+      "ruida_rotary_axis_y": "Y-akse (erstatter flatbed Y-motor)",
+      "ruida_rotary_axis_u": "U-akse (dedikert rotasjonsport, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Trinn per omdreining",
+      "ruida_rotary_apply_verify": "Bruk og bekreft",
+      "ruida_rotary_applying": "Bruker…",
+      "ruida_rotary_test_360": "360°-test",
+      "ruida_rotary_testing": "Tester…",
+      "ruida_rotary_connect_hint": "Koble til en inaktiv Ruida-kontroller for å lagre innstillinger eller kjøre 360°-test.",
+      "ruida_rotary_verified_summary": "Bekreftet i kontrollerens EEPROM: Akse {axis} · {steps} trinn/omdr. · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Sendte 360°-testdreining uten laser og retur på akse {axis}.",
+      "ruida_rotary_checklist_title": "Sjekkliste for Ruida-rotasjonsakse",
+      "ruida_rotary_checklist_power_cycle": "Slå strømmen av og på for Ruida-kontrolleren etter lagring slik at EEPROM-endringene trer i kraft.",
+      "ruida_rotary_checklist_esc_y": "Trykk Esc på kontrollerens tastatur ved oppstart for å hoppe over Y-hjemkjøring når rotasjonen er koblet til Y-porten.",
+      "ruida_rotary_checklist_u_axis": "Kontroller at RDC6445G/S-fastvaren (15.01.30+) har den dedikerte U-aksedriveren tilkoblet og aktivert.",
+      "ruida_rotary_checklist_current_position": "Start fra er låst til Gjeldende posisjon mens rotasjonsmodus er aktiv."
     },
     "machine_profile": {
       "title": "Maskinprofiler",

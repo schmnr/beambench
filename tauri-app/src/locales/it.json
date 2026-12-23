@@ -114,7 +114,12 @@
     "galvo_correction_none": "Nessuno scelto. Le marcature possono risultare deformate verso i bordi del campo.",
     "galvo_correction_choose": "Scegli file",
     "galvo_correction_clear": "Rimuovi",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Chiave di protocollo",
+    "ruida_magic_key_standard": "Predefinita ({key})",
+    "ruida_magic_key_alt": "Alternativa ({key})",
+    "ruida_magic_key_other": "Chiave nota ({key})",
+    "ruida_magic_key_hint": "Usata per Ethernet, USB ed esportazione .rd. La connessione USB usa sempre questa chiave direttamente senza ricerca automatica."
   },
   "galvo_first_use": {
     "title": "Prima di collegare questa scheda galvo",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Limite potenza min. laser 1",
           "laser1_max_power_pct": "Limite potenza max. laser 1"
         }
-      }
+      },
+      "ruida_rotary_axis": "Asse rotativo",
+      "ruida_rotary_axis_y": "Asse Y (sostituisce il motore Y del piano)",
+      "ruida_rotary_axis_u": "Asse U (porta rotativa dedicata, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Passi per rotazione",
+      "ruida_rotary_apply_verify": "Applica e verifica",
+      "ruida_rotary_applying": "Applicazione…",
+      "ruida_rotary_test_360": "Prova 360°",
+      "ruida_rotary_testing": "Prova in corso…",
+      "ruida_rotary_connect_hint": "Collega un controller Ruida inattivo per applicare le impostazioni o eseguire la prova 360°.",
+      "ruida_rotary_verified_summary": "Verificato su EEPROM del controller: Asse {axis} · {steps} passi/giro · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Inviata rotazione di prova 360° a laser spento e ritorno sull'asse {axis}.",
+      "ruida_rotary_checklist_title": "Checklist rotativo Ruida",
+      "ruida_rotary_checklist_power_cycle": "Spegni e riaccendi il controller Ruida dopo aver applicato le impostazioni per rendere effettive le modifiche EEPROM.",
+      "ruida_rotary_checklist_esc_y": "Premi Esc sul pannello del controller all'accensione per saltare l'homing dell'asse Y quando il rotativo è collegato alla porta Y.",
+      "ruida_rotary_checklist_u_axis": "Verifica che il firmware RDC6445G/S (15.01.30+) abbia il driver dedicato per l'asse U cablato e abilitato.",
+      "ruida_rotary_checklist_current_position": "Avvia da è bloccato su Posizione corrente mentre la modalità rotativa è attiva."
     },
     "machine_profile": {
       "title": "Profili macchina",

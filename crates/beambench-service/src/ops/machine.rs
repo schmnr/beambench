@@ -49,10 +49,10 @@ use beambench_planner::{
     translate_segments,
 };
 use beambench_ruida::{
-    RUIDA_USB_BAUD_RATE, RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaCompilationConfig,
+    DEFAULT_MAGIC, RUIDA_USB_BAUD_RATE, RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaCompilationConfig,
     RuidaCompiledJob, RuidaCoordinateTransform, RuidaJogAxis, RuidaPowerOverride,
     RuidaReferencePoint, RuidaUdpIo, RuidaUsbPort, RuidaUsbTransport, SerialRuidaUsbPort,
-    compile_ruida_job,
+    compile_ruida_job, is_valid_ruida_magic_key,
 };
 use beambench_serial::{
     RealSerialTransport, SerialError, SerialTransport, TcpLineTransport, list_available_ports,
@@ -450,12 +450,34 @@ pub struct RuidaRdExportResult {
     pub layers: usize,
 }
 
+fn configured_ruida_magic_key(ctx: &ServiceContext) -> ServiceResult<u8> {
+    let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let active_magic = settings
+        .active_profile_id
+        .and_then(|id| settings.machine_profiles.iter().find(|p| p.id == id))
+        .and_then(|profile| profile.ruida_magic_key);
+    let magic = active_magic.unwrap_or(DEFAULT_MAGIC);
+    if !is_valid_ruida_magic_key(magic) {
+        return Err(ServiceError::invalid_input(format!(
+            "Configured Ruida protocol key 0x{magic:02X} is not in the documented allowlist"
+        )));
+    }
+    Ok(magic)
+}
+
 pub(crate) fn compile_ruida_execution_plan(
     plan: &ExecutionPlan,
     project: &Project,
     profile: &MachineProfile,
 ) -> Result<RuidaCompiledJob, String> {
-    let reference_point = match project.start_from {
+    let magic = profile.effective_ruida_magic_key();
+    if !is_valid_ruida_magic_key(magic) {
+        return Err(format!(
+            "Ruida protocol key 0x{magic:02X} is not in the documented allowlist"
+        ));
+    }
+    let effective_start = super::output::machine_start_from(project.start_from, profile);
+    let reference_point = match effective_start {
         StartFromMode::AbsoluteCoords => RuidaReferencePoint::MachineZero,
         StartFromMode::UserOrigin => RuidaReferencePoint::UserOrigin,
         StartFromMode::CurrentPosition => RuidaReferencePoint::CurrentPosition,
@@ -473,6 +495,7 @@ pub(crate) fn compile_ruida_execution_plan(
         });
     }
     let config = RuidaCompilationConfig {
+        magic,
         reference_point,
         coordinate_transform: RuidaCoordinateTransform {
             bed_width_mm: profile.bed_width_mm,
@@ -481,7 +504,6 @@ pub(crate) fn compile_ruida_execution_plan(
         },
         air_assist_cut_entry_ids,
         min_power_overrides,
-        ..RuidaCompilationConfig::default()
     };
     compile_ruida_job(plan, &config)
         .map_err(|error| format!("Ruida job compilation failed: {error}"))
@@ -2766,16 +2788,19 @@ fn finish_ruida_network_connection(
         Some("Opening Ruida Ethernet/UDP transport".to_string()),
         None,
     );
-    let io = RuidaUdpIo::for_target(target).map_err(|error| {
-        let detail = format!("Ruida UDP transport failed: {error}");
-        ctx.push_udp_connection_event(
-            "transport_open_failed",
-            endpoint.display_name(),
-            None,
-            Some(detail.clone()),
-        );
-        ServiceError::machine(detail)
-    })?;
+    let magic = configured_ruida_magic_key(ctx)?;
+    let io = RuidaUdpIo::for_target(target)
+        .map(|io| io.with_magic(magic))
+        .map_err(|error| {
+            let detail = format!("Ruida UDP transport failed: {error}");
+            ctx.push_udp_connection_event(
+                "transport_open_failed",
+                endpoint.display_name(),
+                None,
+                Some(detail.clone()),
+            );
+            ServiceError::machine(detail)
+        })?;
     let session = RuidaRuntimeSession::connect(io, endpoint.display_name()).map_err(|error| {
         let detail = if error.contains("[ruida_unknown_variant]") {
             error
@@ -2868,7 +2893,9 @@ fn finish_ruida_usb_connection_with_port<P: RuidaUsbPort + Send + 'static>(
         port_name: port_name.clone(),
         baud_rate,
     };
-    let transport = RuidaUsbTransport::new(port);
+    let magic = configured_ruida_magic_key(ctx)?;
+    // Strictly use the configured/default swizzle key over USB; never auto-brute-force keys.
+    let transport = RuidaUsbTransport::with_magic(port, magic);
     let session =
         RuidaRuntimeSession::connect_usb(transport, endpoint.display_name()).map_err(|error| {
             let detail = if error.contains("[ruida_unknown_variant]") {
@@ -7173,6 +7200,50 @@ fn run_preflight_for_snapshot(
             if !rotary_ok {
                 report.outcome = PreflightOutcome::Fail;
             }
+        } else if matches!(session, MachineSessionHandle::Ruida(_)) {
+            let controller_ok = session.capabilities().supports_rotary;
+            let positioning_ok =
+                project_for_controller.start_from == StartFromMode::CurrentPosition;
+            let steps_ok = profile.ruida_rotary_steps_per_rotation >= 1
+                && profile.ruida_rotary_steps_per_rotation <= 1_000_000;
+            let effective_diameter = match profile.rotary_type {
+                beambench_core::RotaryType::Roller => profile.rotary_roller_diameter_mm,
+                beambench_core::RotaryType::Chuck => profile.rotary_object_diameter_mm,
+            };
+            let diameter_ok = effective_diameter.is_finite()
+                && effective_diameter > 0.0
+                && effective_diameter <= 1_000.0
+                && profile.rotary_object_diameter_mm.is_finite()
+                && profile.rotary_object_diameter_mm > 0.0;
+            let rotary_ok = controller_ok && positioning_ok && steps_ok && diameter_ok;
+            let axis_label = match profile.ruida_rotary_axis {
+                beambench_core::RuidaRotaryAxis::Y => "Y",
+                beambench_core::RuidaRotaryAxis::U => "U",
+            };
+            let message = if !controller_ok {
+                "The connected Ruida controller does not support rotary mode".to_string()
+            } else if !positioning_ok {
+                "Choose Start From Current Position before running a Ruida rotary job".to_string()
+            } else if !steps_ok {
+                "Check Ruida rotary steps per rotation (1–1,000,000)".to_string()
+            } else if !diameter_ok {
+                "Check Ruida rotary roller and object diameter settings".to_string()
+            } else {
+                format!(
+                    "Ruida rotary ({axis_label} axis, {} steps/rev) is ready in Current Position mode",
+                    profile.ruida_rotary_steps_per_rotation
+                )
+            };
+            report.checks.push(PreflightCheck {
+                category: "rotary".to_string(),
+                description: "Rotary configuration is safe to run".to_string(),
+                passed: rotary_ok,
+                message,
+                detail: None,
+            });
+            if !rotary_ok {
+                report.outcome = PreflightOutcome::Fail;
+            }
         } else {
             let controller_ok = matches!(
                 session,
@@ -10001,10 +10072,11 @@ fn start_frame_with_policy(
                 MachineSessionHandle::Grbl(_)
                     | MachineSessionHandle::Marlin(_)
                     | MachineSessionHandle::Smoothieware(_)
+                    | MachineSessionHandle::Ruida(_)
             )
         }) {
             return Err(ServiceError::invalid_state(
-                "Rotary mode is currently supported only for GRBL-family, Marlin/Snapmaker, and Smoothieware G-code sessions",
+                "Rotary mode is currently supported only for GRBL-family, Marlin/Snapmaker, Smoothieware, and Ruida sessions",
             ));
         }
     }
@@ -10088,10 +10160,11 @@ fn start_frame_with_policy(
             MachineSessionHandle::Grbl(_)
                 | MachineSessionHandle::Marlin(_)
                 | MachineSessionHandle::Smoothieware(_)
+                | MachineSessionHandle::Ruida(_)
         )
     {
         return Err(ServiceError::invalid_state(
-            "Rotary mode is currently supported only for GRBL-family, Marlin/Snapmaker, and Smoothieware G-code sessions",
+            "Rotary mode is currently supported only for GRBL-family, Marlin/Snapmaker, Smoothieware, and Ruida sessions",
         ));
     }
     if profile.rotary_enabled && !session.capabilities().supports_rotary {
@@ -12020,6 +12093,9 @@ pub fn save_profile(
             z_reverse_direction: profile.z_reverse_direction,
             optimize_z_moves: profile.optimize_z_moves,
             ruida_table_axis: profile.ruida_table_axis,
+            ruida_magic_key: profile.ruida_magic_key,
+            ruida_rotary_axis: profile.ruida_rotary_axis,
+            ruida_rotary_steps_per_rotation: profile.ruida_rotary_steps_per_rotation,
             marlin_laser_command_mode: profile.marlin_laser_command_mode,
             enable_laser_fire_button: profile.enable_laser_fire_button,
             default_fire_power_percent: profile.default_fire_power_percent,

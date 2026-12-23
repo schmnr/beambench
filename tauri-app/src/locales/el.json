@@ -114,7 +114,12 @@
     "galvo_correction_none": "Δεν επιλέχθηκε. Η σήμανση μπορεί να παραμορφώνεται προς τις άκρες του πεδίου.",
     "galvo_correction_choose": "Επιλογή αρχείου",
     "galvo_correction_clear": "Αφαίρεση",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Κλειδί πρωτοκόλλου",
+    "ruida_magic_key_standard": "Τυπικό ({key})",
+    "ruida_magic_key_alt": "Εναλλακτικό ({key})",
+    "ruida_magic_key_other": "Γνωστό κλειδί ({key})",
+    "ruida_magic_key_hint": "Χρησιμοποιείται για Ethernet, USB και εξαγωγή .rd. Το USB χρησιμοποιεί πάντα αυτό το κλειδί απευθείας χωρίς αυτόματη δοκιμή."
   },
   "galvo_first_use": {
     "title": "Πριν συνδέσετε αυτή την κάρτα galvo",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Ελάχιστο όριο ισχύος λέιζερ 1",
           "laser1_max_power_pct": "Μέγιστο όριο ισχύος λέιζερ 1"
         }
-      }
+      },
+      "ruida_rotary_axis": "Περιστροφικός άξονας",
+      "ruida_rotary_axis_y": "Άξονας Y (αντικαθιστά τον κινητήρα Y της τράπεζας)",
+      "ruida_rotary_axis_u": "Άξονας U (αποκλειστική θύρα περιστροφικού, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Βήματα ανά περιστροφή",
+      "ruida_rotary_apply_verify": "Εφαρμογή & επαλήθευση",
+      "ruida_rotary_applying": "Εφαρμογή…",
+      "ruida_rotary_test_360": "Δοκιμή 360°",
+      "ruida_rotary_testing": "Δοκιμή…",
+      "ruida_rotary_connect_hint": "Συνδέστε έναν ελεύθερο ελεγκτή Ruida για εφαρμογή ρυθμίσεων ή δοκιμή 360°.",
+      "ruida_rotary_verified_summary": "Επαληθεύτηκε στην EEPROM ελεγκτή: Άξονας {axis} · {steps} βήματα/περ. · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Στάλθηκε δοκιμαστική περιστροφή 360° χωρίς λέιζερ και επιστροφή στον άξονα {axis}.",
+      "ruida_rotary_checklist_title": "Λίστα ελέγχου περιστροφικού Ruida",
+      "ruida_rotary_checklist_power_cycle": "Κάντε επανεκκίνηση τροφοδοσίας στον ελεγκτή Ruida μετά την εφαρμογή ώστε να ενεργοποιηθούν οι αλλαγές EEPROM.",
+      "ruida_rotary_checklist_esc_y": "Πατήστε Esc στο πληκτρολόγιο του ελεγκτή κατά την εκκίνηση για να παραλείψετε την επιστροφή Y όταν το περιστροφικό είναι στη θύρα Y.",
+      "ruida_rotary_checklist_u_axis": "Βεβαιωθείτε ότι το firmware RDC6445G/S (15.01.30+) έχει συνδεδεμένο και ενεργοποιημένο τον οδηγό άξονα U.",
+      "ruida_rotary_checklist_current_position": "Η Έναρξη από κλειδώνεται στην Τρέχουσα θέση όσο είναι ενεργή η λειτουργία περιστροφικού."
     },
     "machine_profile": {
       "title": "Προφίλ μηχανημάτων",

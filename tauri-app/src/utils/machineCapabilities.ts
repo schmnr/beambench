@@ -47,6 +47,7 @@ export function machineCapabilities(
   const grbl = !galvo && (driver == null ||
     ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
   const acknowledgedGcode = !galvo && ['marlin', 'snapmaker', 'smoothieware'].includes(driver ?? '');
+  const ruida = !galvo && (driver === 'ruida' || firmware === 'ruida');
   const lihuiyu = !galvo && (driver === 'lihuiyu' || driver === 'lihuiyu_m2_nano' || firmware === 'lihuiyu');
   const ruida = !galvo && (driver === 'ruida' || firmware === 'ruida');
   const rotaryAxisA = !galvo && [driver, firmware].some((value) =>
@@ -84,7 +85,7 @@ export function machineCapabilities(
       bsl && source(settings)?.kind !== 'fiber' ? 0.01 : 1,
     // The connected controller says whether its jobs can be paused.
     pauseResume: runtime?.can_pause_resume === true,
-    rotary: galvoRotary || (!galvo && (runtime?.supports_rotary ?? (grbl || acknowledgedGcode))),
+    rotary: galvoRotary || (!galvo && (runtime?.supports_rotary ?? (grbl || acknowledgedGcode || ruida))),
     overscan: !galvo,
     rasterRamp: !galvo && driver !== 'lihuiyu' && firmware !== 'lihuiyu',
     perforation: !galvo,

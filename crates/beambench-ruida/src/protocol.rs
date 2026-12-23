@@ -6,6 +6,19 @@ pub const MAX_UDP_DATAGRAM_SIZE: usize = 1_472;
 pub const MAX_UDP_PAYLOAD_SIZE: usize = MAX_UDP_DATAGRAM_SIZE - 2;
 pub const DEFAULT_MAGIC: u8 = 0x88;
 
+/// Explicit allowlist of documented Ruida wire-protocol swizzle magic keys.
+///
+/// Corroborated against the MIT-licensed PiLight Ruida key table (commit `1aed62f`,
+/// `crates/core/src/ruida.rs::KEYS` and `src/lib/pidev/drivers.ts`).
+/// Magic keys are never auto-brute-forced over USB.
+pub const KNOWN_RUIDA_MAGIC_KEYS: &[u8] = &[
+    0x88, 0x11, 0x10, 0x13, 0x16, 0x1A, 0x33, 0x34, 0x38, 0x60, 0x75, 0x76, 0x77, 0x83, 0x99, 0xA1,
+];
+
+pub fn is_valid_ruida_magic_key(key: u8) -> bool {
+    KNOWN_RUIDA_MAGIC_KEYS.contains(&key)
+}
+
 pub const ACK: u8 = 0xCC;
 pub const NAK: u8 = 0xCF;
 pub const ERR: u8 = 0xCD;
@@ -24,6 +37,34 @@ pub const MEMORY_POSITION_X: u16 = 0x0421;
 pub const MEMORY_POSITION_Y: u16 = 0x0431;
 pub const MEMORY_POSITION_Z: u16 = 0x0441;
 pub const MEMORY_POSITION_U: u16 = 0x0451;
+/// Encoded address 0x0050, decoded memory address 0x0050 (Axis Control Para 4 / U-axis).
+/// Source: EduTechWiki Ruida parameter table (`https://edutechwiki.unige.ch/en/Ruida`).
+pub const MEMORY_U_AXIS_CONTROL: u16 = 0x0050;
+/// Encoded address 0x0200, decoded memory address 0x0100 (System Settings bitfield).
+/// Source: EduTechWiki Ruida parameter table (`https://edutechwiki.unige.ch/en/Ruida`).
+/// Read-modify-write MUST preserve unrelated bits (such as Return Position `0x4000`/`0x8000`).
+pub const MEMORY_SYSTEM_SETTINGS: u16 = 0x0200;
+/// Encoded address 0x021F, decoded memory address 0x011F (Rotate Pulse — steps per 360° revolution).
+/// Source: EduTechWiki Ruida parameter table (`https://edutechwiki.unige.ch/en/Ruida`).
+pub const MEMORY_ROTATE_PULSE: u16 = 0x021F;
+/// Encoded address 0x0221, decoded memory address 0x0121 (Rotate D — rotary diameter in micrometres).
+/// Source: EduTechWiki Ruida parameter table (`https://edutechwiki.unige.ch/en/Ruida`).
+pub const MEMORY_ROTATE_DIAMETER: u16 = 0x0221;
+/// Rotary-enable flag bit within `MEMORY_SYSTEM_SETTINGS` (`0x0200`).
+pub const SYSTEM_SETTINGS_ROTARY_ENABLE_BIT: u64 = 0x0002;
+/// U-axis enable flag bit within `MEMORY_U_AXIS_CONTROL` (`0x0050`).
+pub const U_AXIS_CONTROL_ENABLE_BIT: u64 = 0x0001;
+/// Strict allowlist of Ruida EEPROM addresses that Beam Bench's rotary setup may write.
+pub const ROTARY_WRITABLE_MEMORY_ADDRESSES: &[u16] = &[
+    MEMORY_SYSTEM_SETTINGS,
+    MEMORY_ROTATE_PULSE,
+    MEMORY_ROTATE_DIAMETER,
+    MEMORY_U_AXIS_CONTROL,
+];
+
+pub fn is_rotary_writable_address(address: u16) -> bool {
+    ROTARY_WRITABLE_MEMORY_ADDRESSES.contains(&address)
+}
 pub const RDC6442S_CARD_ID: u64 = 0x6510_6510;
 pub const MAX_CONTROLLER_FILES: u16 = 99;
 pub const MAX_CONTROLLER_FILENAME_BYTES: usize = 8;
@@ -132,6 +173,46 @@ pub struct RuidaPositionMicrometres {
     pub y: i32,
     pub z: i32,
     pub u: i32,
+}
+
+/// Controller axis channel used for a Ruida rotary attachment.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RuidaRotaryAxisChannel {
+    /// Standard rotary setup wired into the Y-axis port.
+    #[default]
+    Y,
+    /// Dedicated rotary port on 4-axis controllers such as RDC6445G/S.
+    U,
+}
+
+impl RuidaRotaryAxisChannel {
+    pub const fn jog_axis(self) -> RuidaJogAxis {
+        match self {
+            Self::Y => RuidaJogAxis::Y,
+            Self::U => RuidaJogAxis::U,
+        }
+    }
+}
+
+/// Desired rotary EEPROM configuration to write and verify on a Ruida controller.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RuidaRotarySettings {
+    pub enabled: bool,
+    pub axis: RuidaRotaryAxisChannel,
+    pub steps_per_rotation: u32,
+    /// Driven roller diameter (roller mode) or object diameter (chuck mode), in mm.
+    pub diameter_mm: f64,
+}
+
+/// Verified rotary EEPROM values read back from a Ruida controller.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RuidaRotaryReadback {
+    pub enabled: bool,
+    pub axis: RuidaRotaryAxisChannel,
+    pub steps_per_rotation: u32,
+    pub diameter_mm: f64,
+    pub system_settings_raw: u64,
+    pub u_axis_control_raw: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

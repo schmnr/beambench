@@ -83,6 +83,34 @@ pub enum RuidaTableAxis {
     U,
 }
 
+/// Controller axis channel used for rotary attachments on Ruida DSP machines.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuidaRotaryAxis {
+    /// Standard Ruida rotary setup wired into the Y-axis motor port.
+    #[default]
+    Y,
+    /// Dedicated 4th-axis rotary port on controllers such as RDC6445G/S.
+    U,
+}
+
+/// Documented Ruida wire-protocol swizzle magic keys (most common first).
+///
+/// Corroborated against the MIT-licensed PiLight Ruida key table (commit `1aed62f`,
+/// `crates/core/src/ruida.rs` and `src/lib/pidev/drivers.ts`).
+pub const RUIDA_KNOWN_MAGIC_KEYS: &[u8] = &[
+    0x88, 0x11, 0x10, 0x13, 0x16, 0x1A, 0x33, 0x34, 0x38, 0x60, 0x75, 0x76, 0x77, 0x83, 0x99, 0xA1,
+];
+
+/// Returns true when `key` is a documented Ruida wire-protocol swizzle key.
+pub fn is_valid_ruida_magic_key(key: u8) -> bool {
+    RUIDA_KNOWN_MAGIC_KEYS.contains(&key)
+}
+
+fn default_ruida_rotary_steps_per_rotation() -> u32 {
+    10_000
+}
+
 /// Laser power command family used on standard Marlin profiles.
 ///
 /// Defaults to `Standard` (`M3`/`M5`). Legacy Marlin boards wired to the
@@ -400,6 +428,16 @@ pub struct MachineProfile {
     /// This does not enable automated Z moves in jobs or Focus Test actions.
     #[serde(default)]
     pub ruida_table_axis: RuidaTableAxis,
+    /// Optional Ruida wire-protocol swizzle magic key (`None` = standard `0x88`).
+    /// Must be one of [`RUIDA_KNOWN_MAGIC_KEYS`]. Never auto-probed over USB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruida_magic_key: Option<u8>,
+    /// Controller channel used for a Ruida DSP rotary attachment (`y` or `u`).
+    #[serde(default)]
+    pub ruida_rotary_axis: RuidaRotaryAxis,
+    /// Stepper pulses per full 360° rotation for a Ruida rotary attachment.
+    #[serde(default = "default_ruida_rotary_steps_per_rotation")]
+    pub ruida_rotary_steps_per_rotation: u32,
     /// Explicit laser command mode for standard Marlin boards (`M3`/`M5` vs
     /// legacy `M106`/`M107` fan-PWM output). Ignored by non-Marlin adapters.
     #[serde(default)]
@@ -534,6 +572,9 @@ impl Default for MachineProfile {
             z_reverse_direction: false,
             optimize_z_moves: false,
             ruida_table_axis: RuidaTableAxis::Disabled,
+            ruida_magic_key: None,
+            ruida_rotary_axis: RuidaRotaryAxis::Y,
+            ruida_rotary_steps_per_rotation: default_ruida_rotary_steps_per_rotation(),
             marlin_laser_command_mode: MarlinLaserCommandMode::Standard,
             enable_laser_fire_button: false,
             default_fire_power_percent: default_fire_power_percent(),
@@ -630,6 +671,11 @@ impl MachineProfile {
             return None;
         }
         Some((self.laser_offset_x, self.laser_offset_y))
+    }
+
+    /// Effective Ruida protocol swizzle key (`0x88` when unset).
+    pub fn effective_ruida_magic_key(&self) -> u8 {
+        self.ruida_magic_key.unwrap_or(0x88)
     }
 
     /// Circumference represented by the rotary workspace.
@@ -744,6 +790,8 @@ impl MachineProfile {
         }
         let wraps_width = if self.galvo.is_some() {
             self.galvo_rotary_front_to_back_value()
+        } else if self.firmware_type.eq_ignore_ascii_case("ruida") {
+            false
         } else {
             self.rotary_axis == RotaryAxis::X
         };

@@ -183,7 +183,12 @@
     "galvo_correction_none": "None chosen. Marks may be distorted towards the edges of the field.",
     "galvo_correction_choose": "Choose file",
     "galvo_correction_clear": "Remove",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Protocol key",
+    "ruida_magic_key_standard": "Standard ({key})",
+    "ruida_magic_key_alt": "Alternate ({key})",
+    "ruida_magic_key_other": "Known key ({key})",
+    "ruida_magic_key_hint": "Used for Ethernet, USB, and .rd export. USB always uses this key directly without auto-probing."
   },
   "galvo_first_use": {
     "title": "Before you connect this galvo board",
@@ -1807,7 +1812,23 @@
           "laser1_min_power_pct": "Laser 1 min power limit",
           "laser1_max_power_pct": "Laser 1 max power limit"
         }
-      }
+      },
+      "ruida_rotary_axis": "Rotary Axis",
+      "ruida_rotary_axis_y": "Y Axis (replaces flatbed Y motor)",
+      "ruida_rotary_axis_u": "U Axis (dedicated rotary port, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Steps per Rotation",
+      "ruida_rotary_apply_verify": "Apply & Verify",
+      "ruida_rotary_applying": "Applying…",
+      "ruida_rotary_test_360": "Test 360°",
+      "ruida_rotary_testing": "Testing…",
+      "ruida_rotary_connect_hint": "Connect an idle Ruida controller to apply settings or run Test 360°.",
+      "ruida_rotary_verified_summary": "Verified on controller EEPROM: Axis {axis} · {steps} steps/rev · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Sent laser-off 360° test turn and return on axis {axis}.",
+      "ruida_rotary_checklist_title": "Ruida rotary checklist",
+      "ruida_rotary_checklist_power_cycle": "Power-cycle the Ruida controller after applying rotary settings so EEPROM changes take effect.",
+      "ruida_rotary_checklist_esc_y": "Press Esc on the controller keypad at power-on to skip Y-axis homing while the rotary is plugged into the Y port.",
+      "ruida_rotary_checklist_u_axis": "Ensure your RDC6445G/S firmware (15.01.30+) has the dedicated U-axis rotary driver wired and enabled.",
+      "ruida_rotary_checklist_current_position": "Start From is locked to Current Position while rotary mode is active."
     },
     "machine_profile": {
       "title": "Machine Profiles",

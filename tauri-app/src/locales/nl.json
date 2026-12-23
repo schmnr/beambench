@@ -114,7 +114,12 @@
     "galvo_correction_none": "Geen gekozen. Markeringen kunnen naar de randen van het veld vervormd zijn.",
     "galvo_correction_choose": "Bestand kiezen",
     "galvo_correction_clear": "Verwijderen",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Protocolsleutel",
+    "ruida_magic_key_standard": "Standaard ({key})",
+    "ruida_magic_key_alt": "Alternatief ({key})",
+    "ruida_magic_key_other": "Bekende sleutel ({key})",
+    "ruida_magic_key_hint": "Gebruikt voor Ethernet, USB en .rd-export. USB gebruikt deze sleutel altijd direct zonder automatisch zoeken."
   },
   "galvo_first_use": {
     "title": "Voordat u deze galvokaart verbindt",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "Laser 1 min. vermogenslimiet",
           "laser1_max_power_pct": "Laser 1 max. vermogenslimiet"
         }
-      }
+      },
+      "ruida_rotary_axis": "Rotatie-as",
+      "ruida_rotary_axis_y": "Y-as (vervangt vlakbed Y-motor)",
+      "ruida_rotary_axis_u": "U-as (aparte rotatiepoort, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Stappen per omwenteling",
+      "ruida_rotary_apply_verify": "Toepassen en controleren",
+      "ruida_rotary_applying": "Toepassen…",
+      "ruida_rotary_test_360": "360° testen",
+      "ruida_rotary_testing": "Testen…",
+      "ruida_rotary_connect_hint": "Verbind een inactieve Ruida-controller om instellingen toe te passen of 360° te testen.",
+      "ruida_rotary_verified_summary": "Gecontroleerd in controller-EEPROM: As {axis} · {steps} stappen/omw. · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "360°-testdraai zonder laser en terugkeer verzonden op as {axis}.",
+      "ruida_rotary_checklist_title": "Ruida rotatie-checklist",
+      "ruida_rotary_checklist_power_cycle": "Herstart de voeding van de Ruida-controller na het toepassen zodat EEPROM-wijzigingen actief worden.",
+      "ruida_rotary_checklist_esc_y": "Druk bij het inschakelen op Esc op het bedieningspaneel om Y-homing over te slaan wanneer de rotatie op de Y-poort zit.",
+      "ruida_rotary_checklist_u_axis": "Controleer of de RDC6445G/S-firmware (15.01.30+) de aparte U-asdriver bedraad en ingeschakeld heeft.",
+      "ruida_rotary_checklist_current_position": "Starten vanaf is vergrendeld op Huidige positie zolang rotatiemodus actief is."
     },
     "machine_profile": {
       "title": "Machineprofielen",

@@ -82,9 +82,10 @@ pub use layer::{
 };
 pub use machine_profile::{
     GcodeLaserSource, GcodeSourceKind, GrblJogMode, MachineConnectionPreference, MachineProfile,
-    MachineProfileId, MachineProfileSnapshot, MarlinLaserCommandMode, RotaryAxis, RotaryType,
-    RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode,
-    XToolV2StoredCredentials, ZAxisMode,
+    MachineProfileId, MachineProfileSnapshot, MarlinLaserCommandMode, RUIDA_KNOWN_MAGIC_KEYS,
+    RotaryAxis, RotaryType, RuidaRotaryAxis, RuidaTableAxis, SavedCameraConfig,
+    ScanningOffsetEntry, SerialDtrMode, TransferMode, XToolV2StoredCredentials, ZAxisMode,
+    is_valid_ruida_magic_key,
 };
 pub use macros::MacroDefinition;
 pub use material::{CutSettings, MaterialPreset};

@@ -11,7 +11,8 @@ use beambench_common::{
     MachineRunState, MachineStatus, PositiveControllerIdentity, SessionState, TransportKind,
 };
 use beambench_ruida::{
-    RuidaCompatibilityTarget, RuidaCompiledJob, RuidaEthernetAdapter, RuidaJogAxis, RuidaRuntime,
+    RuidaCompatibilityTarget, RuidaCompiledJob, RuidaEthernetAdapter, RuidaJogAxis,
+    RuidaRotaryAxisChannel, RuidaRotaryReadback, RuidaRotarySettings, RuidaRuntime,
     RuidaRuntimeConfig, RuidaRuntimeError, RuidaRuntimePhase, RuidaRuntimeSnapshot,
     RuidaSettingValue, RuidaStoredFile, RuidaTransferConfig, RuidaTransport, RuidaUdpIo,
     RuidaUploadReceipt, RuidaUsbAdapter, RuidaUsbPort, RuidaUsbTransport,
@@ -191,6 +192,10 @@ impl RuidaRuntimeSession {
             ("Card ID".to_string(), format!("{:#x}", self.target.card_id)),
             ("Transport".to_string(), transport_label.to_string()),
             ("Endpoint".to_string(), self.endpoint.clone()),
+            (
+                "Protocol key".to_string(),
+                format!("0x{:02X}", self.target.magic),
+            ),
             ("Support tier".to_string(), support_tier.to_string()),
         ]);
         if let Some(version) = &self.mainboard_version {
@@ -270,6 +275,35 @@ impl RuidaRuntimeSession {
             .map_err(|error| error.to_string())
     }
 
+    pub fn read_rotary_settings(&mut self) -> Result<RuidaRotaryReadback, String> {
+        self.runtime
+            .read_rotary_settings()
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn apply_rotary_settings(
+        &mut self,
+        settings: RuidaRotarySettings,
+    ) -> Result<RuidaRotaryReadback, String> {
+        self.runtime
+            .apply_rotary_settings(settings)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn rotary_test_turn_360(
+        &mut self,
+        axis: RuidaRotaryAxisChannel,
+        diameter_mm: f64,
+        reverse: bool,
+        speed_mm_min: f64,
+    ) -> Result<(), String> {
+        let snapshot = self
+            .runtime
+            .rotary_test_turn_360(axis, diameter_mm, reverse, speed_mm_min)
+            .map_err(|error| error.to_string())?;
+        self.machine_status = machine_status_from_snapshot(&snapshot);
+        Ok(())
+    }
     /// Stage the job for a tick-driven upload. Nothing is transferred here:
     /// the job tick loop advances the upload in bounded steps so stop,
     /// cancel, and status stay reachable between ticks; queueing and the

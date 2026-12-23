@@ -42,6 +42,8 @@ import { LaserOffsetFields } from '../machine/LaserOffsetFields';
 import { SerialAdvancedFields } from '../machine/SerialAdvancedFields';
 import { GrblMachineSettingsEditor } from './GrblMachineSettingsEditor';
 import { RuidaMachineSettingsEditor } from './RuidaMachineSettingsEditor';
+import { RuidaMagicKeyField } from './RuidaMagicKeyField';
+import { RuidaRotarySection } from './RuidaRotarySection';
 import { ZAxisFields } from '../machine/ZAxisFields';
 import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
@@ -390,6 +392,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
   const refreshLihuiyuUsbDevices = useMachineStore((s) => s.refreshLihuiyuUsbDevices);
   const refreshJczUsbDevices = useMachineStore((s) => s.refreshJczUsbDevices);
   const setActiveProfile = useMachineStore((s) => s.setActiveProfile);
+  const saveProfile = useMachineStore((s) => s.saveProfile);
   const setControllerSelection = useMachineStore((s) => s.setControllerSelection);
 
   const activeProfile = (profiles ?? []).find((p) => p.id === activeProfileId);
@@ -1009,6 +1012,16 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
 
       <ControllerChoiceControls disabled={isConnected} transportKind={transportKind} />
 
+      {ruidaSelected && activeProfile && (
+        <RuidaMagicKeyField
+          value={activeProfile.ruida_magic_key}
+          disabled={isConnected || connectionPending}
+          onChange={(ruida_magic_key) => {
+            void saveProfile({ ...activeProfile, ruida_magic_key });
+          }}
+        />
+      )}
+
       {showAliencellSafetyNotice && (
         <DialogNotice tone={DIALOG_TONE.warning} role="status" testId="aliencell-wifi-safety-notice">
           {t('dialog.device_settings.aliencell_wifi_safety_notice')}
@@ -1535,6 +1548,16 @@ function MachineTab({
 
       {(features.rotary || editProfile.rotary_enabled) && (
         <DeviceSection testId="rotary-settings" title={t('dialog.device_settings.rotary_attachment')}>
+          {isRuida ? (
+            <RuidaRotarySection
+              profile={editProfile}
+              displayUnit={displayUnit}
+              sessionState={sessionState}
+              connectedToRuida={model === 'ruida'}
+              updateField={updateField}
+            />
+          ) : (
+            <>
           <Toggle
             label={t('dialog.device_settings.enable_rotary')}
             checked={editProfile.rotary_enabled ?? false}
@@ -1778,6 +1801,8 @@ function MachineTab({
                   )}
                 </div>
               )}
+            </>
+          )}
             </>
           )}
         </DeviceSection>

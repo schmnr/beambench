@@ -20,7 +20,16 @@
   staged diff review with explicit Write/Revert, automatic rolling pre-write
   JSON backups, JSON/`.lbset` import and JSON export, and an inline Calibrate
   Axis helper for X/Y step length (µm).
-
+- Added Ruida protocol magic key selection (`0x88`, `0x11`, and the other 14
+  documented Ruida swizzle keys) on machine profiles, threaded through
+  Ethernet/UDP, USB serial (without auto-probing), and `.rd` export, with an
+  expandable **Protocol key** selector in Ruida connection settings.
+- Added Ruida DSP Rotary Setup supporting both `Y`-axis and dedicated `U`-axis
+  rotary attachments: EEPROM read/write with readback verification
+  (`ruida_apply_rotary_settings`), laser-off **Test 360°** jog and return
+  (`ruida_rotary_test_turn`), automatic `Current Position` locking during
+  active rotary mode, and a Ruida Rotary panel in Device Settings with a
+  power-cycle and `Esc`-homing checklist.
 - Rotary: artwork that wraps exactly once around the object is no longer refused
   as too large when you Frame or Start.
 

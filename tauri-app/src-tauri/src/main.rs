@@ -668,6 +668,8 @@ fn main() {
             commands::machine::frame_galvo_rotary_centerline,
             commands::machine::move_galvo_z_axis,
             commands::machine::gcode_rotary_test_turn,
+            commands::machine::ruida_apply_rotary_settings,
+            commands::machine::ruida_rotary_test_turn,
             commands::machine::bsl_height_action,
             commands::machine::autofocus_bsl,
             commands::machine::save_bsl_focus,

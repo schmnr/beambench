@@ -114,7 +114,12 @@
     "galvo_correction_none": "Nincs kiválasztva. A jelölés a mező szélei felé torzulhat.",
     "galvo_correction_choose": "Fájl kiválasztása",
     "galvo_correction_clear": "Eltávolítás",
-    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)",
+    "ruida_magic_key_label": "Protokollkulcs",
+    "ruida_magic_key_standard": "Szabványos ({key})",
+    "ruida_magic_key_alt": "Alternatív ({key})",
+    "ruida_magic_key_other": "Ismert kulcs ({key})",
+    "ruida_magic_key_hint": "Ethernet, USB és .rd exportáláshoz használatos. Az USB mindig közvetlenül ezt a kulcsot használja automatikus keresés nélkül."
   },
   "galvo_first_use": {
     "title": "Mielőtt csatlakoztatja ezt a galvo kártyát",
@@ -1651,7 +1656,23 @@
           "laser1_min_power_pct": "1. lézer min. teljesítményhatár",
           "laser1_max_power_pct": "1. lézer max. teljesítményhatár"
         }
-      }
+      },
+      "ruida_rotary_axis": "Forgatótengely",
+      "ruida_rotary_axis_y": "Y tengely (az asztal Y motorja helyett)",
+      "ruida_rotary_axis_u": "U tengely (dedikált forgató port, RDC6445G/S)",
+      "ruida_rotary_steps_per_rotation": "Lépés / fordulat",
+      "ruida_rotary_apply_verify": "Alkalmazás és ellenőrzés",
+      "ruida_rotary_applying": "Alkalmazás…",
+      "ruida_rotary_test_360": "360° teszt",
+      "ruida_rotary_testing": "Tesztelés…",
+      "ruida_rotary_connect_hint": "Csatlakoztasson tétlen Ruida vezérlőt a beállítások alkalmazásához vagy a 360° teszthez.",
+      "ruida_rotary_verified_summary": "Ellenőrizve a vezérlő EEPROM-jában: {axis} tengely · {steps} lépés/ford. · Ø {diameter} {unit}.",
+      "ruida_rotary_test_done": "Lézer nélküli 360°-os tesztfordulat és visszatérés elküldve a(z) {axis} tengelyre.",
+      "ruida_rotary_checklist_title": "Ruida forgató ellenőrzőlista",
+      "ruida_rotary_checklist_power_cycle": "A forgató beállítások alkalmazása után kapcsolja ki és be a Ruida vezérlőt, hogy az EEPROM-módosítások életbe lépjenek.",
+      "ruida_rotary_checklist_esc_y": "Bekapcsoláskor nyomja meg az Esc gombot a vezérlőn az Y-tengely alaphelyzetbe állításának kihagyásához, ha a forgató az Y porton van.",
+      "ruida_rotary_checklist_u_axis": "Győződjön meg róla, hogy az RDC6445G/S firmware (15.01.30+) dedikált U-tengelyes meghajtója bekötve és engedélyezve van.",
+      "ruida_rotary_checklist_current_position": "A forgató mód aktív állapotában az Indítás innen opció az Aktuális pozícióra van zárolva."
     },
     "machine_profile": {
       "title": "Gépprofilok",

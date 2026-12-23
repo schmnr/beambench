@@ -13,7 +13,8 @@ use beambench_core::import_lbdev::{
 use beambench_core::{
     GcodeLaserSource, GcodeSourceKind, GrblJogMode, MachineConnectionPreference, MachineProfile,
     MachineProfileId, MarlinLaserCommandMode, QualityTestSettings, RotaryAxis, RotaryType,
-    RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode, ZAxisMode,
+    RuidaRotaryAxis, RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode,
+    TransferMode, ZAxisMode, is_valid_ruida_magic_key,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -97,6 +98,9 @@ pub struct SaveProfileInput {
     pub z_reverse_direction: bool,
     pub optimize_z_moves: bool,
     pub ruida_table_axis: RuidaTableAxis,
+    pub ruida_magic_key: Option<u8>,
+    pub ruida_rotary_axis: RuidaRotaryAxis,
+    pub ruida_rotary_steps_per_rotation: u32,
     pub marlin_laser_command_mode: MarlinLaserCommandMode,
     pub enable_laser_fire_button: bool,
     pub default_fire_power_percent: f64,
@@ -420,6 +424,22 @@ fn validate_profile(profile: &MachineProfile) -> ServiceResult<()> {
     {
         return Err(ServiceError::invalid_input(
             "Machine profile galvo rotary max shape size must be a non-negative finite number",
+        ));
+    }
+
+    if let Some(magic) = profile.ruida_magic_key
+        && !is_valid_ruida_magic_key(magic)
+    {
+        return Err(ServiceError::invalid_input(format!(
+            "Machine profile Ruida protocol key 0x{magic:02X} is not in the documented Ruida key allowlist"
+        )));
+    }
+
+    if profile.ruida_rotary_steps_per_rotation == 0
+        || profile.ruida_rotary_steps_per_rotation > 1_000_000
+    {
+        return Err(ServiceError::invalid_input(
+            "Machine profile Ruida rotary steps per rotation must be between 1 and 1,000,000",
         ));
     }
 
@@ -5434,6 +5454,9 @@ pub fn save_profile(
         z_reverse_direction: input.z_reverse_direction,
         optimize_z_moves: input.optimize_z_moves,
         ruida_table_axis: input.ruida_table_axis,
+        ruida_magic_key: input.ruida_magic_key,
+        ruida_rotary_axis: input.ruida_rotary_axis,
+        ruida_rotary_steps_per_rotation: input.ruida_rotary_steps_per_rotation,
         marlin_laser_command_mode: input.marlin_laser_command_mode,
         enable_laser_fire_button: input.enable_laser_fire_button,
         default_fire_power_percent: input.default_fire_power_percent,
@@ -7235,6 +7258,9 @@ mod tests {
             z_reverse_direction: false,
             optimize_z_moves: false,
             ruida_table_axis: RuidaTableAxis::Disabled,
+            ruida_magic_key: None,
+            ruida_rotary_axis: RuidaRotaryAxis::Y,
+            ruida_rotary_steps_per_rotation: 10_000,
             marlin_laser_command_mode: MarlinLaserCommandMode::Standard,
             enable_laser_fire_button: false,
             default_fire_power_percent: 1.0,

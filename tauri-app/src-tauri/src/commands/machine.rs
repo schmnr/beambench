@@ -626,6 +626,36 @@ pub async fn gcode_rotary_test_turn(
 }
 
 #[tauri::command]
+pub async fn ruida_apply_rotary_settings(
+    svc: State<'_, Arc<ServiceContext>>,
+    input: Option<beambench_service::ops::ruida_rotary::RuidaRotaryApplyInput>,
+) -> Result<beambench_service::ops::ruida_rotary::RuidaRotaryApplyResult, String> {
+    let svc = Arc::clone(svc.inner());
+    let input = input.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        beambench_service::ops::ruida_rotary::ruida_apply_rotary_settings(&svc, input)
+    })
+    .await
+    .map_err(|e| format!("Ruida rotary setup apply failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn ruida_rotary_test_turn(
+    svc: State<'_, Arc<ServiceContext>>,
+    input: Option<beambench_service::ops::ruida_rotary::RuidaRotaryTestTurnInput>,
+) -> Result<beambench_service::ops::ruida_rotary::RuidaRotaryTestTurnResult, String> {
+    let svc = Arc::clone(svc.inner());
+    let input = input.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        beambench_service::ops::ruida_rotary::ruida_rotary_test_turn(&svc, input)
+    })
+    .await
+    .map_err(|e| format!("Ruida rotary test turn failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
 pub async fn step_bsl_lift(
     svc: State<'_, Arc<ServiceContext>>,
     up: bool,
@@ -1040,6 +1070,9 @@ pub fn save_machine_profile(
             z_reverse_direction: profile.z_reverse_direction,
             optimize_z_moves: profile.optimize_z_moves,
             ruida_table_axis: profile.ruida_table_axis,
+            ruida_magic_key: profile.ruida_magic_key,
+            ruida_rotary_axis: profile.ruida_rotary_axis,
+            ruida_rotary_steps_per_rotation: profile.ruida_rotary_steps_per_rotation,
             marlin_laser_command_mode: profile.marlin_laser_command_mode,
             enable_laser_fire_button: profile.enable_laser_fire_button,
             default_fire_power_percent: profile.default_fire_power_percent,
