@@ -5826,6 +5826,13 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     let (mut job_lock, macro_interrupted) = lock_job_interrupting_macro(ctx)?;
     let job_active = job_lock.is_some();
     {
+        // Another hold could start between the initial stop and taking the job
+        // lock. Include it in the disconnect reset, in job -> fire -> session order.
+        let mut fire = ctx
+            .active_laser_fire
+            .lock()
+            .map_err(|e| lock_err("active_laser_fire", e))?;
+        let reset_fire = fire_stop_failed || fire.is_some();
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         // JCZ disconnect writes the inactive port mask even in recovery,
         // when a separate output write would be refused.
@@ -5852,13 +5859,13 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
                     // A failed continuation can end the gesture before the
                     // outstanding move has stopped.
                     || grbl.last_status().run_state == MachineRunState::Jog
-                    || fire_stop_failed =>
+                    || reset_fire =>
             {
                 Some(send_grbl_emergency_stop(grbl))
             }
             Some(
                 session @ (MachineSessionHandle::Marlin(_) | MachineSessionHandle::Smoothieware(_)),
-            ) if job_active || fire_stop_failed => Some(stop_session_output(session)),
+            ) if job_active || reset_fire => Some(stop_session_output(session)),
             _ => None,
         };
         if job_active
@@ -5886,9 +5893,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
                 "[emergency_stop_unconfirmed] Beam Bench disconnected during an active job but could not confirm the machine stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
             ));
         }
-        if let Ok(mut fire) = ctx.active_laser_fire.lock() {
-            fire.take();
-        }
+        fire.take();
         retain_frame_stop_diagnostic(
             ctx,
             "frame_disconnected",
@@ -11314,24 +11319,30 @@ fn refuse_motion_during_test_fire(
 }
 
 fn force_laser_fire_stop(ctx: &ServiceContext, reason: &str) -> ServiceResult<()> {
+    stop_laser_fire(ctx, reason, None)
+}
+
+fn stop_laser_fire(ctx: &ServiceContext, reason: &str, token: Option<&str>) -> ServiceResult<()> {
     ctx.fire_stop_generation.fetch_add(1, Ordering::AcqRel);
     // A crash elsewhere must not leave the laser firing.
     ctx.recover_machine_locks();
-    let stop_needed = {
-        let mut guard = ctx
-            .active_laser_fire
-            .lock()
-            .map_err(|e| lock_err("active_laser_fire", e))?;
-        let Some(active) = guard.as_mut() else {
-            return Ok(());
-        };
-        active.stop_requested = true;
-        active.expires_at = Instant::now();
-        true
-    };
-    if !stop_needed {
+    // Use the same fire -> session order as start. Keep ownership through
+    // the off command and its state change. A competing release or retry
+    // must not remove the guard for a later hold.
+    let mut guard = ctx
+        .active_laser_fire
+        .lock()
+        .map_err(|e| lock_err("active_laser_fire", e))?;
+    let Some(active) = guard.as_mut() else {
         return Ok(());
+    };
+    if token.is_some_and(|expected| expected != active.token) {
+        return Err(ServiceError::invalid_state(
+            "Manual fire token does not match",
+        ));
     }
+    active.stop_requested = true;
+    active.expires_at = Instant::now();
 
     {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
@@ -11351,16 +11362,8 @@ fn force_laser_fire_stop(ctx: &ServiceContext, reason: &str) -> ServiceResult<()
         }
     }
 
-    let cleared = {
-        let mut guard = ctx
-            .active_laser_fire
-            .lock()
-            .map_err(|e| lock_err("active_laser_fire", e))?;
-        guard.take().is_some()
-    };
-    if !cleared {
-        return Ok(());
-    }
+    guard.take();
+    drop(guard);
     ctx.emit_event(
         "machine.fire.stopped",
         json!({
@@ -11391,7 +11394,7 @@ fn spawn_laser_fire_deadman(ctx: Arc<ServiceContext>, token: String) {
                     _ => return,
                 }
             };
-            if should_stop && force_laser_fire_stop(&ctx, "deadman_timeout").is_ok() {
+            if should_stop && stop_laser_fire(&ctx, "deadman_timeout", Some(&token)).is_ok() {
                 return;
             }
         }
@@ -11472,7 +11475,15 @@ pub fn laser_fire_start_if_current(
     power_percent: Option<f64>,
     generation: u64,
 ) -> ServiceResult<LaserFireStartResult> {
-    let cancelled = || ctx.fire_stop_generation.load(Ordering::Acquire) != generation;
+    let cancelled = || {
+        ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.fire_stop_generation.load(Ordering::Acquire) != generation
+    };
+    if cancelled() {
+        return Err(ServiceError::invalid_state(
+            "Manual fire request expired before dispatch.",
+        ));
+    }
     // Keep job eligibility stable through fire dispatch, using job -> fire -> session.
     let job_lock = lock_job_unless_macro(&ctx)?;
     if job_lock.is_some() {
@@ -11649,7 +11660,7 @@ pub fn laser_fire_keepalive(ctx: &ServiceContext, token: &str) -> ServiceResult<
             "deadman_timeout"
         };
         drop(active_guard);
-        force_laser_fire_stop(ctx, reason)?;
+        stop_laser_fire(ctx, reason, Some(token))?;
         return Err(ServiceError::invalid_state(
             "Manual fire keepalive or maximum duration elapsed",
         ));
@@ -11659,23 +11670,7 @@ pub fn laser_fire_keepalive(ctx: &ServiceContext, token: &str) -> ServiceResult<
 }
 
 pub fn laser_fire_stop(ctx: &ServiceContext, token: &str) -> ServiceResult<()> {
-    ctx.fire_stop_generation.fetch_add(1, Ordering::AcqRel);
-    let should_stop = {
-        let guard = ctx
-            .active_laser_fire
-            .lock()
-            .map_err(|e| lock_err("active_laser_fire", e))?;
-        match guard.as_ref() {
-            Some(active) => active.token == token,
-            None => return Ok(()),
-        }
-    };
-    if !should_stop {
-        return Err(ServiceError::invalid_state(
-            "Manual fire token does not match",
-        ));
-    }
-    force_laser_fire_stop(ctx, "frontend_release")
+    stop_laser_fire(ctx, "frontend_release", Some(token))
 }
 
 /// Presses of the "10 percent" and "1 percent" override keys that take an
@@ -12043,17 +12038,24 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
     interrupt_d1_serial(ctx);
     interrupt_xtool_v2(ctx);
     ctx.shutting_down.store(true, Ordering::Release);
+    ctx.fire_stop_generation.fetch_add(1, Ordering::AcqRel);
     let result = (|| {
         let _connection_gate = ctx
             .controller_connection_gate
             .lock()
             .map_err(|e| lock_err("controller_connection_gate", e))?;
         clear_pending_controller_connection(ctx)?;
-        ctx.active_laser_fire
-            .lock()
-            .map_err(|e| lock_err("active_laser_fire", e))?
-            .take();
         let mut job = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+        // If shutdown cannot confirm a stop, keep blocking motion and leave
+        // the deadman responsible for retries on the retained session.
+        let mut fire = ctx
+            .active_laser_fire
+            .lock()
+            .map_err(|e| lock_err("active_laser_fire", e))?;
+        if let Some(active) = fire.as_mut() {
+            active.stop_requested = true;
+            active.expires_at = Instant::now();
+        }
         // Stop local streaming first, even if the controller refuses the stop.
         let mut progress = job.take().map(|job| job.progress());
         clear_job_resources(ctx);
@@ -12085,6 +12087,7 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
             Ok(())
         };
         if stop_result.is_ok() {
+            fire.take();
             super::galvo_io::finish_done_tracking(ctx, false);
             *session = None;
             if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
@@ -12095,6 +12098,7 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
         ctx.machine_coordinates_valid
             .store(false, Ordering::Release);
         drop(session);
+        drop(fire);
         drop(job);
         if let Some(progress) = progress.as_mut() {
             progress.state = if stop_result.is_ok() {
@@ -12112,6 +12116,8 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
         Ok(())
     })();
     if result.is_err() {
+        // Discard requests queued during a failed close attempt.
+        ctx.fire_stop_generation.fetch_add(1, Ordering::AcqRel);
         ctx.shutting_down.store(false, Ordering::Release);
     }
     result
@@ -17335,7 +17341,7 @@ pub(crate) mod tests {
         }
 
         fn write_line(&mut self, line: &str) -> Result<(), SerialError> {
-            if line.starts_with("G1 ") {
+            if line.starts_with("G1 ") || line == "M5" {
                 let gate = self.state.lock().unwrap().motion_write_gate.take();
                 if let Some((entered, release)) = gate {
                     entered.send(()).unwrap();
@@ -17766,6 +17772,51 @@ pub(crate) mod tests {
         assert!(prepare_shutdown(&ctx).is_err());
         assert!(ctx.session.lock().unwrap().is_some());
         assert_eq!(transport.lock().unwrap().close_count, 0);
+    }
+
+    #[test]
+    fn shutdown_rejects_new_fire() {
+        let (ctx, wire) = ready_grbl_context(fire_profile());
+        ctx.shutting_down.store(true, Ordering::Release);
+        assert!(laser_fire_start(Arc::clone(&ctx), None).is_err());
+        assert!(sent_lines(&wire).is_empty());
+    }
+
+    #[test]
+    fn shutdown_keeps_retrying_an_unconfirmed_stop() {
+        let (ctx, wire) = ready_grbl_context(fire_profile());
+        let queued = ctx.fire_stop_generation.load(Ordering::Acquire);
+        let fire = laser_fire_start(Arc::clone(&ctx), None).unwrap();
+        {
+            let mut state = wire.lock().unwrap();
+            state.fail_byte_writes = 1;
+            state.fail_m5_writes = usize::MAX;
+        }
+        assert!(prepare_shutdown(&ctx).is_err());
+        assert!(!ctx.shutting_down.load(Ordering::Acquire));
+        assert!(
+            ctx.active_laser_fire
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .stop_requested
+        );
+        assert!(refuse_motion_during_test_fire(&ctx).is_err());
+        assert!(laser_fire_keepalive(&ctx, &fire.token).is_err());
+        let next = {
+            let mut state = wire.lock().unwrap();
+            state.fail_m5_writes = 0;
+            state.lines.iter().filter(|line| *line == "M5").count() + 1
+        };
+        assert!(wait_for_sent_line_count(
+            &wire,
+            "M5",
+            next,
+            Duration::from_secs(2)
+        ));
+        assert!(ctx.active_laser_fire.lock().unwrap().is_none());
+        assert!(laser_fire_start_if_current(ctx, None, queued).is_err());
     }
 
     #[test]
@@ -22234,6 +22285,32 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn fire_stop_retains_ownership_until_the_off_write_completes() {
+        let (ctx, transport) = ready_grbl_context(fire_profile());
+        let fire = laser_fire_start(Arc::clone(&ctx), None).unwrap();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        transport.lock().unwrap().motion_write_gate = Some((entered_tx, release_rx));
+        let worker = Arc::clone(&ctx);
+        let first_token = fire.token.clone();
+        let release = std::thread::spawn(move || laser_fire_stop(&worker, &first_token));
+        entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let busy = matches!(
+            ctx.active_laser_fire.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        );
+        release_tx.send(()).unwrap();
+        release.join().unwrap().unwrap();
+        assert!(busy, "another stop must not enter during the off write");
+        assert!(ctx.active_laser_fire.lock().unwrap().is_none());
+        let next = laser_fire_start(Arc::clone(&ctx), None).unwrap();
+        assert!(laser_fire_stop(&ctx, &fire.token).is_err());
+        assert_eq!(sent_lines(&transport), vec!["M3 S10", "M5", "M3 S10"]);
+        laser_fire_keepalive(&ctx, &next.token).unwrap();
+        laser_fire_stop(&ctx, &next.token).unwrap();
+    }
+
+    #[test]
     fn laser_fire_deadman_retries_after_failed_m5() {
         let profile = MachineProfile {
             enable_laser_fire_button: true,
@@ -22242,15 +22319,26 @@ pub(crate) mod tests {
             ..MachineProfile::default()
         };
         let (ctx, transport) = ready_grbl_context(profile);
-        transport.lock().unwrap().fail_m5_writes = 1;
-
+        // Keep the transport failing until the test observes retained
+        // responsibility. The worker may retry before this thread resumes.
+        transport.lock().unwrap().fail_m5_writes = usize::MAX;
         let result = laser_fire_start(Arc::clone(&ctx), None).unwrap();
-        let stop_result = laser_fire_stop(&ctx, &result.token);
-
-        assert!(stop_result.is_err());
-        assert!(ctx.active_laser_fire.lock().unwrap().is_some());
+        assert!(laser_fire_stop(&ctx, &result.token).is_err());
         assert!(
-            wait_for_sent_line_count(&transport, "M5", 2, Duration::from_secs(2)),
+            ctx.active_laser_fire
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .stop_requested
+        );
+        let next_write = {
+            let mut wire = transport.lock().unwrap();
+            wire.fail_m5_writes = 0;
+            wire.lines.iter().filter(|line| *line == "M5").count() + 1
+        };
+        assert!(
+            wait_for_sent_line_count(&transport, "M5", next_write, Duration::from_secs(2)),
             "deadman should retry M5 after a failed frontend stop"
         );
         assert!(ctx.active_laser_fire.lock().unwrap().is_none());

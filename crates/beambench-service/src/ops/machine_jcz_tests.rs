@@ -1151,6 +1151,13 @@ fn jcz_connect_starts_door_only_monitor_and_disarming_keeps_it_alive() {
         }
     };
     expect_door(true);
+    // A shutdown attempt can fail and leave the board connected.
+    ctx.shutting_down.store(true, Ordering::Release);
+    board.with(|b| b.set_input_port_bits(0));
+    expect_door(false);
+    ctx.shutting_down.store(false, Ordering::Release);
+    board.with(|b| b.set_input_port_bits(1 << 3));
+    expect_door(true);
     let delayed_arm = PedalRequest::capture(&ctx, true).unwrap();
     assert!(!set_galvo_foot_pedal_armed(&ctx, false).unwrap());
     assert!(!delayed_arm.apply(&ctx).unwrap());

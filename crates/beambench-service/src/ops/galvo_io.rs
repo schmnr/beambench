@@ -735,12 +735,12 @@ fn monitor_needed(ctx: &ServiceContext) -> bool {
     let session = ctx.session.lock().unwrap_or_else(|e| e.into_inner());
     let rt = ctx.galvo_io.lock().unwrap_or_else(|e| e.into_inner());
     let io = rt.state_machine.config();
-    if !ctx.shutting_down.load(Ordering::Acquire)
-        && matches!(
-            session.as_ref(),
-            Some(MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_))
-        )
-        && (rt.armed || io.stop_input_bit.is_some() || io.door_input_bit.is_some())
+    // A failed shutdown retains the session. Watch the switches until
+    // disconnect actually removes it, even during a close attempt.
+    if matches!(
+        session.as_ref(),
+        Some(MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_))
+    ) && (rt.armed || io.stop_input_bit.is_some() || io.door_input_bit.is_some())
     {
         return true;
     }

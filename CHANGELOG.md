@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Manual fire keeps stop requests tied to the original hold. A delayed
+  laser-off retry can no longer clear the stop protection for a new hold.
+  Closing the app blocks new holds. If shutdown fails, the app keeps
+  retrying the stop and monitoring configured galvo safety inputs.
+
 - Live G-code uses the connected controller's dwell units. A mismatched
   custom dialect blocks live output. Laser power turns off after a pierce
   even when a perforated path has no length.
