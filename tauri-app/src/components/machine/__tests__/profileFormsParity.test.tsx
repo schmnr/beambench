@@ -2,6 +2,8 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DeviceSettingsDialog } from '../../dialogs/DeviceSettingsDialog';
+import { shouldShowOutputPolicy } from '../ProfileOutputPolicyFields';
+import { machineCapabilities } from '../../../utils/machineCapabilities';
 import { MachineProfileDialog } from '../MachineProfileDialog';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useAppStore } from '../../../stores/appStore';
@@ -134,6 +136,13 @@ afterEach(() => {
 });
 
 describe('profileDraft canonical helpers', () => {
+  it('hides G-code output fields for DSP file controllers', () => {
+    for (const firmware_type of ['trocen', 'topwisdom', 'ruida']) {
+      expect(shouldShowOutputPolicy(machineCapabilities(makeProfile({ firmware_type })))).toBe(false);
+    }
+    expect(shouldShowOutputPolicy(machineCapabilities(makeProfile()))).toBe(true);
+  });
+
   it('deep-clones nested arrays and galvo settings without aliasing', () => {
     const original = makeProfile({
       scanning_offsets: [{ speed_mm_min: 1000, offset_mm: 0.1 }],

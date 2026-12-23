@@ -131,6 +131,9 @@ pub enum SmoothiewareSessionError {
     UnsafeJobBoundary { reason: &'static str },
 }
 
+/// Silence after an answer that shows no more fire replies are on the way.
+const FIRE_REPLY_QUIET: Duration = Duration::from_millis(75);
+
 #[derive(Debug, Clone)]
 struct SmoothiewareModalState {
     relative_mode: bool,
@@ -156,34 +159,18 @@ impl SmoothiewareModalState {
         if uncommented.is_empty() || uncommented.starts_with('(') {
             return;
         }
+        let words = beambench_gcode::line_modal_words(uncommented);
+        self.relative_mode = words.relative.unwrap_or(self.relative_mode);
+        self.inches_mode = words.inches.unwrap_or(self.inches_mode);
+        if let Some(feed) = words.feed {
+            self.last_feed_word = Some(format!("F{feed}"));
+        }
         let tokens: Vec<&str> = uncommented.split_ascii_whitespace().collect();
         let Some(first) = tokens.first() else {
             return;
         };
-        let cmd = first.to_ascii_uppercase();
-        match cmd.as_str() {
-            "G90" => self.relative_mode = false,
-            "G91" => self.relative_mode = true,
-            "G21" => self.inches_mode = false,
-            "G20" => self.inches_mode = true,
-            "M221" => {
-                self.mode_command = uncommented.to_string();
-            }
-            word if word
-                .strip_prefix('F')
-                .and_then(|f| f.parse::<f64>().ok())
-                .is_some_and(|f| f.is_finite() && f > 0.) =>
-            {
-                self.last_feed_word = Some(cmd);
-            }
-            "G0" | "G1" | "G2" | "G3" => {
-                for token in tokens.iter().skip(1) {
-                    if token.len() > 1 && token.as_bytes()[0].eq_ignore_ascii_case(&b'F') {
-                        self.last_feed_word = Some(token.to_ascii_uppercase());
-                    }
-                }
-            }
-            _ => {}
+        if first.eq_ignore_ascii_case("M221") {
+            self.mode_command = uncommented.to_string();
         }
     }
 
@@ -202,19 +189,11 @@ impl SmoothiewareModalState {
             self.mode_command.clone(),
         ];
 
-        let next_uncommented = next_job_line
-            .map(|line| line.split(';').next().unwrap_or_default().trim())
+        let next = next_job_line
+            .map(beambench_gcode::line_modal_words)
             .unwrap_or_default();
-        let next_tokens: Vec<&str> = next_uncommented.split_ascii_whitespace().collect();
-        let next_cmd = next_tokens
-            .first()
-            .map(|token| token.to_ascii_uppercase())
-            .unwrap_or_default();
-        let next_is_cutting = matches!(next_cmd.as_str(), "G1" | "G2" | "G3");
-        let next_has_feed = next_tokens
-            .iter()
-            .skip(1)
-            .any(|token| token.len() > 1 && token.as_bytes()[0].eq_ignore_ascii_case(&b'F'));
+        let next_is_cutting = next.cutting;
+        let next_has_feed = next.feed.is_some();
 
         if next_is_cutting
             && !next_has_feed
@@ -274,6 +253,9 @@ pub struct SmoothiewareSerialSession {
     manual_fire_active: bool,
     // An unnumbered ok belongs to the oldest outstanding fire command.
     fire_replies_due: usize,
+    /// The controller answered an off command, then went quiet with replies
+    /// still owed. Those replies were lost and will never arrive.
+    fire_reply_lost: bool,
     job_outcome: Option<SmoothiewareJobOutcome>,
 }
 
@@ -294,6 +276,7 @@ impl SmoothiewareSerialSession {
             pause_phase: None,
             manual_fire_active: false,
             fire_replies_due: 0,
+            fire_reply_lost: false,
             job_outcome: None,
         }
     }
@@ -351,6 +334,7 @@ impl SmoothiewareSerialSession {
         self.pause_phase = None;
         self.manual_fire_active = false;
         self.fire_replies_due = 0;
+        self.fire_reply_lost = false;
         self.job_outcome = None;
         self.state = SmoothiewareSessionState::Validating;
         Ok(())
@@ -615,6 +599,7 @@ impl SmoothiewareSerialSession {
         }
         // Defensive off requests must also use a bounded absolute wait.
         self.manual_fire_active = true;
+        self.settle_fire_replies();
         let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
         let fire_off_result = self
             .send_acknowledged_command(SMOOTHIEWARE_FIRE_OFF_COMMAND, timeout)
@@ -625,10 +610,35 @@ impl SmoothiewareSerialSession {
         if fire_off_result.is_ok() && m5_result.is_ok() {
             self.manual_fire_active = false;
             self.fire_replies_due = 0;
+            self.fire_reply_lost = false;
         }
         fire_off_result?;
         m5_result?;
         Ok(())
+    }
+
+    /// Account for replies that arrived since the last fire command. They came
+    /// before the next off command, so they cannot confirm it. Without this, a
+    /// single lost reply would make every later off command look unanswered.
+    fn settle_fire_replies(&mut self) {
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_millis(10) {
+            // The off command must still go out after a failed read.
+            let Ok(Some(line)) = self.transport.read_line() else {
+                break;
+            };
+            if matches!(
+                classify_smoothieware_response(&line),
+                LineProtocolEvent::Acknowledged { .. }
+                    | LineProtocolEvent::CommandError { .. }
+                    | LineProtocolEvent::RetryRequested { .. }
+            ) {
+                self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
+            }
+        }
+        if std::mem::take(&mut self.fire_reply_lost) {
+            self.fire_replies_due = 0;
+        }
     }
 
     pub fn start_job(&mut self, commands: Vec<String>) -> Result<(), SmoothiewareSessionError> {
@@ -924,6 +934,8 @@ impl SmoothiewareSerialSession {
         }
         self.transport.write_line(command)?;
         let mut last_activity = started;
+        let mut last_line = None;
+        let mut answered = false;
         let mut lines = Vec::new();
         loop {
             if cancelled() {
@@ -934,6 +946,7 @@ impl SmoothiewareSerialSession {
             let mut received_line = false;
             while let Some(line) = self.transport.read_line()? {
                 received_line = true;
+                last_line = Some(Instant::now());
                 let event = classify_smoothieware_response(&line);
                 let mut earlier_reply = false;
                 if self.manual_fire_active
@@ -946,6 +959,7 @@ impl SmoothiewareSerialSession {
                 {
                     self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
                     earlier_reply = self.fire_replies_due != 0;
+                    answered = true;
                 }
                 if self.manual_fire_active {
                     if cancelled() || started.elapsed() >= timeout {
@@ -973,6 +987,12 @@ impl SmoothiewareSerialSession {
                 }
             }
             if last_activity.elapsed() >= timeout {
+                if self.manual_fire_active
+                    && answered
+                    && last_line.is_some_and(|at: Instant| at.elapsed() >= FIRE_REPLY_QUIET)
+                {
+                    self.fire_reply_lost = true;
+                }
                 return Err(SmoothiewareSessionError::CommandTimedOut {
                     command: command.to_string(),
                 });
@@ -1022,12 +1042,14 @@ impl SmoothiewareSerialSession {
             flow.cancel();
         }
         self.pause_phase = None;
-        self.manual_fire_active = false;
-        self.fire_replies_due = 0;
         self.state = SmoothiewareSessionState::RecoveryRequired;
 
         match self.transport.write_line(SMOOTHIEWARE_CANCEL_COMMAND) {
             Ok(()) => {
+                // A failed halt keeps the hold, so the off command is retried.
+                self.manual_fire_active = false;
+                self.fire_replies_due = 0;
+                self.fire_reply_lost = false;
                 self.job_outcome = Some(SmoothiewareJobOutcome::CancelCommandSentRecoveryRequired);
                 Ok(())
             }
@@ -1067,6 +1089,7 @@ impl SmoothiewareSerialSession {
         self.pause_phase = None;
         self.manual_fire_active = false;
         self.fire_replies_due = 0;
+        self.fire_reply_lost = false;
         self.state = SmoothiewareSessionState::Disconnected;
         fire_stop_result?;
         close_result?;
@@ -1794,5 +1817,40 @@ mod tests {
         assert_eq!(session.fire_replies_due, 2);
         let tx = state.lock().unwrap().tx.clone();
         assert_eq!(tx.last().unwrap(), "M5");
+    }
+
+    #[test]
+    fn one_lost_fire_reply_does_not_block_every_later_off() {
+        let (mut session, _state) = session(true, true);
+        connect_and_activate(&mut session);
+        session.manual_fire_on(2.0).unwrap();
+        // One reply never arrived. The next off is answered, but one is owed.
+        session.fire_replies_due = 1;
+        assert!(session.manual_fire_off().is_err());
+        assert!(session.is_manual_fire_active());
+        session.manual_fire_off().unwrap();
+        assert!(!session.is_manual_fire_active());
+    }
+
+    #[test]
+    fn failed_halt_leaves_fire_off_retryable() {
+        let (mut session, state) = session(true, true);
+        connect_and_activate(&mut session);
+        session.manual_fire_on(2.0).unwrap();
+        state.lock().unwrap().fail_halt_writes = 1;
+        assert!(session.emergency_shutdown().is_err());
+        assert!(session.is_manual_fire_active());
+        session.manual_fire_off().unwrap();
+        assert!(!session.is_manual_fire_active());
+        let sent = state.lock().unwrap().tx.clone();
+        assert_eq!(sent[sent.len() - 3..], ["M112", "fire off", "M5"]);
+    }
+
+    #[test]
+    fn combined_header_line_keeps_its_feed_across_a_pause() {
+        let mut state = SmoothiewareModalState::default();
+        state.observe_sent_line("G91 G01 X10 F1200");
+        let commands = state.resume_commands(Some("G91 G1 X3"));
+        assert_eq!(commands, ["G91", "G21", "M221 S100 P0", "G1 F1200 S0"]);
     }
 }

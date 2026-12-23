@@ -24,7 +24,7 @@ export function shouldShowProfileCapabilities(features: Capabilities): boolean {
 
 export function shouldShowFramingAndFire(features: Capabilities): boolean {
   return !features.galvo && !features.ruida && !features.lihuiyu && !features.xtoolV2 &&
-    features.driver !== 'aliencell_wifi';
+    !['aliencell_wifi', 'trocen', 'topwisdom'].includes(features.driver ?? '');
 }
 
 interface ProfileLaserFramingAndFireFieldsProps {

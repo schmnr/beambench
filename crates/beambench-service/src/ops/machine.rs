@@ -368,7 +368,7 @@ fn snapmaker_gcode_config(gcode: beambench_grbl::GcodeConfig) -> SnapmakerGcodeC
     SnapmakerGcodeConfig { gcode, laser_mode }
 }
 
-fn bind_live_gcode(
+pub(super) fn bind_live_gcode(
     config: &mut beambench_grbl::GcodeConfig,
     profile: &MachineProfile,
     session: &MachineSessionHandle,
@@ -7764,19 +7764,7 @@ pub(crate) fn begin_job_launch(
         ));
     }
     super::galvo_io::require_done_inactive(ctx)?;
-    // Test fire starts under the job lock, so this is settled now. A fire
-    // that began after the stop above must not run into the job, where its
-    // deadman would later send M5 mid-stream.
-    if ctx
-        .active_laser_fire
-        .lock()
-        .map_err(|e| lock_err("active_laser_fire", e))?
-        .is_some()
-    {
-        return Err(ServiceError::conflict(
-            "Release Test Fire before starting a job.",
-        ));
-    }
+    require_test_fire_released(ctx, "Release Test Fire before starting a job.")?;
     Ok(JobLaunchGate {
         sleep,
         job_lock,
@@ -10274,6 +10262,7 @@ fn start_frame_with_policy(
         ));
     }
 
+    require_test_fire_released(ctx, "Release test fire before moving the laser")?;
     super::galvo_io::require_done_inactive(ctx)?;
     // Check Export-Only Custom G-Code Dialect policy before touching the controller.
     enforce_custom_gcode_dialect_live_policy(&active_profile(ctx)?)?;
@@ -10650,6 +10639,7 @@ fn start_grbl_frame_in_work_coordinates_inner(
             "A job is already active. Cancel or wait for it to finish.",
         ));
     }
+    require_test_fire_released(ctx, "Release test fire before moving the laser")?;
     let profile = active_profile(ctx)?;
     enforce_custom_gcode_dialect_live_policy(&profile)?;
     let frame_plan = build_frame_plan(bounds, 0.0, DEFAULT_MOVE_FEED_RATE_MM_MIN);
@@ -11318,7 +11308,22 @@ fn refuse_motion_during_test_fire(
     Ok(guard)
 }
 
-fn force_laser_fire_stop(ctx: &ServiceContext, reason: &str) -> ServiceResult<()> {
+/// Test fire starts under the job lock, so with that lock held this is settled.
+/// A hold that began after the last forced stop must not run into a job or
+/// frame, where its deadman would later send M5 mid-stream.
+pub(super) fn require_test_fire_released(ctx: &ServiceContext, message: &str) -> ServiceResult<()> {
+    if ctx
+        .active_laser_fire
+        .lock()
+        .map_err(|e| lock_err("active_laser_fire", e))?
+        .is_some()
+    {
+        return Err(ServiceError::conflict(message));
+    }
+    Ok(())
+}
+
+pub(super) fn force_laser_fire_stop(ctx: &ServiceContext, reason: &str) -> ServiceResult<()> {
     stop_laser_fire(ctx, reason, None)
 }
 
@@ -12077,6 +12082,11 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
             if is_jcz && stopped.is_ok() {
                 super::galvo_io::finish_done_tracking(ctx, true);
             }
+            if stopped.is_ok() {
+                // The stop was delivered, so no off command is still owed even
+                // if closing the connection fails below.
+                fire.take();
+            }
             let reset = super::galvo_io::clear_done_locked(ctx, &mut session, true)
                 .map(|_| ())
                 .map_err(|e| e.message);
@@ -12158,6 +12168,12 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     let d1_serial_connected = interrupt_d1_serial(ctx);
     let _ = interrupt_xtool_v2(ctx);
     let _ = force_laser_fire_stop(ctx, "emergency_stop");
+    // Still set only if the off command could not be confirmed.
+    let unconfirmed_fire = ctx
+        .active_laser_fire
+        .lock()
+        .ok()
+        .and_then(|fire| fire.as_ref().map(|fire| fire.token.clone()));
     ctx.machine_coordinates_valid
         .store(false, Ordering::Release);
     ctx.active_jog.store(false, Ordering::Release);
@@ -12250,6 +12266,14 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // Lock-order invariant: job is always acquired BEFORE session (see
     // tick_job), so the session lock must drop first.
     drop(session_lock);
+    if stop_result.is_ok()
+        && let Some(token) = unconfirmed_fire
+        && let Ok(mut fire) = ctx.active_laser_fire.lock()
+    {
+        // The stop itself ended this hold. Its deadman has nothing left to
+        // retry, and a halted controller would refuse the off command.
+        let _ = fire.take_if(|fire| fire.token == token);
+    }
     let recording = {
         let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
         let session = ctx.session.try_lock().ok();
@@ -13045,6 +13069,10 @@ pub fn gcode_rotary_test_turn(
         .map_err(|e| ServiceError::machine(e.to_string()))?;
     let move_cmd = format!("G1 {axis_letter}{signed_distance:.3} F{feed_mm_min:.0}");
     let move_res = grbl.send_command(&move_cmd);
+    if move_res.is_ok() {
+        // A second click must not queue another turn against a stale Idle.
+        grbl.mark_motion_dispatched();
+    }
     // Always restore G90 absolute coordinates even if the G1 move fails.
     let restore_res = grbl.send_command("G90");
     move_res.map_err(|e| ServiceError::machine(e.to_string()))?;
@@ -24962,6 +24990,15 @@ mod rotary_and_lihuiyu_ergonomics_tests {
             assert_eq!(tail, vec!["M5", "G21", "G91", "G1 Y62.500 F900", "G90"]);
         }
 
+        // A second click before the next status report must not queue a turn.
+        let sent = wire.lock().unwrap().lines.len();
+        assert!(gcode_rotary_test_turn(&ctx, 1, None, None, None).is_err());
+        assert_eq!(wire.lock().unwrap().lines.len(), sent);
+        wire.lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|MPos:0.000,0.000,0.000|FS:0,0>".into());
+
         // Reverse -360° with reverse_override = true -> double negative = positive
         gcode_rotary_test_turn(&ctx, -1, Some(RotaryAxis::Z), Some(40.0), Some(true)).unwrap();
         {
@@ -24977,10 +25014,102 @@ mod rotary_and_lihuiyu_ergonomics_tests {
             assert_eq!(tail, vec!["M5", "G21", "G91", "G1 Z40.000 F900", "G90"]);
         }
 
+        wire.lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|MPos:0.000,0.000,0.000|FS:0,0>".into());
+
         // 4th-axis A must be rejected on plain 3-axis GRBL (fail-closed)
         let err = gcode_rotary_test_turn(&ctx, 1, Some(RotaryAxis::A), Some(360.0), Some(false))
             .unwrap_err();
         assert!(err.message.contains("4th-axis A"));
+    }
+
+    #[test]
+    fn quality_tests_follow_live_gcode_rules() {
+        use crate::ops::quality_test::{QualityTestLaunch, quality_test_frame, quality_test_start};
+        use beambench_core::QualityTestRequest;
+        use beambench_core::{CustomGcodeBaseFlavor, CustomGcodeDialect};
+
+        let (ctx, wire) = tests::homed_grbl_context(false);
+        let request = QualityTestRequest::Material(Default::default());
+        let set = |change: &dyn Fn(&mut MachineProfile)| {
+            change(&mut ctx.settings.lock().unwrap().machine_profiles[0]);
+        };
+        let run = |frame: bool| {
+            let launch = QualityTestLaunch::capture(&ctx);
+            let result = if frame {
+                quality_test_frame(&ctx, &request, launch)
+            } else {
+                quality_test_start(&ctx, &request, launch)
+            };
+            format!("{:?}", result.unwrap_err())
+        };
+        let sent = wire.lock().unwrap().lines.len();
+
+        // Export-Only custom G-code never reaches the machine.
+        let mut dialect = CustomGcodeDialect::preset_for_flavor(CustomGcodeBaseFlavor::Grbl);
+        dialect.enabled = true;
+        dialect.allow_live_streaming = false;
+        set(&|profile| profile.custom_gcode_dialect = Some(dialect.clone()));
+        assert!(run(false).contains("Export-Only"));
+        assert!(run(true).contains("Export-Only"));
+
+        // Neither does a dialect written for another controller family.
+        let mut other = CustomGcodeDialect::preset_for_flavor(CustomGcodeBaseFlavor::Marlin);
+        other.enabled = true;
+        other.allow_live_streaming = true;
+        set(&|profile| profile.custom_gcode_dialect = Some(other.clone()));
+        assert!(run(false).contains("does not match the connected controller"));
+        assert_eq!(wire.lock().unwrap().lines.len(), sent);
+
+        // A held test fire is switched off before the test begins.
+        set(&|profile| {
+            profile.custom_gcode_dialect = None;
+            profile.enable_laser_fire_button = true;
+        });
+        laser_fire_start(Arc::clone(&ctx), None).unwrap();
+        assert!(require_test_fire_released(&ctx, "held").is_err());
+        quality_test_start(&ctx, &request, QualityTestLaunch::capture(&ctx)).unwrap();
+        assert!(require_test_fire_released(&ctx, "held").is_ok());
+        let lines = wire.lock().unwrap().lines[sent..].to_vec();
+        assert!(lines[0].starts_with("M3 S"), "{lines:?}");
+        assert_eq!(lines[1], "M5");
+    }
+
+    #[test]
+    fn quality_test_dwell_uses_the_connected_controllers_units() {
+        use crate::ops::quality_test::{QualityTestLaunch, quality_test_start};
+        use beambench_core::QualityTestRequest;
+
+        let (ctx, wire) = tests::homed_grbl_context(false);
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.firmware_type = "marlin".into();
+        }
+        let mut settings = beambench_core::MaterialTestSettings::default();
+        settings.enable_text = false;
+        settings.enable_border = false;
+        settings.sample_entry = beambench_core::CutEntry::new(OperationType::Line);
+        let mut vector = beambench_core::VectorSettings::default();
+        vector.start_pause_ms = 300;
+        settings.sample_entry.vector_settings = Some(vector);
+        quality_test_start(
+            &ctx,
+            &QualityTestRequest::Material(settings),
+            QualityTestLaunch::capture(&ctx),
+        )
+        .unwrap();
+        let lines = wire.lock().unwrap().lines.clone();
+        let dwell: Vec<_> = lines.iter().filter(|line| line.starts_with("G4")).collect();
+        assert!(!dwell.is_empty(), "{lines:?}");
+        assert!(
+            dwell
+                .iter()
+                .all(|line| *line == "G4 P0.3" || *line == "G4 P0.300"),
+            "{dwell:?}"
+        );
     }
 
     #[test]

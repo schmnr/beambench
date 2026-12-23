@@ -758,6 +758,12 @@ impl GrblSession {
         Ok(())
     }
 
+    /// Treat the controller as moving until its next status report, after a
+    /// finite move that was sent as plain G-code.
+    pub fn mark_motion_dispatched(&mut self) {
+        self.last_status.run_state = MachineRunState::Run;
+    }
+
     /// Mark the just-dispatched jog as one bounded step of a held press.
     pub fn track_held_step(&mut self, remaining_xy_mm: [f64; 2], command: [f64; 3]) -> uuid::Uuid {
         let token = uuid::Uuid::new_v4();

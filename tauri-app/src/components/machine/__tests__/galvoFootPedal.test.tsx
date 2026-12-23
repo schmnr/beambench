@@ -188,6 +188,28 @@ describe('Foot pedal arming in ProductionRunBox', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['refused', async () => false],
+    ['failed', async () => { throw new Error('start failed'); }],
+  ])('disarms when a pressed start is %s', async (_name, start) => {
+    const profile = galvoProfileWithIo({ start_input_bit: 2 });
+    vi.spyOn(machineService, 'setGalvoFootPedalArmed').mockImplementation(async (armed) => armed);
+    useProjectStore.setState({ project: makeProject({ layers: [], objects: [], assets: [] }) });
+    useMachineStore.setState({
+      profiles: [profile],
+      activeProfileId: profile.id,
+      sessionState: 'ready',
+      machineStatus: { run_state: 'idle' } as ReturnType<typeof useMachineStore.getState>['machineStatus'],
+      capabilities: { can_run_job: true } as ReturnType<typeof useMachineStore.getState>['capabilities'],
+    });
+    const onStart = vi.fn(start);
+    render(<FootPedalHarness canStart onStart={onStart} />);
+    await act(async () => { await useFootPedalStore.getState().setArmed(true); });
+    await act(async () => { useFootPedalStore.getState().notifyTrigger(); });
+    expect(onStart).toHaveBeenCalledOnce();
+    expect(useFootPedalStore.getState().armed).toBe(false);
+  });
+
   it('disarms and refuses start when serial range is exhausted', async () => {
     const profile = galvoProfileWithIo({ start_input_bit: 1 });
     vi.spyOn(machineService, 'setGalvoFootPedalArmed').mockImplementation(async (armed) => armed);

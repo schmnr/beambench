@@ -145,6 +145,26 @@ describe('PrintAndCutDialog & PrintAndCutBanner', () => {
     await waitFor(() => expect(inputs()).toEqual([0, 0, 0, 0]));
   });
 
+  it('keeps typed positions and the scale choice while the project is edited', async () => {
+    vi.mocked(printAndCutService.getState).mockResolvedValue(makeEmptySnapshot());
+    render(<PrintAndCutDialog onClose={vi.fn()} />);
+    await waitFor(() => expect(usePrintAndCutStore.getState().state).not.toBeNull());
+    const first = () => screen.getAllByRole('spinbutton')[0] as HTMLInputElement;
+    fireEvent.change(first(), { target: { value: '42' } });
+    fireEvent.blur(first());
+    expect(Number(first().value)).toBe(42);
+    act(() => { useProjectStore.setState({ project: makeTestProject() }); });
+    expect(Number(first().value)).toBe(42);
+
+    act(() => { usePrintAndCutStore.getState().applyState(makeReadySnapshot(false)); });
+    fireEvent.click(screen.getByTestId('print-and-cut-next-button'));
+    fireEvent.click(screen.getByTestId('print-and-cut-next-button'));
+    fireEvent.click(screen.getByTestId('print-and-cut-mode-with-scale'));
+    act(() => { usePrintAndCutStore.getState().applyState(makeReadySnapshot(false)); });
+    act(() => { useProjectStore.setState({ project: makeTestProject() }); });
+    expect(screen.getByTestId('print-and-cut-preview-metrics').textContent).toContain('102.12%');
+  });
+
   it('captures selected object center in Step 1 and navigates through wizard to activate', async () => {
     const empty = makeEmptySnapshot();
     const afterTarget1 = { ...empty, design_target_1: { x: 20, y: 20 } };

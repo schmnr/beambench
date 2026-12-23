@@ -125,6 +125,9 @@ pub enum MarlinSessionError {
     UnsafeJobBoundary { reason: &'static str },
 }
 
+/// Silence after an answer that shows no more fire replies are on the way.
+const FIRE_REPLY_QUIET: Duration = Duration::from_millis(75);
+
 #[derive(Debug, Clone, Default)]
 struct MarlinModalState {
     relative_mode: bool,
@@ -141,16 +144,18 @@ impl MarlinModalState {
         if uncommented.is_empty() || uncommented.starts_with('(') {
             return;
         }
+        let words = beambench_gcode::line_modal_words(uncommented);
+        self.relative_mode = words.relative.unwrap_or(self.relative_mode);
+        self.inches_mode = words.inches.unwrap_or(self.inches_mode);
+        if let Some(feed) = words.feed {
+            self.last_feed_word = Some(format!("F{feed}"));
+        }
         let tokens: Vec<&str> = uncommented.split_ascii_whitespace().collect();
         let Some(first) = tokens.first() else {
             return;
         };
         let cmd = first.to_ascii_uppercase();
         match cmd.as_str() {
-            "G90" => self.relative_mode = false,
-            "G91" => self.relative_mode = true,
-            "G21" => self.inches_mode = false,
-            "G20" => self.inches_mode = true,
             "M5" | "M5I" => {
                 self.active_laser_command = None;
                 self.active_inline_prefix = None;
@@ -189,20 +194,6 @@ impl MarlinModalState {
                     self.active_laser_command = (!zero).then(|| uncommented.to_string());
                 }
             }
-            word if word
-                .strip_prefix('F')
-                .and_then(|f| f.parse::<f64>().ok())
-                .is_some_and(|f| f.is_finite() && f > 0.) =>
-            {
-                self.last_feed_word = Some(cmd);
-            }
-            "G0" | "G1" | "G2" | "G3" => {
-                for token in tokens.iter().skip(1) {
-                    if token.len() > 1 && token.as_bytes()[0].eq_ignore_ascii_case(&b'F') {
-                        self.last_feed_word = Some(token.to_ascii_uppercase());
-                    }
-                }
-            }
             _ => {}
         }
     }
@@ -235,19 +226,11 @@ impl MarlinModalState {
             commands.push("G21".to_string());
         }
 
-        let next_uncommented = next_job_line
-            .map(|line| line.split(';').next().unwrap_or_default().trim())
+        let next = next_job_line
+            .map(beambench_gcode::line_modal_words)
             .unwrap_or_default();
-        let next_tokens: Vec<&str> = next_uncommented.split_ascii_whitespace().collect();
-        let next_cmd = next_tokens
-            .first()
-            .map(|token| token.to_ascii_uppercase())
-            .unwrap_or_default();
-        let next_is_cutting = matches!(next_cmd.as_str(), "G1" | "G2" | "G3");
-        let next_has_feed = next_tokens
-            .iter()
-            .skip(1)
-            .any(|token| token.len() > 1 && token.as_bytes()[0].eq_ignore_ascii_case(&b'F'));
+        let next_is_cutting = next.cutting;
+        let next_has_feed = next.feed.is_some();
 
         if next_is_cutting
             && !next_has_feed
@@ -314,6 +297,9 @@ pub struct MarlinSerialSession {
     manual_fire_active: bool,
     // An unnumbered ok belongs to the oldest outstanding fire command.
     fire_replies_due: usize,
+    /// The controller answered an off command, then went quiet with replies
+    /// still owed. Those replies were lost and will never arrive.
+    fire_reply_lost: bool,
     manual_fire_fan_pwm: bool,
     job_outcome: Option<MarlinJobOutcome>,
 }
@@ -332,6 +318,7 @@ impl MarlinSerialSession {
             pause_phase: None,
             manual_fire_active: false,
             fire_replies_due: 0,
+            fire_reply_lost: false,
             manual_fire_fan_pwm: false,
             job_outcome: None,
         }
@@ -390,6 +377,7 @@ impl MarlinSerialSession {
         self.pause_phase = None;
         self.manual_fire_active = false;
         self.fire_replies_due = 0;
+        self.fire_reply_lost = false;
         self.manual_fire_fan_pwm = false;
         self.job_outcome = None;
         self.state = MarlinSessionState::Validating;
@@ -650,6 +638,7 @@ impl MarlinSerialSession {
         }
         // Defensive off requests must also use a bounded absolute wait.
         self.manual_fire_active = true;
+        self.settle_fire_replies();
         let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
         let fan_result = if self.manual_fire_fan_pwm {
             self.send_acknowledged_command(MARLIN_FAN_LASER_OFF_COMMAND, timeout)
@@ -663,11 +652,34 @@ impl MarlinSerialSession {
         if fan_result.is_ok() && m5_result.is_ok() {
             self.manual_fire_active = false;
             self.fire_replies_due = 0;
+            self.fire_reply_lost = false;
             self.manual_fire_fan_pwm = false;
         }
         fan_result?;
         m5_result?;
         Ok(())
+    }
+
+    /// Account for replies that arrived since the last fire command. They came
+    /// before the next off command, so they cannot confirm it. Without this, a
+    /// single lost reply would make every later off command look unanswered.
+    fn settle_fire_replies(&mut self) {
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_millis(10) {
+            // The off command must still go out after a failed read.
+            let Ok(Some(line)) = self.transport.read_line() else {
+                break;
+            };
+            if matches!(
+                classify_marlin_response(&line),
+                LineProtocolEvent::Acknowledged { .. }
+            ) {
+                self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
+            }
+        }
+        if std::mem::take(&mut self.fire_reply_lost) {
+            self.fire_replies_due = 0;
+        }
     }
 
     pub fn start_job(&mut self, commands: Vec<String>) -> Result<(), MarlinSessionError> {
@@ -956,6 +968,8 @@ impl MarlinSerialSession {
         }
         self.transport.write_line(command)?;
         let mut last_activity = started;
+        let mut last_line = None;
+        let mut answered = false;
         let mut lines = Vec::new();
         loop {
             if cancelled() {
@@ -966,6 +980,7 @@ impl MarlinSerialSession {
             let mut received_line = false;
             while let Some(line) = self.transport.read_line()? {
                 received_line = true;
+                last_line = Some(Instant::now());
                 let event = classify_marlin_response(&line);
                 let earlier_reply = self.manual_fire_active && self.fire_replies_due > 1;
                 if self.manual_fire_active {
@@ -973,6 +988,7 @@ impl MarlinSerialSession {
                     // ok for the same command. Only that ok settles its reply.
                     if matches!(event, LineProtocolEvent::Acknowledged { .. }) {
                         self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
+                        answered = true;
                     }
                     if cancelled() || started.elapsed() >= timeout {
                         return Err(MarlinSessionError::CommandTimedOut {
@@ -999,6 +1015,12 @@ impl MarlinSerialSession {
                 }
             }
             if last_activity.elapsed() >= timeout {
+                if self.manual_fire_active
+                    && answered
+                    && last_line.is_some_and(|at: Instant| at.elapsed() >= FIRE_REPLY_QUIET)
+                {
+                    self.fire_reply_lost = true;
+                }
                 return Err(MarlinSessionError::CommandTimedOut {
                     command: command.to_string(),
                 });
@@ -1050,13 +1072,15 @@ impl MarlinSerialSession {
             flow.cancel();
         }
         self.pause_phase = None;
-        self.manual_fire_active = false;
-        self.fire_replies_due = 0;
-        self.manual_fire_fan_pwm = false;
         self.state = MarlinSessionState::RecoveryRequired;
 
         match self.transport.write_line(MARLIN_CANCEL_COMMAND) {
             Ok(()) => {
+                // A failed halt keeps the hold, so the off command is retried.
+                self.manual_fire_active = false;
+                self.fire_replies_due = 0;
+                self.fire_reply_lost = false;
+                self.manual_fire_fan_pwm = false;
                 self.job_outcome = Some(MarlinJobOutcome::CancelCommandSentRecoveryRequired);
                 Ok(())
             }
@@ -1098,6 +1122,7 @@ impl MarlinSerialSession {
         self.pause_phase = None;
         self.manual_fire_active = false;
         self.fire_replies_due = 0;
+        self.fire_reply_lost = false;
         self.manual_fire_fan_pwm = false;
         self.state = MarlinSessionState::Disconnected;
         fire_stop_result?;
@@ -1184,6 +1209,7 @@ mod tests {
     #[derive(Debug, Default)]
     struct ScriptState {
         busy_forever: bool,
+        fail_halt_writes: usize,
         rx: VecDeque<String>,
         tx: Vec<String>,
         auto_ack_jobs: bool,
@@ -1254,6 +1280,10 @@ mod tests {
             }
             let mut state = self.state.lock().unwrap();
             state.tx.push(line.to_string());
+            if line == MARLIN_CANCEL_COMMAND && state.fail_halt_writes > 0 {
+                state.fail_halt_writes -= 1;
+                return Err(SerialError::WriteFailed("injected halt failure".into()));
+            }
             if line == "M115" {
                 state.rx.extend(self.identity_lines.iter().cloned());
             } else if line != MARLIN_CANCEL_COMMAND && state.auto_ack_jobs {
@@ -2009,13 +2039,15 @@ mod tests {
                 assert!(session.is_manual_fire_active());
                 assert_eq!(session.fire_replies_due, 1);
 
-                // A retry can clear the hold once both off commands have replies.
-                handle
-                    .state
-                    .lock()
-                    .unwrap()
-                    .rx
-                    .extend(["ok".into(), "ok".into()]);
+                // A late reply to the first off command cannot confirm a retry.
+                handle.state.lock().unwrap().rx.push_back("ok".into());
+                assert!(session.manual_fire_off().is_err());
+                assert!(session.is_manual_fire_active());
+
+                // The controller now answers, with one reply still missing.
+                // The next off finds that out and the one after it settles.
+                handle.state.lock().unwrap().auto_ack_jobs = true;
+                assert!(session.manual_fire_off().is_err());
                 session.manual_fire_off().unwrap();
                 assert!(!session.is_manual_fire_active());
             }
@@ -2048,5 +2080,61 @@ mod tests {
         assert_eq!(session.fire_replies_due, 1);
         let tx = state.sent_lines();
         assert_eq!(tx.last().unwrap(), "M5");
+    }
+
+    #[test]
+    fn one_lost_fire_reply_does_not_block_every_later_off() {
+        let (mut session, handle) = session(&standard_identity(true), true);
+        connect_and_activate(&mut session);
+        session
+            .manual_fire_on(MarlinLaserMode::Standard, MarlinPowerScale::Pwm255, 2.0)
+            .unwrap();
+        // One reply never arrived. The next off is answered, but one is owed.
+        session.fire_replies_due = 1;
+        assert!(session.manual_fire_off().is_err());
+        assert!(session.is_manual_fire_active());
+        session.manual_fire_off().unwrap();
+        assert!(!session.is_manual_fire_active());
+        assert_eq!(handle.sent_lines(), ["M115", "M3 S5", "M5", "M5"]);
+    }
+
+    #[test]
+    fn a_silent_controller_never_confirms_fire_off() {
+        let (mut session, _handle) = session(&standard_identity(true), false);
+        connect_and_activate(&mut session);
+        assert!(
+            session
+                .manual_fire_on(MarlinLaserMode::Standard, MarlinPowerScale::Pwm255, 2.0)
+                .is_err()
+        );
+        for owed in 3..6 {
+            assert!(session.manual_fire_off().is_err());
+            assert!(session.is_manual_fire_active());
+            assert_eq!(session.fire_replies_due, owed);
+        }
+    }
+
+    #[test]
+    fn failed_halt_leaves_fire_off_retryable() {
+        let (mut session, handle) = session(&standard_identity(true), true);
+        connect_and_activate(&mut session);
+        session
+            .manual_fire_on(MarlinLaserMode::FanPwm, MarlinPowerScale::Pwm255, 2.0)
+            .unwrap();
+        handle.state.lock().unwrap().fail_halt_writes = 1;
+        assert!(session.emergency_shutdown().is_err());
+        assert!(session.is_manual_fire_active());
+        session.manual_fire_off().unwrap();
+        assert!(!session.is_manual_fire_active());
+        let sent = handle.sent_lines();
+        assert_eq!(sent[sent.len() - 3..], ["M112", "M107", "M5"]);
+    }
+
+    #[test]
+    fn combined_header_line_keeps_its_modes_and_feed_across_a_pause() {
+        let mut state = MarlinModalState::default();
+        state.observe_sent_line("G91 G20 G01 X10 F1200");
+        let commands = state.resume_commands(Some("G91 G1 X3"));
+        assert_eq!(commands, ["G91", "G20", "G0 F1200"]);
     }
 }

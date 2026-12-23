@@ -25,7 +25,7 @@ function modalDialogOpen(): boolean {
  * and launches the next part through the Laser panel's guarded `handleStart`
  * path (preview -> preflight -> startJob -> production count & serial advance).
  *
- * Disarms automatically on Emergency Stop, profile/project change, disconnect,
+ * Disarms automatically on a refused start, Emergency Stop, profile/project change, disconnect,
  * removal of `start_input_bit`, or panel unmount.
  */
 export function useFootPedal(
@@ -125,6 +125,11 @@ export function useFootPedal(
     };
     if (!valid()) return;
 
-    void startRef.current(valid);
+    // A refused start needs the operator's attention at the screen, so the
+    // next press must not try again on its own.
+    const refused = () => useFootPedalStore.getState().disarm(true);
+    void startRef.current(valid).then((started) => {
+      if (!started) refused();
+    }, refused);
   }, [triggerNonce, profileId, stopCount]);
 }

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Material, focus and interval tests follow the same rules as normal jobs.
+  They use the connected controller's dwell units, respect Export-Only custom
+  G-code and stop Test Fire before they start.
+- Test Fire on Marlin and Smoothieware recovers from a lost reply. If an
+  emergency halt cannot be sent, the app keeps retrying laser off.
+- Framing no longer starts while Test Fire is on. A quick second click no
+  longer queues another rotary test turn.
+- Marlin and Smoothieware resume with the right speed when custom G-code sets
+  it on a line with other commands.
+- The foot pedal disarms when a start is refused.
+- Print and Cut keeps typed positions and the chosen scale mode while you edit
+  the project. Trocen and TopWisdom profiles hide G-code settings.
+
 - Lihuiyu M2 and M3 Nano jobs now select the correct motor when switching
   axes between raster rows, at corners and after diagonal moves.
 

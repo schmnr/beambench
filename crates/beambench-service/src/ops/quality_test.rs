@@ -2169,6 +2169,7 @@ pub fn quality_test_frame(
         }
         None => refuse_galvo_profile_on_other_machine(ctx)?,
     }
+    machine::force_laser_fire_stop(ctx, "frame_start").map_err(refused)?;
     let mut job_lock = ctx
         .job
         .lock()
@@ -2176,11 +2177,14 @@ pub fn quality_test_frame(
     if job_lock.is_some() {
         return Err(QualityTestError::JobInProgress);
     }
+    machine::require_test_fire_released(ctx, "Release test fire before moving the laser")
+        .map_err(refused)?;
     gate_focus_test(ctx, request, true)?;
     let profile = launch
         .profile
         .clone()
         .ok_or(QualityTestError::NoActiveMachineProfile)?;
+    machine::enforce_custom_gcode_dialect_live_policy(&profile).map_err(refused)?;
     let proj_ctx =
         snapshot_context(ctx, request, &profile).map_err(|e| QualityTestError::Internal {
             message: e.to_string(),
@@ -2226,6 +2230,7 @@ pub fn quality_test_start(
         return machine::start_prepared_job(ctx, snapshot, &launch).map_err(refused);
     }
     refuse_galvo_profile_on_other_machine(ctx)?;
+    machine::force_laser_fire_stop(ctx, "job_start").map_err(refused)?;
     let mut job_lock = ctx
         .job
         .lock()
@@ -2233,11 +2238,14 @@ pub fn quality_test_start(
     if job_lock.is_some() {
         return Err(QualityTestError::JobInProgress);
     }
+    machine::require_test_fire_released(ctx, "Release Test Fire before starting a job.")
+        .map_err(refused)?;
     gate_focus_test(ctx, request, true)?;
     let profile = launch
         .profile
         .clone()
         .ok_or(QualityTestError::NoActiveMachineProfile)?;
+    machine::enforce_custom_gcode_dialect_live_policy(&profile).map_err(refused)?;
     let proj_ctx =
         snapshot_context(ctx, request, &profile).map_err(|e| QualityTestError::Internal {
             message: e.to_string(),
@@ -2275,7 +2283,7 @@ fn stream_job(
     ctx: &ServiceContext,
     job_slot: &mut Option<ActiveJobHandle>,
     mut plan: ExecutionPlan,
-    gcode_config: GcodeConfig,
+    mut gcode_config: GcodeConfig,
     project: &Project,
     launch: &QualityTestLaunch,
     event_name: &str,
@@ -2308,6 +2316,7 @@ fn stream_job(
     };
     launch.check(ctx)?;
     machine::require_idle_ready_for_motion(session, action)?;
+    machine::bind_live_gcode(&mut gcode_config, profile, session)?;
     let job = match session {
         MachineSessionHandle::Bsl(_) | MachineSessionHandle::Jcz(_) => {
             // Galvo tests start through `machine::start_prepared_job`.

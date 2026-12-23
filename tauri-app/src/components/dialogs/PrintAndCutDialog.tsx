@@ -9,7 +9,7 @@ import { useAppStore } from '../../stores/appStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { usePrintAndCutStore } from '../../stores/printAndCutStore';
 import { useProjectStore } from '../../stores/projectStore';
-import type { Point2D } from '../../types/project';
+import type { Point2D, Workspace } from '../../types/project';
 import {
   displayToMm,
   labelWithUnit,
@@ -78,7 +78,14 @@ export function PrintAndCutDialog({ onClose }: PrintAndCutDialogProps) {
     void fetchState();
   }, [fetchState]);
 
-  const workspace = project?.workspace ?? null;
+  // Every project edit replaces the workspace object. Only a real change to the
+  // bed may convert the coordinates again, or typed values would be lost.
+  const { bed_width_mm, bed_height_mm, origin } = project?.workspace ?? {};
+  const workspace = useMemo<Workspace | null>(() => (
+    bed_width_mm === undefined || bed_height_mm === undefined || origin === undefined
+      ? null
+      : { bed_width_mm, bed_height_mm, origin }
+  ), [bed_width_mm, bed_height_mm, origin]);
   const unit = lengthUnitLabel(displayUnit);
 
   const toDisplay = useMemo(() => {
@@ -108,7 +115,6 @@ export function PrintAndCutDialog({ onClose }: PrintAndCutDialogProps) {
       setSelectedMode(MODE_NO_SCALE);
       return;
     }
-    setSelectedMode(state.mode);
     setTargetDrafts((prev) => ({
       1: state.design_target_1 ? toDisplay(state.design_target_1) : prev[1],
       2: state.design_target_2 ? toDisplay(state.design_target_2) : prev[2],
@@ -118,6 +124,13 @@ export function PrintAndCutDialog({ onClose }: PrintAndCutDialogProps) {
       2: state.machine_position_2 ? toDisplay(state.machine_position_2) : prev[2],
     }));
   }, [state, toDisplay]);
+
+  // The saved mode changes only on activation or reset. Capturing a point must
+  // not undo a choice made here first.
+  const savedMode = state?.mode;
+  useEffect(() => {
+    if (savedMode) setSelectedMode(savedMode);
+  }, [savedMode]);
 
   const selectionCenter = useMemo<Point2D | null>(() => {
     if (!project || selectedObjectIds.length === 0) return null;

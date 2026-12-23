@@ -2,7 +2,7 @@
 
 - Status: Beta native USB and Wi-Fi adapters with ten stock-module presets. Physical validation is pending.
 - Sources checked: October 20, 2026.
-- First scope: stock blue-diode modules, flat work, native Wi-Fi. USB is deferred.
+- Scope: stock blue-diode modules and the D1 Pro 1064 nm IR module, flat work, native USB and Wi-Fi.
 - Physical testing: not run. No D1-family machine was connected.
 
 ## Wi-Fi setup
@@ -34,7 +34,7 @@ outside this first adapter.
 ## Native USB setup
 
 Native USB support is included for the same stock
-blue-diode modules as Wi-Fi. Physical
+modules as Wi-Fi, including the D1 Pro 1064 nm IR module. Physical
 validation is pending.
 
 Choose the matching **USB** machine preset, then select **Serial**, the
