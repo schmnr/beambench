@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.63
+
 - BSL UV and CO₂ presets now show that only status and Stop are available.
   The app blocks marking and framing for these profiles even with lens maps.
 - Ruida rotary jobs use the object's circumference for the wrap height
