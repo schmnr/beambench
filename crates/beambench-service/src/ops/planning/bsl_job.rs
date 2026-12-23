@@ -1576,8 +1576,7 @@ mod tests {
             *segment.wait_mut().unwrap() = beambench_planner::PlanWait {
                 before_s,
                 after_s,
-                round: 0,
-                pass: 0,
+                ..Default::default()
             };
             segment
         };
@@ -2090,8 +2089,7 @@ mod tests {
         *round.wait_mut().unwrap() = beambench_planner::PlanWait {
             before_s: 1.0,
             after_s: 0.5,
-            round: 0,
-            pass: 0,
+            ..Default::default()
         };
         let delays = |round: beambench_planner::PlanSegment| -> Vec<u64> {
             let (project, plan) = depth_plan(&layer, in_rounds(round, 3));

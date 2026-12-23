@@ -172,6 +172,16 @@ export interface VectorSettings {
   offset_overlap_mm?: number;
   offset_outward?: boolean;
   offset_fill_grouping_mode?: OffsetFillGroupingMode;
+  overcut_mm?: number;
+  lead_in_enabled?: boolean;
+  lead_in_length_mm?: number;
+  lead_in_angle_deg?: number;
+  lead_in_arc?: boolean;
+  lead_out_enabled?: boolean;
+  lead_out_length_mm?: number;
+  lead_out_angle_deg?: number;
+  start_pause_ms?: number;
+  end_pause_ms?: number;
 }
 
 export interface GalvoEntrySettings {

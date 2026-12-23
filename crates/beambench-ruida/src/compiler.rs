@@ -274,6 +274,8 @@ struct NativeOperation {
     speed_mm_min: f64,
     min_power_percent: f64,
     max_power_percent: f64,
+    start_pause_ms: u32,
+    end_pause_ms: u32,
     air_assist: bool,
     burn: bool,
     bounds: NativeBounds,
@@ -416,6 +418,7 @@ pub fn compile_ruida_job(
                 perforation_enabled,
                 perforation_on_ms,
                 perforation_off_ms,
+                wait,
                 ..
             } => {
                 if polyline.len() < 2 {
@@ -446,6 +449,8 @@ pub fn compile_ruida_job(
                         *speed_mm_min,
                         min_power,
                         *power_percent,
+                        wait.start_pause_ms,
+                        wait.end_pause_ms,
                         air_assist.contains(cut_entry_id.as_str()),
                     )?;
                 } else {
@@ -461,6 +466,8 @@ pub fn compile_ruida_job(
                         *speed_mm_min,
                         min_power,
                         *power_percent,
+                        wait.start_pause_ms,
+                        wait.end_pause_ms,
                         air_assist.contains(cut_entry_id.as_str()),
                     )?;
                 }
@@ -481,6 +488,8 @@ pub fn compile_ruida_job(
                     *speed_mm_min,
                     *power_percent,
                     *power_percent,
+                    0,
+                    0,
                     false,
                 )?;
             }
@@ -717,9 +726,12 @@ fn add_operation(
     speed_mm_min: f64,
     min_power_percent: f64,
     max_power_percent: f64,
+    start_pause_ms: u32,
+    end_pause_ms: u32,
     air_assist: bool,
 ) -> Result<(), RuidaCompilationError> {
     validate_operation_settings(speed_mm_min, min_power_percent, max_power_percent)?;
+    validate_laser_delays(start_pause_ms, end_pause_ms)?;
     let path_bounds = NativeBounds::from_points(&points);
     let burn = max_power_percent > 0.0;
     if let Some(operation) = operations.last_mut().filter(|operation| {
@@ -728,6 +740,8 @@ fn add_operation(
             && operation.speed_mm_min.to_bits() == speed_mm_min.to_bits()
             && operation.min_power_percent.to_bits() == min_power_percent.to_bits()
             && operation.max_power_percent.to_bits() == max_power_percent.to_bits()
+            && operation.start_pause_ms == start_pause_ms
+            && operation.end_pause_ms == end_pause_ms
             && operation.air_assist == air_assist
             && operation.burn == burn
             && operation.raster_axis.is_none()
@@ -747,6 +761,8 @@ fn add_operation(
             speed_mm_min,
             min_power_percent,
             max_power_percent,
+            start_pause_ms,
+            end_pause_ms,
             air_assist,
         });
     }
@@ -762,9 +778,12 @@ fn add_perforation_operation(
     speed_mm_min: f64,
     min_power_percent: f64,
     max_power_percent: f64,
+    start_pause_ms: u32,
+    end_pause_ms: u32,
     air_assist: bool,
 ) -> Result<(), RuidaCompilationError> {
     validate_operation_settings(speed_mm_min, min_power_percent, max_power_percent)?;
+    validate_laser_delays(start_pause_ms, end_pause_ms)?;
     let path_bounds =
         NativeBounds::from_path_motions(&motions).ok_or(RuidaCompilationError::EmptyJob)?;
     let burn = max_power_percent > 0.0;
@@ -774,6 +793,8 @@ fn add_perforation_operation(
             && operation.speed_mm_min.to_bits() == speed_mm_min.to_bits()
             && operation.min_power_percent.to_bits() == min_power_percent.to_bits()
             && operation.max_power_percent.to_bits() == max_power_percent.to_bits()
+            && operation.start_pause_ms == start_pause_ms
+            && operation.end_pause_ms == end_pause_ms
             && operation.air_assist == air_assist
             && operation.burn == burn
             && operation.raster_axis.is_none()
@@ -791,9 +812,28 @@ fn add_perforation_operation(
             speed_mm_min,
             min_power_percent,
             max_power_percent,
+            start_pause_ms,
+            end_pause_ms,
             air_assist,
             burn,
             bounds: path_bounds,
+        });
+    }
+    Ok(())
+}
+
+fn validate_laser_delays(
+    start_pause_ms: u32,
+    end_pause_ms: u32,
+) -> Result<(), RuidaCompilationError> {
+    if start_pause_ms > 5_000 {
+        return Err(RuidaCompilationError::InvalidNumericValue {
+            field: "laser on delay",
+        });
+    }
+    if end_pause_ms > 5_000 {
+        return Err(RuidaCompilationError::InvalidNumericValue {
+            field: "laser off delay",
         });
     }
     Ok(())
@@ -920,6 +960,8 @@ fn add_raster_operation(
             speed_mm_min,
             min_power_percent,
             max_power_percent,
+            start_pause_ms: 0,
+            end_pause_ms: 0,
             air_assist,
             burn,
             bounds: raster_bounds,
@@ -1341,9 +1383,9 @@ fn write_operation(
     builder.push(SPEED_LASER_1);
     builder.push(&encode_speed_mm_s(operation.speed_mm_min / 60.0)?);
     builder.push(LASER_ON_DELAY);
-    builder.push(&encode_i32(0));
+    builder.push(&encode_i32((operation.start_pause_ms as i32) * 1_000));
     builder.push(LASER_OFF_DELAY);
-    builder.push(&encode_i32(0));
+    builder.push(&encode_i32((operation.end_pause_ms as i32) * 1_000));
     push_power(builder, MIN_POWER_1, operation.min_power_percent)?;
     push_power(builder, MAX_POWER_1, operation.max_power_percent)?;
     push_power(builder, MIN_POWER_2, operation.min_power_percent)?;
@@ -2101,5 +2143,75 @@ mod tests {
             compiled.bounds_micrometres,
             [750_000, 100_000, 800_000, 105_000]
         );
+    }
+
+    #[test]
+    fn start_and_end_pause_compile_to_laser_on_and_off_delays() {
+        use beambench_planner::PlanWait;
+
+        let seg = PlanSegment::Vector {
+            layer_id: "cut".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            cut_entry_id: "entry-pause".into(),
+            polyline: vec![Point2D::new(10.0, 10.0), Point2D::new(30.0, 10.0)],
+            closed: false,
+            power_percent: 80.0,
+            speed_mm_min: 600.0,
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            wait: PlanWait {
+                start_pause_ms: 250,
+                end_pause_ms: 120,
+                ..PlanWait::default()
+            },
+        };
+        let compiled = compile_ruida_job(&plan(vec![seg]), &RuidaCompilationConfig::default())
+            .expect("Ruida compile with delays should succeed");
+
+        let mut expected_on = LASER_ON_DELAY.to_vec();
+        expected_on.extend_from_slice(&encode_i32(250_000));
+        let mut expected_off = LASER_OFF_DELAY.to_vec();
+        expected_off.extend_from_slice(&encode_i32(120_000));
+        assert!(
+            compiled
+                .clear_bytes
+                .windows(expected_on.len())
+                .any(|w| w == expected_on.as_slice()),
+            "expected LASER_ON_DELAY (0xC6 0x12) with 250_000 us"
+        );
+        assert!(
+            compiled
+                .clear_bytes
+                .windows(expected_off.len())
+                .any(|w| w == expected_off.as_slice()),
+            "expected LASER_OFF_DELAY (0xC6 0x13) with 120_000 us"
+        );
+
+        // Out-of-range delay fails closed.
+        let bad = PlanSegment::Vector {
+            layer_id: "cut".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            cut_entry_id: "entry-bad".into(),
+            polyline: vec![Point2D::new(10.0, 10.0), Point2D::new(30.0, 10.0)],
+            closed: false,
+            power_percent: 80.0,
+            speed_mm_min: 600.0,
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            wait: PlanWait {
+                start_pause_ms: 5001,
+                ..PlanWait::default()
+            },
+        };
+        assert!(matches!(
+            compile_ruida_job(&plan(vec![bad]), &RuidaCompilationConfig::default()),
+            Err(RuidaCompilationError::InvalidNumericValue {
+                field: "laser on delay"
+            })
+        ));
     }
 }

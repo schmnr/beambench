@@ -114,6 +114,16 @@ export function makeVectorSettings(overrides: Partial<VectorSettings> = {}): Vec
     offset_overlap_mm: 0,
     offset_outward: false,
     offset_fill_grouping_mode: 'all_shapes_at_once',
+    overcut_mm: 0,
+    lead_in_enabled: false,
+    lead_in_length_mm: 0,
+    lead_in_angle_deg: 45,
+    lead_in_arc: false,
+    lead_out_enabled: false,
+    lead_out_length_mm: 0,
+    lead_out_angle_deg: 45,
+    start_pause_ms: 0,
+    end_pause_ms: 0,
     ...overrides,
   };
 }

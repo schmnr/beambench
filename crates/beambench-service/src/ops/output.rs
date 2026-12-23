@@ -1193,4 +1193,40 @@ mod tests {
             Some("ir_1030nm")
         );
     }
+
+    #[test]
+    fn cut_quality_pauses_flow_from_project_through_planner_to_grbl_gcode() {
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::build_plan;
+
+        let profile = MachineProfile::default();
+        let mut project = Project::new("Cut Quality G-code");
+        let mut layer = Layer::new("Cut", OperationType::Line);
+        let vs = layer.primary_entry_mut().vector_settings.as_mut().unwrap();
+        vs.overcut_mm = 1.5;
+        vs.start_pause_ms = 200;
+        vs.end_pause_ms = 50;
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        project.add_object(ProjectObject::new(
+            "Box",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(30.0, 30.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 20.0,
+                height: 20.0,
+                corner_radius: 0.0,
+            },
+        ));
+
+        let plan = build_plan(&project).expect("plan should build");
+        let mut gcode_config = build_gcode_config(&project.optimization, &profile);
+        apply_project_gcode_metadata(&mut gcode_config, &project);
+        let gcode = generate_gcode(&plan, &gcode_config).expect("gcode should generate");
+        assert!(gcode.iter().any(|l| l == "G4 P0.200"), "{gcode:?}");
+        assert!(gcode.iter().any(|l| l == "G4 P0.050"), "{gcode:?}");
+    }
 }

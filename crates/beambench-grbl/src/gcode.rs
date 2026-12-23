@@ -1448,6 +1448,7 @@ fn generate_segment(
             perforation_enabled,
             perforation_on_ms,
             perforation_off_ms,
+            wait,
             ..
         } => {
             if polyline.is_empty() {
@@ -1464,6 +1465,8 @@ fn generate_segment(
 
             // S-value: power_percent scaled to configured max
             let s_value = percent_to_s_value(*power_percent, s_value_max);
+            let start_pause_ms = if s_value > 0 { wait.start_pause_ms } else { 0 };
+            let end_pause_ms = if s_value > 0 { wait.end_pause_ms } else { 0 };
 
             if *perforation_enabled && *perforation_on_ms > 0.0 && *perforation_off_ms > 0.0 {
                 // Perforation mode: alternating laser on/off pulses along each segment.
@@ -1477,6 +1480,14 @@ fn generate_segment(
                 }
 
                 let mut laser_on = false;
+                if start_pause_ms > 0 {
+                    // Stationary pierce dwell requires constant-power M3 on GRBL ($32=1).
+                    lines.push(format!("M3 S{s_value}"));
+                    lines.push(format!("G4 P{:.3}", f64::from(start_pause_ms) / 1000.0));
+                    if use_constant_power {
+                        laser_on = true;
+                    }
+                }
                 // Track remaining phase distance across segment boundaries
                 let mut remaining_on = on_dist;
                 let mut remaining_off = 0.0;
@@ -1560,12 +1571,28 @@ fn generate_segment(
                     }
                 }
 
+                if end_pause_ms > 0 {
+                    if !laser_on || !use_constant_power {
+                        lines.push(format!("M3 S{s_value}"));
+                    }
+                    lines.push(format!("G4 P{:.3}", f64::from(end_pause_ms) / 1000.0));
+                    laser_on = true;
+                }
                 if laser_on {
                     lines.push("M5".to_string());
                 }
             } else {
                 // Continuous cutting mode
-                lines.push(laser_on_command(use_constant_power, s_value));
+                if start_pause_ms > 0 {
+                    // Stationary pierce dwell requires constant-power M3 on GRBL ($32=1).
+                    lines.push(format!("M3 S{s_value}"));
+                    lines.push(format!("G4 P{:.3}", f64::from(start_pause_ms) / 1000.0));
+                    if !use_constant_power {
+                        lines.push(laser_on_command(false, s_value));
+                    }
+                } else {
+                    lines.push(laser_on_command(use_constant_power, s_value));
+                }
 
                 for pair in emission_polyline.windows(2) {
                     let start = pair[0];
@@ -1579,6 +1606,12 @@ fn generate_segment(
                     lines.push(mapped_motion("G1", end, Some(feed), &suffix, config));
                 }
 
+                if end_pause_ms > 0 {
+                    if !use_constant_power {
+                        lines.push(format!("M3 S{s_value}"));
+                    }
+                    lines.push(format!("G4 P{:.3}", f64::from(end_pause_ms) / 1000.0));
+                }
                 lines.push("M5".to_string());
             }
         }
@@ -6012,5 +6045,56 @@ mod tests {
         assert!(burn_mode_idx < burn_ir_idx);
         assert_eq!(burn_lines[burn_ir_idx - 1], "M5");
         assert!(!burn_lines.iter().any(|l| l == "M3010"));
+    }
+
+    #[test]
+    fn cut_through_pauses_emit_g4_dwell_only_when_nonzero() {
+        // Zero pause emits no G4 lines.
+        let base_seg = PlanSegment::Vector {
+            polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
+            closed: false,
+            power_percent: 80.0,
+            speed_mm_min: 600.0,
+            layer_id: "l1".to_string(),
+            cut_entry_id: "e1".to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: PlanWait::default(),
+        };
+        let base_lines =
+            generate_gcode(&make_plan(vec![base_seg.clone()]), &GcodeConfig::default()).unwrap();
+        assert!(!base_lines.iter().any(|l| l.starts_with("G4 ")));
+
+        // Non-zero start & end pause in dynamic M4 mode switches to M3 for stationary dwell.
+        let mut paused_seg = base_seg.clone();
+        paused_seg.wait_mut().unwrap().start_pause_ms = 250;
+        paused_seg.wait_mut().unwrap().end_pause_ms = 100;
+        let m4_lines = generate_gcode(
+            &make_plan(vec![paused_seg.clone()]),
+            &GcodeConfig::default(),
+        )
+        .unwrap();
+        let g4_start = m4_lines.iter().position(|l| l == "G4 P0.250").unwrap();
+        let g4_end = m4_lines.iter().position(|l| l == "G4 P0.100").unwrap();
+        let g1_idx = m4_lines.iter().position(|l| l.starts_with("G1 ")).unwrap();
+        assert_eq!(m4_lines[g4_start - 1], "M3 S800");
+        assert_eq!(m4_lines[g4_start + 1], "M4 S800");
+        assert!(g4_start < g1_idx && g1_idx < g4_end);
+        assert_eq!(m4_lines[g4_end - 1], "M3 S800");
+        assert_eq!(m4_lines[g4_end + 1], "M5");
+
+        // Constant M3 mode does not emit redundant M3 lines.
+        let m3_config = GcodeConfig {
+            use_constant_power: true,
+            ..GcodeConfig::default()
+        };
+        let m3_lines = generate_gcode(&make_plan(vec![paused_seg]), &m3_config).unwrap();
+        let m3_count = m3_lines.iter().filter(|l| l.starts_with("M3 ")).count();
+        assert_eq!(m3_count, 1, "M3 mode should emit one M3 S800: {m3_lines:?}");
+        assert!(m3_lines.iter().any(|l| l == "G4 P0.250"));
+        assert!(m3_lines.iter().any(|l| l == "G4 P0.100"));
     }
 }

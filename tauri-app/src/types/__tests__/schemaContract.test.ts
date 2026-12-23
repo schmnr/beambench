@@ -161,4 +161,35 @@ describe('schema contract tests', () => {
     });
     expect(settings.offset_fill_grouping_mode).toBe('groups_together');
   });
+
+  it('VectorSettings accepts Cut Quality Pack fields with defaults', () => {
+    const defaults = makeVectorSettings();
+    expect(defaults.overcut_mm).toBe(0);
+    expect(defaults.lead_in_enabled).toBe(false);
+    expect(defaults.lead_in_length_mm).toBe(0);
+    expect(defaults.lead_in_angle_deg).toBe(45);
+    expect(defaults.lead_in_arc).toBe(false);
+    expect(defaults.lead_out_enabled).toBe(false);
+    expect(defaults.lead_out_length_mm).toBe(0);
+    expect(defaults.lead_out_angle_deg).toBe(45);
+    expect(defaults.start_pause_ms).toBe(0);
+    expect(defaults.end_pause_ms).toBe(0);
+
+    const custom: VectorSettings = makeVectorSettings({
+      overcut_mm: 2,
+      lead_in_enabled: true,
+      lead_in_length_mm: 4,
+      lead_in_angle_deg: 60,
+      lead_in_arc: true,
+      lead_out_enabled: true,
+      lead_out_length_mm: 3,
+      lead_out_angle_deg: 30,
+      start_pause_ms: 200,
+      end_pause_ms: 100,
+    });
+    expect(custom.overcut_mm).toBe(2);
+    expect(custom.lead_in_arc).toBe(true);
+    expect(custom.start_pause_ms).toBe(200);
+    expect(custom.end_pause_ms).toBe(100);
+  });
 });

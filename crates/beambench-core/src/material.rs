@@ -175,6 +175,26 @@ pub struct CutSettings {
     pub tab_count: Option<u32>,
     #[serde(default)]
     pub tab_width_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overcut_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_in_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_in_length_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_in_angle_deg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_in_arc: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_out_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_out_length_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_out_angle_deg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_pause_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_pause_ms: Option<u32>,
 }
 
 #[cfg(test)]
@@ -339,6 +359,16 @@ mod tests {
             perforation_off_ms: Some(10.0),
             tab_count: Some(4),
             tab_width_mm: Some(5.0),
+            overcut_mm: Some(1.5),
+            lead_in_enabled: Some(true),
+            lead_in_length_mm: Some(3.0),
+            lead_in_angle_deg: Some(45.0),
+            lead_in_arc: Some(true),
+            lead_out_enabled: Some(true),
+            lead_out_length_mm: Some(2.0),
+            lead_out_angle_deg: Some(30.0),
+            start_pause_ms: Some(150),
+            end_pause_ms: Some(50),
         };
         let json = serde_json::to_string(&settings).unwrap();
         let restored: CutSettings = serde_json::from_str(&json).unwrap();

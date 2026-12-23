@@ -3348,7 +3348,7 @@ fn build_plan_inner(
                         before_s,
                         after_s,
                         round,
-                        pass: 0,
+                        ..Default::default()
                     },
                 });
             }
@@ -4418,6 +4418,11 @@ fn build_plan_inner(
                 } else {
                     // Standard vector processing for Line, Cut, Score, etc.
                     let vector_settings = layer.primary_entry().vector_settings.as_ref();
+                    if let Some(settings) = vector_settings {
+                        crate::cut_quality::validate_cut_quality(settings)?;
+                    }
+                    let cut_quality = vector_settings
+                        .map(crate::cut_quality::CutQualityConfig::from_vector_settings);
                     let passes = vector_settings.map(|s| s.passes).unwrap_or(1);
 
                     for pass_idx in 0..passes {
@@ -4468,6 +4473,23 @@ fn build_plan_inner(
                         let current_pos =
                             tail_position(&all_segments, resolved_start_pos(optimization));
                         let ordered = apply_start_point_pass(ordered, optimization, current_pos);
+
+                        let hole_parity: HashMap<(String, usize), bool> = if cut_quality
+                            .is_some_and(|c| c.has_active_lead_in() || c.has_active_lead_out())
+                        {
+                            let poly_refs: Vec<&Polyline> =
+                                ordered.iter().map(|t| &t.inner).collect();
+                            let flags = crate::cut_quality::compute_hole_parity(&poly_refs);
+                            ordered
+                                .iter()
+                                .zip(flags)
+                                .map(|(t, is_hole)| {
+                                    ((t.object_id.clone(), t.subpath_index), is_hole)
+                                })
+                                .collect()
+                        } else {
+                            HashMap::new()
+                        };
 
                         let speed_mm_min = layer.primary_entry().speed_mm_min;
                         let perf_enabled = vector_settings.is_some_and(|s| s.perforation_enabled);
@@ -4556,6 +4578,64 @@ fn build_plan_inner(
                                 all_segments.drain(pre_vector_count..).collect();
                             apply_tabs(&mut layer_segments, tab_count, tab_width);
                             all_segments.extend(layer_segments);
+                        }
+
+                        // 5g. Apply Cut Quality Pack geometry (Overcut on final pass,
+                        // Lead-In / Lead-Out on closed vector loops) and pierce pauses.
+                        let is_final_pass = pass_idx + 1 == passes;
+                        if let Some(cq) = cut_quality
+                            && cq.has_geometry_effect(is_final_pass)
+                        {
+                            let warn_outside_bed =
+                                (project.start_from != StartFromMode::AbsoluteCoords).then_some((
+                                    project.workspace.bed_width_mm,
+                                    project.workspace.bed_height_mm,
+                                ));
+                            for seg in &mut all_segments[pre_vector_count..] {
+                                if let PlanSegment::Vector {
+                                    polyline,
+                                    closed,
+                                    source_object_id,
+                                    source_subpath_index,
+                                    ..
+                                } = seg
+                                    && *closed
+                                {
+                                    let is_hole = source_object_id
+                                        .as_ref()
+                                        .zip(*source_subpath_index)
+                                        .and_then(|(oid, sp)| {
+                                            hole_parity.get(&(oid.clone(), sp)).copied()
+                                        })
+                                        .unwrap_or(false);
+                                    let label = source_object_id.as_deref().unwrap_or("contour");
+                                    if let Some(expanded) =
+                                        crate::cut_quality::apply_cut_quality_to_contour(
+                                            polyline,
+                                            is_hole,
+                                            &cq,
+                                            is_final_pass,
+                                            warn_outside_bed,
+                                            &mut warnings,
+                                            label,
+                                        )
+                                    {
+                                        *polyline = expanded;
+                                        *closed = false;
+                                    }
+                                }
+                            }
+                        }
+
+                        if let Some(cq) = cut_quality
+                            && (cq.start_pause_ms > 0 || cq.end_pause_ms > 0)
+                        {
+                            for seg in &mut all_segments[pre_vector_count..] {
+                                if let PlanSegment::Vector { wait, .. } = seg {
+                                    wait.start_pause_ms = cq.start_pause_ms;
+                                    wait.end_pause_ms = cq.end_pause_ms;
+                                }
+                            }
                         }
 
                         if pass_idx > 0
@@ -12643,8 +12723,7 @@ mod tests {
         let wait = crate::PlanWait {
             before_s: 2.0,
             after_s: 3.0,
-            round: 0,
-            pass: 0,
+            ..Default::default()
         };
         let marks = || dwc_test_segment(0.0);
         // A fill row that dot width correction emptied.

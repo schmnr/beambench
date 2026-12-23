@@ -30,6 +30,15 @@
   (`ruida_rotary_test_turn`), automatic `Current Position` locking during
   active rotary mode, and a Ruida Rotary panel in Device Settings with a
   power-cycle and `Esc`-homing checklist.
+- Added the controller-agnostic **Cut Quality Pack** for Line/Vector sub-layers:
+  **Overcut** (`0–10 mm`) extending closed loops past the start seam on the
+  final pass, **Lead-In / Lead-Out** (`0–50 mm`, `5–180°`, straight line or
+  tangential arc) with automatic outer-contour vs. inner-hole scrap-side
+  selection and fail-closed bed-bounds validation, **Cut Through** start/end
+  pierce pauses (`0–5000 ms`) compiled into Ruida `0xC6 0x12`/`0xC6 0x13`
+  laser delays and GRBL `G4 P<secs>` dwells, inline `Min Power ≤ Max Power`
+  clamping with a Start Speed tooltip on DSP layers, and `min_power` forwarding
+  on TopWisdom (`.out`) and Trocen (`.ud5`) offline exports.
 - Rotary: artwork that wraps exactly once around the object is no longer refused
   as too large when you Frame or Start.
 

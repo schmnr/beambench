@@ -97,6 +97,39 @@ fn default_tab_width_mm() -> f64 {
     3.0
 }
 
+/// Largest closed-loop overcut extension past the start seam, in millimetres.
+pub const OVERCUT_MAX_MM: f64 = 10.0;
+/// Largest lead-in or lead-out length, in millimetres.
+pub const LEAD_LENGTH_MAX_MM: f64 = 50.0;
+/// Smallest lead-in or lead-out approach angle, in degrees.
+pub const LEAD_ANGLE_MIN_DEG: f64 = 5.0;
+/// Largest lead-in or lead-out approach angle, in degrees.
+pub const LEAD_ANGLE_MAX_DEG: f64 = 180.0;
+/// Default lead-in / lead-out approach angle, in degrees.
+pub const DEFAULT_LEAD_ANGLE_DEG: f64 = 45.0;
+/// Largest cut-through start or end pause duration, in milliseconds.
+pub const CUT_PAUSE_MAX_MS: u32 = 5_000;
+
+fn default_lead_angle_deg() -> f64 {
+    DEFAULT_LEAD_ANGLE_DEG
+}
+
+fn is_zero_f64(value: &f64) -> bool {
+    *value == 0.0
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
+fn is_default_lead_angle_deg(value: &f64) -> bool {
+    *value == DEFAULT_LEAD_ANGLE_DEG
+}
+
 fn default_one() -> u32 {
     1
 }
@@ -413,6 +446,92 @@ pub struct VectorSettings {
     pub offset_outward: bool,
     #[serde(default)]
     pub offset_fill_grouping_mode: OffsetFillGroupingMode,
+    /// Extends closed vector loops past the start seam on the final pass (mm).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub overcut_mm: f64,
+    /// Prepend a scrap-side lead-in segment before closed vector loops.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub lead_in_enabled: bool,
+    /// Lead-in segment length, in millimetres.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub lead_in_length_mm: f64,
+    /// Lead-in approach angle relative to the contour tangent, in degrees.
+    #[serde(
+        default = "default_lead_angle_deg",
+        skip_serializing_if = "is_default_lead_angle_deg"
+    )]
+    pub lead_in_angle_deg: f64,
+    /// Use a smooth tangential circular arc instead of a straight line for lead-in/out.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub lead_in_arc: bool,
+    /// Append a scrap-side lead-out segment after closed vector loops.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub lead_out_enabled: bool,
+    /// Lead-out segment length, in millimetres.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub lead_out_length_mm: f64,
+    /// Lead-out exit angle relative to the contour tangent, in degrees.
+    #[serde(
+        default = "default_lead_angle_deg",
+        skip_serializing_if = "is_default_lead_angle_deg"
+    )]
+    pub lead_out_angle_deg: f64,
+    /// Cut-through start pierce dwell before motion begins, in milliseconds.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub start_pause_ms: u32,
+    /// Cut-through end dwell before turning the beam off, in milliseconds.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub end_pause_ms: u32,
+}
+
+impl VectorSettings {
+    /// Validate cut-quality settings against their allowed numeric ranges.
+    pub fn validate_cut_quality(&self) -> Result<(), String> {
+        if !self.overcut_mm.is_finite() || !(0.0..=OVERCUT_MAX_MM).contains(&self.overcut_mm) {
+            return Err(format!(
+                "Overcut must be between 0 and {OVERCUT_MAX_MM} mm."
+            ));
+        }
+        if !self.lead_in_length_mm.is_finite()
+            || !(0.0..=LEAD_LENGTH_MAX_MM).contains(&self.lead_in_length_mm)
+        {
+            return Err(format!(
+                "Lead-in length must be between 0 and {LEAD_LENGTH_MAX_MM} mm."
+            ));
+        }
+        if !self.lead_in_angle_deg.is_finite()
+            || !(LEAD_ANGLE_MIN_DEG..=LEAD_ANGLE_MAX_DEG).contains(&self.lead_in_angle_deg)
+        {
+            return Err(format!(
+                "Lead-in angle must be between {LEAD_ANGLE_MIN_DEG} and {LEAD_ANGLE_MAX_DEG} degrees."
+            ));
+        }
+        if !self.lead_out_length_mm.is_finite()
+            || !(0.0..=LEAD_LENGTH_MAX_MM).contains(&self.lead_out_length_mm)
+        {
+            return Err(format!(
+                "Lead-out length must be between 0 and {LEAD_LENGTH_MAX_MM} mm."
+            ));
+        }
+        if !self.lead_out_angle_deg.is_finite()
+            || !(LEAD_ANGLE_MIN_DEG..=LEAD_ANGLE_MAX_DEG).contains(&self.lead_out_angle_deg)
+        {
+            return Err(format!(
+                "Lead-out angle must be between {LEAD_ANGLE_MIN_DEG} and {LEAD_ANGLE_MAX_DEG} degrees."
+            ));
+        }
+        if self.start_pause_ms > CUT_PAUSE_MAX_MS {
+            return Err(format!(
+                "Start pause must be between 0 and {CUT_PAUSE_MAX_MS} ms."
+            ));
+        }
+        if self.end_pause_ms > CUT_PAUSE_MAX_MS {
+            return Err(format!(
+                "End pause must be between 0 and {CUT_PAUSE_MAX_MS} ms."
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -438,6 +557,16 @@ impl Default for VectorSettings {
             offset_overlap_mm: 0.0,
             offset_outward: false,
             offset_fill_grouping_mode: OffsetFillGroupingMode::AllShapesAtOnce,
+            overcut_mm: 0.0,
+            lead_in_enabled: false,
+            lead_in_length_mm: 0.0,
+            lead_in_angle_deg: DEFAULT_LEAD_ANGLE_DEG,
+            lead_in_arc: false,
+            lead_out_enabled: false,
+            lead_out_length_mm: 0.0,
+            lead_out_angle_deg: DEFAULT_LEAD_ANGLE_DEG,
+            start_pause_ms: 0,
+            end_pause_ms: 0,
         }
     }
 }
@@ -1585,5 +1714,137 @@ mod tests {
         let cleared: CutEntryPatch = serde_json::from_str(r#"{"gcode_source_id":null}"#).unwrap();
         assert!(patched.apply_patch(&cleared));
         assert_eq!(patched.gcode_source_id, None);
+    }
+
+    #[test]
+    fn vector_settings_cut_quality_defaults_are_omitted_and_backward_compatible() {
+        let defaults = VectorSettings::default();
+        assert_eq!(defaults.overcut_mm, 0.0);
+        assert!(!defaults.lead_in_enabled);
+        assert_eq!(defaults.lead_in_length_mm, 0.0);
+        assert_eq!(defaults.lead_in_angle_deg, 45.0);
+        assert!(!defaults.lead_in_arc);
+        assert!(!defaults.lead_out_enabled);
+        assert_eq!(defaults.lead_out_length_mm, 0.0);
+        assert_eq!(defaults.lead_out_angle_deg, 45.0);
+        assert_eq!(defaults.start_pause_ms, 0);
+        assert_eq!(defaults.end_pause_ms, 0);
+        assert!(defaults.validate_cut_quality().is_ok());
+
+        let json = serde_json::to_value(&defaults).unwrap();
+        for key in [
+            "overcut_mm",
+            "lead_in_enabled",
+            "lead_in_length_mm",
+            "lead_in_angle_deg",
+            "lead_in_arc",
+            "lead_out_enabled",
+            "lead_out_length_mm",
+            "lead_out_angle_deg",
+            "start_pause_ms",
+            "end_pause_ms",
+        ] {
+            assert!(
+                json.get(key).is_none(),
+                "{key} should be omitted at default"
+            );
+        }
+
+        // Legacy JSON saved before Cut Quality Pack reloads with canonical defaults.
+        let loaded: VectorSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(loaded, defaults);
+    }
+
+    #[test]
+    fn vector_settings_cut_quality_roundtrips_through_entry_patch_and_template() {
+        let mut entry = CutEntry::defaults_for(OperationType::Line);
+        let custom = VectorSettings {
+            overcut_mm: 1.75,
+            lead_in_enabled: true,
+            lead_in_length_mm: 4.5,
+            lead_in_angle_deg: 60.0,
+            lead_in_arc: true,
+            lead_out_enabled: true,
+            lead_out_length_mm: 3.0,
+            lead_out_angle_deg: 30.0,
+            start_pause_ms: 250,
+            end_pause_ms: 100,
+            ..VectorSettings::default()
+        };
+        assert!(custom.validate_cut_quality().is_ok());
+
+        let patch = CutEntryPatch {
+            vector_settings: Some(Some(custom.clone())),
+            ..Default::default()
+        };
+        assert!(entry.apply_patch(&patch));
+        assert_eq!(entry.vector_settings.as_ref(), Some(&custom));
+
+        let copied = CutEntryTemplate::from_entry(&entry).into_entry();
+        assert_eq!(copied.vector_settings.as_ref(), Some(&custom));
+
+        let serialized = serde_json::to_string(&entry).unwrap();
+        let restored: CutEntry = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(restored.vector_settings.as_ref(), Some(&custom));
+    }
+
+    #[test]
+    fn vector_settings_cut_quality_validation_enforces_ranges() {
+        let bad_cases = [
+            VectorSettings {
+                overcut_mm: -0.1,
+                ..Default::default()
+            },
+            VectorSettings {
+                overcut_mm: 10.1,
+                ..Default::default()
+            },
+            VectorSettings {
+                overcut_mm: f64::NAN,
+                ..Default::default()
+            },
+            VectorSettings {
+                lead_in_length_mm: -1.0,
+                ..Default::default()
+            },
+            VectorSettings {
+                lead_in_length_mm: 50.1,
+                ..Default::default()
+            },
+            VectorSettings {
+                lead_in_angle_deg: 4.9,
+                ..Default::default()
+            },
+            VectorSettings {
+                lead_in_angle_deg: 180.1,
+                ..Default::default()
+            },
+            VectorSettings {
+                lead_out_length_mm: 50.1,
+                ..Default::default()
+            },
+            VectorSettings {
+                lead_out_angle_deg: 4.0,
+                ..Default::default()
+            },
+            VectorSettings {
+                lead_out_angle_deg: 181.0,
+                ..Default::default()
+            },
+            VectorSettings {
+                start_pause_ms: 5001,
+                ..Default::default()
+            },
+            VectorSettings {
+                end_pause_ms: 5001,
+                ..Default::default()
+            },
+        ];
+        for bad in bad_cases {
+            assert!(
+                bad.validate_cut_quality().is_err(),
+                "expected invalid: {bad:?}"
+            );
+        }
     }
 }

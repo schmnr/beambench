@@ -2369,8 +2369,7 @@ mod tests {
             *segment.wait_mut().unwrap() = crate::PlanWait {
                 before_s,
                 after_s,
-                round: 0,
-                pass: 0,
+                ..Default::default()
             };
             segment
         };

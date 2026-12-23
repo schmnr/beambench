@@ -124,6 +124,9 @@ pub struct OfflineMachineFileExportResult {
 pub struct OfflineExportMetadata {
     /// Cut entry IDs with air assist enabled.
     pub air_assist_cut_entry_ids: HashSet<String>,
+    /// Optional positive minimum corner power override per cut entry (0..=100%).
+    /// Absent (or 0.0 in project) preserves constant min=max power.
+    pub min_power_cut_entry_ids: HashMap<String, f64>,
     /// Layer ID -> RGB `[r, g, b]` color from `layer.color_tag`.
     pub layer_colors_rgb: HashMap<String, [u8; 3]>,
     /// Cut entry IDs that specify a non-zero Z offset (in mm).
@@ -157,6 +160,11 @@ impl OfflineExportMetadata {
                 let entry_id = entry.id.to_string();
                 if entry.air_assist {
                     metadata.air_assist_cut_entry_ids.insert(entry_id.clone());
+                }
+                if entry.power_min_percent.is_finite() && entry.power_min_percent > 0.0 {
+                    metadata
+                        .min_power_cut_entry_ids
+                        .insert(entry_id.clone(), entry.power_min_percent);
                 }
                 if entry.z_offset_mm.is_finite() && entry.z_offset_mm.abs() > 1e-9 {
                     metadata
@@ -210,8 +218,10 @@ pub(crate) struct OfflinePart {
     pub speed_um_s: i64,
     /// Speed in mm/min (for HPGL `VS` pen velocity calculation).
     pub speed_mm_min: f64,
-    /// Normalized power in `0.0..=1.0`.
+    /// Normalized max power in `0.0..=1.0`.
     pub power: f64,
+    /// Normalized min (corner) power in `0.0..=1.0`. Defaults to `power`.
+    pub min_power: f64,
     pub air: bool,
     pub two_way: bool,
     pub color_rgb: [u8; 3],
@@ -515,6 +525,7 @@ pub(crate) fn extract_offline_parts(
                            speed_um_s: i64,
                            speed_mm_min: f64,
                            power: f64,
+                           min_power: f64,
                            air: bool,
                            two_way: bool,
                            color_rgb: [u8; 3],
@@ -529,6 +540,7 @@ pub(crate) fn extract_offline_parts(
                 && last.work == work
                 && last.speed_um_s == speed_um_s
                 && (last.power - power).abs() < 1e-6
+                && (last.min_power - min_power).abs() < 1e-6
                 && last.air == air
                 && last.two_way == two_way
         });
@@ -547,6 +559,7 @@ pub(crate) fn extract_offline_parts(
                 speed_um_s,
                 speed_mm_min,
                 power,
+                min_power,
                 air,
                 two_way,
                 color_rgb,
@@ -612,6 +625,24 @@ pub(crate) fn extract_offline_parts(
                 };
                 let air = metadata.air_assist_cut_entry_ids.contains(cut_entry_id);
                 let color_rgb = metadata.layer_color_rgb(layer_id);
+                let max_power = (*power_percent / 100.0).clamp(0.0, 1.0);
+                let min_power = match metadata.min_power_cut_entry_ids.get(cut_entry_id).copied() {
+                    Some(raw_min) => {
+                        if !raw_min.is_finite() || !(0.0..=100.0).contains(&raw_min) {
+                            return Err(ServiceError::invalid_state(
+                                "Offline export failed: minimum power must be finite and within 0..=100%",
+                            ));
+                        }
+                        if raw_min > *power_percent + 1e-6 {
+                            return Err(ServiceError::invalid_state(format!(
+                                "{format_name} offline export refused: minimum power ({raw_min:.1}%) exceeds maximum power ({:.1}%).",
+                                *power_percent
+                            )));
+                        }
+                        (raw_min / 100.0).clamp(0.0, max_power)
+                    }
+                    None => max_power,
+                };
                 push_part_moves(
                     &mut parts,
                     layer_id,
@@ -619,7 +650,8 @@ pub(crate) fn extract_offline_parts(
                     OfflineWork::Cut,
                     speed_um_s,
                     *speed_mm_min,
-                    (*power_percent / 100.0).clamp(0.0, 1.0),
+                    max_power,
+                    min_power,
                     air,
                     false,
                     color_rgb,
@@ -652,6 +684,7 @@ pub(crate) fn extract_offline_parts(
                 for (idx, &pt) in path.iter().enumerate() {
                     moves.push((mm_to_um_i64(pt.x)?, mm_to_um_i64(pt.y)?, idx > 0));
                 }
+                let frame_power = (*power_percent / 100.0).clamp(0.0, 1.0);
                 push_part_moves(
                     &mut parts,
                     "__frame__",
@@ -659,7 +692,8 @@ pub(crate) fn extract_offline_parts(
                     OfflineWork::Cut,
                     speed_um_s,
                     *speed_mm_min,
-                    (*power_percent / 100.0).clamp(0.0, 1.0),
+                    frame_power,
+                    frame_power,
                     false,
                     false,
                     [0, 0, 0],
@@ -807,6 +841,7 @@ pub(crate) fn extract_offline_parts(
 
                 let air = metadata.air_assist_cut_entry_ids.contains(cut_entry_id);
                 let color_rgb = metadata.layer_color_rgb(layer_id);
+                let raster_power = (*power_max_percent / 100.0).clamp(0.0, 1.0);
                 push_part_moves(
                     &mut parts,
                     layer_id,
@@ -814,7 +849,8 @@ pub(crate) fn extract_offline_parts(
                     work,
                     speed_um_s,
                     *speed_mm_min,
-                    (*power_max_percent / 100.0).clamp(0.0, 1.0),
+                    raster_power,
+                    raster_power,
                     air,
                     two_way,
                     color_rgb,
@@ -910,12 +946,13 @@ fn write_topwisdom_layer(o: &mut WireOut, part: &OfflinePart, zero: (i64, i64)) 
     } else {
         TOPWISDOM_IDLE_SPEED_UM_S
     }));
-    let pw = encode_power14(part.power);
-    // Constant min/max power across corners and straight segments
-    o.c(&[0xC0, 1]).c(&pw).c(&[0xC0, 2]).c(&pw);
+    let min_pw = encode_power14(part.min_power);
+    let max_pw = encode_power14(part.power);
+    // Smallest (corner) power on 0xC0 0x01 and largest power on 0xC0 0x02.
+    o.c(&[0xC0, 1]).c(&min_pw).c(&[0xC0, 2]).c(&max_pw);
     o.c(&[0xC0, 8, 0, 0]).c(&[0xC0, 3, 0, 0]);
     for code in 0x15..=0x18 {
-        o.c(&[0xC0, code]).c(&pw);
+        o.c(&[0xC0, code]).c(&max_pw);
     }
     o.c(&[0xC0, 4, u8::from(part.air), 0]);
     for code in [5, 6, 9] {
@@ -1062,11 +1099,12 @@ fn write_trocen_layer(o: &mut WireOut, part: &OfflinePart, rel_moves: &Moves, la
         .c(&encode_num35(part.speed_um_s))
         .c(&[0xC8, 3])
         .c(&encode_num35(0));
-    let pw = encode_power14(part.power);
+    let min_pw = encode_power14(part.min_power);
+    let max_pw = encode_power14(part.power);
     o.c(&[0xC9, 1])
-        .c(&pw)
+        .c(&min_pw)
         .c(&[0xC9, 2])
-        .c(&pw)
+        .c(&max_pw)
         .c(&[0xCD, 0, 0, 0]);
     o.c(&[0xCC, 0x12])
         .c(&encode_num35(0))
@@ -1144,7 +1182,8 @@ fn render_trocen_preview(
 
 fn write_trocen_display_layer(o: &mut WireOut, part: &OfflinePart, layer_index: u8) {
     let two = |v: i64| [((v >> 7) as u8) & 0x7F, (v as u8) & 0x7F];
-    let pw = two((part.power.clamp(0.0, 1.0) * 1000.0).round() as i64);
+    let max_pw = two((part.power.clamp(0.0, 1.0) * 1000.0).round() as i64);
+    let min_pw = two((part.min_power.clamp(0.0, 1.0) * 1000.0).round() as i64);
     let rows = part.work != OfflineWork::Cut;
     o.c(&[0xDD, 0, 0, layer_index])
         .c(&[0xDD, 7, u8::from(rows)])
@@ -1155,9 +1194,9 @@ fn write_trocen_display_layer(o: &mut WireOut, part: &OfflinePart, layer_index: 
         .c(&two(speed_tenths))
         .c(&[0xDD, 0x18, ((speed_tenths >> 14) as u8) & 0x7F]);
     o.c(&[0xDD, 3])
-        .c(&pw)
+        .c(&max_pw)
         .c(&[0xDD, 4])
-        .c(&pw)
+        .c(&min_pw)
         .c(&[0xDD, 5, 0, 0])
         .c(&[0xDD, 6, 0, 0]);
     let secondary_tubes: &[u8] = if rows {
@@ -2060,5 +2099,89 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn offline_dsp_exporters_forward_min_power_and_reject_min_above_max() {
+        let profile = MachineProfile {
+            bed_width_mm: 400.0,
+            bed_height_mm: 400.0,
+            ..MachineProfile::default()
+        };
+        let plan = plan_with_segments(vec![PlanSegment::Vector {
+            polyline: vec![
+                Point2D::new(10.0, 10.0),
+                Point2D::new(40.0, 10.0),
+                Point2D::new(40.0, 30.0),
+                Point2D::new(10.0, 30.0),
+            ],
+            closed: true,
+            power_percent: 80.0,
+            speed_mm_min: 1200.0,
+            layer_id: "l1".to_string(),
+            cut_entry_id: "e1".to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        }]);
+
+        let mut meta = OfflineExportMetadata::default();
+        meta.min_power_cut_entry_ids.insert("e1".to_string(), 20.0);
+
+        let expected_min = encode_power14(0.20);
+        let expected_max = encode_power14(0.80);
+
+        let tw = compile_offline_machine_file_with_metadata(
+            &plan,
+            &profile,
+            OfflineMachineFileFormat::TopwisdomOut,
+            &meta,
+        )
+        .unwrap();
+        let tw_plain: Vec<u8> = tw.bytes.iter().map(|&b| b ^ TOPWISDOM_KEY).collect();
+        let mut tw_seq = vec![0xC0, 1];
+        tw_seq.extend_from_slice(&expected_min);
+        tw_seq.extend_from_slice(&[0xC0, 2]);
+        tw_seq.extend_from_slice(&expected_max);
+        assert!(
+            tw_plain
+                .windows(tw_seq.len())
+                .any(|w| w == tw_seq.as_slice())
+        );
+
+        let tr = compile_offline_machine_file_with_metadata(
+            &plan,
+            &profile,
+            OfflineMachineFileFormat::TrocenUd5,
+            &meta,
+        )
+        .unwrap();
+        let tr_plain: Vec<u8> = tr.bytes.iter().map(|&b| b ^ TROCEN_KEY).collect();
+        let mut tr_seq = vec![0xC9, 1];
+        tr_seq.extend_from_slice(&expected_min);
+        tr_seq.extend_from_slice(&[0xC9, 2]);
+        tr_seq.extend_from_slice(&expected_max);
+        assert!(
+            tr_plain
+                .windows(tr_seq.len())
+                .any(|w| w == tr_seq.as_slice())
+        );
+
+        // Min power > max power fails closed.
+        let mut bad_meta = OfflineExportMetadata::default();
+        bad_meta
+            .min_power_cut_entry_ids
+            .insert("e1".to_string(), 90.0);
+        let err = compile_offline_machine_file_with_metadata(
+            &plan,
+            &profile,
+            OfflineMachineFileFormat::TrocenUd5,
+            &bad_meta,
+        )
+        .unwrap_err();
+        assert!(err.message.contains("minimum power"), "{}", err.message);
     }
 }

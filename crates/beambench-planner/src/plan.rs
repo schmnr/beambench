@@ -175,6 +175,12 @@ pub struct PlanWait {
     /// gantry `z_step_per_pass_mm` focus stepping between passes.
     #[serde(default, skip_serializing_if = "is_first_round")]
     pub pass: u32,
+    /// Cut-through start pierce dwell before vector motion starts, in ms.
+    #[serde(default, skip_serializing_if = "is_first_round")]
+    pub start_pause_ms: u32,
+    /// Cut-through end dwell before turning the beam off at vector end, in ms.
+    #[serde(default, skip_serializing_if = "is_first_round")]
+    pub end_pause_ms: u32,
 }
 
 fn is_first_round(round: &u32) -> bool {
@@ -183,11 +189,18 @@ fn is_first_round(round: &u32) -> bool {
 
 impl PlanWait {
     pub fn is_none(&self) -> bool {
-        self.before_s == 0.0 && self.after_s == 0.0 && self.round == 0 && self.pass == 0
+        self.before_s == 0.0
+            && self.after_s == 0.0
+            && self.round == 0
+            && self.pass == 0
+            && self.start_pause_ms == 0
+            && self.end_pause_ms == 0
     }
 
     pub fn total_secs(&self) -> f64 {
-        self.before_s + self.after_s
+        self.before_s
+            + self.after_s
+            + (f64::from(self.start_pause_ms) + f64::from(self.end_pause_ms)) / 1000.0
     }
 }
 

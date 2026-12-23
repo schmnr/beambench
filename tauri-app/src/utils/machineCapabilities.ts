@@ -89,6 +89,7 @@ export function machineCapabilities(
     overscan: !galvo,
     rasterRamp: !galvo && driver !== 'lihuiyu' && firmware !== 'lihuiyu',
     perforation: !galvo,
+    cutThrough: !galvo && !lihuiyu && !xtoolV2,
     grayscale: !galvo || bsl || jcz,
     depthMap: galvo || (grbl && driver != null && driver !== 'laser_pecker'),
     zOffset: bsl || (!galvo && profile?.supports_z_moves === true),

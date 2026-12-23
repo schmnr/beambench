@@ -74,11 +74,13 @@ pub use import_pdf::{
     parse_pdf_artwork, parse_pdf_painted_paths, parse_pdf_paths,
 };
 pub use layer::{
-    CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate, DEPTH_LAYERS_MAX, DepthCleanup,
-    FOCUS_STEP_MAX_MM, FOCUS_STEP_TOTAL_MAX_MM, GLOBAL_PASSES_MAX, Layer, LayerBatchToggle,
-    LayerId, LayerPatch, LayerPowerMode, OperationType, PatternLayoutTag, RasterSettings,
-    VectorSettings, focus_drop_mm, validate_focus_step, validate_focus_total,
-    validate_focus_travel, validate_global_passes, validate_round_angle_step,
+    CUT_PAUSE_MAX_MS, CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate,
+    DEFAULT_LEAD_ANGLE_DEG, DEPTH_LAYERS_MAX, DepthCleanup, FOCUS_STEP_MAX_MM,
+    FOCUS_STEP_TOTAL_MAX_MM, GLOBAL_PASSES_MAX, LEAD_ANGLE_MAX_DEG, LEAD_ANGLE_MIN_DEG,
+    LEAD_LENGTH_MAX_MM, Layer, LayerBatchToggle, LayerId, LayerPatch, LayerPowerMode,
+    OVERCUT_MAX_MM, OperationType, PatternLayoutTag, RasterSettings, VectorSettings, focus_drop_mm,
+    validate_focus_step, validate_focus_total, validate_focus_travel, validate_global_passes,
+    validate_round_angle_step,
 };
 pub use machine_profile::{
     GcodeLaserSource, GcodeSourceKind, GrblJogMode, MachineConnectionPreference, MachineProfile,

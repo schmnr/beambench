@@ -7,10 +7,11 @@ import { formatGcodeSourceLabel, isMultiSourceGcodeProfile, resolveEntryGcodeSou
 import { useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { PerforationFields } from './PerforationFields';
+import { CutQualityFields, OvercutField } from './CutQualityFields';
 import { FillAngles } from './FillAngles';
 import { DepthMapFields } from './DepthMapFields';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2, Wind } from '../../icons';
+import { ArrowDown, ArrowUp, Info, Plus, RotateCcw, Trash2, Wind } from '../../icons';
 import { usePanelHost } from '../../panels';
 import { useProjectStore } from '../../stores/projectStore';
 import { machineCapabilities } from '../../utils/machineCapabilities';
@@ -750,7 +751,14 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   <CommitRangeInput
                     label={t('panels.sub_layer_stack.power_percent')}
                     value={entry.power_percent}
-                    onCommit={(power_percent) => updateCutEntry(layer.id, entry.id, { power_percent })}
+                    onCommit={(power_percent) =>
+                      updateCutEntry(layer.id, entry.id, {
+                        power_percent,
+                        ...(showMinPower && entry.power_min_percent > power_percent
+                          ? { power_min_percent: power_percent }
+                          : {}),
+                      })
+                    }
                     min={0}
                     max={100}
                     step={features.powerStep(entry.galvo)}
@@ -790,16 +798,33 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   </div>
                 )}
                 {showMinPower && (
-                  <div data-cut-control="advanced">
-                    <NumberInput commit="blur"
-                      label={t('panels.sub_layer_stack.min_power_percent')}
-                      value={entry.power_min_percent}
-                      onChange={(power_min_percent) => void updateCutEntry(layer.id, entry.id, { power_min_percent })}
-                      min={0}
-                      max={100}
-                      step={1}
-                      inputWidthClassName={CORE_FIELD_WIDTH}
-                    />
+                  <div data-cut-control="advanced" className="flex items-center gap-1.5">
+                    <div className="min-w-0 flex-1">
+                      <NumberInput commit="blur"
+                        label={t('panels.sub_layer_stack.min_power_percent')}
+                        value={Math.min(entry.power_min_percent, entry.power_percent)}
+                        onChange={(power_min_percent) =>
+                          void updateCutEntry(layer.id, entry.id, {
+                            power_min_percent: Math.max(0, Math.min(power_min_percent, entry.power_percent)),
+                          })
+                        }
+                        min={0}
+                        max={entry.power_percent}
+                        step={1}
+                        inputWidthClassName={CORE_FIELD_WIDTH}
+                        testId={`sub-layer-min-power-${entry.id}`}
+                      />
+                    </div>
+                    <Tooltip label={t('panels.sub_layer_stack.min_power_start_speed_tooltip')}>
+                      <button
+                        type="button"
+                        aria-label={t('panels.sub_layer_stack.min_power_start_speed_tooltip')}
+                        data-testid={`sub-layer-min-power-tooltip-${entry.id}`}
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-bb-control text-bb-text-dim transition-colors hover:text-bb-text"
+                      >
+                        <Info size={14} aria-hidden />
+                      </button>
+                    </Tooltip>
                   </div>
                 )}
                 {!isDepthMap && (
@@ -1187,6 +1212,23 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       step={lengthStep(displayUnit, 0.01, 0.001)}
                       inputWidthClassName={CORE_FIELD_WIDTH}
                     />
+                    {isLineSurface && (
+                      <>
+                        <OvercutField
+                          settings={entry.vector_settings ?? defaultVectorSettings()}
+                          displayUnit={displayUnit}
+                          fieldWidthClassName={CORE_FIELD_WIDTH}
+                          onChange={(vector_settings) => void updateCutEntry(layer.id, entry.id, { vector_settings })}
+                        />
+                        <CutQualityFields
+                          settings={entry.vector_settings ?? defaultVectorSettings()}
+                          displayUnit={displayUnit}
+                          showCutThrough={features.cutThrough}
+                          fieldWidthClassName={CORE_FIELD_WIDTH}
+                          onChange={(vector_settings) => void updateCutEntry(layer.id, entry.id, { vector_settings })}
+                        />
+                      </>
+                    )}
                     {entry.operation === OPERATION_OFFSET_FILL && (
                       <>
                         <NumberInput commit="blur"

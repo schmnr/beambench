@@ -2,6 +2,7 @@
 //! Generates optimized laser paths from design objects.
 
 pub mod builder;
+pub mod cut_quality;
 pub mod cylinder;
 pub mod depth;
 pub mod error;
