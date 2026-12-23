@@ -5,6 +5,13 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+test-center = ["beambench-xtool/test-center"]
+
+[[example]]
+name = "virtual_matrix"
+required-features = ["test-center"]
+
 [dependencies]
 beambench-camera = { path = "../beambench-camera" }
 beambench-aliencell = { path = "../beambench-aliencell" }
@@ -68,4 +75,5 @@ libloading = "0.8"
 winreg = "0.55"
 
 [dev-dependencies]
+beambench-xtool = { path = "../beambench-xtool", features = ["test-center"] }
 beambench-camera = { path = "../beambench-camera", features = ["test-render"] }

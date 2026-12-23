@@ -23,6 +23,11 @@ impl BslJobGroup {
     fn into_sdk_calls(self, remaining: &mut usize) -> ServiceResult<BslJobGroup<ListCall>> {
         use BslJobStep::*;
         use ListCall::*;
+        if self.calibration.is_none() {
+            return Err(ServiceError::invalid_state(
+                "Uncalibrated virtual lists cannot be staged.",
+            ));
+        }
         charge_commands(remaining, self.operations.len())?;
         let mut calls = Vec::with_capacity(self.operations.len());
         for step in self.operations {

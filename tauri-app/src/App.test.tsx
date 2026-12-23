@@ -31,13 +31,15 @@ import * as jobSound from './utils/jobSound';
 import { QualityTestShell } from './components/dialogs/QualityTestShell';
 import { qualityTestService } from './services/qualityTestService';
 import { useAutoStartStore } from './stores/autoStartStore';
+import { useMacroStore } from './stores/macroStore';
+import { virtualMachineService } from './services/virtualMachineService';
 import { useFootPedalStore } from './stores/footPedalStore';
 import type { AppSettings } from './types/commands';
 import i18n from './i18n';
 import type { AppEvent } from './types/events';
 import type { JobProgress, MachineProfile } from './types/machine';
 import type { DiagnosticBundleV1, DiagnosticPanic } from './types/feedback';
-import { makeLayer, makeTextObjectData, makeStarObjectData, makeProject, makeProjectObject, makeTransformLocks } from './test-utils/projectFixtures';
+import { makeMachineStatus, makeLayer, makeTextObjectData, makeStarObjectData, makeProject, makeProjectObject, makeTransformLocks } from './test-utils/projectFixtures';
 import { createDefaultLayout } from './panels/layoutState';
 
 const mockListen = vi.fn();
@@ -275,6 +277,7 @@ const initialNotificationState = useNotificationStore.getState();
 const initialPreviewState = usePreviewStore.getState();
 const initialWelcomeState = useWelcomeStore.getState();
 const initialCraftgineerState = useConnectedLibraryStore.getState();
+const initialMacroState = useMacroStore.getState();
 const initialPrintcutcarveState = usePrintcutcarveLibraryStore.getState();
 
 afterEach(() => {
@@ -287,6 +290,7 @@ afterEach(() => {
   useProjectStore.setState(initialProjectState, true);
   useUiStore.setState(initialUiState, true);
   useMachineStore.setState(initialMachineState, true);
+  useMacroStore.setState(initialMacroState, true);
   useNotificationStore.setState(initialNotificationState, true);
   usePreviewStore.setState(initialPreviewState, true);
   useWelcomeStore.setState(initialWelcomeState, true);
@@ -1170,6 +1174,47 @@ describe('App bootstrap', () => {
       });
       expect(openModifierProperties).toHaveBeenCalledWith('grid_array', [source.id, guide.id]);
     } finally {
+      Object.defineProperty(navigator, 'platform', { configurable: true, value: originalPlatform });
+    }
+  });
+
+  it('only opens an isolated virtual test center for opted-in development builds', async () => {
+    const originalPlatform = navigator.platform;
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' });
+    let handler: ((event: { payload: { commandId: string } }) => void | Promise<void>) | undefined;
+    mockListen.mockImplementation((name: string, callback: typeof handler) => {
+      if (name === 'native-menu-command') handler = callback;
+      return Promise.resolve(() => {});
+    });
+    const catalog = vi.spyOn(virtualMachineService, 'catalog').mockResolvedValue({ targets: [], fixtures: [], has_project: false });
+    const jog = vi.fn().mockResolvedValue(undefined);
+    const runMacro = vi.fn().mockResolvedValue(undefined);
+    try {
+      await renderApp();
+      await waitFor(() => expect(handler).toBeDefined());
+      await act(async () => {
+        useMachineStore.setState({ jog, machineStatus: makeMachineStatus({ run_state: 'idle' }) });
+        useMacroStore.setState({ runMacro, macros: [{ id: 'test', name: 'Test', commands: [], description: '', hotkey: 'Ctrl+9' }] });
+        await handler?.({ payload: { commandId: 'help.virtual_machine' } });
+      });
+      if (!import.meta.env.DEV || import.meta.env.VITE_BEAMBENCH_TEST_CENTER !== '1') {
+        expect(screen.queryByTestId('virtual-machine-center')).toBeNull();
+        expect(catalog).not.toHaveBeenCalled();
+        await dispatchKeyDown(window, { key: '9', ctrlKey: true });
+        expect(runMacro).toHaveBeenCalledWith('test');
+        return;
+      }
+      expect(await screen.findByTestId('virtual-machine-center')).toBeDefined();
+      await act(async () => { await handler?.({ payload: { commandId: APP_COMMANDS.ARRANGE_JOG_LASER_LEFT } }); });
+      await dispatchKeyDown(window, { key: '9', ctrlKey: true });
+      expect(jog).not.toHaveBeenCalled();
+      expect(runMacro).not.toHaveBeenCalled();
+      await dispatchKeyDown(screen.getByTestId('virtual-machine-center'), { key: 'Escape' });
+      expect(screen.queryByTestId('virtual-machine-center')).toBeNull();
+      await dispatchKeyDown(window, { key: '9', ctrlKey: true });
+      expect(runMacro).toHaveBeenCalledWith('test');
+    } finally {
+      catalog.mockRestore();
       Object.defineProperty(navigator, 'platform', { configurable: true, value: originalPlatform });
     }
   });

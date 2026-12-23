@@ -76,6 +76,13 @@ jobs:
       - name: Test
         run: cargo nextest run --workspace --exclude pdf417
 
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Replay controller fixtures and inject virtual faults
+        run: npm --prefix tauri-app run test:machines
+
       # Warnings fail the check. Vendored crates are built as dependencies
       # and keep their own warnings.
       - name: Clippy

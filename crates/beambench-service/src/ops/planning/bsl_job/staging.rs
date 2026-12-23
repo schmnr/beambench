@@ -5,15 +5,15 @@ use beambench_galvo::bsl::{
 use std::num::NonZeroUsize;
 
 /// One rotary strip prepared for BSL execution.
-pub(super) struct PreparedBslRotaryStripPlan {
-    pub(super) job: BslJobPlan<ListCall>,
+pub(super) struct PreparedBslRotaryStripPlan<Op> {
+    pub(super) job: BslJobPlan<Op>,
     pub(super) turn_steps: i64,
     pub(super) instructions: usize,
 }
 
 /// One downward Z-stepped stretch prepared for non-G3 BSL execution.
-pub(super) struct PreparedBslZStretchPlan {
-    pub(super) job: BslJobPlan<ListCall>,
+pub(super) struct PreparedBslZStretchPlan<Op> {
+    pub(super) job: BslJobPlan<Op>,
     pub(super) delta_down_mm: f64,
     pub(super) instructions: usize,
 }
@@ -21,28 +21,28 @@ pub(super) struct PreparedBslZStretchPlan {
 /// Rotary metadata for a multi-strip prepared BSL run: the first strip lives
 /// in `PreparedBslRun::job` (for preflight inspection) and remaining strips
 /// live in `rest`.
-struct PreparedBslRotaryMeta {
+struct PreparedBslRotaryMeta<Op> {
     first_turn_steps: i64,
     first_instructions: usize,
-    rest: Vec<PreparedBslRotaryStripPlan>,
+    rest: Vec<PreparedBslRotaryStripPlan<Op>>,
     steps_per_rotation: f64,
 }
 
 /// Generic BSL `03 a0` downward Z-stepping metadata for non-G3 BSL profiles.
-struct PreparedBslZMeta {
+struct PreparedBslZMeta<Op> {
     first_delta_down_mm: f64,
     first_instructions: usize,
-    rest: Vec<PreparedBslZStretchPlan>,
+    rest: Vec<PreparedBslZStretchPlan<Op>>,
     z_axis: beambench_core::galvo::GalvoZAxisConfig,
 }
 
 /// Own a job's native calls and both immutable source calibrations together.
-pub struct PreparedBslRun {
-    pub(super) job: BslJobPlan<ListCall>,
+pub struct PreparedBslRun<Op = ListCall> {
+    pub(super) job: BslJobPlan<Op>,
     grids: crate::ops::bsl_calibration::SourceGrids,
     estimated_secs: f64,
-    rotary: Option<PreparedBslRotaryMeta>,
-    z_stepped: Option<PreparedBslZMeta>,
+    rotary: Option<PreparedBslRotaryMeta<Op>>,
+    z_stepped: Option<PreparedBslZMeta<Op>>,
 }
 
 fn single_source(
@@ -98,8 +98,61 @@ impl PreparedBslRun {
         profile: &MachineProfile,
         area: Option<PathBuf>,
     ) -> ServiceResult<Self> {
-        let settings = super::super::galvo_job_settings(project, profile)?;
+        super::super::galvo_job_settings(project, profile)?;
         let grids = read_source_grids(&artwork_area(area, profile)?)?;
+        Self::prepare(
+            plan,
+            project,
+            profile,
+            grids,
+            PathMode::Compact,
+            BslJobPlan::into_sdk_calls,
+            ListCall::instruction_count,
+        )
+    }
+}
+
+#[cfg(any(test, feature = "test-center"))]
+/// Keep uncalibrated logical lists separate from lists eligible for execution.
+/// Only the latter implement native encoding and staging.
+impl PreparedBslRun<BslJobStep> {
+    pub(in crate::ops) fn virtual_lists(
+        plan: &beambench_planner::ExecutionPlan,
+        project: &Project,
+        profile: &MachineProfile,
+    ) -> ServiceResult<Vec<(i64, f64, BslJobPlan)>> {
+        let empty = crate::ops::bsl_calibration::SourceGrids {
+            red: None,
+            blue: None,
+            co2: None,
+            uv: None,
+        };
+        let prepared = Self::prepare(plan, project, profile, empty, PathMode::Virtual, Ok, |_| 1)?;
+        let mut lists = Vec::new();
+        if let Some(rotary) = prepared.rotary {
+            lists.push((rotary.first_turn_steps, 0., prepared.job));
+            lists.extend(rotary.rest.into_iter().map(|s| (s.turn_steps, 0., s.job)));
+        } else if let Some(z) = prepared.z_stepped {
+            lists.push((0, z.first_delta_down_mm, prepared.job));
+            lists.extend(z.rest.into_iter().map(|s| (0, s.delta_down_mm, s.job)));
+        } else {
+            lists.push((0, 0., prepared.job));
+        }
+        Ok(lists)
+    }
+}
+
+impl<Op> PreparedBslRun<Op> {
+    fn prepare(
+        plan: &beambench_planner::ExecutionPlan,
+        project: &Project,
+        profile: &MachineProfile,
+        grids: crate::ops::bsl_calibration::SourceGrids,
+        mode: PathMode,
+        compile: fn(BslJobPlan) -> ServiceResult<BslJobPlan<Op>>,
+        count: fn(&Op) -> usize,
+    ) -> ServiceResult<Self> {
+        let settings = super::super::galvo_job_settings(project, profile)?;
         if profile.rotary_enabled {
             let rotary_cfg = beambench_galvo::GalvoRotaryConfig::from_profile(profile, settings)
                 .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
@@ -139,11 +192,11 @@ impl PreparedBslRun {
                     field_center,
                     profile.max_power_percent,
                     None,
-                    PathMode::Compact,
+                    mode,
                 )?;
                 let strip_job = job_from_paths(paths, profile)?;
                 estimated_secs += strip_job.estimated_secs();
-                let strip_job = strip_job.into_sdk_calls()?;
+                let strip_job = compile(strip_job)?;
                 if strip_job.groups.is_empty() {
                     continue;
                 }
@@ -151,7 +204,7 @@ impl PreparedBslRun {
                     .groups
                     .iter()
                     .flat_map(|g| &g.operations)
-                    .map(ListCall::instruction_count)
+                    .map(count)
                     .sum();
                 prepared_strips.push(PreparedBslRotaryStripPlan {
                     job: strip_job,
@@ -166,7 +219,7 @@ impl PreparedBslRun {
             }
             let mut iter = prepared_strips.into_iter();
             let first = iter.next().expect("non-empty rotary strips");
-            let rest: Vec<PreparedBslRotaryStripPlan> = iter.collect();
+            let rest: Vec<PreparedBslRotaryStripPlan<Op>> = iter.collect();
             return Ok(Self {
                 job: first.job,
                 grids,
@@ -267,11 +320,11 @@ impl PreparedBslRun {
                         field_center,
                         profile.max_power_percent,
                         None,
-                        PathMode::Compact,
+                        mode,
                     )?;
                     let stretch_job = job_from_paths(paths, profile)?;
                     estimated_secs += stretch_job.estimated_secs();
-                    let stretch_job = stretch_job.into_sdk_calls()?;
+                    let stretch_job = compile(stretch_job)?;
                     if stretch_job.groups.is_empty() {
                         continue;
                     }
@@ -282,7 +335,7 @@ impl PreparedBslRun {
                         .groups
                         .iter()
                         .flat_map(|g| &g.operations)
-                        .map(ListCall::instruction_count)
+                        .map(count)
                         .sum();
                     prepared_stretches.push(PreparedBslZStretchPlan {
                         job: stretch_job,
@@ -293,7 +346,7 @@ impl PreparedBslRun {
                 if !prepared_stretches.is_empty() {
                     let mut iter = prepared_stretches.into_iter();
                     let first = iter.next().expect("non-empty Z stretches");
-                    let rest: Vec<PreparedBslZStretchPlan> = iter.collect();
+                    let rest: Vec<PreparedBslZStretchPlan<Op>> = iter.collect();
                     return Ok(Self {
                         job: first.job,
                         grids,
@@ -316,11 +369,11 @@ impl PreparedBslRun {
             &grids,
             profile.max_power_percent,
             profile.focus_step_pulses_per_mm(),
-            PathMode::Compact,
+            mode,
         )?;
         let job = job_from_paths(paths, profile)?;
         let estimated_secs = job.estimated_secs();
-        let job = job.into_sdk_calls()?;
+        let job = compile(job)?;
         if job.groups.is_empty() {
             let mut entries = project
                 .layers
@@ -348,7 +401,9 @@ impl PreparedBslRun {
             z_stepped: None,
         })
     }
+}
 
+impl PreparedBslRun {
     /// Run time of the lists as the board runs them, settling delays
     /// included, and of the focus lift's moves between them.
     pub(crate) fn estimated_secs(&self) -> f64 {
@@ -594,7 +649,9 @@ impl BslJobGroup<ListCall> {
     ) -> ServiceResult<CalibratedList<'a>> {
         CalibratedList::new(
             self.source_setup()?,
-            &self.calibration,
+            self.calibration.as_ref().ok_or_else(|| {
+                ServiceError::invalid_state("Uncalibrated virtual lists cannot be staged.")
+            })?,
             grid,
             self.delay_mode,
             &self.operations,

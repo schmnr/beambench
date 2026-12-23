@@ -16,6 +16,8 @@ pub mod v2_bgcode;
 pub mod v2_compiler;
 pub mod v2_galvo_xf;
 pub mod v2_pseries;
+#[cfg(any(test, feature = "test-center"))]
+pub mod v2_verify;
 pub mod v2_x1_zip;
 
 pub use compiler::{

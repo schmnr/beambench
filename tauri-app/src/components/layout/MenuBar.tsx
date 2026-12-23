@@ -27,6 +27,7 @@ import { getEffectiveHotkey } from '../../commands/commandRegistry';
 import { formatHotkeyLabel } from '../../commands/hotkeyLabel';
 import { isMacPlatform } from '../../utils/platform';
 import { MachineProfileDialog } from '../machine/MachineProfileDialog';
+import { testCenter } from '../dialogs/virtual/entry';
 import { DeviceSettingsDialog } from '../dialogs/DeviceSettingsDialog';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { AboutDialog } from '../settings/AboutDialog';
@@ -1421,6 +1422,13 @@ export function MenuBar() {
               label={ml("Tutorials & Practice Files")}
               onClick={() => { void handleAppCommand(APP_COMMANDS.HELP_TUTORIALS); }}
             />
+            {testCenter && <MenuItem
+              label={testCenter.title}
+              onClick={() => {
+                setOpenMenu(null);
+                testCenter?.open();
+              }}
+            />}
             <MenuItem
               label={ml("Report a Bug...")}
               onClick={() => {

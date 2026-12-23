@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+test-center = []
+
 [dependencies]
 base64 = { workspace = true }
 beambench-core = { path = "../beambench-core" }

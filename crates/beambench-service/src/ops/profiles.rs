@@ -4912,6 +4912,14 @@ fn merge_profile_presets(
     merged
 }
 
+#[cfg(any(test, feature = "test-center"))]
+pub(super) fn release_presets() -> Vec<MachineProfilePreset> {
+    merge_profile_presets(
+        builtin_profile_presets(),
+        super::laser_catalog::embedded_catalog().declarative_profiles,
+    )
+}
+
 pub fn profile_presets() -> Vec<MachineProfilePreset> {
     merge_profile_presets(
         builtin_profile_presets(),
@@ -5212,7 +5220,7 @@ fn diff_for_profile(
     diff
 }
 
-fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePreset) {
+pub(super) fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePreset) {
     if let Some(galvo) = catalog_galvo(preset)
         && profile.galvo.is_none()
     {

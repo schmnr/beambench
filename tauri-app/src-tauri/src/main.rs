@@ -645,6 +645,14 @@ fn main() {
             commands::vector::generate_barcode,
             // Planner
             commands::planner::generate_plan,
+            #[cfg(all(debug_assertions, feature = "test-center"))]
+            commands::test_center::virtual_machine_catalog,
+            #[cfg(all(debug_assertions, feature = "test-center"))]
+            commands::test_center::virtual_machine_trace,
+            #[cfg(all(debug_assertions, feature = "test-center"))]
+            commands::test_center::virtual_machine_matrix,
+            #[cfg(all(debug_assertions, feature = "test-center"))]
+            commands::test_center::save_virtual_machine_report,
             commands::planner::get_plan_stats,
             commands::planner::cancel_planning,
             // Machine (existing)

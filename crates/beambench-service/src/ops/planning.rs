@@ -15,6 +15,8 @@ pub(crate) use bsl_frame::{
     LiveFrame, aim_pointer, bed_field_point, outline_preview, preview_bsl_frame_of,
     start_bsl_static_frame, start_or_update_bsl_red_dot_frame,
 };
+#[cfg(any(test, feature = "test-center"))]
+pub(super) use bsl_job::BslJobStep;
 pub use bsl_job::{
     BslStagingSummary, PreparedBslGroup, PreparedBslRun, prepare_bsl_job,
     prepare_bsl_job_for_profile, prepare_bsl_staging_group, summarize_active_bsl_job,
@@ -331,7 +333,7 @@ pub(super) fn grbl_depth_driver(driver: ControllerDriverId) -> bool {
 
 /// Match the saved driver used by the layer editor, including profiles
 /// with an explicit serial or network controller override.
-fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
+pub(super) fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
     use beambench_core::MachineConnectionPreference::{Network, Serial};
     if profile.galvo.is_some() {
         return DepthMapOutput::Galvo;

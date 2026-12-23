@@ -3,6 +3,7 @@ import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-libra
 import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { MenuBar } from '../MenuBar';
+import { testCenter } from '../../dialogs/virtual/entry';
 import { useMachineStore } from '../../../stores/machineStore';
 import { usePreviewStore } from '../../../stores/previewStore';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -718,6 +719,20 @@ describe('MenuBar', () => {
       scaleCopies: false,
       finalScalePercent: 100,
     });
+  });
+
+  it('exposes the virtual test center in Help only for opted-in development builds', async () => {
+    render(<><MenuBar />{testCenter && <testCenter.Host />}</>);
+    fireEvent.click(screen.getByText('Help'));
+    if (!import.meta.env.DEV || import.meta.env.VITE_BEAMBENCH_TEST_CENTER !== '1') {
+      expect(screen.queryByText('Virtual Machine Test Center')).toBeNull();
+      expect(testCenter).toBeNull();
+      return;
+    }
+    await act(async () => { fireEvent.click(screen.getByText('Virtual Machine Test Center')); });
+    const dialog = await screen.findByTestId('virtual-machine-center');
+    expect(invoke).toHaveBeenCalledWith('virtual_machine_catalog');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
   });
 
   it('Help menu shows Report a Bug', () => {

@@ -70,6 +70,22 @@ pub fn compile_aliencell_job(
     profile: &MachineProfile,
     laser_model: &str,
 ) -> Result<AliencellCompiledJob, String> {
+    compile_aliencell_with_instructions(plan, gcode_config, profile, laser_model)
+        .map(|(job, _)| job)
+}
+
+pub(crate) fn compile_aliencell_with_instructions(
+    plan: &ExecutionPlan,
+    gcode_config: &GcodeConfig,
+    profile: &MachineProfile,
+    laser_model: &str,
+) -> Result<
+    (
+        AliencellCompiledJob,
+        Vec<beambench_aliencell::AlInstruction>,
+    ),
+    String,
+> {
     if !plan.failed_entries.is_empty() {
         return Err("Cannot prepare an Aliencell job with failed operations.".into());
     }
@@ -108,11 +124,14 @@ pub fn compile_aliencell_job(
         software_version: env!("CARGO_PKG_VERSION").to_string(),
     };
     let al_bytes = build_al(&instructions, &meta)?;
-    Ok(AliencellCompiledJob {
-        al_bytes,
-        line_count,
-        estimated_secs: plan.estimated_duration_secs.max(0.0),
-    })
+    Ok((
+        AliencellCompiledJob {
+            al_bytes,
+            line_count,
+            estimated_secs: plan.estimated_duration_secs.max(0.0),
+        },
+        instructions,
+    ))
 }
 
 /// Extracts rectangular frame bounds from an [`ExecutionPlan`] for `WalkBorder`.

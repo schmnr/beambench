@@ -42,6 +42,15 @@ contributors need.
 - Add a `CHANGELOG.md` entry under Unreleased for each user-visible change.
 - When unsure whether something belongs in public, ask the owner first.
 
+## Controller verification
+
+For planner, machine profile, controller or job-output changes, use
+`npm --prefix tauri-app run test:machines` from the checkout. Inspect
+`target/virtual-machines/report.json` and `paths.html` for regressions.
+See [internal simulator checks](docs/testing/virtual-machines.md) for
+interactive debugging. Keep generated reports out of git and distinguish
+simulation results from physical hardware tests.
+
 ## Linux packaging regressions
 
 - Read `docs/testing/linux-packaging-incidents.md` before changing Linux

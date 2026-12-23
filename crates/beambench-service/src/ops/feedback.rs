@@ -1704,7 +1704,7 @@ fn write_report_zip(
     Ok(())
 }
 
-fn write_file_atomic(path: &Path, bytes: &[u8]) -> ServiceResult<()> {
+pub(super) fn write_file_atomic(path: &Path, bytes: &[u8]) -> ServiceResult<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
     let temp = tempfile::NamedTempFile::new_in(parent)?;

@@ -20,6 +20,8 @@ pub mod print_and_cut;
 pub mod project;
 pub mod quality_test;
 pub mod ruida_files;
+#[cfg(all(debug_assertions, feature = "test-center"))]
+pub mod test_center;
 pub mod variable_text;
 pub mod vector;
 

@@ -293,7 +293,7 @@ impl XToolV2CompileConfig {
     }
 
     /// Apply gantry position offset and percentage scale correction (matching PiLight `Machine::corrected`).
-    pub(crate) fn corrected(&self, x: f64, y: f64) -> (f64, f64) {
+    pub fn corrected(&self, x: f64, y: f64) -> (f64, f64) {
         let sx = 1.0 + self.scale_pct.0 / 100.0;
         let sy = 1.0 + self.scale_pct.1 / 100.0;
         (
@@ -352,6 +352,16 @@ pub fn compile_v2_job(
     plan: &ExecutionPlan,
     config: &XToolV2CompileConfig,
 ) -> Result<XToolV2CompiledJob, XToolV2CompileError> {
+    compile_v2_job_with_motion(plan, config, |_, _| {})
+}
+
+/// Observe the exact section moves and repeat counts passed to the encoder.
+/// These are in workspace coordinates before file-specific transformations.
+pub fn compile_v2_job_with_motion(
+    plan: &ExecutionPlan,
+    config: &XToolV2CompileConfig,
+    mut observe: impl FnMut(&[V2Move], u32),
+) -> Result<XToolV2CompiledJob, XToolV2CompileError> {
     validate_common_config(config)?;
     let lowered = lower_plan(plan, config)?;
     let bounds_mm = lowered.bounds_mm.ok_or(XToolV2CompileError::EmptyPlan)?;
@@ -369,6 +379,9 @@ pub fn compile_v2_job(
         }
     }
 
+    for section in &lowered.sections {
+        observe(&section.moves, section.settings.repeat.max(1));
+    }
     match config.model.job_format() {
         XToolV2JobFormat::XfTar => v2_galvo_xf::compile_galvo_xf(&lowered, config, bounds_mm),
         XToolV2JobFormat::PSeriesBgcode => {
@@ -429,7 +442,7 @@ pub(crate) fn validate_common_config(
 
 /// Internal lowered move representation shared across the three xTool V2 backends.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct V2Move {
+pub struct V2Move {
     pub x: f64,
     pub y: f64,
     /// Laser power fraction in `0.0..=1.0`.

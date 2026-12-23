@@ -278,7 +278,8 @@ pub struct BslJobGroup<Op = BslJobStep> {
     /// Saved source timing for a future marking run. Output-disabled staging uses no oscillator commands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_mo_timing: Option<BslMasterOscillatorTiming>,
-    pub calibration: CorrectionSetup,
+    /// Absent only in virtual jobs, which cannot be staged.
+    pub calibration: Option<CorrectionSetup>,
     /// Expected selector level for this marking group. Frame and pointer modes differ.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_output: Option<BslSourceOutput>,

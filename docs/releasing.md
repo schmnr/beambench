@@ -15,7 +15,10 @@ CLI archives, checksums, and corresponding source.
    Changes land on `main` without waiting for GitHub's checks, so confirm
    that every check of the CI workflow is green on the release commit before
    going further. Fix a red check first; do not release around it.
-4. Copy `docs/testing/release-smoke-record.md`, complete the high-risk smoke
+4. For controller changes, run `npm --prefix tauri-app run test:machines`
+   and review the [virtual controller report](testing/virtual-machines.md),
+   including unsupported and untested cases.
+   Copy `docs/testing/release-smoke-record.md`, complete the high-risk smoke
    record, and keep it with the release's working files. Do not commit it.
    Record unavailable hardware or platforms as `Not run`; do not silently treat
    them as passed.

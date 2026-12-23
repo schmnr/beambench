@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+test-center = ["beambench-service/test-center"]
+
 [dependencies]
 beambench-common = { path = "../../crates/beambench-common" }
 beambench-api = { path = "../../crates/beambench-api" }

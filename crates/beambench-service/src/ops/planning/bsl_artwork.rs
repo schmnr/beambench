@@ -168,7 +168,9 @@ pub fn rehearse_bsl_artwork_for_profile(
             focus: g.focus,
             source_kind: g.source_kind,
             stroke_point_counts: g.strokes.iter().map(|s| s.count).collect(),
-            calibration: g.calibration,
+            calibration: g
+                .calibration
+                .ok_or_else(|| ServiceError::invalid_state("Missing BSL correction data."))?,
             sdk_calls,
         });
     }
@@ -213,7 +215,7 @@ pub(super) struct SourcePaths {
     /// One flag per retained artwork point, excluding the final park jump.
     pub smooth: Vec<bool>,
     pub list: MirrorList,
-    pub calibration: CorrectionSetup,
+    pub calibration: Option<CorrectionSetup>,
 }
 
 pub(super) struct ArtworkPaths {
@@ -238,6 +240,8 @@ pub(super) fn field_destination(
 pub(super) enum PathMode {
     Explicit,
     Compact,
+    /// Logical command inspection without local lens or correction files.
+    Virtual,
 }
 
 pub(super) fn plan_paths(
@@ -761,7 +765,11 @@ pub(super) fn paths_from_program(
             "The artwork rehearsal expects marking geometry. Use the frame rehearsal for a pointer trace."))?;
         let source = &settings.sources[index];
         let z_offset_mm = first.z_offset_mm;
-        let grid = source_grid(grids, source.kind, &source.id)?;
+        let grid = if mode == PathMode::Virtual {
+            None
+        } else {
+            Some(source_grid(grids, source.kind, &source.id)?)
+        };
         let mut points = Vec::new();
         let mut spans = Vec::new();
         let mut smooth = Vec::new();
@@ -786,7 +794,11 @@ pub(super) fn paths_from_program(
             let start = points.len();
             let mut previous = None;
             let mut motion = None;
-            if let Some(m) = stroke.motion.as_ref().filter(|_| mode == PathMode::Compact) {
+            if let Some(m) = stroke
+                .motion
+                .as_ref()
+                .filter(|_| mode != PathMode::Explicit)
+            {
                 use std::collections::hash_map::Entry;
                 let speed = program.params[params_index].speed_mm_min / 60.;
                 let path = match contours.entry((m.identity(), speed.to_bits())) {
@@ -801,7 +813,7 @@ pub(super) fn paths_from_program(
                         .map_err(ServiceError::invalid_input)?,
                     )),
                 };
-                if !path.fits_work_area(grid.work_area_mm()) {
+                if grid.is_some_and(|g| !path.fits_work_area(g.work_area_mm())) {
                     return Err(ServiceError::invalid_input(
                         "The mirror path extends beyond the calibrated work area.",
                     ));
@@ -865,7 +877,10 @@ pub(super) fn paths_from_program(
             points,
         )
         .map_err(ServiceError::invalid_input)?;
-        let calibration = grid.for_list(&list).map_err(ServiceError::invalid_input)?;
+        let calibration = grid
+            .map(|grid| grid.for_list(&list))
+            .transpose()
+            .map_err(ServiceError::invalid_input)?;
         total_calls += list.destinations().len() + 4;
         groups.push(SourcePaths {
             wait_after_s: 0.0,

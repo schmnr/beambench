@@ -11,6 +11,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:machines": "node --experimental-strip-types ../scripts/test-virtual-machines.mjs",
     "test:perf": "vitest run src/canvas/canvasPerfBudget.perf.test.ts",
     "test:watch": "vitest",
     "lint": "eslint src",

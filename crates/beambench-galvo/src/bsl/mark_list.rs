@@ -191,7 +191,8 @@ impl MarkPath {
     pub fn fits_work_area(&self, size_mm: f64) -> bool {
         self.extent <= size_mm / 2.
     }
-    pub(super) fn visit(
+    /// Visit quantized mirror destinations, including the initial jump point.
+    pub fn visit(
         &self,
         mut emit: impl FnMut(Point2D, bool) -> Result<(), String>,
     ) -> Result<(), String> {

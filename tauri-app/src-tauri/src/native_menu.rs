@@ -240,6 +240,8 @@ pub mod command {
 
     pub const HELP_QUICK_HELP: &str = "help.quick_help";
     pub const HELP_TUTORIALS: &str = "help.tutorials";
+    #[cfg(all(debug_assertions, feature = "test-center"))]
+    pub const HELP_VIRTUAL_MACHINE: &str = "help.virtual_machine";
     pub const HELP_REPORT_BUG: &str = "help.report_bug";
     pub const HELP_ABOUT: &str = "help.about";
 }
@@ -1742,6 +1744,13 @@ const HELP_MENU: &[NativeMenuEntry] = &[
     NativeMenuEntry::Command {
         id: command::HELP_TUTORIALS,
         title: "Tutorials & Practice Files",
+        accelerator: None,
+        enabled: true,
+    },
+    #[cfg(all(debug_assertions, feature = "test-center"))]
+    NativeMenuEntry::Command {
+        id: command::HELP_VIRTUAL_MACHINE,
+        title: "Virtual Machine Test Center",
         accelerator: None,
         enabled: true,
     },
@@ -3391,6 +3400,14 @@ mod tests {
         assert!(unique.contains(command::LANGUAGE_DE));
         assert!(unique.contains(command::LANGUAGE_ZH_TW));
         assert!(unique.contains(command::WINDOW_SIDE_PANELS));
+    }
+
+    #[test]
+    fn virtual_machine_menu_requires_an_opted_in_debug_build() {
+        assert_eq!(
+            command_ids().contains("help.virtual_machine"),
+            cfg!(all(debug_assertions, feature = "test-center"))
+        );
     }
 
     #[test]

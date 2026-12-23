@@ -263,7 +263,7 @@ pub fn catalog_declarative_profiles() -> Vec<DeclarativeMachineProfile> {
     current_catalog().declarative_profiles
 }
 
-fn embedded_catalog() -> LaserCatalog {
+pub(super) fn embedded_catalog() -> LaserCatalog {
     parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).expect("the catalog in this release reads")
 }
 

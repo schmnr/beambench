@@ -7,6 +7,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { AppShell } from './components/layout/AppShell';
 import { ToastContainer } from './components/shared/ToastContainer';
 import type { ControllerSetup } from './types/onboarding';
+import { testCenter } from './components/dialogs/virtual/entry';
 import { DeviceSettingsDialog } from './components/dialogs/DeviceSettingsDialog';
 import { OnboardingHost } from './components/dialogs/LaserOnboardingDialog';
 import { OnboardingNewsNotice } from './components/dialogs/onboarding/OnboardingNewsNotice';
@@ -414,6 +415,10 @@ export function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandD
     let unlisten: UnlistenFn | undefined;
     let cancelled = false;
     listen<NativeMenuCommandPayload>('native-menu-command', (event) => {
+      if (testCenter) {
+        if (testCenter.isOpen()) return;
+        if (event.payload.commandId === testCenter.commandId) return testCenter.open();
+      }
       void executeAppCommand(event.payload.commandId, dialogActions, {
         filePath: event.payload.filePath,
         source: 'native-menu',
@@ -1689,6 +1694,8 @@ function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // A simulation must never dispatch a shortcut or a macro to a live machine.
+      if (testCenter?.isOpen()) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const shift = e.shiftKey;
       const alt = e.altKey;
@@ -2155,6 +2162,7 @@ function App() {
           onClose={() => setRecoveryDismissed(true)}
         />
       )}
+      {testCenter && <testCenter.Host />}
       {showAboutDialog && (
         <AboutDialog onClose={() => setShowAboutDialog(false)} />
       )}
