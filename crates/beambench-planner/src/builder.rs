@@ -3814,7 +3814,10 @@ fn build_plan_inner(
                             }
                         }
                     }
-                    if depth_spec.is_none() && image_pass_idx > 0 {
+                    if depth_spec.is_none()
+                        && image_pass_idx > 0
+                        && layer.primary_entry().z_step_per_pass_mm.abs() > f64::EPSILON
+                    {
                         for seg in &mut all_segments[pass_segment_start..] {
                             if let Some(wait) = seg.wait_mut() {
                                 wait.pass = image_pass_idx as u32;
@@ -4142,7 +4145,9 @@ fn build_plan_inner(
                             pass = pass_idx + 1,
                         );
 
-                        if pass_idx > 0 {
+                        if pass_idx > 0
+                            && layer.primary_entry().z_step_per_pass_mm.abs() > f64::EPSILON
+                        {
                             for seg in &mut all_segments[pass_segment_start..] {
                                 if let Some(wait) = seg.wait_mut() {
                                     wait.pass = pass_idx;
@@ -4398,7 +4403,9 @@ fn build_plan_inner(
                                         });
                                     }
                                 }
-                                if fill_pass_idx > 0 {
+                                if fill_pass_idx > 0
+                                    && layer.primary_entry().z_step_per_pass_mm.abs() > f64::EPSILON
+                                {
                                     for seg in &mut all_segments[fill_pass_start..] {
                                         if let Some(wait) = seg.wait_mut() {
                                             wait.pass = fill_pass_idx;
@@ -4551,7 +4558,9 @@ fn build_plan_inner(
                             all_segments.extend(layer_segments);
                         }
 
-                        if pass_idx > 0 {
+                        if pass_idx > 0
+                            && layer.primary_entry().z_step_per_pass_mm.abs() > f64::EPSILON
+                        {
                             for seg in &mut all_segments[pre_vector_count..] {
                                 if let Some(wait) = seg.wait_mut() {
                                     wait.pass = pass_idx;

@@ -6599,6 +6599,14 @@ fn prepare_acknowledged_gcode_jog(
             beambench_core::RotaryAxis::X => (input.x_mm * scale, input.y_mm, None),
             beambench_core::RotaryAxis::Y => (input.x_mm, input.y_mm * scale, None),
             beambench_core::RotaryAxis::Z => (input.x_mm, 0.0, Some(input.y_mm * scale)),
+            beambench_core::RotaryAxis::A => {
+                if input.y_mm.abs() > f64::EPSILON {
+                    return Err(ServiceError::invalid_state(
+                        "Manual rotary-axis jogging on 4th-axis A is not supported on this controller; use X jogging instead.",
+                    ));
+                }
+                (input.x_mm, 0.0, None)
+            }
         };
         let mut feed_rate = input.feed_rate;
         if surface_distance > f64::EPSILON {
