@@ -66,6 +66,7 @@ pub use export_print::{
     render_print_png_with_options,
 };
 pub use export_svg::export_svg;
+pub use galvo::GalvoLensSlot;
 pub use import::{ImportError, import_image, import_svg};
 pub use import_dxf::{DxfEntity, DxfParseReport, parse_dxf, parse_dxf_with_report};
 pub use import_gcode::{GcodeLine, import_gcode_as_vecpaths, parse_gcode};

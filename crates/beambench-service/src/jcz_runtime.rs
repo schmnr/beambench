@@ -603,6 +603,25 @@ impl JczRuntimeSession {
         }
     }
 
+    /// Keep the live idle session's lens field, orientation, mirror distance,
+    /// correction path, and framing pointer calibration in sync after a lens
+    /// slot update or switch.
+    pub fn update_lens_settings(&mut self, galvo: &GalvoProfileSettings) {
+        self.settings.field_width_mm = galvo.field_width_mm;
+        self.settings.field_height_mm = galvo.field_height_mm;
+        self.settings.swap_xy = galvo.swap_xy;
+        self.settings.flip_x = galvo.flip_x;
+        self.settings.flip_y = galvo.flip_y;
+        self.settings.correction_file = galvo.correction_file.clone();
+        self.settings.mirror_distance_mm = galvo.mirror_distance_mm;
+        self.settings.pointer_offset_x_mm = galvo.pointer_offset_x_mm;
+        self.settings.pointer_offset_y_mm = galvo.pointer_offset_y_mm;
+        self.settings.pointer_scale_x_pct = galvo.pointer_scale_x_pct;
+        self.settings.pointer_scale_y_pct = galvo.pointer_scale_y_pct;
+        self.settings.lens_slots = galvo.lens_slots.clone();
+        self.settings.active_lens_slot_id = galvo.active_lens_slot_id.clone();
+    }
+
     /// Read the board's 16-bit digital input port mask (`ReadPort` `0x0025`).
     pub fn read_ports(&mut self) -> Result<u16, String> {
         if !self.connected {

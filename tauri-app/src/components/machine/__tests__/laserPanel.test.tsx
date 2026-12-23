@@ -56,6 +56,7 @@ vi.mock('../../../services/machineService', () => ({
     resetWorkOrigin: vi.fn().mockResolvedValue(undefined),
     runPreflightCheck: vi.fn().mockResolvedValue({ outcome: 'pass', checks: [] }),
     setActiveProfile: vi.fn().mockResolvedValue(undefined),
+    selectGalvoLensSlot: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -1948,5 +1949,100 @@ describe('Galvo live-framing non-modal canvas hint', () => {
     expect(screen.getByTestId('galvo-live-frame-hint').textContent).toBe(
       'Framing live — move, scale, or rotate on the canvas to adjust.',
     );
+  });
+});
+
+describe('Galvo multi-lens quick selector in LaserPanel', () => {
+  const jczWithLenses = makeMachineProfile({
+    id: 'jcz-lenses',
+    firmware_type: 'jcz',
+    bed_width_mm: 110,
+    bed_height_mm: 110,
+    galvo: {
+      field_width_mm: 110,
+      field_height_mm: 110,
+      swap_xy: false,
+      flip_x: false,
+      flip_y: false,
+      sources: [],
+      active_lens_slot_id: 'slot-110',
+      lens_slots: [
+        {
+          id: 'slot-110',
+          name: '110 mm F-Theta lens',
+          focal_length_mm: 110,
+          field_width_mm: 110,
+          field_height_mm: 110,
+          swap_xy: false,
+          flip_x: false,
+          flip_y: false,
+          pointer_offset_mm: [0, 0],
+          pointer_scale_pct: [100, 100],
+        },
+        {
+          id: 'slot-300',
+          name: '300 mm F-Theta lens',
+          focal_length_mm: 300,
+          field_width_mm: 300,
+          field_height_mm: 300,
+          swap_xy: false,
+          flip_x: false,
+          flip_y: false,
+          pointer_offset_mm: [0, 0],
+          pointer_scale_pct: [100, 100],
+        },
+      ],
+    },
+  });
+
+  it('switches lens slots in 1 click on galvo profiles and hides on non-galvo profiles', async () => {
+    setConnectedWithProject();
+    const loadProfiles = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      profiles: [jczWithLenses],
+      activeProfileId: jczWithLenses.id,
+      runtimeControllerModel: 'jcz_lmc',
+      loadProfiles,
+    });
+    vi.mocked(machineService.selectGalvoLensSlot).mockResolvedValueOnce(jczWithLenses);
+
+    const { rerender } = render(<LaserPanel />);
+    expect(screen.getByTestId('galvo-lens-quick-selector')).toBeTruthy();
+
+    await act(async () => {
+      await chooseOptionByValue('Lens', 'slot-300');
+    });
+    expect(machineService.selectGalvoLensSlot).toHaveBeenCalledWith('jcz-lenses', 'slot-300');
+    expect(loadProfiles).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole('combobox', { name: 'Lens' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+
+    // Hides on non-galvo profiles
+    const grbl = makeMachineProfile({ id: 'grbl-1', firmware_type: 'grbl' });
+    act(() => {
+      useMachineStore.setState({
+        profiles: [grbl],
+        activeProfileId: grbl.id,
+        runtimeControllerModel: 'grbl',
+      });
+    });
+    rerender(<LaserPanel />);
+    expect(screen.queryByTestId('galvo-lens-quick-selector')).toBeNull();
+  });
+
+  it('disables the quick lens selector while a job or framing is active', () => {
+    setConnectedWithProject();
+    useMachineStore.setState({
+      profiles: [jczWithLenses],
+      activeProfileId: jczWithLenses.id,
+      runtimeControllerModel: 'jcz_lmc',
+      sessionState: 'running',
+      jobProgress: makeJobProgress({ state: 'running' }),
+    });
+
+    render(<LaserPanel />);
+    const combo = screen.getByRole('combobox', { name: 'Lens' }) as HTMLButtonElement;
+    expect(combo.disabled).toBe(true);
   });
 });

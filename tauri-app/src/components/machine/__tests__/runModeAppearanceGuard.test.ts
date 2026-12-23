@@ -38,6 +38,7 @@ import galvoConfigImportReview from '../GalvoConfigImportReview.tsx?raw';
 import galvoFirstUseWarning from '../GalvoFirstUseWarning.tsx?raw';
 import galvoSourceLimits from '../GalvoSourceLimits.tsx?raw';
 import galvoHardwareTuningCard from '../GalvoHardwareTuningCard.tsx?raw';
+import galvoLensSlotsCard from '../GalvoLensSlotsCard.tsx?raw';
 import galvoRedDotAlignmentWizard from '../GalvoRedDotAlignmentWizard.tsx?raw';
 import machinePresetPanel from '../MachinePresetPanel.tsx?raw';
 import machineSpeedUnit from '../MachineSpeedUnit.tsx?raw';
@@ -94,6 +95,7 @@ const FILES: Record<string, string> = {
   'GalvoFirstUseWarning.tsx': galvoFirstUseWarning,
   'GalvoSourceLimits.tsx': galvoSourceLimits,
   'GalvoHardwareTuningCard.tsx': galvoHardwareTuningCard,
+  'GalvoLensSlotsCard.tsx': galvoLensSlotsCard,
   'GalvoRedDotAlignmentWizard.tsx': galvoRedDotAlignmentWizard,
   'MachinePresetPanel.tsx': machinePresetPanel,
   'MachineSpeedUnit.tsx': machineSpeedUnit,

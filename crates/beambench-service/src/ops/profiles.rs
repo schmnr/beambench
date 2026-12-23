@@ -335,6 +335,9 @@ fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
     // Paths on one computer mean nothing on another.
     if let Some(galvo) = profile.galvo.as_mut() {
         galvo.g3_area_profile = None;
+        for slot in &mut galvo.lens_slots {
+            slot.bsl_area_profile = None;
+        }
     }
     profile
 }

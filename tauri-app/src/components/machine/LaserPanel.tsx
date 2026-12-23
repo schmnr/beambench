@@ -98,6 +98,7 @@ import type {
 import { DEFAULT_PROJECT_OPTIMIZATION } from '../../types/project';
 import { usePanelHost } from '../../panels';
 import { appService } from '../../services/appService';
+import { machineService } from '../../services/machineService';
 
 /** Layout of the continue-job and last-failure blocks; colours come from the banner tones. */
 const NOTICE_BLOCK = 'flex items-start gap-2 rounded-[8px] px-2.5 py-2 text-label';
@@ -273,6 +274,8 @@ function LocalLaserPanel() {
   const discardRecovery = useJobRecoveryStore((s) => s.discard);
   const setActiveProfile = useMachineStore((s) => s.setActiveProfile);
   const saveProfile = useMachineStore((s) => s.saveProfile);
+  const loadProfiles = useMachineStore((s) => s.loadProfiles);
+  const bslFrame = useMachineStore((s) => s.bslFrame);
   const frameJob = useMachineStore((s) => s.frameJob);
   const finishFraming = useMachineStore((s) => s.finishFraming);
   const loading = useMachineStore((s) => s.loading);
@@ -332,6 +335,7 @@ function LocalLaserPanel() {
   const [preflightOnly, setPreflightOnly] = useState(false);
   const [showSendDialog, setShowSendDialog] = useState(false);
   const [ruidaFilesRefreshKey, setRuidaFilesRefreshKey] = useState(0);
+  const [lensSwitchBusy, setLensSwitchBusy] = useState(false);
 
   // Reset frameConfirm after 3 seconds
   useEffect(() => {
@@ -404,6 +408,11 @@ function LocalLaserPanel() {
   // A galvo has no head to move or home: its panel leaves out the controls
   // for that and shows each section as a headed card.
   const isGalvo = useActiveMachineIsGalvo();
+  const galvoLensSlots =
+    activeProfile?.galvo && (activeFeatures.bsl || activeFeatures.jcz)
+      ? (activeProfile.galvo.lens_slots ?? [])
+      : [];
+  const activeLensSlotId = activeProfile?.galvo?.active_lens_slot_id ?? '';
   const pauseAvailable = useMachineStore(supportsPause);
   // Only a galvo's positioning light can trace artwork edges: a choice made
   // on one falls back to the box on a moving-head laser.
@@ -481,6 +490,23 @@ function LocalLaserPanel() {
       updateJobOptions({ cut_selected_graphics: false, use_selection_origin: false });
     }
   }, [hiddenSelectionJobOptionsActive, updateJobOptions]);
+
+  const handleSelectLensSlot = (slotId: string) => {
+    if (!activeProfile || !slotId || slotId === activeLensSlotId) return;
+    setLensSwitchBusy(true);
+    void machineService
+      .selectGalvoLensSlot(activeProfile.id, slotId)
+      .then(() => loadProfiles())
+      .then(() => {
+        usePreviewStore.getState().invalidate();
+      })
+      .catch((err) => {
+        useNotificationStore.getState().push(wrapBackendError(String(err)), 'error');
+      })
+      .finally(() => {
+        setLensSwitchBusy(false);
+      });
+  };
 
   const handleFrame = async (laserOnOverride: boolean) => {
     try {
@@ -1680,6 +1706,29 @@ function LocalLaserPanel() {
             onClick={() => setShowDevicesDialog(true)}
           />
         </div>
+
+        {activeProfile && galvoLensSlots.length >= 1 && (
+          <div data-testid="galvo-lens-quick-selector">
+            <Select
+              label={t('panels.machine.laser.lens_slot_label')}
+              wrapLabel
+              testId="galvo-lens-slot-select"
+              value={activeLensSlotId}
+              options={[
+                ...(activeLensSlotId === ''
+                  ? [{ value: '', label: t('panels.machine.laser.lens_slot_custom') }]
+                  : []),
+                ...galvoLensSlots.map((slot) => ({
+                  value: slot.id,
+                  label: `${slot.name} (${slot.field_width_mm} × ${slot.field_height_mm} mm)`,
+                })),
+              ]}
+              disabled={placementLocked || loading || bslFrame !== null || continuousFrame !== undefined || lensSwitchBusy}
+              onChange={handleSelectLensSlot}
+              selectClassName="min-w-0 max-w-[180px] flex-1 overflow-hidden"
+            />
+          </div>
+        )}
 
         {galvoTall && connectionStatus}
 

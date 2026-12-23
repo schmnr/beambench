@@ -477,6 +477,146 @@ pub struct GalvoProfileSettings {
     /// galvo heads. Unset/default on Gweike G3, which uses its calibrated lift.
     #[serde(default, skip_serializing_if = "GalvoZAxisConfig::is_default")]
     pub z_axis: GalvoZAxisConfig,
+    /// Saved F-Theta lens configurations for 1-click switching inside one
+    /// machine profile. Empty on legacy profiles and omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lens_slots: Vec<GalvoLensSlot>,
+    /// Identifier of the currently active slot in `lens_slots`, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_lens_slot_id: Option<String>,
+}
+
+/// Allowed field width/height range for a galvo lens slot, in millimetres.
+pub const GALVO_LENS_FIELD_MM_RANGE: std::ops::RangeInclusive<f64> = 10.0..=1000.0;
+
+fn default_lens_pointer_offset_mm() -> [f64; 2] {
+    [0.0, 0.0]
+}
+
+fn default_lens_pointer_scale_pct() -> [f64; 2] {
+    [DEFAULT_POINTER_SCALE_PCT, DEFAULT_POINTER_SCALE_PCT]
+}
+
+/// One F-Theta lens configuration saved inside a galvo machine profile.
+///
+/// Switching slots swaps the live field size, mirror orientation, lens
+/// correction path, mirror distance, and framing pointer calibration in one
+/// step without duplicating the entire machine profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GalvoLensSlot {
+    /// Unique, non-empty identifier for this lens slot.
+    pub id: String,
+    /// Display name (for example `"110 mm F-Theta"`).
+    pub name: String,
+    /// Optional nominal focal length in millimetres (for example `110.0`, `175.0`, `300.0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focal_length_mm: Option<f64>,
+    /// Marking field width in millimetres (`10.0..=1000.0`).
+    pub field_width_mm: f64,
+    /// Marking field height in millimetres (`10.0..=1000.0`).
+    pub field_height_mm: f64,
+    /// Exchange X and Y mirror axes for this lens.
+    pub swap_xy: bool,
+    /// Invert X mirror axis for this lens.
+    pub flip_x: bool,
+    /// Invert Y mirror axis for this lens.
+    pub flip_y: bool,
+    /// Optional JCZ `.cor` correction file path for this lens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cor_file_path: Option<String>,
+    /// Optional BSL lens/area profile path for this lens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bsl_area_profile: Option<String>,
+    /// Optional mirror-to-surface distance in millimetres for cylinder correction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror_distance_mm: Option<f64>,
+    /// Framing pointer offset `[x, y]` in millimetres (default `[0.0, 0.0]`).
+    #[serde(default = "default_lens_pointer_offset_mm")]
+    pub pointer_offset_mm: [f64; 2],
+    /// Framing pointer scale `[x, y]` in percent (default `[100.0, 100.0]`).
+    #[serde(default = "default_lens_pointer_scale_pct")]
+    pub pointer_scale_pct: [f64; 2],
+}
+
+impl Default for GalvoLensSlot {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            focal_length_mm: None,
+            field_width_mm: 110.0,
+            field_height_mm: 110.0,
+            swap_xy: false,
+            flip_x: false,
+            flip_y: false,
+            cor_file_path: None,
+            bsl_area_profile: None,
+            mirror_distance_mm: None,
+            pointer_offset_mm: default_lens_pointer_offset_mm(),
+            pointer_scale_pct: default_lens_pointer_scale_pct(),
+        }
+    }
+}
+
+impl GalvoLensSlot {
+    /// Validate bounds and required identifiers for one lens slot.
+    pub fn validate(&self) -> Result<(), GalvoSettingsError> {
+        let id = self.id.trim();
+        let invalid = |reason: &'static str| GalvoSettingsError::InvalidLensSlot {
+            id: id.to_owned(),
+            reason,
+        };
+        if id.is_empty() {
+            return Err(invalid("the lens slot identifier cannot be empty"));
+        }
+        if self.name.trim().is_empty() {
+            return Err(invalid("the lens slot name cannot be empty"));
+        }
+        if let Some(focal_mm) = self.focal_length_mm
+            && !(focal_mm.is_finite() && focal_mm > 0.0)
+        {
+            return Err(invalid(
+                "the focal length must be a positive finite number of millimetres",
+            ));
+        }
+        if !(self.field_width_mm.is_finite()
+            && GALVO_LENS_FIELD_MM_RANGE.contains(&self.field_width_mm))
+        {
+            return Err(invalid("the field width must be between 10 and 1000 mm"));
+        }
+        if !(self.field_height_mm.is_finite()
+            && GALVO_LENS_FIELD_MM_RANGE.contains(&self.field_height_mm))
+        {
+            return Err(invalid("the field height must be between 10 and 1000 mm"));
+        }
+        if let Some(mirror_mm) = self.mirror_distance_mm
+            && !(mirror_mm.is_finite() && MIRROR_DISTANCE_RANGE_MM.contains(&mirror_mm))
+        {
+            return Err(invalid(
+                "the mirror distance must be between 50 and 2000 mm",
+            ));
+        }
+        if !self
+            .pointer_offset_mm
+            .iter()
+            .all(|v| v.is_finite() && (-POINTER_OFFSET_MAX_MM..=POINTER_OFFSET_MAX_MM).contains(v))
+        {
+            return Err(invalid(
+                "the framing pointer offset must be within ±25 mm on each axis",
+            ));
+        }
+        if !self
+            .pointer_scale_pct
+            .iter()
+            .all(|v| v.is_finite() && POINTER_SCALE_PCT_RANGE.contains(v))
+        {
+            return Err(invalid(
+                "the framing pointer scale must be between 50% and 150%",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Strict maximum downward Z travel per job on generic BSL galvo cards (`03 a0`
@@ -652,6 +792,8 @@ impl Default for GalvoProfileSettings {
             mirror_distance_mm: None,
             io: GalvoIoConfig::default(),
             z_axis: GalvoZAxisConfig::default(),
+            lens_slots: Vec::new(),
+            active_lens_slot_id: None,
         }
     }
 }
@@ -722,6 +864,44 @@ impl GalvoProfileSettings {
             .iter()
             .enumerate()
             .find(|(_, source)| source.id == id)
+    }
+
+    /// Return the currently active lens slot, if configured and present.
+    pub fn active_lens_slot(&self) -> Option<&GalvoLensSlot> {
+        let active_id = self.active_lens_slot_id.as_deref()?;
+        self.lens_slots.iter().find(|slot| slot.id == active_id)
+    }
+
+    /// Copy the live lens-dependent fields from this galvo configuration into
+    /// `slot`, preserving the slot's `id`, `name`, and `focal_length_mm`.
+    pub fn snapshot_live_into_slot(&self, slot: &mut GalvoLensSlot) {
+        slot.field_width_mm = self.field_width_mm;
+        slot.field_height_mm = self.field_height_mm;
+        slot.swap_xy = self.swap_xy;
+        slot.flip_x = self.flip_x;
+        slot.flip_y = self.flip_y;
+        slot.cor_file_path = self.correction_file.clone();
+        slot.bsl_area_profile = self.g3_area_profile.clone();
+        slot.mirror_distance_mm = self.mirror_distance_mm;
+        slot.pointer_offset_mm = [self.pointer_offset_x_mm, self.pointer_offset_y_mm];
+        slot.pointer_scale_pct = [self.pointer_scale_x_pct, self.pointer_scale_y_pct];
+    }
+
+    /// Apply `slot`'s field size, mirror orientation, correction paths, mirror
+    /// distance, and framing pointer calibration onto this live galvo config.
+    pub fn apply_lens_slot(&mut self, slot: &GalvoLensSlot) {
+        self.field_width_mm = slot.field_width_mm;
+        self.field_height_mm = slot.field_height_mm;
+        self.swap_xy = slot.swap_xy;
+        self.flip_x = slot.flip_x;
+        self.flip_y = slot.flip_y;
+        self.correction_file = slot.cor_file_path.clone();
+        self.g3_area_profile = slot.bsl_area_profile.clone();
+        self.mirror_distance_mm = slot.mirror_distance_mm;
+        self.pointer_offset_x_mm = slot.pointer_offset_mm[0];
+        self.pointer_offset_y_mm = slot.pointer_offset_mm[1];
+        self.pointer_scale_x_pct = slot.pointer_scale_pct[0];
+        self.pointer_scale_y_pct = slot.pointer_scale_pct[1];
     }
 
     /// Check that the settings describe a usable machine. Nothing is adjusted:
@@ -874,6 +1054,26 @@ impl GalvoProfileSettings {
                 return Err(invalid("fiber power percentages must be between 0 and 100"));
             }
         }
+        for (index, slot) in self.lens_slots.iter().enumerate() {
+            slot.validate()?;
+            if self.lens_slots[..index]
+                .iter()
+                .any(|earlier| earlier.id == slot.id)
+            {
+                return Err(GalvoSettingsError::InvalidLensSlot {
+                    id: slot.id.clone(),
+                    reason: "two lens slots share this identifier",
+                });
+            }
+        }
+        if let Some(active_id) = &self.active_lens_slot_id
+            && !self.lens_slots.iter().any(|slot| &slot.id == active_id)
+        {
+            return Err(GalvoSettingsError::InvalidLensSlot {
+                id: active_id.clone(),
+                reason: "the active lens slot does not exist in lens_slots",
+            });
+        }
         Ok(())
     }
 }
@@ -1009,6 +1209,8 @@ pub enum GalvoSettingsError {
     InvalidSource { id: String, reason: &'static str },
     #[error("galvo IO configuration is not valid: {reason}")]
     InvalidIo { reason: &'static str },
+    #[error("galvo lens slot `{id}` is not valid: {reason}")]
+    InvalidLensSlot { id: String, reason: &'static str },
 }
 
 /// Starting power for a layer added while a galvo board is connected. Low on
@@ -1759,5 +1961,86 @@ mod tests {
                 field: "max_travel_mm"
             })
         );
+    }
+
+    #[test]
+    fn lens_slots_omitted_on_legacy_profiles_and_validated_when_present() {
+        let legacy: GalvoProfileSettings =
+            serde_json::from_str(r#"{"field_width_mm":110.0,"field_height_mm":110.0}"#).unwrap();
+        assert!(legacy.lens_slots.is_empty());
+        assert_eq!(legacy.active_lens_slot_id, None);
+        let serialized = serde_json::to_string(&legacy).unwrap();
+        assert!(!serialized.contains("lens_slots"));
+        assert!(!serialized.contains("active_lens_slot_id"));
+        assert!(legacy.validate().is_ok());
+
+        let slot = GalvoLensSlot {
+            id: "lens-110".to_owned(),
+            name: "110 mm F-Theta".to_owned(),
+            focal_length_mm: Some(110.0),
+            field_width_mm: 110.0,
+            field_height_mm: 110.0,
+            swap_xy: false,
+            flip_x: false,
+            flip_y: true,
+            cor_file_path: Some("/cal/110.cor".to_owned()),
+            bsl_area_profile: None,
+            mirror_distance_mm: Some(190.0),
+            pointer_offset_mm: [1.5, -0.5],
+            pointer_scale_pct: [101.0, 99.5],
+        };
+        let mut with_slots = legacy.clone();
+        with_slots.lens_slots = vec![slot.clone()];
+        with_slots.active_lens_slot_id = Some("lens-110".to_owned());
+        assert!(with_slots.validate().is_ok());
+        let round_trip: GalvoProfileSettings =
+            serde_json::from_str(&serde_json::to_string(&with_slots).unwrap()).unwrap();
+        assert_eq!(round_trip.lens_slots, vec![slot]);
+        assert_eq!(round_trip.active_lens_slot_id.as_deref(), Some("lens-110"));
+
+        // Invalid active_lens_slot_id fails validation.
+        let mut dangling = with_slots.clone();
+        dangling.active_lens_slot_id = Some("missing".to_owned());
+        assert!(matches!(
+            dangling.validate(),
+            Err(GalvoSettingsError::InvalidLensSlot { .. })
+        ));
+
+        // Duplicate slot IDs fail validation.
+        let mut duplicate = with_slots.clone();
+        duplicate.lens_slots.push(duplicate.lens_slots[0].clone());
+        assert!(matches!(
+            duplicate.validate(),
+            Err(GalvoSettingsError::InvalidLensSlot { .. })
+        ));
+
+        // Out-of-bounds field / pointer / focal length fail validation.
+        let mut bad_field = with_slots.clone();
+        bad_field.lens_slots[0].field_width_mm = 5.0;
+        assert!(matches!(
+            bad_field.validate(),
+            Err(GalvoSettingsError::InvalidLensSlot { .. })
+        ));
+
+        let mut bad_pointer = with_slots.clone();
+        bad_pointer.lens_slots[0].pointer_offset_mm = [30.0, 0.0];
+        assert!(matches!(
+            bad_pointer.validate(),
+            Err(GalvoSettingsError::InvalidLensSlot { .. })
+        ));
+
+        let mut bad_scale = with_slots.clone();
+        bad_scale.lens_slots[0].pointer_scale_pct = [49.0, 100.0];
+        assert!(matches!(
+            bad_scale.validate(),
+            Err(GalvoSettingsError::InvalidLensSlot { .. })
+        ));
+
+        let mut bad_focal = with_slots;
+        bad_focal.lens_slots[0].focal_length_mm = Some(0.0);
+        assert!(matches!(
+            bad_focal.validate(),
+            Err(GalvoSettingsError::InvalidLensSlot { .. })
+        ));
     }
 }

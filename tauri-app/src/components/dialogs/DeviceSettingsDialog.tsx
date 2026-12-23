@@ -72,6 +72,7 @@ import { BslUsbInspection } from '../machine/BslUsbInspection';
 import { GalvoSourceLimits } from '../machine/GalvoSourceLimits';
 import { GalvoHardwareTuningCard } from '../machine/GalvoHardwareTuningCard';
 import { GalvoIoSettingsCard } from '../machine/GalvoIoSettingsCard';
+import { GalvoLensSlotsCard } from '../machine/GalvoLensSlotsCard';
 import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { STATE_TONE_DOT_CLASS, movingRunState, useMachineTone } from '../machine/stateColors';
@@ -1365,6 +1366,9 @@ function MachineTab({
         />
       </DeviceSection>
 
+      {activeProfile?.galvo && (features.jcz || features.bsl) && (
+        <GalvoLensSlotsCard profile={activeProfile} bsl={features.bsl} jcz={features.jcz} />
+      )}
       {activeProfile?.galvo && <GalvoSourceLimits profile={activeProfile} />}
       {activeProfile?.galvo && (features.jcz || features.bsl) && (
         <GalvoHardwareTuningCard profile={activeProfile} bsl={features.bsl} jcz={features.jcz} />

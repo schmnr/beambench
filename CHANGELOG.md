@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added **Multi-Lens Slots** per BSL and JCZ galvo machine profile so operators
+  can store multiple F-Theta lenses (such as 70 mm, 110 mm, 175 mm, 200 mm, and
+  300 mm) inside one profile and switch field size, mirror orientation, lens
+  correction / BSL area profile path, mirror distance, and red-dot pointer
+  calibration in 1 click from **Device Settings → Machine → Multi-lens slots**
+  or the compact **Lens** selector in the Laser panel. Switching automatically
+  snapshots live calibration back into the outgoing slot, syncs bed dimensions
+  and connected idle runtime state, invalidates the plan cache, and fails
+  closed while any job or framing loop is active.
 - Adding an image to an empty, single-pass **Line** layer now converts that
   layer to **Image** in place. Layers with vector artwork keep their own settings.
 - The **Layers** color picker now shows colors already in use when you select

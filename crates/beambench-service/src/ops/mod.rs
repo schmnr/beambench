@@ -12,6 +12,7 @@ pub mod galvo_config_import;
 pub mod galvo_field_cal;
 pub mod galvo_first_use;
 pub mod galvo_io;
+pub mod galvo_lens_slots;
 pub mod galvo_red_dot;
 pub(crate) mod image_layers;
 pub mod imports;

@@ -23,6 +23,7 @@ import type {
   LihuiyuUsbDeviceInfo,
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
+  GalvoLensSlot,
   GalvoSourceLimitsInput,
   JczHardwareParamsInput,
   BslSetupCandidates,
@@ -208,6 +209,18 @@ export const machineService = {
     params: JczHardwareParamsInput,
   ): Promise<MachineProfile> {
     return invoke<MachineProfile>('set_jcz_hardware_params', { profileId, params });
+  },
+
+  async saveGalvoLensSlot(profileId: string, slot: GalvoLensSlot): Promise<MachineProfile> {
+    return invoke<MachineProfile>('save_galvo_lens_slot', { profileId, slot });
+  },
+
+  async selectGalvoLensSlot(profileId: string, slotId: string): Promise<MachineProfile> {
+    return invoke<MachineProfile>('select_galvo_lens_slot', { profileId, slotId });
+  },
+
+  async deleteGalvoLensSlot(profileId: string, slotId: string): Promise<MachineProfile> {
+    return invoke<MachineProfile>('delete_galvo_lens_slot', { profileId, slotId });
   },
 
   async setGalvoSourceLimits(

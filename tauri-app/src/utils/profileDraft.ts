@@ -18,6 +18,21 @@ export function cloneProfile(profile: MachineProfile): MachineProfile {
             ...(profile.galvo.z_axis ? { z_axis: { ...profile.galvo.z_axis } } : {}),
             ...(profile.galvo.io ? { io: { ...profile.galvo.io } } : {}),
             ...(profile.galvo.timing ? { timing: { ...profile.galvo.timing } } : {}),
+            ...(profile.galvo.lens_slots
+              ? {
+                  lens_slots: profile.galvo.lens_slots.map((slot) => ({
+                    ...slot,
+                    pointer_offset_mm: [slot.pointer_offset_mm[0], slot.pointer_offset_mm[1]] as [
+                      number,
+                      number,
+                    ],
+                    pointer_scale_pct: [slot.pointer_scale_pct[0], slot.pointer_scale_pct[1]] as [
+                      number,
+                      number,
+                    ],
+                  })),
+                }
+              : {}),
           },
         }
       : {}),

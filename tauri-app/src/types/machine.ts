@@ -424,6 +424,23 @@ export const DEFAULT_GALVO_Z_AXIS: GalvoZAxisConfig = {
 
 export const BSL_Z_MAX_DOWN_MM = 20;
 
+/** One saved F-Theta lens configuration inside a galvo machine profile. */
+export interface GalvoLensSlot {
+  id: string;
+  name: string;
+  focal_length_mm?: number | null;
+  field_width_mm: number;
+  field_height_mm: number;
+  swap_xy: boolean;
+  flip_x: boolean;
+  flip_y: boolean;
+  cor_file_path?: string | null;
+  bsl_area_profile?: string | null;
+  mirror_distance_mm?: number | null;
+  pointer_offset_mm: [number, number];
+  pointer_scale_pct: [number, number];
+}
+
 /** Galvo settings remembered on a machine profile. */
 export interface GalvoProfileSettings {
   pointer_offset_x_mm?: number;
@@ -471,6 +488,10 @@ export interface GalvoProfileSettings {
   io?: GalvoIoConfig | null;
   /** Optional generic motorized Z-axis configuration (JCZ and non-G3 BSL). */
   z_axis?: GalvoZAxisConfig | null;
+  /** Saved F-Theta lens slots for 1-click lens switching within one profile. */
+  lens_slots?: GalvoLensSlot[];
+  /** Identifier of the currently active lens slot in `lens_slots`, if any. */
+  active_lens_slot_id?: string | null;
 }
 
 export const MIRROR_DISTANCE_MIN_MM = 50;

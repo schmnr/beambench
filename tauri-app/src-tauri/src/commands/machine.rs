@@ -19,7 +19,9 @@ use beambench_service::ops::job_recovery::continue_job::{
     self, JobContinuePlan, JobRecoverySummary,
 };
 use beambench_service::ops::planning::SessionJobOptions;
-use beambench_service::ops::{bsl_setup, discovery, galvo_io, galvo_red_dot, machine, profiles};
+use beambench_service::ops::{
+    bsl_setup, discovery, galvo_io, galvo_lens_slots, galvo_red_dot, machine, profiles,
+};
 use beambench_service::persist;
 use beambench_service::{ServiceContext, ServiceError};
 use tauri::State;
@@ -1470,6 +1472,48 @@ pub async fn set_jcz_hardware_params(
     })
     .await
     .map_err(|e| format!("Saving JCZ hardware parameters failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn save_galvo_lens_slot(
+    profile_id: MachineProfileId,
+    slot: beambench_core::GalvoLensSlot,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_lens_slots::save_galvo_lens_slot(&svc, profile_id, slot).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Saving galvo lens slot failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn select_galvo_lens_slot(
+    profile_id: MachineProfileId,
+    slot_id: String,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_lens_slots::select_galvo_lens_slot(&svc, profile_id, &slot_id).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Switching galvo lens slot failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn delete_galvo_lens_slot(
+    profile_id: MachineProfileId,
+    slot_id: String,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_lens_slots::delete_galvo_lens_slot(&svc, profile_id, &slot_id).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Deleting galvo lens slot failed: {e}"))?
 }
 
 #[tauri::command]
