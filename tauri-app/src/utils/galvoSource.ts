@@ -16,29 +16,53 @@ export function jobSource(source?: GalvoProfileSource): GalvoProfileSource | und
   return maximum === source.frequency_khz_max ? source : { ...source, frequency_khz_max: maximum };
 }
 
-// Match GalvoProfileSettings::numeric_mopa_width. Fixed sources and other
-// controllers still need an exact match in their discrete lists.
-export function numericMopaWidth(profile?: GalvoProfileSettings | null, source?: GalvoProfileSource) {
-  return !!profile?.g3_import && !profile.other_bsl_machine &&
-    source?.kind === 'fiber' && source.g3_laser_mode === 3 &&
-    !!source.g3_pen_pulses && (source.pulse_widths_ns?.length ?? 0) > 1;
+/** The 16 legacy JCZ MOPA preset widths (ns), matching Rust `JCZ_MOPA_PRESET_WIDTHS_NS`. */
+export const JCZ_MOPA_PRESET_WIDTHS_NS = [
+  1, 2, 4, 6, 9, 13, 20, 30, 45, 55, 60, 80, 100, 150, 200, 250,
+] as const;
+
+/** Match `GalvoProfileSettings::is_jcz_mopa_source`. */
+export function isJczMopaSource(profile?: GalvoProfileSettings | null, source?: GalvoProfileSource) {
+  if (!source || source.kind !== 'fiber' || profile?.g3_import || profile?.other_bsl_machine || source.g3_laser_mode != null) {
+    return false;
+  }
+  if (source.adjustable_pulse_width) return true;
+  const widths = source.pulse_widths_ns;
+  return !!widths && widths.length === JCZ_MOPA_PRESET_WIDTHS_NS.length
+    && JCZ_MOPA_PRESET_WIDTHS_NS.every((w, i) => widths[i] === w);
 }
 
-// A whole, nonzero SDK word shorter than one repetition period. The source
-// may have narrower limits than these controller constraints.
-export function maxPulseWidthNs(frequencyKhz?: number | null): number {
-  if (!frequencyKhz || frequencyKhz <= 0) return 65535;
-  // Match bsl_mopa_width_fits, including periods rounded to 48 MHz ticks.
-  const ticks = Math.round(48_000 / Math.fround(frequencyKhz));
-  return Math.min(65535, Math.ceil(1_000_000 / frequencyKhz) - 1,
-    Math.ceil(ticks * 1000 / 48) - 1);
+// Match GalvoProfileSettings::numeric_mopa_width. Fixed sources and discrete
+// lists still need an exact match in their preset list.
+export function numericMopaWidth(profile?: GalvoProfileSettings | null, source?: GalvoProfileSource) {
+  const g3Mopa = !!profile?.g3_import && !profile.other_bsl_machine &&
+    source?.kind === 'fiber' && source.g3_laser_mode === 3 &&
+    !!source.g3_pen_pulses && (source.pulse_widths_ns?.length ?? 0) > 1;
+  return g3Mopa || isJczMopaSource(profile, source);
+}
+
+// A whole, nonzero controller word shorter than one repetition period.
+// BSL also enforces 48 MHz tick rounding; JCZ checks `1_000_000 / freq_khz`.
+export function maxPulseWidthNs(frequencyKhz?: number | null, bsl = true): number {
+  if (!frequencyKhz || !Number.isFinite(frequencyKhz) || frequencyKhz <= 0) return 65535;
+  let limit = Math.min(65535, Math.ceil(1_000_000 / frequencyKhz) - 1);
+  while (limit > 0 && limit * frequencyKhz >= 1_000_000) limit -= 1;
+  if (bsl) {
+    const ticks = Math.round(48_000 / Math.fround(frequencyKhz));
+    limit = Math.min(limit, Math.ceil(ticks * 1000 / 48) - 1);
+  }
+  return Math.max(0, limit);
 }
 
 export function acceptsPulseWidth(profile: GalvoProfileSettings | null | undefined,
   source: GalvoProfileSource, width: number, frequencyKhz?: number | null) {
+  const freq = frequencyKhz ?? source.default_frequency_khz;
   if (source.kind === 'fiber' && source.g3_laser_mode === 3) {
-    if (!Number.isInteger(width) || width < 1 || width > maxPulseWidthNs(frequencyKhz ?? source.default_frequency_khz)) return false;
+    if (!Number.isInteger(width) || width < 1 || width > maxPulseWidthNs(freq, true)) return false;
     if (numericMopaWidth(profile, source)) return true;
+  }
+  if (isJczMopaSource(profile, source)) {
+    return Number.isInteger(width) && width >= 1 && width <= maxPulseWidthNs(freq, false);
   }
   return !!source.pulse_widths_ns?.includes(width);
 }

@@ -87,7 +87,7 @@ describe('machine capabilities', () => {
     const jcz = machineCapabilities({ ...galvo, firmware_type: 'jcz' }, 'jcz_lmc', runtime);
     const offlineGalvo = machineCapabilities({ ...galvo, firmware_type: 'offline' }, null, null);
     expect(bsl).toMatchObject({ grayscale: true, pauseResume: true, rotary: true, galvoRotary: true });
-    expect(jcz).toMatchObject({ grayscale: false, pauseResume: true, rotary: true, galvoRotary: true });
+    expect(jcz).toMatchObject({ grayscale: true, pauseResume: true, rotary: true, galvoRotary: true });
     expect(offlineGalvo).toMatchObject({ galvo: true, rotary: false, galvoRotary: false });
     expect(machineCapabilities(makeMachineProfile(), 'grbl', runtime)).toMatchObject({
       grbl: true, pauseResume: true, rotary: true, galvoRotary: false, depthMap: true, overscan: true, perforation: true,

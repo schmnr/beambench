@@ -343,6 +343,8 @@ export interface GalvoProfileSource {
   default_frequency_khz?: number;
   /** Pulse widths offered by the profile in ns. Empty disables selection. */
   pulse_widths_ns?: number[];
+  /** Fiber source accepts arbitrary integer ns MOPA pulse widths validated against frequency period. */
+  adjustable_pulse_width?: boolean;
   pwm_duty_map_percent?: number[];
   fiber_power_map_percent?: number[];
   g3_laser_mode?: number;
@@ -360,10 +362,35 @@ export interface GalvoSourceLimitsInput {
   adjustable_pulse_width: boolean;
 }
 
+/** JCZ board-level hardware parameters editable in Device Settings. */
+export interface JczHardwareParamsInput {
+  pointer_port_bit?: number | null;
+  open_mo_delay_us?: number | null;
+  standby_frequency_khz?: number | null;
+  standby_pulse_width_us?: number | null;
+  first_pulse_killer_us?: number | null;
+  mo_only_when_running: boolean;
+}
+
 /** Galvo settings remembered on a machine profile. */
 export interface GalvoProfileSettings {
   pointer_offset_x_mm?: number;
   pointer_offset_y_mm?: number;
+  /** Framing pointer X/Y scale percentages around field center (50–150%, default 100%). */
+  pointer_scale_x_pct?: number;
+  pointer_scale_y_pct?: number;
+  /** JCZ framing pointer output port bit (1–15, default 8). */
+  pointer_port_bit?: number | null;
+  /** JCZ fiber master oscillator opening delay in microseconds (default 8000). */
+  open_mo_delay_us?: number | null;
+  /** JCZ standby tickle frequency in kHz (default 5 kHz). */
+  standby_frequency_khz?: number | null;
+  /** JCZ standby tickle pulse width in microseconds (default 2 us). */
+  standby_pulse_width_us?: number | null;
+  /** JCZ first-pulse-killer timing in microseconds (default 200 us). */
+  first_pulse_killer_us?: number | null;
+  /** JCZ fiber mode: close master oscillator while paused as well as idle. */
+  mo_only_when_running?: boolean;
   cover_input_bit?: number | null;
   cover_alarm_high?: boolean | null;
   /** The owner turned the door check off. Absent means the check is on. */

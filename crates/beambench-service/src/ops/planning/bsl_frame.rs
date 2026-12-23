@@ -350,14 +350,30 @@ pub(crate) fn bed_field_point(
     beambench_galvo::compiler::oriented_centered_mm(centered, settings)
 }
 
-/// The offset is specified in drawing axes. The frame points are already in
-/// scanner axes, so rotate/reflect the offset exactly as the artwork was.
+/// Scale around the field center and subtract the offset specified in drawing
+/// axes. The frame points are already in scanner axes, so apply the swapped
+/// scale when X and Y are swapped and orient the offset exactly as the artwork was.
 fn aim_pointer(settings: &GalvoProfileSettings, point: Point2D) -> Point2D {
+    let (scale_x, scale_y) = if settings.swap_xy {
+        (settings.pointer_scale_y_pct, settings.pointer_scale_x_pct)
+    } else {
+        (settings.pointer_scale_x_pct, settings.pointer_scale_y_pct)
+    };
+    let scaled_x = if scale_x == 100.0 {
+        point.x
+    } else {
+        point.x * (scale_x / 100.0)
+    };
+    let scaled_y = if scale_y == 100.0 {
+        point.y
+    } else {
+        point.y * (scale_y / 100.0)
+    };
     let offset = beambench_galvo::compiler::oriented_centered_mm(
         Point2D::new(settings.pointer_offset_x_mm, settings.pointer_offset_y_mm),
         settings,
     );
-    Point2D::new(point.x - offset.x, point.y - offset.y)
+    Point2D::new(scaled_x - offset.x, scaled_y - offset.y)
 }
 
 /// The mirror moves that draw a closed four-sided outline with the
@@ -890,5 +906,35 @@ mod tests {
             "{}",
             error.message
         );
+    }
+
+    #[test]
+    fn pointer_scale_scales_bsl_frame_around_center_and_respects_swap_xy() {
+        let project = ellipse_project();
+        let mut settings = GalvoProfileSettings {
+            field_width_mm: project.workspace.bed_width_mm,
+            field_height_mm: project.workspace.bed_height_mm,
+            ..Default::default()
+        };
+        let base = prepare_frame(project.clone(), None, Some(&settings), FrameShape::Box, &[])
+            .unwrap()
+            .0;
+
+        settings.pointer_scale_x_pct = 110.0;
+        settings.pointer_scale_y_pct = 90.0;
+        let scaled = prepare_frame(project.clone(), None, Some(&settings), FrameShape::Box, &[])
+            .unwrap()
+            .0;
+        assert!((scaled.width_mm - base.width_mm * 1.1).abs() < 1e-6);
+        assert!((scaled.height_mm - base.height_mm * 0.9).abs() < 1e-6);
+        assert_eq!(scaled.jumps_from_center_mm.last(), Some(&Point2D::zero()));
+
+        // With swap_xy, scanner X maps to drawing Y (90%) and scanner Y maps to drawing X (110%).
+        settings.swap_xy = true;
+        let swapped = prepare_frame(project, None, Some(&settings), FrameShape::Box, &[])
+            .unwrap()
+            .0;
+        assert!((swapped.width_mm - base.height_mm * 0.9).abs() < 1e-6);
+        assert!((swapped.height_mm - base.width_mm * 1.1).abs() < 1e-6);
     }
 }

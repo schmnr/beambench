@@ -304,7 +304,7 @@ pub fn lower_plan_to_galvo(
     layers: &[Layer],
     settings: &GalvoProfileSettings,
 ) -> Result<GalvoProgram, GalvoPlanError> {
-    lower_plan(plan, layers, settings, None, None)
+    lower_plan(plan, layers, settings, None, 0, None)
 }
 
 /// Lower tonal spans for a backend that can plan a change in power between
@@ -315,7 +315,20 @@ pub fn lower_plan_to_galvo_with_grayscale(
     settings: &GalvoProfileSettings,
     max_strokes: usize,
 ) -> Result<GalvoProgram, GalvoPlanError> {
-    lower_plan(plan, layers, settings, Some(max_strokes), None)
+    lower_plan(plan, layers, settings, Some(max_strokes), 0, None)
+}
+
+/// Lower grayscale tonal spans quantized into `buckets` power levels (e.g. 64
+/// for JCZ boards), collapsing adjacent pixels in the same bucket into one
+/// stroke to keep command counts bounded.
+pub fn lower_plan_to_galvo_with_grayscale_buckets(
+    plan: &ExecutionPlan,
+    layers: &[Layer],
+    settings: &GalvoProfileSettings,
+    max_strokes: usize,
+    buckets: u8,
+) -> Result<GalvoProgram, GalvoPlanError> {
+    lower_plan(plan, layers, settings, Some(max_strokes), buckets, None)
 }
 
 mod bsl_curves;
@@ -334,6 +347,7 @@ pub fn lower_plan_to_bsl(
         &project.layers,
         settings,
         Some(max_strokes),
+        0,
         Some(&curves),
     )
 }
@@ -467,6 +481,7 @@ fn lower_plan(
     layers: &[Layer],
     settings: &GalvoProfileSettings,
     grayscale_stroke_limit: Option<usize>,
+    grayscale_buckets: u8,
     curves: Option<&bsl_curves::Curves>,
 ) -> Result<GalvoProgram, GalvoPlanError> {
     settings.validate()?;
@@ -643,6 +658,7 @@ fn lower_plan(
                     *scan_angle_deg,
                     *scan_origin,
                     grayscale && power_min_percent != power_max_percent,
+                    grayscale_buckets,
                     |start, end, level| {
                         if *power_max_percent == 0.0 {
                             return Ok(());
@@ -844,6 +860,15 @@ fn check_points(points: &[Point2D]) -> Result<(), GalvoPlanError> {
     }
 }
 
+fn quantize_grayscale_level(level: u8, buckets: u8) -> u8 {
+    if level == 0 || buckets == 0 || buckets == 255 {
+        return level;
+    }
+    let b = u16::from(buckets);
+    let bin = ((u16::from(level) * b + 127) / 255).clamp(1, b);
+    ((bin * 255 + b / 2) / b) as u8
+}
+
 /// Visit equal-tone spans in actual scan order. Pixel samples are always
 /// stored from left to right, including on rows scanned right to left.
 fn visit_raster_spans(
@@ -852,6 +877,7 @@ fn visit_raster_spans(
     scan_angle_deg: f64,
     scan_origin: Point2D,
     use_tones: bool,
+    grayscale_buckets: u8,
     mut visit: impl FnMut(Point2D, Point2D, u8) -> Result<(), GalvoPlanError>,
 ) -> Result<(), GalvoPlanError> {
     for scanline in scanlines {
@@ -890,7 +916,10 @@ fn visit_raster_spans(
                 continue;
             }
             let count = run.power_values.len();
-            let mut groups = run.power_values.chunk_by(|a, b| a == b);
+            let quantize = |v: u8| quantize_grayscale_level(v, grayscale_buckets);
+            let mut groups = run
+                .power_values
+                .chunk_by(|a, b| quantize(*a) == quantize(*b));
             let mut start = world(from);
             let mut consumed = 0;
             while let Some(equal) = if forwards {
@@ -906,7 +935,7 @@ fn visit_raster_spans(
                     min + (max - min) * (pixel as f64 / count as f64)
                 };
                 let end = world(x);
-                visit(start, end, equal[0])?;
+                visit(start, end, quantize(equal[0]))?;
                 start = end;
             }
         }
@@ -1031,9 +1060,14 @@ fn mark_params(
         let selectable = pulse_width_ns.is_none()
             || settings.numeric_mopa_width(source)
             || source.pulse_widths_ns.contains(&requested_ns);
-        if !selectable
-            || (mopa && !beambench_core::galvo::bsl_mopa_width_fits(requested_ns, frequency_khz))
-        {
+        let width_fits = if mopa {
+            beambench_core::galvo::bsl_mopa_width_fits(requested_ns, frequency_khz)
+        } else if settings.is_jcz_mopa_source(source) {
+            beambench_core::galvo::jcz_mopa_width_fits(requested_ns, frequency_khz)
+        } else {
+            true
+        };
+        if !selectable || !width_fits {
             return Err(GalvoPlanError::PulseWidthNotAllowed {
                 layer_id: layer_id.to_owned(),
                 source_id: source.id.clone(),
@@ -1081,11 +1115,7 @@ mod tests {
             frequency_khz_max: 60.0,
             default_frequency_khz: 30.0,
             pulse_widths_ns: vec![100, 200],
-            pwm_duty_map_percent: None,
-            fiber_power_map_percent: None,
-            g3_pen_pulses: None,
-            g3_laser_mode: None,
-            g3_mo_timing: None,
+            ..GalvoSource::default()
         }
     }
 
@@ -1616,6 +1646,81 @@ mod tests {
                 layer_id: layer.id.to_string()
             }
         );
+    }
+
+    #[test]
+    fn quantized_grayscale_buckets_collapse_adjacent_shades_and_preserve_endpoints() {
+        let layer = Layer::new("Image", OperationType::Image);
+        // 8 distinct nearby levels that collapse into fewer buckets at 16 levels.
+        let line = Scanline {
+            y_mm: 10.0,
+            direction: ScanDirection::LeftToRight,
+            runs: vec![ScanRun {
+                start_x_mm: 10.0,
+                end_x_mm: 20.0,
+                power_values: vec![0, 127, 128, 129, 250, 255],
+            }]
+            .into(),
+        };
+        let segment = raster(&layer, vec![line], PowerMode::Grayscale);
+        let program = lower_plan_to_galvo_with_grayscale_buckets(
+            &plan(vec![segment]),
+            std::slice::from_ref(&layer),
+            &settings(),
+            100,
+            16,
+        )
+        .unwrap();
+        // Level 0 is skipped (0% power); 127/128/129 merge into one bucket; 250/255 merge at top.
+        assert_eq!(program.strokes.len(), 2);
+        let GalvoStrokeKind::Mark { params_index } = program.strokes[1].kind else {
+            panic!("expected mark stroke");
+        };
+        assert_eq!(program.params[params_index].power_percent, 50.0);
+    }
+
+    #[test]
+    fn jcz_mopa_accepts_continuous_integer_ns_within_period_and_rejects_overflow() {
+        let mut profile = settings();
+        profile.sources[0].frequency_khz_min = 1.0;
+        profile.sources[0].frequency_khz_max = 4000.0;
+        profile.sources[0].adjustable_pulse_width = true;
+        profile.sources[0].pulse_widths_ns =
+            beambench_core::galvo::JCZ_MOPA_PRESET_WIDTHS_NS.to_vec();
+
+        let lower = |width: u32, freq: f64| {
+            let layer = with_galvo(
+                line_layer(),
+                GalvoEntrySettings {
+                    pulse_width_ns: Some(width),
+                    frequency_khz: Some(freq),
+                    ..Default::default()
+                },
+            );
+            lower_plan_to_galvo(
+                &plan(vec![vector(&layer, &[(10., 10.), (20., 10.)], false)]),
+                &[layer],
+                &profile,
+            )
+            .map(|p| p.params[0].pulse_width_ns)
+        };
+        assert_eq!(lower(37, 40.0).unwrap(), Some(37));
+        assert_eq!(lower(350, 100.0).unwrap(), Some(350));
+        assert_eq!(lower(499, 2000.0).unwrap(), Some(499));
+        assert!(matches!(
+            lower(500, 2000.0),
+            Err(GalvoPlanError::PulseWidthNotAllowed {
+                requested_ns: 500,
+                ..
+            })
+        ));
+        assert!(matches!(
+            lower(0, 30.0),
+            Err(GalvoPlanError::PulseWidthNotAllowed {
+                requested_ns: 0,
+                ..
+            })
+        ));
     }
 
     #[test]

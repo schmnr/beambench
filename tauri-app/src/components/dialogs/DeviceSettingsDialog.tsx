@@ -53,6 +53,7 @@ import {
 import { GalvoFirstUseWarning } from '../machine/GalvoFirstUseWarning';
 import { BslUsbInspection } from '../machine/BslUsbInspection';
 import { GalvoSourceLimits } from '../machine/GalvoSourceLimits';
+import { GalvoHardwareTuningCard } from '../machine/GalvoHardwareTuningCard';
 import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { STATE_TONE_DOT_CLASS, movingRunState, useMachineTone } from '../machine/stateColors';
@@ -1732,6 +1733,9 @@ function MachineTab({
       </DeviceSection>
 
       {activeProfile?.galvo && <GalvoSourceLimits profile={activeProfile} />}
+      {activeProfile?.galvo && (features.jcz || features.bsl) && (
+        <GalvoHardwareTuningCard profile={activeProfile} bsl={features.bsl} jcz={features.jcz} />
+      )}
 
       <div className="flex justify-end px-3 pt-4">
         <DialogButton

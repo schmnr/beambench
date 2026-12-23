@@ -912,7 +912,13 @@ fn lower_galvo_artwork(
         let limit = beambench_galvo::GalvoCompileConfig::default().max_commands / 2;
         beambench_planner::galvo::lower_plan_to_bsl(plan, project, settings, limit)
     } else {
-        beambench_planner::lower_plan_to_galvo(plan, &project.layers, settings)
+        beambench_planner::lower_plan_to_galvo_with_grayscale_buckets(
+            plan,
+            &project.layers,
+            settings,
+            crate::jcz_runtime::JCZ_GRAYSCALE_STROKE_LIMIT,
+            crate::jcz_runtime::JCZ_GRAYSCALE_BUCKETS,
+        )
     }
     .map_err(|err| ServiceError::invalid_state(err.to_string()))?;
     if let Some(cylinder) = cylinder_warp(project, settings, centre)? {

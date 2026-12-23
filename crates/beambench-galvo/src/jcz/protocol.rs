@@ -360,6 +360,13 @@ pub fn pwm_first_pulse_killer(frequency_khz: f64) -> u16 {
         .clamp(0.0, f64::from(u16::MAX)) as u16
 }
 
+/// Standby tickle pulse width in microseconds encoded as 0.1 us ticks (2.0 us -> 20).
+pub fn standby_pulse_width(micros: f64) -> u16 {
+    (micros * 10.0)
+        .round_ties_even()
+        .clamp(0.0, f64::from(u16::MAX)) as u16
+}
+
 /// A signed delay in microseconds as a magnitude word and a sign word.
 pub fn signed_delay(micros: i32) -> [u16; 2] {
     let magnitude = micros.unsigned_abs().min(u32::from(u16::MAX)) as u16;

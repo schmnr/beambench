@@ -22,9 +22,10 @@ use crate::command::FieldPoint;
 
 use super::correction::{JczCorrectionTable, blank_table_command};
 use super::io::JczUsbIo;
-use super::list::{JczJob, JczJobKind, JczSourceMode};
+use super::list::{JczJob, JczJobKind, JczListConfig, JczListError, JczSourceMode};
 use super::protocol::{
     COMMAND_SIZE, JczReply, PORT_BIT_MARKING, SingleCommand, empty_packet, encode_single,
+    pwm_frequency, standby_pulse_width,
 };
 use super::rotary::{initial_axis_position, rotary_move_commands};
 
@@ -64,6 +65,24 @@ impl Default for JczInitParams {
     }
 }
 
+impl JczInitParams {
+    /// Build init parameters from a galvo profile. Unset optional hardware
+    /// parameters keep the exact stock defaults used by the golden transcripts.
+    pub fn from_profile(settings: &beambench_core::galvo::GalvoProfileSettings) -> Self {
+        let mut init = Self::default();
+        if let Some(freq_khz) = settings.standby_frequency_khz {
+            init.standby[0] = pwm_frequency(freq_khz);
+        }
+        if let Some(pulse_us) = settings.standby_pulse_width_us {
+            init.standby[1] = standby_pulse_width(pulse_us);
+        }
+        if let Some(fpk_us) = settings.first_pulse_killer_us {
+            init.first_pulse_killer = fpk_us.min(u32::from(u16::MAX)) as u16;
+        }
+        init
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JczSessionConfig {
     pub source: JczSourceMode,
@@ -77,6 +96,8 @@ pub struct JczSessionConfig {
     /// then report idle.
     pub stop_timeout: Duration,
     pub init: JczInitParams,
+    /// When true on a fiber source, also close the master oscillator while paused.
+    pub mo_only_when_running: bool,
 }
 
 impl JczSessionConfig {
@@ -88,7 +109,19 @@ impl JczSessionConfig {
             ready_timeout: Duration::from_secs(25),
             stop_timeout: Duration::from_secs(2),
             init: JczInitParams::default(),
+            mo_only_when_running: false,
         }
+    }
+
+    pub fn from_profile(
+        settings: &beambench_core::galvo::GalvoProfileSettings,
+    ) -> Result<Self, JczListError> {
+        let list = JczListConfig::from_profile(settings, FieldPoint::CENTRE)?;
+        Ok(Self {
+            init: JczInitParams::from_profile(settings),
+            mo_only_when_running: settings.mo_only_when_running,
+            ..Self::new(list.source)
+        })
     }
 }
 
@@ -195,6 +228,7 @@ enum Step {
 
 #[derive(Debug)]
 struct Run {
+    kind: JczJobKind,
     packets: Vec<Vec<u8>>,
     stream: Option<std::sync::mpsc::Receiver<Vec<u8>>>,
     packet_count: usize,
@@ -452,6 +486,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
             None
         };
         self.run = Some(Run {
+            kind: job.kind,
             stream,
             packet_count,
             packet_delays: Vec::with_capacity(QUEUED_PACKETS),
@@ -589,7 +624,8 @@ impl<Io: JczUsbIo> JczSession<Io> {
         }
     }
 
-    /// Hold the list where it is. The source stays as it was.
+    /// Hold the list where it is. The source stays as it was unless
+    /// `mo_only_when_running` is configured for a fiber marking job.
     pub fn pause(&mut self) -> Result<(), JczError> {
         if self.phase != JczPhase::Running {
             return Err(JczError::InvalidPhase {
@@ -597,8 +633,20 @@ impl<Io: JczUsbIo> JczSession<Io> {
                 phase: self.phase,
             });
         }
-        match self.single(SingleCommand::StopList, &[]) {
-            Ok(_) => {
+        let close_mo = self.config.mo_only_when_running
+            && self.config.source == JczSourceMode::Fiber
+            && self
+                .run
+                .as_ref()
+                .is_some_and(|run| run.kind == JczJobKind::Mark);
+        let result = self.single(SingleCommand::StopList, &[]).and_then(|_| {
+            if close_mo {
+                self.single(SingleCommand::FiberSetMo, &[0])?;
+            }
+            Ok(())
+        });
+        match result {
+            Ok(()) => {
                 self.clear_ready_wait();
                 self.phase = JczPhase::Paused;
                 Ok(())
@@ -617,8 +665,21 @@ impl<Io: JczUsbIo> JczSession<Io> {
                 phase: self.phase,
             });
         }
-        match self.single(SingleCommand::RestartList, &[]) {
-            Ok(_) => {
+        let open_mo = self.config.mo_only_when_running
+            && self.config.source == JczSourceMode::Fiber
+            && self
+                .run
+                .as_ref()
+                .is_some_and(|run| run.kind == JczJobKind::Mark);
+        let result: Result<(), JczError> = (|| {
+            if open_mo {
+                self.single(SingleCommand::FiberSetMo, &[1])?;
+            }
+            self.single(SingleCommand::RestartList, &[])?;
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
                 // The time spent paused is not time the board kept us waiting.
                 self.clear_ready_wait();
                 self.phase = JczPhase::Running;
@@ -1938,5 +1999,64 @@ mod tests {
         assert_eq!(session.phase(), JczPhase::Ready);
         assert!(session.io().is_dark());
         assert_eq!(session.io().single_count(SingleCommand::StopExecute), 1);
+    }
+
+    #[test]
+    fn from_profile_preserves_golden_init_defaults_and_applies_standby_fpk_and_mo_policy() {
+        use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
+
+        let default_settings = GalvoProfileSettings {
+            sources: vec![GalvoSource::default()],
+            ..GalvoProfileSettings::default()
+        };
+        let default_cfg = JczSessionConfig::from_profile(&default_settings).unwrap();
+        assert_eq!(default_cfg, JczSessionConfig::new(JczSourceMode::Fiber));
+
+        let custom_settings = GalvoProfileSettings {
+            sources: vec![GalvoSource::default()],
+            standby_frequency_khz: Some(10.0),
+            standby_pulse_width_us: Some(1.5),
+            first_pulse_killer_us: Some(150),
+            mo_only_when_running: true,
+            ..GalvoProfileSettings::default()
+        };
+        let custom_cfg = JczSessionConfig::from_profile(&custom_settings).unwrap();
+        assert_eq!(custom_cfg.init.standby, [1000, 15]);
+        assert_eq!(custom_cfg.init.first_pulse_killer, 150);
+        assert!(custom_cfg.mo_only_when_running);
+
+        let mut session = JczSession::connect(VirtualLmcBoard::new(), custom_cfg).unwrap();
+        session.initialize(None).unwrap();
+        assert!(session.io().singles().iter().any(|(cmd, args)| {
+            *cmd == SingleCommand::SetStandby && args[0] == 1000 && args[1] == 15
+        }));
+        assert!(
+            session.io().singles().iter().any(|(cmd, args)| {
+                *cmd == SingleCommand::SetFirstPulseKiller && args[0] == 150
+            })
+        );
+
+        // When mo_only_when_running is enabled on a Fiber marking job, pause closes MO and resume reopens it.
+        session.io_mut().set_commands_per_poll(2);
+        session.start(mark_job(4, JczSourceMode::Fiber)).unwrap();
+        for _ in 0..3 {
+            session.advance().unwrap();
+        }
+        assert!(session.io().mo_open());
+        session.pause().unwrap();
+        assert!(!session.io().mo_open());
+        session.resume().unwrap();
+        assert!(session.io().mo_open());
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
+        assert!(session.io().is_dark());
+
+        // Framing jobs never open MO on resume even when mo_only_when_running is enabled.
+        session.start(frame_job()).unwrap();
+        session.advance().unwrap();
+        session.pause().unwrap();
+        assert!(!session.io().mo_open());
+        session.resume().unwrap();
+        assert!(!session.io().mo_open());
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
     }
 }

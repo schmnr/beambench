@@ -52,7 +52,9 @@ export function GalvoEntryControls({ profile, settings, onChange, widthFrequency
   const source = sourceFor(settings?.source_id);
   const widths = source?.pulse_widths_ns;
   const width = settings?.pulse_width_ns;
-  const numericWidth = bsl && numericMopaWidth(profile, source);
+  const numericWidth = numericMopaWidth(profile, source);
+  const bslNumericWidth = bsl && numericWidth;
+  const jczNumericWidth = !bsl && numericWidth;
   const widthRangeUnknown = source?.kind === 'fiber' &&
     profile?.g3_import?.unresolved.includes('sources.fiber.pulse_widths_ns (hardware range)');
   const frequency = settings?.frequency_khz;
@@ -111,7 +113,17 @@ export function GalvoEntryControls({ profile, settings, onChange, widthFrequency
         options={sourceOptions}
         onChange={selectSource}
       />
-      {!bsl && <GalvoCutFields settings={settings} source={source} onChange={onChange} fieldWidthClassName={fieldWidthClassName} />}
+      {!bsl && (
+        <GalvoCutFields
+          settings={settings}
+          source={source}
+          onChange={onChange}
+          fieldWidthClassName={fieldWidthClassName}
+          numericPulseWidth={jczNumericWidth}
+          widthFrequencyKhz={widthFrequencyKhz}
+          onWidthError={onWidthError}
+        />
+      )}
       {bsl && source?.default_frequency_khz != null && (
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
@@ -131,7 +143,7 @@ export function GalvoEntryControls({ profile, settings, onChange, widthFrequency
           )}
         </div>
       )}
-      {numericWidth ? (
+      {bslNumericWidth ? (
         <MopaWidthInput
           label={t('dialog.preview.galvo_pulse_width')}
           saved={width}

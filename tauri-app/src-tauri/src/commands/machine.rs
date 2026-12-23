@@ -1223,6 +1223,21 @@ pub async fn set_galvo_source_limits(
 }
 
 #[tauri::command]
+pub async fn set_galvo_pointer(
+    profile_id: MachineProfileId,
+    offset: [f64; 2],
+    scale_pct: Option<[f64; 2]>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        profiles::set_galvo_pointer(&svc, profile_id, offset, scale_pct).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Saving pointer settings failed: {e}"))?
+}
+
+#[tauri::command]
 pub async fn set_bsl_pointer(
     profile_id: MachineProfileId,
     offset: [f64; 2],
@@ -1246,6 +1261,20 @@ pub async fn bsl_height_points(profile_id: MachineProfileId) -> Result<Vec<[f64;
 }
 
 #[tauri::command]
+pub async fn set_galvo_timing(
+    profile_id: MachineProfileId,
+    timing: beambench_core::galvo::GalvoTiming,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        profiles::set_galvo_timing(&svc, profile_id, timing).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Saving scanner timing failed: {e}"))?
+}
+
+#[tauri::command]
 pub async fn set_bsl_timing(
     profile_id: MachineProfileId,
     timing: beambench_core::galvo::GalvoTiming,
@@ -1257,6 +1286,20 @@ pub async fn set_bsl_timing(
     })
     .await
     .map_err(|e| format!("Saving scanner timing failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn set_jcz_hardware_params(
+    profile_id: MachineProfileId,
+    params: profiles::JczHardwareParamsInput,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        profiles::set_jcz_hardware_params(&svc, profile_id, params).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Saving JCZ hardware parameters failed: {e}"))?
 }
 
 #[tauri::command]

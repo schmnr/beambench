@@ -5676,6 +5676,7 @@ pub fn set_galvo_source_limits(
         source.frequency_khz_min = input.frequency_khz_min;
         source.frequency_khz_max = input.frequency_khz_max;
         source.default_frequency_khz = input.default_frequency_khz;
+        source.adjustable_pulse_width = input.adjustable_pulse_width;
         source.pulse_widths_ns = if input.adjustable_pulse_width {
             beambench_galvo::jcz::MOPA_PULSE_WIDTHS_NS.to_vec()
         } else {
@@ -5726,35 +5727,96 @@ pub(super) fn validate_bsl_timing(
     Ok(())
 }
 
-/// Change only the timing fields encoded by the BSL driver.
-pub fn set_bsl_timing(
+fn validate_galvo_timing(
+    timing: &beambench_core::galvo::GalvoTiming,
+    is_bsl: bool,
+) -> ServiceResult<()> {
+    if is_bsl {
+        return validate_bsl_timing(timing);
+    }
+    if !(3000.0..=1_200_000.0).contains(&timing.jump_speed_mm_min)
+        || !(0.0..=500.0).contains(&timing.jump_delay_long_distance_mm)
+        || !(-10_000..=10_000).contains(&timing.laser_on_delay_us)
+        || timing.jump_delay_short_us > timing.jump_delay_long_us
+        || [
+            timing.jump_delay_short_us,
+            timing.jump_delay_long_us,
+            timing.laser_off_delay_us,
+            timing.mark_end_delay_us,
+            timing.stroke_end_delay_us,
+            timing.polygon_delay_us,
+        ]
+        .iter()
+        .any(|n| *n > 10_000)
+    {
+        return Err(ServiceError::invalid_input(
+            "Invalid galvo jump speed, distance or delay.",
+        ));
+    }
+    Ok(())
+}
+
+/// Update machine-level scanner timing for any JCZ or BSL galvo profile.
+/// BSL profiles reject negative laser-on delays and preserve end delays.
+pub fn set_galvo_timing(
     ctx: &ServiceContext,
     profile_id: MachineProfileId,
     timing: beambench_core::galvo::GalvoTiming,
 ) -> ServiceResult<MachineProfile> {
-    edit_bsl_profile(ctx, profile_id, |galvo| {
-        validate_bsl_timing(&timing)?;
-        galvo.timing = beambench_core::galvo::GalvoTiming {
-            mark_end_delay_us: galvo.timing.mark_end_delay_us,
-            stroke_end_delay_us: galvo.timing.stroke_end_delay_us,
-            ..timing
+    edit_galvo_profile(ctx, profile_id, |firmware_type, galvo| {
+        let is_bsl = firmware_type.eq_ignore_ascii_case("bsl");
+        validate_galvo_timing(&timing, is_bsl)?;
+        galvo.timing = if is_bsl {
+            beambench_core::galvo::GalvoTiming {
+                mark_end_delay_us: galvo.timing.mark_end_delay_us,
+                stroke_end_delay_us: galvo.timing.stroke_end_delay_us,
+                ..timing
+            }
+        } else {
+            timing
         };
         Ok(())
     })
 }
 
-/// The framing pointer is measured relative to the mark in drawing axes.
-/// The planner subtracts the transformed offset from framing only.
-pub fn set_bsl_pointer(
+/// Backward-compatible alias for [`set_galvo_timing`].
+pub fn set_bsl_timing(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    timing: beambench_core::galvo::GalvoTiming,
+) -> ServiceResult<MachineProfile> {
+    set_galvo_timing(ctx, profile_id, timing)
+}
+
+/// Update framing pointer offset (±25 mm per axis) and optional scale (50–150%)
+/// for any JCZ or BSL galvo profile.
+pub fn set_galvo_pointer(
     ctx: &ServiceContext,
     profile_id: MachineProfileId,
     offset: [f64; 2],
+    scale_pct: Option<[f64; 2]>,
 ) -> ServiceResult<MachineProfile> {
-    edit_bsl_profile(ctx, profile_id, |galvo| {
-        if !offset.iter().all(|n| n.is_finite()) || offset[0].hypot(offset[1]) > 5.0 {
+    use beambench_core::galvo::{POINTER_OFFSET_MAX_MM, POINTER_SCALE_PCT_RANGE};
+    edit_galvo_profile(ctx, profile_id, |_, galvo| {
+        if !offset
+            .iter()
+            .all(|n| n.is_finite() && (-POINTER_OFFSET_MAX_MM..=POINTER_OFFSET_MAX_MM).contains(n))
+        {
             return Err(ServiceError::invalid_input(
-                "The framing pointer offset must be within 5 mm.",
+                "The framing pointer offset must be within ±25 mm on each axis.",
             ));
+        }
+        if let Some(scale) = scale_pct {
+            if !scale
+                .iter()
+                .all(|n| n.is_finite() && POINTER_SCALE_PCT_RANGE.contains(n))
+            {
+                return Err(ServiceError::invalid_input(
+                    "The framing pointer scale must be between 50% and 150%.",
+                ));
+            }
+            galvo.pointer_scale_x_pct = scale[0];
+            galvo.pointer_scale_y_pct = scale[1];
         }
         galvo.pointer_offset_x_mm = offset[0];
         galvo.pointer_offset_y_mm = offset[1];
@@ -5762,10 +5824,61 @@ pub fn set_bsl_pointer(
     })
 }
 
-fn edit_bsl_profile(
+/// Backward-compatible alias for [`set_galvo_pointer`] (preserves existing scale).
+pub fn set_bsl_pointer(
     ctx: &ServiceContext,
     profile_id: MachineProfileId,
-    update: impl FnOnce(&mut beambench_core::galvo::GalvoProfileSettings) -> ServiceResult<()>,
+    offset: [f64; 2],
+) -> ServiceResult<MachineProfile> {
+    set_galvo_pointer(ctx, profile_id, offset, None)
+}
+
+/// JCZ LMC board-level hardware parameters stored on `GalvoProfileSettings`.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct JczHardwareParamsInput {
+    #[serde(default)]
+    pub pointer_port_bit: Option<u8>,
+    #[serde(default)]
+    pub open_mo_delay_us: Option<u32>,
+    #[serde(default)]
+    pub standby_frequency_khz: Option<f64>,
+    #[serde(default)]
+    pub standby_pulse_width_us: Option<f64>,
+    #[serde(default)]
+    pub first_pulse_killer_us: Option<u32>,
+    #[serde(default)]
+    pub mo_only_when_running: bool,
+}
+
+/// Save JCZ hardware source parameters (pointer port bit, MO delay, standby, FPK).
+pub fn set_jcz_hardware_params(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    params: JczHardwareParamsInput,
+) -> ServiceResult<MachineProfile> {
+    edit_galvo_profile(ctx, profile_id, |firmware_type, galvo| {
+        if firmware_type.eq_ignore_ascii_case("bsl") {
+            return Err(ServiceError::invalid_state(
+                "JCZ hardware parameters apply to JCZ galvo profiles only.",
+            ));
+        }
+        galvo.pointer_port_bit = params.pointer_port_bit;
+        galvo.open_mo_delay_us = params.open_mo_delay_us;
+        galvo.standby_frequency_khz = params.standby_frequency_khz;
+        galvo.standby_pulse_width_us = params.standby_pulse_width_us;
+        galvo.first_pulse_killer_us = params.first_pulse_killer_us;
+        galvo.mo_only_when_running = params.mo_only_when_running;
+        galvo
+            .validate()
+            .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+        Ok(())
+    })
+}
+
+fn edit_galvo_profile(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    update: impl FnOnce(&str, &mut beambench_core::galvo::GalvoProfileSettings) -> ServiceResult<()>,
 ) -> ServiceResult<MachineProfile> {
     let edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
@@ -5775,11 +5888,16 @@ fn edit_bsl_profile(
         .iter_mut()
         .find(|p| p.id == profile_id)
         .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
+    let firmware = profile.firmware_type.clone();
+    if firmware.eq_ignore_ascii_case("xtool_v2") {
+        return Err(ServiceError::invalid_state(
+            "Galvo scanner parameters apply to JCZ and BSL profiles only.",
+        ));
+    }
     let galvo = profile
         .galvo
         .as_mut()
-        .filter(|g| profile.firmware_type.eq_ignore_ascii_case("bsl") && g.g3_import.is_some())
-        .ok_or_else(|| ServiceError::invalid_state("Choose an imported BSL laser."))?;
+        .ok_or_else(|| ServiceError::invalid_state("Choose a galvo laser profile."))?;
     if ctx
         .session
         .lock()
@@ -5790,7 +5908,7 @@ fn edit_bsl_profile(
             "Disconnect before changing machine parameters.",
         ));
     }
-    update(galvo)?;
+    update(&firmware, galvo)?;
     let result = profile.clone();
     crate::persist::save_settings(&next)
         .map_err(|e| ServiceError::persistence(format!("Saving machine parameters failed: {e}")))?;
@@ -7689,6 +7807,122 @@ mod tests {
         // An unknown profile is reported as such.
         let error = set_galvo_source_limits(&ctx, MachineProfileId::new(), vec![]).unwrap_err();
         assert!(error.message.contains("not found"), "{}", error.message);
+    }
+
+    #[test]
+    fn unified_galvo_timing_pointer_and_jcz_hardware_params_work_for_jcz_and_bsl() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let jcz = galvo_profile(&ctx, vec![fiber_source()]);
+        ctx.settings
+            .lock()
+            .unwrap()
+            .machine_profiles
+            .iter_mut()
+            .find(|p| p.id == jcz.id)
+            .unwrap()
+            .firmware_type = "jcz".to_owned();
+
+        // JCZ allows negative laser_on_delay_us and end delays.
+        let mut timing = beambench_core::galvo::GalvoTiming::default();
+        timing.laser_on_delay_us = -80;
+        timing.mark_end_delay_us = 450;
+        timing.stroke_end_delay_us = 120;
+        let saved = set_galvo_timing(&ctx, jcz.id, timing).unwrap();
+        let saved_timing = saved.galvo.as_ref().unwrap().timing;
+        assert_eq!(saved_timing.laser_on_delay_us, -80);
+        assert_eq!(saved_timing.mark_end_delay_us, 450);
+        assert_eq!(saved_timing.stroke_end_delay_us, 120);
+
+        // Pointer accepts ±25 mm offset and 50–150% scale, rejecting out-of-range inputs.
+        assert!(set_galvo_pointer(&ctx, jcz.id, [25.5, 0.0], None).is_err());
+        assert!(set_galvo_pointer(&ctx, jcz.id, [0.0, 0.0], Some([49.0, 100.0])).is_err());
+        assert!(set_galvo_pointer(&ctx, jcz.id, [0.0, 0.0], Some([100.0, 151.0])).is_err());
+        let ptr = set_galvo_pointer(&ctx, jcz.id, [12.5, -18.0], Some([98.5, 101.2])).unwrap();
+        let g = ptr.galvo.as_ref().unwrap();
+        assert_eq!(
+            (g.pointer_offset_x_mm, g.pointer_offset_y_mm),
+            (12.5, -18.0)
+        );
+        assert_eq!(
+            (g.pointer_scale_x_pct, g.pointer_scale_y_pct),
+            (98.5, 101.2)
+        );
+
+        // Backward-compatible set_bsl_pointer alias preserves existing scale.
+        let ptr_alias = set_bsl_pointer(&ctx, jcz.id, [1.0, -2.0]).unwrap();
+        let g = ptr_alias.galvo.as_ref().unwrap();
+        assert_eq!((g.pointer_offset_x_mm, g.pointer_offset_y_mm), (1.0, -2.0));
+        assert_eq!(
+            (g.pointer_scale_x_pct, g.pointer_scale_y_pct),
+            (98.5, 101.2)
+        );
+
+        // JCZ hardware parameters save and validate bounds.
+        let hw = set_jcz_hardware_params(
+            &ctx,
+            jcz.id,
+            JczHardwareParamsInput {
+                pointer_port_bit: Some(10),
+                open_mo_delay_us: Some(6_000),
+                standby_frequency_khz: Some(5.0),
+                standby_pulse_width_us: Some(2.0),
+                first_pulse_killer_us: Some(180),
+                mo_only_when_running: true,
+            },
+        )
+        .unwrap();
+        let g = hw.galvo.as_ref().unwrap();
+        assert_eq!(g.pointer_port_bit, Some(10));
+        assert_eq!(g.open_mo_delay_us, Some(6_000));
+        assert_eq!(g.standby_frequency_khz, Some(5.0));
+        assert_eq!(g.standby_pulse_width_us, Some(2.0));
+        assert_eq!(g.first_pulse_killer_us, Some(180));
+        assert!(g.mo_only_when_running);
+
+        // Reject invalid pointer port bit 0 on JCZ.
+        assert!(
+            set_jcz_hardware_params(
+                &ctx,
+                jcz.id,
+                JczHardwareParamsInput {
+                    pointer_port_bit: Some(0),
+                    open_mo_delay_us: None,
+                    standby_frequency_khz: None,
+                    standby_pulse_width_us: None,
+                    first_pulse_killer_us: None,
+                    mo_only_when_running: false,
+                },
+            )
+            .is_err()
+        );
+
+        // BSL profiles reject JCZ hardware params and negative laser_on_delay_us.
+        let bsl = galvo_profile(&ctx, vec![fiber_source()]);
+        ctx.settings
+            .lock()
+            .unwrap()
+            .machine_profiles
+            .iter_mut()
+            .find(|p| p.id == bsl.id)
+            .unwrap()
+            .firmware_type = "bsl".to_owned();
+        assert!(set_galvo_timing(&ctx, bsl.id, timing).is_err());
+        assert!(
+            set_jcz_hardware_params(
+                &ctx,
+                bsl.id,
+                JczHardwareParamsInput {
+                    pointer_port_bit: Some(8),
+                    open_mo_delay_us: None,
+                    standby_frequency_khz: None,
+                    standby_pulse_width_us: None,
+                    first_pulse_killer_us: None,
+                    mo_only_when_running: false,
+                },
+            )
+            .is_err()
+        );
     }
 
     #[test]

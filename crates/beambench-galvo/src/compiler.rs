@@ -255,15 +255,28 @@ pub(crate) fn visit_runs(
     };
     let mut pass_starts = Vec::with_capacity(program.pass_markers.len());
     if tracing {
+        let center_x = settings.field_width_mm / 2.0;
+        let center_y = settings.field_height_mm / 2.0;
         list.push(GalvoCommand::Pointer { on: true })?;
         for (_, stroke) in &strokes {
             let mut last = None;
             for (point, _) in stroke.samples(&[]) {
-                // The pointer sits beside the beam. Shift the mirrors so the
-                // pointer, not the beam path, lands on the outline.
+                // Scale the framing pointer around the field centre (to match
+                // chromatic magnification differences) and shift by its offset
+                // so the pointer lands on the outline.
+                let scaled_x = if settings.pointer_scale_x_pct == 100.0 {
+                    point.x
+                } else {
+                    center_x + (point.x - center_x) * (settings.pointer_scale_x_pct / 100.0)
+                };
+                let scaled_y = if settings.pointer_scale_y_pct == 100.0 {
+                    point.y
+                } else {
+                    center_y + (point.y - center_y) * (settings.pointer_scale_y_pct / 100.0)
+                };
                 let aimed = Point2D::new(
-                    point.x - settings.pointer_offset_x_mm,
-                    point.y - settings.pointer_offset_y_mm,
+                    scaled_x - settings.pointer_offset_x_mm,
+                    scaled_y - settings.pointer_offset_y_mm,
                 );
                 let target = field_point(aimed, settings)?;
                 if last != Some(target) {
@@ -847,6 +860,69 @@ mod tests {
         let list =
             compile_galvo_program(&marking, &offset, &GalvoCompileConfig::default()).unwrap();
         assert_eq!(list.commands[1], GalvoCommand::Jump(FieldPoint::CENTRE));
+    }
+
+    #[test]
+    fn pointer_scale_scales_framing_around_field_center_and_ignores_marks() {
+        let mut scaled = settings();
+        // Field is 100 x 200 mm -> center is (50, 100).
+        scaled.pointer_scale_x_pct = 110.0;
+        scaled.pointer_scale_y_pct = 90.0;
+        scaled.pointer_offset_x_mm = 2.0;
+        scaled.pointer_offset_y_mm = -4.0;
+        // (70, 140) is (+20, +40) from center -> scaled (+22, +36) -> (72, 136) -> offset (70, 140).
+        // (50, 100) is center -> scaled (50, 100) -> offset (48, 104).
+        let program = GalvoProgram {
+            waits: Vec::new(),
+            focus_step_problem: None,
+            smooth_points: Vec::new(),
+            grayscale_ranges: Vec::new(),
+            params: Vec::new(),
+            strokes: vec![trace(&[(50.0, 100.0), (70.0, 140.0)])],
+            pass_markers: Vec::new(),
+        };
+        let list =
+            compile_galvo_program(&program, &scaled, &GalvoCompileConfig::default()).unwrap();
+        assert_eq!(
+            list.commands[1],
+            GalvoCommand::Jump(field_point(Point2D::new(48.0, 104.0), &scaled).unwrap())
+        );
+        assert_eq!(
+            list.commands[2],
+            GalvoCommand::Jump(field_point(Point2D::new(70.0, 140.0), &scaled).unwrap())
+        );
+
+        // Scaling past the edge is refused rather than clamped.
+        let out_of_bounds = GalvoProgram {
+            waits: Vec::new(),
+            focus_step_problem: None,
+            smooth_points: Vec::new(),
+            grayscale_ranges: Vec::new(),
+            params: Vec::new(),
+            strokes: vec![trace(&[(98.0, 100.0), (99.0, 100.0)])],
+            pass_markers: Vec::new(),
+        };
+        assert!(matches!(
+            compile_galvo_program(&out_of_bounds, &scaled, &GalvoCompileConfig::default()),
+            Err(GalvoCompileError::OutsideField { .. })
+        ));
+
+        // Marking ignores pointer scale completely.
+        let marking = GalvoProgram {
+            waits: Vec::new(),
+            focus_step_problem: None,
+            smooth_points: Vec::new(),
+            grayscale_ranges: Vec::new(),
+            params: vec![params(40.0)],
+            strokes: vec![mark(0, &[(70.0, 140.0), (80.0, 140.0)])],
+            pass_markers: Vec::new(),
+        };
+        let list =
+            compile_galvo_program(&marking, &scaled, &GalvoCompileConfig::default()).unwrap();
+        assert_eq!(
+            list.commands[1],
+            GalvoCommand::Jump(field_point(Point2D::new(70.0, 140.0), &scaled).unwrap())
+        );
     }
 
     #[test]

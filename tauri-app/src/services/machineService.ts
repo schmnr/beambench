@@ -24,6 +24,7 @@ import type {
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
   GalvoSourceLimitsInput,
+  JczHardwareParamsInput,
   BslSetupCandidates,
   BslFocusReference,
   BslSetupDraft,
@@ -167,6 +168,14 @@ export const machineService = {
     return invoke<JczUsbDeviceInfo[]>('list_jcz_usb_devices');
   },
 
+  async setGalvoPointer(
+    profileId: string,
+    offset: [number, number],
+    scalePct?: [number, number] | null,
+  ): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_galvo_pointer', { profileId, offset, scalePct: scalePct ?? null });
+  },
+
   async setBslPointer(profileId: string, offset: [number, number]): Promise<MachineProfile> {
     return invoke<MachineProfile>('set_bsl_pointer', { profileId, offset });
   },
@@ -175,8 +184,19 @@ export const machineService = {
     return invoke<[number, number, number][]>('bsl_height_points', { profileId });
   },
 
+  async setGalvoTiming(profileId: string, timing: import('../types/project').GalvoTiming): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_galvo_timing', { profileId, timing });
+  },
+
   async setBslTiming(profileId: string, timing: import('../types/project').GalvoTiming): Promise<MachineProfile> {
     return invoke<MachineProfile>('set_bsl_timing', { profileId, timing });
+  },
+
+  async setJczHardwareParams(
+    profileId: string,
+    params: JczHardwareParamsInput,
+  ): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_jcz_hardware_params', { profileId, params });
   },
 
   async setGalvoSourceLimits(

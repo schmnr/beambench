@@ -27,7 +27,15 @@ use beambench_galvo::{
 };
 use beambench_planner::{
     CylinderWarp, ExecutionPlan, estimate_galvo_duration_secs, lower_plan_to_galvo,
+    lower_plan_to_galvo_with_grayscale_buckets,
 };
+
+/// Number of quantized power buckets used when lowering grayscale rasters for JCZ boards.
+pub const JCZ_GRAYSCALE_BUCKETS: u8 = 64;
+
+/// Maximum grayscale strokes allowed for one JCZ job (bounded so each stroke fits
+/// within the default 10,000,000-command compile budget).
+pub const JCZ_GRAYSCALE_STROKE_LIMIT: usize = 10_000_000 / 3;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -82,12 +90,6 @@ fn jcz_capabilities() -> DeviceCapabilities {
     }
 }
 
-fn source_mode(settings: &GalvoProfileSettings) -> Result<JczSourceMode, String> {
-    JczListConfig::from_profile(settings, FieldPoint::CENTRE)
-        .map(|config| config.source)
-        .map_err(|error| error.to_string())
-}
-
 /// A board that has answered the two identity questions and nothing else.
 pub struct JczIdentifiedBoard {
     session: JczSession<RuntimeIo>,
@@ -105,8 +107,9 @@ impl JczIdentifiedBoard {
         device: JczUsbDeviceInfo,
         settings: GalvoProfileSettings,
     ) -> Result<Self, String> {
-        let source = source_mode(&settings)?;
-        let session = JczSession::connect(Box::new(io) as RuntimeIo, JczSessionConfig::new(source))
+        let config =
+            JczSessionConfig::from_profile(&settings).map_err(|error| error.to_string())?;
+        let session = JczSession::connect(Box::new(io) as RuntimeIo, config)
             .map_err(|error| error.to_string())?;
         let (board_key, board_key_source) = jcz_board_key(&session.identity(), &device);
         Ok(Self {
@@ -206,8 +209,14 @@ pub fn build_jcz_mark_job(
     layers: &[Layer],
     cylinder: Option<&CylinderWarp>,
 ) -> Result<JczBuiltJob, String> {
-    let mut program = lower_plan_to_galvo(plan, layers, &inputs.settings)
-        .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
+    let mut program = lower_plan_to_galvo_with_grayscale_buckets(
+        plan,
+        layers,
+        &inputs.settings,
+        JCZ_GRAYSCALE_STROKE_LIMIT,
+        JCZ_GRAYSCALE_BUCKETS,
+    )
+    .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
     if let Some(cylinder) = cylinder {
         cylinder
             .apply(&mut program)
@@ -250,8 +259,14 @@ pub fn build_jcz_rotary_mark_job(
     layers: &[Layer],
     rotary: &GalvoRotaryConfig,
 ) -> Result<JczBuiltJob, String> {
-    let program = lower_plan_to_galvo(plan, layers, &inputs.settings)
-        .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
+    let program = lower_plan_to_galvo_with_grayscale_buckets(
+        plan,
+        layers,
+        &inputs.settings,
+        JCZ_GRAYSCALE_STROKE_LIMIT,
+        JCZ_GRAYSCALE_BUCKETS,
+    )
+    .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
     if !program.has_marks() {
         return Err("The job has nothing to mark".to_string());
     }
@@ -1595,5 +1610,104 @@ mod tests {
         }
         // Dropping the session while a job is active stops execution, closes MO, and clears port.
         assert!(board.with(|board| board.is_dark()));
+    }
+
+    #[test]
+    fn jcz_marks_quantized_grayscale_rasters_across_fiber_co2_and_uv() {
+        use beambench_core::galvo::{GalvoSource, GalvoSourceKind};
+        use beambench_planner::{
+            DirectionMode, PowerMode, ScanAxis, ScanDirection, ScanRun, Scanline,
+        };
+
+        for kind in [
+            GalvoSourceKind::Fiber,
+            GalvoSourceKind::Co2,
+            GalvoSourceKind::Uv,
+        ] {
+            let board = SharedBoard::new();
+            let mut profile = settings();
+            profile.sources[0] = GalvoSource {
+                kind,
+                frequency_khz_min: 1.0,
+                frequency_khz_max: 200.0,
+                default_frequency_khz: 30.0,
+                ..GalvoSource::default()
+            };
+            let identified =
+                JczIdentifiedBoard::identify(board.clone(), virtual_device(), profile).unwrap();
+            let mut session = identified.into_session(true, None).unwrap();
+
+            let layer = Layer::new("Photo", OperationType::Image);
+            let plan = ExecutionPlan {
+                id: uuid::Uuid::new_v4(),
+                project_id: uuid::Uuid::new_v4(),
+                revision_hash: "grayscale".to_owned(),
+                created_at: chrono::Utc::now(),
+                bounds: Bounds::new(Point2D::new(20.0, 20.0), Point2D::new(60.0, 30.0)),
+                total_distance_mm: 40.0,
+                estimated_duration_secs: 0.1,
+                segments: vec![PlanSegment::Raster {
+                    wait: Default::default(),
+                    scanlines: vec![Scanline {
+                        y_mm: 25.0,
+                        direction: ScanDirection::LeftToRight,
+                        runs: vec![ScanRun {
+                            start_x_mm: 20.0,
+                            end_x_mm: 60.0,
+                            power_values: vec![0, 64, 128, 192, 255],
+                        }]
+                        .into(),
+                    }],
+                    line_interval_mm: 0.1,
+                    direction_mode: DirectionMode::Bidirectional,
+                    power_mode: PowerMode::Grayscale,
+                    speed_mm_min: 60_000.0,
+                    layer_id: layer.id.to_string(),
+                    cut_entry_id: layer.primary_entry().id.to_string(),
+                    scan_angle_deg: 0.0,
+                    scan_origin: Point2D::new(0.0, 0.0),
+                    overscan_mm: 0.0,
+                    outlines: Vec::new(),
+                    scan_axis: ScanAxis::Horizontal,
+                    power_max_percent: 80.0,
+                    power_min_percent: 0.0,
+                    dot_width_correction_mm: 0.0,
+                    ramp_length_mm: 0.0,
+                    x_pixel_mm: 0.0,
+                    depth_pass: None,
+                }],
+                layer_order: Vec::new(),
+                warnings: Vec::new(),
+                failed_entries: Vec::new(),
+            };
+
+            let built = build_jcz_mark_job(
+                &session.job_inputs(),
+                &plan,
+                std::slice::from_ref(&layer),
+                None,
+            )
+            .unwrap();
+            let mut job = session.start_job(built).unwrap();
+            for _ in 0..10_000 {
+                if job.tick(&mut session).state == JobState::Completed {
+                    break;
+                }
+            }
+            assert!(board.with(|b| b.is_dark()));
+            let marks = board.with(|b| b.marks().to_vec());
+            assert_eq!(marks.len(), 4, "4 nonzero tone spans for {kind:?}");
+            match kind {
+                GalvoSourceKind::Fiber => {
+                    let currents: Vec<_> = marks.iter().map(|m| m.current.unwrap()).collect();
+                    assert!(currents.windows(2).all(|w| w[0] < w[1]), "{currents:?}");
+                }
+                GalvoSourceKind::Co2 | GalvoSourceKind::Uv => {
+                    let ratios: Vec<_> = marks.iter().map(|m| m.power_ratio.unwrap()).collect();
+                    assert!(ratios.windows(2).all(|w| w[0] < w[1]), "{ratios:?}");
+                }
+                GalvoSourceKind::Diode => unreachable!(),
+            }
+        }
     }
 }

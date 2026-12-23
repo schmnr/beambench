@@ -55,6 +55,10 @@ pub struct GalvoSource {
     /// Pulse widths in nanoseconds offered by this profile. The hardware may
     /// support others. An empty list disables pulse width selection.
     pub pulse_widths_ns: Vec<u32>,
+    /// Fiber source supports arbitrary MOPA pulse widths validated against
+    /// the repetition period, in addition to any listed preset widths.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adjustable_pulse_width: bool,
     /// Saved PWM duty percentages at requested powers 0%, 10%, ..., 100%.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pwm_duty_map_percent: Option<[f64; 11]>,
@@ -76,6 +80,11 @@ pub fn bsl_fiber_period_ticks(frequency_khz: f64) -> u32 {
     (48_000.0 / f64::from(frequency_khz as f32)).round() as u32
 }
 
+/// The 16 legacy JCZ MOPA preset pulse widths in nanoseconds.
+pub const JCZ_MOPA_PRESET_WIDTHS_NS: [u32; 16] = [
+    1, 2, 4, 6, 9, 13, 20, 30, 45, 55, 60, 80, 100, 150, 200, 250,
+];
+
 /// A MOPA pulse must end before both the requested and encoded next pulse.
 pub fn bsl_mopa_width_fits(width_ns: u32, frequency_khz: f64) -> bool {
     frequency_khz.is_finite()
@@ -83,6 +92,15 @@ pub fn bsl_mopa_width_fits(width_ns: u32, frequency_khz: f64) -> bool {
         && (1..=u32::from(u16::MAX)).contains(&width_ns)
         && f64::from(width_ns) * frequency_khz < 1_000_000.0
         && u64::from(width_ns) * 48 < u64::from(bsl_fiber_period_ticks(frequency_khz)) * 1000
+}
+
+/// A JCZ MOPA pulse width must be a nonzero 16-bit integer shorter than one
+/// repetition period (`1_000_000 / frequency_khz` ns).
+pub fn jcz_mopa_width_fits(width_ns: u32, frequency_khz: f64) -> bool {
+    frequency_khz.is_finite()
+        && frequency_khz > 0.0
+        && (1..=u32::from(u16::MAX)).contains(&width_ns)
+        && f64::from(width_ns) * frequency_khz < 1_000_000.0
 }
 
 impl GalvoSource {
@@ -131,6 +149,7 @@ impl Default for GalvoSource {
             frequency_khz_max: 100.0,
             default_frequency_khz: 30.0,
             pulse_widths_ns: Vec::new(),
+            adjustable_pulse_width: false,
             pwm_duty_map_percent: None,
             fiber_power_map_percent: None,
             g3_pen_pulses: None,
@@ -303,6 +322,35 @@ pub struct GalvoProfileSettings {
     /// Offset of the framing pointer from the marking beam.
     pub pointer_offset_x_mm: f64,
     pub pointer_offset_y_mm: f64,
+    /// Per-axis framing pointer scale percentage around field center (default 100%).
+    #[serde(
+        default = "default_pointer_scale_pct",
+        skip_serializing_if = "is_default_pointer_scale_pct"
+    )]
+    pub pointer_scale_x_pct: f64,
+    #[serde(
+        default = "default_pointer_scale_pct",
+        skip_serializing_if = "is_default_pointer_scale_pct"
+    )]
+    pub pointer_scale_y_pct: f64,
+    /// JCZ output port bit used for the visible framing pointer (1..=15; default 8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer_port_bit: Option<u8>,
+    /// JCZ fiber master oscillator opening delay in microseconds (default 8000).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_mo_delay_us: Option<u32>,
+    /// JCZ standby tickle frequency in kHz (None uses board init default, 5 kHz).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standby_frequency_khz: Option<f64>,
+    /// JCZ standby tickle pulse width in microseconds (None uses board init default, 2 us).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standby_pulse_width_us: Option<f64>,
+    /// JCZ first-pulse-killer timing in microseconds (None uses board init default, 200 us).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_pulse_killer_us: Option<u32>,
+    /// JCZ fiber mode: close the master oscillator while paused as well as idle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mo_only_when_running: bool,
     /// Path of the lens correction file on this computer, when the user
     /// chose one. The file itself is never copied into a profile.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -329,6 +377,29 @@ pub fn estimated_mirror_distance_mm(field_width_mm: f64, field_height_mm: f64) -
         *MIRROR_DISTANCE_RANGE_MM.start(),
         *MIRROR_DISTANCE_RANGE_MM.end(),
     )
+}
+
+/// Default framing pointer scale percentage (100% = unscaled).
+pub const DEFAULT_POINTER_SCALE_PCT: f64 = 100.0;
+/// Allowed framing pointer scale range in percent.
+pub const POINTER_SCALE_PCT_RANGE: std::ops::RangeInclusive<f64> = 50.0..=150.0;
+/// Maximum allowed framing pointer offset per axis in millimetres.
+pub const POINTER_OFFSET_MAX_MM: f64 = 25.0;
+/// Maximum allowed JCZ open master oscillator delay in microseconds.
+pub const JCZ_OPEN_MO_DELAY_MAX_US: u32 = 100_000;
+/// Allowed JCZ standby tickle frequency range in kHz.
+pub const JCZ_STANDBY_FREQ_KHZ_RANGE: std::ops::RangeInclusive<f64> = 0.1..=200.0;
+/// Allowed JCZ standby tickle pulse width range in microseconds.
+pub const JCZ_STANDBY_PULSE_US_RANGE: std::ops::RangeInclusive<f64> = 0.0..=500.0;
+/// Maximum allowed JCZ first-pulse-killer timing in microseconds.
+pub const JCZ_FPK_MAX_US: u32 = 10_000;
+
+fn default_pointer_scale_pct() -> f64 {
+    DEFAULT_POINTER_SCALE_PCT
+}
+
+fn is_default_pointer_scale_pct(value: &f64) -> bool {
+    *value == DEFAULT_POINTER_SCALE_PCT
 }
 
 /// Smallest and largest mirror distance a profile may hold, in millimetres.
@@ -403,6 +474,14 @@ impl Default for GalvoProfileSettings {
             timing: GalvoTiming::default(),
             pointer_offset_x_mm: 0.0,
             pointer_offset_y_mm: 0.0,
+            pointer_scale_x_pct: DEFAULT_POINTER_SCALE_PCT,
+            pointer_scale_y_pct: DEFAULT_POINTER_SCALE_PCT,
+            pointer_port_bit: None,
+            open_mo_delay_us: None,
+            standby_frequency_khz: None,
+            standby_pulse_width_us: None,
+            first_pulse_killer_us: None,
+            mo_only_when_running: false,
             correction_file: None,
             g3_area_profile: None,
             g3_import: None,
@@ -413,15 +492,28 @@ impl Default for GalvoProfileSettings {
 }
 
 impl GalvoProfileSettings {
-    /// Imported adjustable G3 MOPA pens carry example widths. Other machines
-    /// and fixed-width sources retain their discrete selection rules.
+    /// Whether a JCZ fiber source supports arbitrary integer nanosecond Q-pulse
+    /// widths validated against the repetition period.
+    pub fn is_jcz_mopa_source(&self, source: &GalvoSource) -> bool {
+        self.g3_import.is_none()
+            && !self.other_bsl_machine
+            && source.kind == GalvoSourceKind::Fiber
+            && source.g3_laser_mode.is_none()
+            && (source.adjustable_pulse_width
+                || source.pulse_widths_ns.as_slice() == JCZ_MOPA_PRESET_WIDTHS_NS)
+    }
+
+    /// Imported adjustable G3 MOPA pens and JCZ MOPA fiber sources accept
+    /// arbitrary validated integer nanosecond widths. Other machines and
+    /// fixed-width sources retain their discrete selection rules.
     pub fn numeric_mopa_width(&self, source: &GalvoSource) -> bool {
-        self.g3_import.is_some()
+        let g3_mopa = self.g3_import.is_some()
             && !self.other_bsl_machine
             && source.kind == GalvoSourceKind::Fiber
             && source.g3_laser_mode == Some(3)
             && source.g3_pen_pulses.is_some()
-            && source.pulse_widths_ns.len() > 1
+            && source.pulse_widths_ns.len() > 1;
+        g3_mopa || self.is_jcz_mopa_source(source)
     }
 
     /// The G3 stainless color sample uses 5 ns. Extend only the generated
@@ -507,6 +599,52 @@ impl GalvoProfileSettings {
             if !value.is_finite() {
                 return Err(GalvoSettingsError::InvalidPointerOffset);
             }
+        }
+        for value in [self.pointer_scale_x_pct, self.pointer_scale_y_pct] {
+            if !(value.is_finite() && POINTER_SCALE_PCT_RANGE.contains(&value)) {
+                return Err(GalvoSettingsError::InvalidPointerScale);
+            }
+        }
+        if self
+            .pointer_port_bit
+            .is_some_and(|bit| !(1..=15).contains(&bit))
+        {
+            return Err(GalvoSettingsError::InvalidPointerPortBit);
+        }
+        if self
+            .open_mo_delay_us
+            .is_some_and(|delay| delay > JCZ_OPEN_MO_DELAY_MAX_US)
+        {
+            return Err(GalvoSettingsError::InvalidHardwareParam {
+                field: "open_mo_delay_us",
+            });
+        }
+        if self
+            .standby_frequency_khz
+            .is_some_and(|khz| !(khz.is_finite() && JCZ_STANDBY_FREQ_KHZ_RANGE.contains(&khz)))
+        {
+            return Err(GalvoSettingsError::InvalidHardwareParam {
+                field: "standby_frequency_khz",
+            });
+        }
+        if let Some(us) = self.standby_pulse_width_us {
+            let freq_khz = self.standby_frequency_khz.unwrap_or(5.0);
+            if !(us.is_finite()
+                && JCZ_STANDBY_PULSE_US_RANGE.contains(&us)
+                && us < 1_000.0 / freq_khz)
+            {
+                return Err(GalvoSettingsError::InvalidHardwareParam {
+                    field: "standby_pulse_width_us",
+                });
+            }
+        }
+        if self
+            .first_pulse_killer_us
+            .is_some_and(|fpk| fpk > JCZ_FPK_MAX_US)
+        {
+            return Err(GalvoSettingsError::InvalidHardwareParam {
+                field: "first_pulse_killer_us",
+            });
         }
         self.timing.validate()?;
         for (index, source) in self.sources.iter().enumerate() {
@@ -676,6 +814,12 @@ pub enum GalvoSettingsError {
     InvalidField { axis: &'static str },
     #[error("the pointer offset must be a number")]
     InvalidPointerOffset,
+    #[error("the pointer scale must be between 50% and 150%")]
+    InvalidPointerScale,
+    #[error("the JCZ pointer port bit must be between 1 and 15")]
+    InvalidPointerPortBit,
+    #[error("galvo hardware parameter `{field}` is outside the allowed range")]
+    InvalidHardwareParam { field: &'static str },
     #[error("the mirror distance must be between 50 and 2000 mm")]
     InvalidMirrorDistance,
     #[error("the galvo cover input bit must be between 0 and 31")]
@@ -864,11 +1008,7 @@ mod tests {
             frequency_khz_max: 4000.0,
             default_frequency_khz: 30.0,
             pulse_widths_ns: vec![10, 20, 100, 200],
-            pwm_duty_map_percent: None,
-            fiber_power_map_percent: None,
-            g3_pen_pulses: None,
-            g3_laser_mode: None,
-            g3_mo_timing: None,
+            ..GalvoSource::default()
         }
     }
 
@@ -1258,5 +1398,101 @@ mod tests {
                     .starts_with("[cylinder_diameter_invalid] ")
             );
         }
+    }
+
+    #[test]
+    fn pointer_scale_and_jcz_hardware_params_default_silently_and_validate_bounds() {
+        let old: GalvoProfileSettings =
+            serde_json::from_str(r#"{"field_width_mm":110.0,"field_height_mm":110.0}"#).unwrap();
+        assert_eq!(old.pointer_scale_x_pct, 100.0);
+        assert_eq!(old.pointer_scale_y_pct, 100.0);
+        assert_eq!(old.pointer_port_bit, None);
+        assert_eq!(old.open_mo_delay_us, None);
+        assert_eq!(old.standby_frequency_khz, None);
+        assert_eq!(old.standby_pulse_width_us, None);
+        assert_eq!(old.first_pulse_killer_us, None);
+        assert!(!old.mo_only_when_running);
+        let json = serde_json::to_string(&old).unwrap();
+        for key in [
+            "pointer_scale_x_pct",
+            "pointer_scale_y_pct",
+            "pointer_port_bit",
+            "open_mo_delay_us",
+            "standby_frequency_khz",
+            "standby_pulse_width_us",
+            "first_pulse_killer_us",
+            "mo_only_when_running",
+        ] {
+            assert!(!json.contains(key), "{key} should be omitted at default");
+        }
+
+        let tuned = GalvoProfileSettings {
+            pointer_scale_x_pct: 98.5,
+            pointer_scale_y_pct: 102.0,
+            pointer_port_bit: Some(9),
+            open_mo_delay_us: Some(6_000),
+            standby_frequency_khz: Some(10.0),
+            standby_pulse_width_us: Some(1.5),
+            first_pulse_killer_us: Some(150),
+            mo_only_when_running: true,
+            ..old.clone()
+        };
+        assert_eq!(tuned.validate(), Ok(()));
+        let round_trip: GalvoProfileSettings =
+            serde_json::from_str(&serde_json::to_string(&tuned).unwrap()).unwrap();
+        assert_eq!(round_trip, tuned);
+
+        for bad_scale in [49.9, 150.1, f64::NAN] {
+            let bad = GalvoProfileSettings {
+                pointer_scale_x_pct: bad_scale,
+                ..old.clone()
+            };
+            assert_eq!(bad.validate(), Err(GalvoSettingsError::InvalidPointerScale));
+        }
+        for bad_bit in [0, 16] {
+            let bad = GalvoProfileSettings {
+                pointer_port_bit: Some(bad_bit),
+                ..old.clone()
+            };
+            assert_eq!(
+                bad.validate(),
+                Err(GalvoSettingsError::InvalidPointerPortBit)
+            );
+        }
+        let bad_duty = GalvoProfileSettings {
+            standby_frequency_khz: Some(5.0),
+            standby_pulse_width_us: Some(200.0),
+            ..old.clone()
+        };
+        assert!(matches!(
+            bad_duty.validate(),
+            Err(GalvoSettingsError::InvalidHardwareParam {
+                field: "standby_pulse_width_us"
+            })
+        ));
+    }
+
+    #[test]
+    fn jcz_mopa_width_fits_checks_period_and_detects_mopa_profiles() {
+        assert!(jcz_mopa_width_fits(1, 30.0));
+        assert!(jcz_mopa_width_fits(350, 40.0));
+        assert!(jcz_mopa_width_fits(499, 2000.0));
+        assert!(!jcz_mopa_width_fits(500, 2000.0));
+        assert!(!jcz_mopa_width_fits(0, 30.0));
+        assert!(!jcz_mopa_width_fits(65536, 1.0));
+
+        let mut profile = GalvoProfileSettings {
+            sources: vec![GalvoSource {
+                kind: GalvoSourceKind::Fiber,
+                pulse_widths_ns: JCZ_MOPA_PRESET_WIDTHS_NS.to_vec(),
+                ..GalvoSource::default()
+            }],
+            ..GalvoProfileSettings::default()
+        };
+        assert!(profile.numeric_mopa_width(&profile.sources[0]));
+        profile.sources[0].pulse_widths_ns = vec![100, 200];
+        assert!(!profile.numeric_mopa_width(&profile.sources[0]));
+        profile.sources[0].adjustable_pulse_width = true;
+        assert!(profile.numeric_mopa_width(&profile.sources[0]));
     }
 }

@@ -21,6 +21,9 @@ export function GalvoCutFields({
   source,
   onChange,
   fieldWidthClassName = 'w-20',
+  numericPulseWidth = false,
+  widthFrequencyKhz,
+  onWidthError,
 }: {
   settings: GalvoEntrySettings | null | undefined;
   /** The source this entry resolves to, when the active machine knows it. */
@@ -28,6 +31,11 @@ export function GalvoCutFields({
   onChange: (settings: GalvoEntrySettings) => void;
   /** Width of the frequency box, to line up with the rows around it. */
   fieldWidthClassName?: string;
+  /** Accept arbitrary validated integer ns Q-pulse widths (JCZ MOPA). */
+  numericPulseWidth?: boolean;
+  /** Optional upper-bound frequency override (e.g. Material Test sweep). */
+  widthFrequencyKhz?: number;
+  onWidthError?: (message: string | null) => void;
 }) {
   const { t } = useTranslation();
   const saved = settings?.frequency_khz ?? null;
@@ -79,7 +87,20 @@ export function GalvoCutFields({
           />
         </Field>
       </div>
-      {offered.length > 0 && (
+      {numericPulseWidth ? (
+        <div data-cut-control="advanced">
+          <MopaWidthInput
+            bsl={false}
+            label={t('panels.sub_layer_stack.galvo_pulse_width')}
+            saved={savedWidth}
+            defaultWidth={widths[0]}
+            frequency={widthFrequencyKhz ?? saved ?? source?.default_frequency_khz}
+            fieldWidthClassName={fieldWidthClassName}
+            onErrorChange={onWidthError}
+            onChange={(pulse_width_ns) => onChange({ ...settings, pulse_width_ns })}
+          />
+        </div>
+      ) : offered.length > 0 && (
         <div data-cut-control="advanced">
           <Select
             label={t('panels.sub_layer_stack.galvo_pulse_width')}
@@ -100,7 +121,7 @@ export function GalvoCutFields({
 
 /** A blank marks the inherited width. Never round or clamp a typed laser setting. */
 export function MopaWidthInput({
-  label, saved, defaultWidth, inheritedWidth, placeholder, frequency,
+  label, saved, defaultWidth, inheritedWidth, placeholder, frequency, bsl = true,
   fieldWidthClassName = 'w-24', onChange, onErrorChange,
 }: {
   label: string;
@@ -110,6 +131,8 @@ export function MopaWidthInput({
   inheritedWidth?: number;
   placeholder?: string;
   frequency?: number | null;
+  /** True for BSL 48 MHz tick check; false for JCZ `1_000_000 / freq_khz` period check. */
+  bsl?: boolean;
   fieldWidthClassName?: string;
   onChange: (value: number | null) => void;
   onErrorChange?: (message: string | null) => void;
@@ -117,7 +140,7 @@ export function MopaWidthInput({
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const [rejected, setRejected] = useState(false);
-  const max = maxPulseWidthNs(frequency);
+  const max = maxPulseWidthNs(frequency, bsl);
   const fallback = defaultWidth ?? inheritedWidth;
   const value = draft === null ? saved ?? fallback : draft === '' ? fallback : Number(draft);
   // Recheck the displayed width even when only the repetition rate changed.

@@ -19,6 +19,18 @@
   non-galvo profiles), fail-closed MOPA pulse-width-vs-frequency period
   validation on Material Test grids, and shortest-pulse / highest-frequency
   safe-first ordering for galvo test sweeps.
+- Unified galvo hardware tuning across JCZ and BSL profiles: generalized
+  machine-level scanner timing (`set_galvo_timing`) and framing pointer
+  calibration (`set_galvo_pointer`, ±25 mm offset plus 50–150% per-axis scale
+  around field center), added JCZ board parameters (`pointer_port_bit`,
+  `open_mo_delay_us`, standby tickle frequency/pulse width, first-pulse-killer,
+  and pause-time MO shutoff) plus source-brand quick presets (`JPT MOPA`,
+  `Raycus`, `IPG`, `CO2 RF`, `UV 355 nm`) in Device Settings.
+- Enabled continuous integer-nanosecond MOPA Q-pulse width input on JCZ fiber
+  MOPA profiles validated against the repetition period (`1_000_000 / freq_khz`),
+  preserving existing discrete preset lists.
+- Enabled quantized power-bucketed grayscale raster marking on JCZ galvo
+  profiles (`Fiber`, `CO2`, and `UV`).
 - Material presets now keep existing images’ processing mode, halftone,
   newsprint, negative and 3D Sliced settings. Pass-through images keep their
   size and resolution. Adjust Image also keeps the depth focus step and

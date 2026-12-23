@@ -1132,6 +1132,8 @@ fn install(
     if let Some(saved) = previous.and_then(|p| p.galvo.as_ref()) {
         galvo.pointer_offset_x_mm = saved.pointer_offset_x_mm;
         galvo.pointer_offset_y_mm = saved.pointer_offset_y_mm;
+        galvo.pointer_scale_x_pct = saved.pointer_scale_x_pct;
+        galvo.pointer_scale_y_pct = saved.pointer_scale_y_pct;
         galvo.mirror_distance_mm = saved.mirror_distance_mm;
         galvo.timing = saved.timing;
         if saved.cover_input_bit == galvo.cover_input_bit
@@ -1717,7 +1719,7 @@ mod tests {
         let mut expected = profile.galvo.unwrap();
         expected.pointer_offset_x_mm = 0.7;
         expected.pointer_offset_y_mm = -0.2;
-        for offset in [[f64::NAN, 0.], [4., 4.]] {
+        for offset in [[f64::NAN, 0.], [25.1, 0.], [0., -25.1]] {
             assert!(super::super::profiles::set_bsl_pointer(&ctx, profile.id, offset).is_err());
         }
         let updated =

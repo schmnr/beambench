@@ -20,10 +20,8 @@ use super::protocol::{
     uv_first_pulse_killer, uv_frequency, uv_power_ratio,
 };
 
-/// Pulse widths in nanoseconds the reference offers for MOPA fiber sources.
-pub const MOPA_PULSE_WIDTHS_NS: [u32; 16] = [
-    1, 2, 4, 6, 9, 13, 20, 30, 45, 55, 60, 80, 100, 150, 200, 250,
-];
+/// Pulse widths in nanoseconds the reference offers as presets for MOPA fiber sources.
+pub const MOPA_PULSE_WIDTHS_NS: [u32; 16] = beambench_core::galvo::JCZ_MOPA_PRESET_WIDTHS_NS;
 
 /// Longest wait one delay command is asked to carry, in the board's
 /// ten-microsecond units. Longer waits are split.
@@ -93,8 +91,10 @@ impl JczListConfig {
                 units_per_mm: 65_534.0 / field_mm,
             },
             source: mode,
-            pointer_port_bit: DEFAULT_POINTER_PORT_BIT,
-            open_mo_delay_us: 8_000,
+            pointer_port_bit: settings
+                .pointer_port_bit
+                .unwrap_or(DEFAULT_POINTER_PORT_BIT),
+            open_mo_delay_us: settings.open_mo_delay_us.unwrap_or(8_000),
             frame_timing: settings.timing,
             start,
         })
@@ -559,7 +559,7 @@ impl<'a> Builder<'a> {
 
         match (self.config.source, params.pulse_width_ns) {
             (JczSourceMode::Fiber, Some(width)) => {
-                if !MOPA_PULSE_WIDTHS_NS.contains(&width) {
+                if !beambench_core::galvo::jcz_mopa_width_fits(width, params.frequency_khz) {
                     return Err(JczListError::PulseWidthNotAllowed {
                         requested_ns: width,
                     });
@@ -1237,15 +1237,30 @@ mod tests {
             ]),
             Err(JczListError::UnknownSource { index: 1 })
         );
-        let mut odd_width = params();
-        odd_width.pulse_width_ns = Some(101);
-        assert_eq!(
-            build(vec![
-                GalvoCommand::set_parameters(odd_width),
-                GalvoCommand::End
-            ]),
-            Err(JczListError::PulseWidthNotAllowed { requested_ns: 101 })
+        // Arbitrary valid integer MOPA widths (e.g. 101 ns at 30 kHz) are accepted.
+        let mut custom_width = params();
+        custom_width.pulse_width_ns = Some(101);
+        let custom_job = build(vec![
+            GalvoCommand::set_parameters(custom_width),
+            GalvoCommand::End,
+        ])
+        .unwrap();
+        assert!(
+            decode_packet(&custom_job.packets[0])
+                .iter()
+                .any(|(op, args)| *op == ListCommand::FiberPulseWidth.opcode() && args[0] == 101)
         );
+        // Zero, > u16::MAX, and widths that meet or exceed the repetition period are refused.
+        for bad_width in [0, 33_334, 65_536] {
+            let mut bad = params();
+            bad.pulse_width_ns = Some(bad_width);
+            assert_eq!(
+                build(vec![GalvoCommand::set_parameters(bad), GalvoCommand::End]),
+                Err(JczListError::PulseWidthNotAllowed {
+                    requested_ns: bad_width
+                })
+            );
+        }
         let mut hot = params();
         hot.power_percent = 100.5;
         assert_eq!(
@@ -1551,6 +1566,39 @@ mod tests {
             last[first_end..]
                 .iter()
                 .all(|(opcode, args)| *opcode == ListCommand::EndOfList.opcode() && *args == [0; 5])
+        );
+    }
+
+    #[test]
+    fn from_profile_wires_custom_pointer_port_bit_and_open_mo_delay() {
+        let mut settings = GalvoProfileSettings {
+            sources: vec![GalvoSource::default()],
+            ..GalvoProfileSettings::default()
+        };
+        let default_cfg = JczListConfig::from_profile(&settings, FieldPoint::CENTRE).unwrap();
+        assert_eq!(default_cfg.pointer_port_bit, DEFAULT_POINTER_PORT_BIT);
+        assert_eq!(default_cfg.open_mo_delay_us, 8_000);
+
+        settings.pointer_port_bit = Some(10);
+        settings.open_mo_delay_us = Some(12_000);
+        let custom_cfg = JczListConfig::from_profile(&settings, FieldPoint::CENTRE).unwrap();
+        assert_eq!(custom_cfg.pointer_port_bit, 10);
+        assert_eq!(custom_cfg.open_mo_delay_us, 12_000);
+
+        let frame = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::Pointer { on: true },
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::Pointer { on: false },
+                GalvoCommand::End,
+            ]),
+            &custom_cfg,
+        )
+        .unwrap();
+        assert!(
+            decode_packet(&frame.packets[0])
+                .iter()
+                .any(|(op, args)| *op == ListCommand::WritePort.opcode() && args[0] == (1 << 10))
         );
     }
 }
