@@ -1045,7 +1045,10 @@
       "border_power": "Rajavoima (%)",
       "use_absolute_center": "Käytä absoluuttista keskustaa",
       "center_x": "Keskipiste X",
-      "center_y": "Keskipiste Y"
+      "center_y": "Keskipiste Y",
+      "galvo_presets": "Pikaruudukot",
+      "preset_mopa_color": "MOPA-väriruudukko (Taajuus × Q-pulssi)",
+      "preset_freq_speed": "Taajuus × Nopeus"
     },
     "trace_image": {
       "title": "Jäljityskuva",

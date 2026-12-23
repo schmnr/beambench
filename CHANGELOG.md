@@ -13,7 +13,12 @@
   reporting any referenced `.cor` filename to load next.
 - Generalized BSL lens calibration grids (`SourceGrids`) to support `CO2` and
   `UV` galvo sources in addition to `Fiber` and `Diode`.
-
+- Added 1-click **MOPA Color Grid (Frequency × Q-Pulse)** and **Frequency ×
+  Speed** preset chips to the Material Test dialog for galvo profiles (hiding
+  the MOPA Color Grid chip on fixed-pulse sources and all galvo controls on
+  non-galvo profiles), fail-closed MOPA pulse-width-vs-frequency period
+  validation on Material Test grids, and shortest-pulse / highest-frequency
+  safe-first ordering for galvo test sweeps.
 - Material presets now keep existing images’ processing mode, halftone,
   newsprint, negative and 3D Sliced settings. Pass-through images keep their
   size and resolution. Adjust Image also keeps the depth focus step and

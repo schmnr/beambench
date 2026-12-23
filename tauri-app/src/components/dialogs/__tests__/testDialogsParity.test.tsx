@@ -1750,6 +1750,40 @@ describe('Material test on a galvo laser', () => {
     expect(button('Save cell to Material Library')).toBeDisabled();
   });
 
+  it('applies MOPA Color Grid and Frequency × Speed quick preset chips on galvo profiles only', async () => {
+    seed(makeProfile());
+    await mount('material');
+    expect(screen.queryByTestId('qt-material-galvo-presets')).toBeNull();
+    cleanup();
+
+    seed(galvoProfile());
+    route({ quality_test_preview: makePreviewResponse() });
+    await mount('material');
+    expect(testId('qt-material-galvo-presets')).toBeInTheDocument();
+    fireEvent.click(testId('qt-material-preset-mopa-color'));
+    expect(valueOf(testId('qt-material-x_axis-param'))).toBe('frequency');
+    expect(valueOf(testId('qt-material-y_axis-param'))).toBe('pulse_width');
+    const colorReq = await preview('material');
+    expect(colorReq).toMatchObject({
+      kind: 'material',
+      x_axis: { param: 'frequency', count: 5, min: 20, max: 100 },
+      y_axis: { param: 'pulse_width', count: 3, min: 100, max: 350 },
+      cell_w_mm: 5,
+      cell_h_mm: 5,
+      cell_spacing_mm: 2,
+    });
+
+    fireEvent.click(testId('qt-material-preset-freq-speed'));
+    expect(valueOf(testId('qt-material-x_axis-param'))).toBe('frequency');
+    expect(valueOf(testId('qt-material-y_axis-param'))).toBe('speed');
+    const speedReq = await preview('material');
+    expect(speedReq).toMatchObject({
+      kind: 'material',
+      x_axis: { param: 'frequency', count: 5, min: 20, max: 100 },
+      y_axis: { param: 'speed', count: 5, min: 30000, max: 180000 },
+    });
+  });
+
   it('warns when cells repeat the same settings', async () => {
     seed(galvoProfile());
     const same = () => makeLayer({ operation: 'fill', power_percent: 30, raster_settings: makeRasterSettings() });

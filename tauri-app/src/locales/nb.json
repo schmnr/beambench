@@ -1045,7 +1045,10 @@
       "border_power": "Grensemakt (%)",
       "use_absolute_center": "Bruk absolutt sentrum",
       "center_x": "Senter X",
-      "center_y": "Senter Y"
+      "center_y": "Senter Y",
+      "galvo_presets": "Hurtigrutenett",
+      "preset_mopa_color": "MOPA-fargerutenett (Frekvens × Q-puls)",
+      "preset_freq_speed": "Frekvens × Hastighet"
     },
     "trace_image": {
       "title": "Spor bilde",

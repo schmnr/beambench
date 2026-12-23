@@ -1045,7 +1045,10 @@
       "border_power": "경계력(%)",
       "use_absolute_center": "절대 중심 사용",
       "center_x": "중심 X",
-      "center_y": "중심 Y"
+      "center_y": "중심 Y",
+      "galvo_presets": "빠른 그리드",
+      "preset_mopa_color": "MOPA 컬러 그리드 (주파수 × Q 펄스)",
+      "preset_freq_speed": "주파수 × 속도"
     },
     "trace_image": {
       "title": "추적 이미지",

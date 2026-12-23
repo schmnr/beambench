@@ -1045,7 +1045,10 @@
       "border_power": "邊界力(%)",
       "use_absolute_center": "使用絕對中心",
       "center_x": "中心 X",
-      "center_y": "中心 Y"
+      "center_y": "中心 Y",
+      "galvo_presets": "快速網格",
+      "preset_mopa_color": "MOPA 彩色網格（頻率 × Q 脈衝）",
+      "preset_freq_speed": "頻率 × 速度"
     },
     "trace_image": {
       "title": "追蹤影像",

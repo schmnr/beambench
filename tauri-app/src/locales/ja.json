@@ -1045,7 +1045,10 @@
       "border_power": "境界パワー (%)",
       "use_absolute_center": "絶対中心を使用する",
       "center_x": "中心 X",
-      "center_y": "中心 Y"
+      "center_y": "中心 Y",
+      "galvo_presets": "クイックグリッド",
+      "preset_mopa_color": "MOPA カラーグリッド（周波数 × Qパルス）",
+      "preset_freq_speed": "周波数 × 速度"
     },
     "trace_image": {
       "title": "トレース画像",

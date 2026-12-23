@@ -36,6 +36,7 @@ import {
 } from '../../types/machine';
 import type { CutEntry, GalvoEntrySettings, OperationType } from '../../types/project';
 import { GalvoEntryControls } from '../properties/GalvoEntryControls';
+import { MaterialTestGalvoPresets } from './MaterialTestGalvoPresets';
 import {
   axisParamAvailable,
   axisRangeFor,
@@ -691,6 +692,18 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         <DialogNotice tone={DIALOG_TONE.warning} testId="qt-material-axis-message">
           {axisMessage}
         </DialogNotice>
+      )}
+
+      {galvo && (
+        <MaterialTestGalvoPresets
+          galvo={galvo}
+          profileMaxPower={activeProfile?.max_power_percent}
+          settings={settings}
+          onApply={(next) => {
+            setAxisMessage(null);
+            setSettings(next);
+          }}
+        />
       )}
 
       <div className={QUALITY_TEST_FIELD_GRID}>

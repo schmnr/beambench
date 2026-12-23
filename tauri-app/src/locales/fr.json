@@ -1045,7 +1045,10 @@
       "border_power": "Pouvoir aux frontières (%)",
       "use_absolute_center": "Utiliser le centre absolu",
       "center_x": "Centre X",
-      "center_y": "Centre Y"
+      "center_y": "Centre Y",
+      "galvo_presets": "Grilles rapides",
+      "preset_mopa_color": "Grille couleur MOPA (Fréquence × Impulsion Q)",
+      "preset_freq_speed": "Fréquence × Vitesse"
     },
     "trace_image": {
       "title": "Image de trace",

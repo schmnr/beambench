@@ -1,4 +1,5 @@
-import { jobSource, numericMopaWidth } from '../../utils/galvoSource';
+import { jobSource, maxPulseWidthNs, numericMopaWidth } from '../../utils/galvoSource';
+import { defaultRasterSettings } from '../../types/cutEntryDefaults';
 import {
   DEFAULT_INTERVAL_TEST_SETTINGS,
   DEFAULT_MATERIAL_TEST_SETTINGS,
@@ -156,4 +157,181 @@ export function fitIntervalSettingsToMachine(
     return { ...settings, speed_mm_min: GALVO_LABEL_SPEED, power_percent: GALVO_LABEL_POWER };
   }
   return settings;
+}
+
+const MOPA_COLOR_INTERVAL_MM = 0.005;
+const FREQ_SPEED_INTERVAL_MM = 0.02;
+
+function clampPower(desired: number, source: GalvoProfileSource, profileMaxPower?: number): number {
+  return Math.max(1, Math.min(desired, source.max_power_percent ?? 100, profileMaxPower ?? 100));
+}
+
+/**
+ * 1-click MOPA Color Marking Material Test preset (Frequency × Q-Pulse).
+ * Returns null unless the active galvo source supports both frequency and
+ * adjustable pulse width sweeps.
+ */
+export function mopaColorGridPreset(
+  settings: MaterialTestSettings,
+  galvo: GalvoProfileSettings | null | undefined,
+  profileMaxPower?: number,
+): MaterialTestSettings | null {
+  if (!galvo) return null;
+  const source = galvoTestSource(galvo, settings.sample_entry.galvo);
+  if (
+    !source ||
+    !axisParamAvailable('frequency', source) ||
+    !axisParamAvailable('pulse_width', source)
+  ) {
+    return null;
+  }
+
+  const sMin = source.frequency_khz_min ?? 20;
+  const sMax = source.frequency_khz_max ?? 100;
+  let freqMin = sMin;
+  let freqMax = sMax;
+  if (sMax > 200) {
+    const candidateMin = Math.max(sMin, 200);
+    const candidateMax = Math.min(sMax, 1000);
+    if (candidateMin < candidateMax) {
+      freqMin = candidateMin;
+      freqMax = candidateMax;
+    }
+  }
+
+  const isMode3 = source.kind === 'fiber' && source.g3_laser_mode === 3;
+  const widthCap = isMode3 ? maxPulseWidthNs(freqMax) : Infinity;
+  let pwMin: number;
+  let pwMax: number;
+  if (numericMopaWidth(galvo, source)) {
+    pwMax = Math.min(200, widthCap);
+    pwMin = Math.min(4, pwMax);
+    if (pwMin < 1 || pwMax < 1) return null;
+  } else {
+    const valid = pulseWidths(source).filter((w) => w <= widthCap);
+    if (valid.length < 2) return null;
+    pwMin = valid[0];
+    pwMax = valid[valid.length - 1];
+  }
+
+  const currentGalvo = settings.sample_entry.galvo;
+  const nextGalvo: GalvoEntrySettings = {
+    ...(currentGalvo ?? {}),
+    source_id: currentGalvo?.source_id ?? source.id,
+  };
+  if (
+    nextGalvo.frequency_khz != null &&
+    (nextGalvo.frequency_khz < sMin || nextGalvo.frequency_khz > sMax)
+  ) {
+    nextGalvo.frequency_khz = null;
+  }
+  const baseFreq = nextGalvo.frequency_khz ?? source.default_frequency_khz ?? freqMin;
+  if (isMode3) {
+    const baseCap = maxPulseWidthNs(Math.max(freqMax, baseFreq));
+    const effectiveWidth =
+      nextGalvo.pulse_width_ns ?? source.pulse_widths_ns?.[0] ?? source.g3_pen_pulses?.mopa_width_ns;
+    if (effectiveWidth != null && effectiveWidth > baseCap) {
+      nextGalvo.pulse_width_ns = pwMin;
+    }
+  }
+
+  const baseRaster = settings.sample_entry.raster_settings ?? defaultRasterSettings();
+  const next: MaterialTestSettings = {
+    ...settings,
+    x_axis: { param: 'frequency', count: 5, min: freqMin, max: freqMax },
+    y_axis: fitPulseAxis({ param: 'pulse_width', count: 5, min: pwMin, max: pwMax }, source, galvo),
+    cell_w_mm: 5,
+    cell_h_mm: 5,
+    cell_spacing_mm: 2,
+    sample_entry: {
+      ...settings.sample_entry,
+      operation: 'fill',
+      speed_mm_min: GALVO_LABEL_SPEED,
+      power_percent: clampPower(50, source, profileMaxPower),
+      raster_settings: {
+        ...baseRaster,
+        line_interval_mm: MOPA_COLOR_INTERVAL_MM,
+        dpi: Math.max(1, Math.round(25.4 / MOPA_COLOR_INTERVAL_MM)),
+        passes: 1,
+        bidirectional: true,
+      },
+      vector_settings: null,
+      galvo: nextGalvo,
+    },
+  };
+  return fitMaterialSettingsToMachine(next, galvo);
+}
+
+/**
+ * 1-click Galvo Frequency × Speed Material Test preset.
+ * Returns null unless the active galvo source supports a frequency sweep.
+ */
+export function frequencySpeedGridPreset(
+  settings: MaterialTestSettings,
+  galvo: GalvoProfileSettings | null | undefined,
+  profileMaxPower?: number,
+): MaterialTestSettings | null {
+  if (!galvo) return null;
+  const source = galvoTestSource(galvo, settings.sample_entry.galvo);
+  if (!source || !axisParamAvailable('frequency', source)) return null;
+
+  const sMin = source.frequency_khz_min ?? 20;
+  const sMax = source.frequency_khz_max ?? 100;
+  const freqMin = sMin;
+  let freqMax = sMax > 1000 && sMin < 1000 ? 1000 : sMax;
+
+  const currentGalvo = settings.sample_entry.galvo;
+  const nextGalvo: GalvoEntrySettings = {
+    ...(currentGalvo ?? {}),
+    source_id: currentGalvo?.source_id ?? source.id,
+  };
+  if (
+    nextGalvo.frequency_khz != null &&
+    (nextGalvo.frequency_khz < sMin || nextGalvo.frequency_khz > sMax)
+  ) {
+    nextGalvo.frequency_khz = null;
+  }
+
+  const isMode3 = source.kind === 'fiber' && source.g3_laser_mode === 3;
+  if (isMode3) {
+    const fixedWidth =
+      nextGalvo.pulse_width_ns ?? source.pulse_widths_ns?.[0] ?? source.g3_pen_pulses?.mopa_width_ns;
+    if (fixedWidth != null && fixedWidth > maxPulseWidthNs(freqMax)) {
+      const safeFreqCap = Math.min(sMax, Math.floor(1_000_000 / (fixedWidth + 1)));
+      if (safeFreqCap > freqMin) {
+        freqMax = Math.min(freqMax, safeFreqCap);
+      } else if (numericMopaWidth(galvo, source)) {
+        nextGalvo.pulse_width_ns = Math.max(1, Math.min(fixedWidth, maxPulseWidthNs(freqMax)));
+      } else {
+        const fitting = pulseWidths(source).filter((w) => w <= maxPulseWidthNs(freqMax));
+        if (fitting.length > 0) nextGalvo.pulse_width_ns = fitting[fitting.length - 1];
+      }
+    }
+  }
+
+  const baseRaster = settings.sample_entry.raster_settings ?? defaultRasterSettings();
+  const next: MaterialTestSettings = {
+    ...settings,
+    x_axis: { param: 'frequency', count: 5, min: freqMin, max: freqMax },
+    y_axis: { param: 'speed', count: 5, min: GALVO_SPEED_MIN, max: GALVO_SPEED_MAX },
+    cell_w_mm: 6,
+    cell_h_mm: 6,
+    cell_spacing_mm: 2,
+    sample_entry: {
+      ...settings.sample_entry,
+      operation: 'fill',
+      speed_mm_min: GALVO_LABEL_SPEED,
+      power_percent: clampPower(50, source, profileMaxPower),
+      raster_settings: {
+        ...baseRaster,
+        line_interval_mm: FREQ_SPEED_INTERVAL_MM,
+        dpi: Math.max(1, Math.round(25.4 / FREQ_SPEED_INTERVAL_MM)),
+        passes: 1,
+        bidirectional: true,
+      },
+      vector_settings: null,
+      galvo: nextGalvo,
+    },
+  };
+  return fitMaterialSettingsToMachine(next, galvo);
 }

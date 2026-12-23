@@ -1045,7 +1045,10 @@
       "border_power": "Grenzleistung (%)",
       "use_absolute_center": "Verwenden Sie den absoluten Mittelpunkt",
       "center_x": "Mittelpunkt X",
-      "center_y": "Mittelpunkt Y"
+      "center_y": "Mittelpunkt Y",
+      "galvo_presets": "Schnellraster",
+      "preset_mopa_color": "MOPA-Farbraster (Frequenz × Q-Puls)",
+      "preset_freq_speed": "Frequenz × Geschwindigkeit"
     },
     "trace_image": {
       "title": "Bild nachzeichnen",

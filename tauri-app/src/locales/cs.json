@@ -1045,7 +1045,10 @@
       "border_power": "Síla hranice (%)",
       "use_absolute_center": "Použijte absolutní střed",
       "center_x": "Střed X",
-      "center_y": "Střed Y"
+      "center_y": "Střed Y",
+      "galvo_presets": "Rychlé mřížky",
+      "preset_mopa_color": "Barevná mřížka MOPA (Frekvence × Q-pulz)",
+      "preset_freq_speed": "Frekvence × Rychlost"
     },
     "trace_image": {
       "title": "Vektorizovat obrázek",

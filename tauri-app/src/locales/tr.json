@@ -1045,7 +1045,10 @@
       "border_power": "Sınır gücü (%)",
       "use_absolute_center": "Mutlak merkezi kullan",
       "center_x": "Merkez X",
-      "center_y": "Merkez Y"
+      "center_y": "Merkez Y",
+      "galvo_presets": "Hızlı ızgaralar",
+      "preset_mopa_color": "MOPA Renk Izgarası (Frekans × Q Darbesi)",
+      "preset_freq_speed": "Frekans × Hız"
     },
     "trace_image": {
       "title": "Görüntüyü İzle",

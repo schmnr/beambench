@@ -726,6 +726,68 @@ fn validate_material_axes(
             ));
         }
     }
+    if let Some(src) = source
+        && src.kind == beambench_core::galvo::GalvoSourceKind::Fiber
+        && src.g3_laser_mode == Some(3)
+    {
+        let axes = [&settings.x_axis, &settings.y_axis];
+        let freq_axis = axes
+            .iter()
+            .copied()
+            .find(|axis| axis.param == MaterialTestAxisParam::Frequency);
+        let width_axis = axes
+            .iter()
+            .copied()
+            .find(|axis| axis.param == MaterialTestAxisParam::PulseWidth);
+        let base_freq = settings
+            .sample_entry
+            .galvo
+            .as_ref()
+            .and_then(|g| g.frequency_khz)
+            .unwrap_or(src.default_frequency_khz);
+        let sweep_freq = freq_axis.map(|axis| {
+            if axis.count.clamp(1, 10) == 1 {
+                lerp(axis.min, axis.max, 0.5)
+            } else {
+                axis.min.max(axis.max)
+            }
+        });
+        let base_width = settings
+            .sample_entry
+            .galvo
+            .as_ref()
+            .and_then(|g| g.pulse_width_ns)
+            .or_else(|| src.pulse_widths_ns.first().copied())
+            .or_else(|| src.g3_pen_pulses.map(|p| u32::from(p.mopa_width_ns)));
+        let sweep_width = width_axis.and_then(|axis| {
+            let normalized =
+                normalize_material_axis(axis, &settings.sample_entry, Some(src), numeric_width);
+            (0..normalized.count)
+                .map(|i| {
+                    material_axis_value(&normalized, i, Some(src), numeric_width)
+                        .round()
+                        .max(0.0) as u32
+                })
+                .max()
+        });
+        let sample_max_freq = sweep_freq.unwrap_or(base_freq);
+        let sample_max_width = sweep_width.or(base_width);
+        if let Some(width_ns) = sample_max_width
+            && !beambench_core::galvo::bsl_mopa_width_fits(width_ns, sample_max_freq)
+        {
+            return Err(ServiceError::invalid_input(
+                "Choose a pulse width that fits within the repetition period at the highest tested frequency.",
+            ));
+        }
+        if (settings.enable_text || settings.enable_border)
+            && let Some(width_ns) = base_width
+            && !beambench_core::galvo::bsl_mopa_width_fits(width_ns, base_freq)
+        {
+            return Err(ServiceError::invalid_input(
+                "Choose a pulse width that fits within the repetition period at the base frequency.",
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -913,8 +975,20 @@ fn material_entry_interval(entry: &CutEntry) -> f64 {
         .unwrap_or(f64::INFINITY)
 }
 
-/// Safest samples run first: fastest speed, lowest power, widest interval, fewest passes, then
-/// stable grid order. In tuple terms this is `(-speed, power, interval, passes, grid_index)`.
+fn material_entry_pulse_width_ns(entry: &CutEntry) -> Option<u32> {
+    entry.galvo.as_ref().and_then(|g| g.pulse_width_ns)
+}
+
+fn material_entry_frequency_khz(entry: &CutEntry) -> f64 {
+    entry
+        .galvo
+        .as_ref()
+        .and_then(|g| g.frequency_khz)
+        .unwrap_or(0.0)
+}
+
+/// Safest samples run first: fastest speed, lowest power, widest interval, fewest passes,
+/// shortest MOPA pulse width, highest frequency, then stable grid order.
 fn material_cell_order(a: &MaterialCell, b: &MaterialCell) -> std::cmp::Ordering {
     b.entry
         .speed_mm_min
@@ -927,6 +1001,13 @@ fn material_cell_order(a: &MaterialCell, b: &MaterialCell) -> std::cmp::Ordering
             a.entry
                 .passes_for_operation()
                 .cmp(&b.entry.passes_for_operation())
+        })
+        .then_with(|| {
+            material_entry_pulse_width_ns(&a.entry).cmp(&material_entry_pulse_width_ns(&b.entry))
+        })
+        .then_with(|| {
+            material_entry_frequency_khz(&b.entry)
+                .total_cmp(&material_entry_frequency_khz(&a.entry))
         })
         .then_with(|| a.grid_index.cmp(&b.grid_index))
 }
@@ -2735,6 +2816,323 @@ mod tests {
             settings.x_axis.min = bad;
             assert!(validate_material_axes(&settings, Some(g)).is_err());
         }
+    }
+
+    #[test]
+    fn mopa_color_frequency_x_pulse_width_grid_populates_galvo_labels_and_safe_order() {
+        use beambench_core::galvo::{BslImportRecord, BslPenPulseDefaults};
+        use beambench_core::{DisplayUnit, SpeedTimeUnit};
+
+        // 1. Continuous numeric MOPA (G3 mode 3): Frequency x Q-Pulse grid
+        let mut profile = galvo_profile();
+        profile.firmware_type = "bsl".into();
+        let g = profile.galvo.as_mut().unwrap();
+        g.g3_import = Some(BslImportRecord {
+            schema_version: 1,
+            imported_at: String::new(),
+            provenance: vec![],
+            unresolved: vec![],
+        });
+        g.sources[0].frequency_khz_min = 20.0;
+        g.sources[0].frequency_khz_max = 4000.0;
+        g.sources[0].default_frequency_khz = 100.0;
+        g.sources[0].pulse_widths_ns = vec![10, 50, 100, 200];
+        g.sources[0].g3_laser_mode = Some(3);
+        g.sources[0].g3_pen_pulses = Some(BslPenPulseDefaults {
+            pulse_width_us: 1.0,
+            mopa_width_ns: 10,
+        });
+
+        let mut settings = MaterialTestSettings::default();
+        settings.label_units = Some((DisplayUnit::Mm, SpeedTimeUnit::Seconds));
+        settings.x_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Frequency,
+            count: 3,
+            min: 200.0,
+            max: 1000.0,
+        };
+        settings.y_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::PulseWidth,
+            count: 3,
+            min: 4.0,
+            max: 200.0,
+        };
+        settings.cell_w_mm = 5.0;
+        settings.cell_h_mm = 5.0;
+        settings.cell_spacing_mm = 2.0;
+        settings.sample_entry.speed_mm_min = 60_000.0;
+        settings.sample_entry.power_percent = 50.0;
+        settings.sample_entry.galvo = Some(GalvoEntrySettings {
+            source_id: Some("fiber".into()),
+            frequency_khz: Some(100.0),
+            pulse_width_ns: Some(10),
+            ..Default::default()
+        });
+
+        validate_material_axes(&settings, profile.galvo.as_ref()).expect("valid MOPA color grid");
+        let (layers, _, labels) = generate_material_test(&settings, profile.galvo.as_ref());
+        let sample_layers: Vec<_> = layers
+            .iter()
+            .filter(|l| l.name.starts_with(SAMPLES_LAYER_PREFIX))
+            .collect();
+        assert_eq!(sample_layers.len(), 9);
+
+        // Safe-first order: shortest pulse width (4 -> 102 -> 200 ns) and highest frequency
+        // (1000 -> 600 -> 200 kHz) within each pulse width.
+        let execution_order: Vec<(f64, u32)> = sample_layers
+            .iter()
+            .map(|l| {
+                let galvo = l.entries[0].galvo.as_ref().expect("galvo entry");
+                assert_eq!(galvo.source_id.as_deref(), Some("fiber"));
+                (galvo.frequency_khz.unwrap(), galvo.pulse_width_ns.unwrap())
+            })
+            .collect();
+        assert_eq!(
+            execution_order,
+            vec![
+                (1000.0, 4),
+                (600.0, 4),
+                (200.0, 4),
+                (1000.0, 102),
+                (600.0, 102),
+                (200.0, 102),
+                (1000.0, 200),
+                (600.0, 200),
+                (200.0, 200),
+            ]
+        );
+
+        let label_texts: Vec<String> = labels
+            .iter()
+            .filter_map(|label| match &label.data {
+                ObjectData::Text { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            label_texts.contains(&"X F kHz / Y W ns".to_owned()),
+            "{label_texts:?}"
+        );
+        for expected in ["F200", "F600", "F1000", "W4", "W102", "W200"] {
+            assert!(
+                label_texts.contains(&expected.to_owned()),
+                "missing tick label {expected} in {label_texts:?}"
+            );
+        }
+
+        // End-to-end preview + galvo lowering succeeds cleanly.
+        let req = QualityTestRequest::Material(settings.clone());
+        let ctx = ServiceContext::with_settings(settings_with_active_profile(profile.clone()));
+        let preview = quality_test_preview(&ctx, &req).expect("MOPA color preview");
+        assert_eq!(preview.cell_layer_ids.len(), 9);
+        assert_eq!(preview.cell_columns, 3);
+
+        // Visual cell grid order remains row-major (r0c0..r2c2) despite safe-first execution order.
+        let visual_order: Vec<(f64, u32)> = preview
+            .cell_layer_ids
+            .iter()
+            .map(|id| {
+                let layer = preview.layers.iter().find(|l| l.id == *id).unwrap();
+                let galvo = layer.entries[0].galvo.as_ref().unwrap();
+                (galvo.frequency_khz.unwrap(), galvo.pulse_width_ns.unwrap())
+            })
+            .collect();
+        assert_eq!(visual_order[0], (200.0, 4));
+        assert_eq!(visual_order[2], (1000.0, 4));
+        assert_eq!(visual_order[8], (1000.0, 200));
+
+        let (plan, synthetic) = offline_galvo_test(&req, &profile);
+        beambench_planner::lower_plan_to_galvo(
+            &plan,
+            &synthetic.layers,
+            profile.galvo.as_ref().unwrap(),
+        )
+        .expect("MOPA color grid must lower to galvo program");
+
+        // 2. Discrete JCZ MOPA: Frequency x Q-Pulse grid
+        let mut jcz = galvo_profile();
+        jcz.firmware_type = "jcz".into();
+        jcz.galvo.as_mut().unwrap().sources[0].frequency_khz_max = 1000.0;
+        jcz.galvo.as_mut().unwrap().sources[0].pulse_widths_ns =
+            beambench_galvo::jcz::MOPA_PULSE_WIDTHS_NS.to_vec();
+        settings.y_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::PulseWidth,
+            count: 3,
+            min: 4.0,
+            max: 200.0,
+        };
+        settings.sample_entry.galvo.as_mut().unwrap().pulse_width_ns = Some(4);
+        let jcz_req = QualityTestRequest::Material(settings);
+        let (jcz_plan, jcz_synthetic) = offline_galvo_test(&jcz_req, &jcz);
+        beambench_planner::lower_plan_to_galvo(
+            &jcz_plan,
+            &jcz_synthetic.layers,
+            jcz.galvo.as_ref().unwrap(),
+        )
+        .expect("JCZ MOPA color grid must lower to galvo program");
+    }
+
+    #[test]
+    fn galvo_frequency_x_speed_grid_populates_galvo_labels_and_safe_order() {
+        use beambench_core::{DisplayUnit, SpeedTimeUnit};
+
+        let profile = galvo_profile();
+        let mut settings = MaterialTestSettings::default();
+        settings.label_units = Some((DisplayUnit::Mm, SpeedTimeUnit::Seconds));
+        settings.x_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Frequency,
+            count: 3,
+            min: 20.0,
+            max: 100.0,
+        };
+        settings.y_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Speed,
+            count: 2,
+            min: 30_000.0,
+            max: 120_000.0,
+        };
+        settings.sample_entry.power_percent = 50.0;
+        settings.sample_entry.galvo = Some(GalvoEntrySettings {
+            source_id: Some("fiber".into()),
+            ..Default::default()
+        });
+
+        validate_material_axes(&settings, profile.galvo.as_ref()).expect("valid freq x speed");
+        let (layers, _, labels) = generate_material_test(&settings, profile.galvo.as_ref());
+        let order: Vec<(f64, f64)> = layers
+            .iter()
+            .filter(|l| l.name.starts_with(SAMPLES_LAYER_PREFIX))
+            .map(|l| {
+                (
+                    l.entries[0].speed_mm_min,
+                    l.entries[0].galvo.as_ref().unwrap().frequency_khz.unwrap(),
+                )
+            })
+            .collect();
+        // Fastest speed first (120_000 mm/min = 2000 mm/s), highest frequency first within row.
+        assert_eq!(
+            order,
+            vec![
+                (120_000.0, 100.0),
+                (120_000.0, 60.0),
+                (120_000.0, 20.0),
+                (30_000.0, 100.0),
+                (30_000.0, 60.0),
+                (30_000.0, 20.0),
+            ]
+        );
+        let label_texts: Vec<String> = labels
+            .iter()
+            .filter_map(|label| match &label.data {
+                ObjectData::Text { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            label_texts.contains(&"X F kHz / Y S mm/s".to_owned()),
+            "{label_texts:?}"
+        );
+        for expected in ["F20", "F60", "F100", "S500", "S2000"] {
+            assert!(
+                label_texts.contains(&expected.to_owned()),
+                "missing tick label {expected} in {label_texts:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_material_axes_rejects_galvo_axes_on_non_galvo_and_fixed_pulse_sources() {
+        let gantry = MachineProfile::default();
+        let gantry_ctx = ServiceContext::with_settings(settings_with_active_profile(gantry));
+        for param in [
+            MaterialTestAxisParam::Frequency,
+            MaterialTestAxisParam::PulseWidth,
+        ] {
+            let settings = galvo_material_settings(param, 20.0, 100.0, 3);
+            assert!(validate_material_axes(&settings, None).is_err());
+            assert!(
+                quality_test_preview(&gantry_ctx, &QualityTestRequest::Material(settings)).is_err()
+            );
+        }
+
+        // Galvo profile with a fixed-pulse fiber source (empty list or single width) rejects PulseWidth.
+        let mut fixed_galvo = galvo_profile();
+        fixed_galvo.galvo.as_mut().unwrap().sources[0]
+            .pulse_widths_ns
+            .clear();
+        let fixed_ctx =
+            ServiceContext::with_settings(settings_with_active_profile(fixed_galvo.clone()));
+        let width_settings =
+            galvo_material_settings(MaterialTestAxisParam::PulseWidth, 100.0, 200.0, 2);
+        assert!(validate_material_axes(&width_settings, fixed_galvo.galvo.as_ref()).is_err());
+        assert!(
+            quality_test_preview(&fixed_ctx, &QualityTestRequest::Material(width_settings))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn validate_material_axes_rejects_mopa_pulse_width_exceeding_max_frequency_period() {
+        use beambench_core::galvo::{BslImportRecord, BslPenPulseDefaults};
+
+        let mut profile = galvo_profile();
+        let g = profile.galvo.as_mut().unwrap();
+        g.g3_import = Some(BslImportRecord {
+            schema_version: 1,
+            imported_at: String::new(),
+            provenance: vec![],
+            unresolved: vec![],
+        });
+        g.sources[0].frequency_khz_min = 20.0;
+        g.sources[0].frequency_khz_max = 4000.0;
+        g.sources[0].default_frequency_khz = 100.0;
+        g.sources[0].pulse_widths_ns = vec![10, 100, 200];
+        g.sources[0].g3_laser_mode = Some(3);
+        g.sources[0].g3_pen_pulses = Some(BslPenPulseDefaults {
+            pulse_width_us: 0.2,
+            mopa_width_ns: 10,
+        });
+
+        // Frequency 200..4000 kHz with Q-Pulse 10..500 ns violates period (250 ns) at 4000 kHz.
+        let mut settings = MaterialTestSettings::default();
+        settings.x_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Frequency,
+            count: 3,
+            min: 200.0,
+            max: 4000.0,
+        };
+        settings.y_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::PulseWidth,
+            count: 3,
+            min: 10.0,
+            max: 500.0,
+        };
+        assert!(validate_material_axes(&settings, Some(g)).is_err());
+
+        // Capping Q-Pulse to 249 ns fits cleanly at 4000 kHz.
+        settings.y_axis.max = 249.0;
+        assert!(validate_material_axes(&settings, Some(g)).is_ok());
+
+        // Frequency sweep with fixed pulse width exceeding the highest swept frequency period fails closed.
+        let mut fixed_width = MaterialTestSettings::default();
+        fixed_width.x_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Frequency,
+            count: 3,
+            min: 200.0,
+            max: 4000.0,
+        };
+        fixed_width.y_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Speed,
+            count: 2,
+            min: 30_000.0,
+            max: 120_000.0,
+        };
+        fixed_width.sample_entry.galvo = Some(GalvoEntrySettings {
+            source_id: Some("fiber".into()),
+            pulse_width_ns: Some(500),
+            ..Default::default()
+        });
+        assert!(validate_material_axes(&fixed_width, Some(g)).is_err());
     }
 
     #[test]

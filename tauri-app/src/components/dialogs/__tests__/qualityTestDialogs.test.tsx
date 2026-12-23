@@ -1263,6 +1263,57 @@ describe('Tests on a galvo laser', () => {
     expect(request.galvo).toMatchObject({ source_id: 'diode' });
     expect(request.speed_mm_min).toBe(60000);
   });
+
+  it('hides galvo preset chips on non-galvo profiles and gates MOPA Color Grid to adjustable-pulse sources', () => {
+    seedActiveProfile(makeProfile());
+    setupInvokeRouter();
+    const gantry = render(<MaterialTestDialog onClose={vi.fn()} />);
+    expect(screen.queryByTestId('qt-material-galvo-presets')).toBeNull();
+    expect(screen.queryByTestId('qt-material-preset-mopa-color')).toBeNull();
+    expect(screen.queryByTestId('qt-material-preset-freq-speed')).toBeNull();
+    gantry.unmount();
+
+    seedActiveProfile(galvoProfile());
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    expect(screen.getByTestId('qt-material-galvo-presets')).toBeDefined();
+    expect(screen.getByTestId('qt-material-preset-mopa-color')).toBeDefined();
+    expect(screen.getByTestId('qt-material-preset-freq-speed')).toBeDefined();
+
+    // Switching to the diode source (single pulse width) hides MOPA Color Grid but keeps Frequency × Speed.
+    chooseOptionByValueSync('Galvo source', 'diode');
+    expect(screen.queryByTestId('qt-material-preset-mopa-color')).toBeNull();
+    expect(screen.getByTestId('qt-material-preset-freq-speed')).toBeDefined();
+  });
+
+  it('applies 1-click MOPA Color Grid (Frequency × Q-Pulse) and Frequency × Speed presets cleanly', async () => {
+    const profile = g3Profile();
+    profile.galvo!.sources[0].frequency_khz_max = 4000;
+    profile.galvo!.sources[0].g3_pen_pulses!.pulse_width_us = 0.2;
+    seedActiveProfile(profile);
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('qt-material-preset-mopa-color'));
+    expect(screen.getByTestId('qt-material-preset-mopa-color').getAttribute('aria-pressed')).toBe('true');
+    expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    const mopaReq = await lastRequest('quality_test_preview');
+    expect(mopaReq.x_axis).toMatchObject({ param: 'frequency', count: 5, min: 200, max: 1000 });
+    expect(mopaReq.y_axis).toMatchObject({ param: 'pulse_width', count: 5, min: 4, max: 200 });
+    expect(mopaReq.cell_w_mm).toBe(5);
+    expect(mopaReq.cell_h_mm).toBe(5);
+    expect(mopaReq.cell_spacing_mm).toBe(2);
+    expect(mopaReq.sample_entry.raster_settings).toMatchObject({ line_interval_mm: 0.005 });
+
+    fireEvent.click(screen.getByTestId('qt-material-preset-freq-speed'));
+    expect(screen.getByTestId('qt-material-preset-freq-speed').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('qt-material-preset-mopa-color').getAttribute('aria-pressed')).toBe('false');
+    expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    const freqSpeedReq = await lastRequest('quality_test_preview');
+    expect(freqSpeedReq.x_axis).toMatchObject({ param: 'frequency', count: 5, min: 20, max: 1000 });
+    expect(freqSpeedReq.y_axis).toMatchObject({ param: 'speed', count: 5, min: 30000, max: 180000 });
+  });
 });
 
 describe('two-column field grid', () => {

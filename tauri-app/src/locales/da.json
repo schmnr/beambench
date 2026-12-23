@@ -1045,7 +1045,10 @@
       "border_power": "Grænsemagt (%)",
       "use_absolute_center": "Brug absolut centrum",
       "center_x": "Centrum X",
-      "center_y": "Centrum Y"
+      "center_y": "Centrum Y",
+      "galvo_presets": "Hurtige gitre",
+      "preset_mopa_color": "MOPA-farvegitter (Frekvens × Q-puls)",
+      "preset_freq_speed": "Frekvens × Hastighed"
     },
     "trace_image": {
       "title": "Spor billede",

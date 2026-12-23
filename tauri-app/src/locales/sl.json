@@ -1045,7 +1045,10 @@
       "border_power": "Mejna moč (%)",
       "use_absolute_center": "Uporabite absolutno središče",
       "center_x": "Središče X",
-      "center_y": "Središče Y"
+      "center_y": "Središče Y",
+      "galvo_presets": "Hitre mreže",
+      "preset_mopa_color": "Barvna mreža MOPA (Frekvenca × Impulz Q)",
+      "preset_freq_speed": "Frekvenca × Hitrost"
     },
     "trace_image": {
       "title": "Vektoriziraj sliko",

@@ -1045,7 +1045,10 @@
       "border_power": "Grensmacht (%)",
       "use_absolute_center": "Gebruik het absolute centrum",
       "center_x": "Middelpunt X",
-      "center_y": "Middelpunt Y"
+      "center_y": "Middelpunt Y",
+      "galvo_presets": "Snelle rasters",
+      "preset_mopa_color": "MOPA-kleurenraster (Frequentie × Q-puls)",
+      "preset_freq_speed": "Frequentie × Snelheid"
     },
     "trace_image": {
       "title": "Traceer afbeelding",

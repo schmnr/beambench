@@ -1045,7 +1045,10 @@
       "border_power": "Poder fronterizo (%)",
       "use_absolute_center": "Usar centro absoluto",
       "center_x": "Centro X",
-      "center_y": "Centro Y"
+      "center_y": "Centro Y",
+      "galvo_presets": "Cuadrículas rápidas",
+      "preset_mopa_color": "Cuadrícula de color MOPA (Frecuencia × Pulso Q)",
+      "preset_freq_speed": "Frecuencia × Velocidad"
     },
     "trace_image": {
       "title": "Imagen de seguimiento",

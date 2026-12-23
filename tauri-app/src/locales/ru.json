@@ -1045,7 +1045,10 @@
       "border_power": "Пограничная власть (%)",
       "use_absolute_center": "Использовать абсолютный центр",
       "center_x": "Центр X",
-      "center_y": "Центр Y"
+      "center_y": "Центр Y",
+      "galvo_presets": "Быстрые сетки",
+      "preset_mopa_color": "Цветовая сетка MOPA (Частота × Q-импульс)",
+      "preset_freq_speed": "Частота × Скорость"
     },
     "trace_image": {
       "title": "Трассировка изображения",

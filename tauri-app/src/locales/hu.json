@@ -1045,7 +1045,10 @@
       "border_power": "Határerő (%)",
       "use_absolute_center": "Használja az abszolút középpontot",
       "center_x": "Középpont X",
-      "center_y": "Középpont Y"
+      "center_y": "Középpont Y",
+      "galvo_presets": "Gyors rácsok",
+      "preset_mopa_color": "MOPA színrács (Frekvencia × Q-impulzus)",
+      "preset_freq_speed": "Frekvencia × Sebesség"
     },
     "trace_image": {
       "title": "Kép vektorizálása",

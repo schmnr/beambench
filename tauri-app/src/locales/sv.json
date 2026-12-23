@@ -1045,7 +1045,10 @@
       "border_power": "Gränsstyrka (%)",
       "use_absolute_center": "Använd absolut centrum",
       "center_x": "Centrum X",
-      "center_y": "Centrum Y"
+      "center_y": "Centrum Y",
+      "galvo_presets": "Snabbrutnät",
+      "preset_mopa_color": "MOPA-färgrutnät (Frekvens × Q-puls)",
+      "preset_freq_speed": "Frekvens × Hastighet"
     },
     "trace_image": {
       "title": "Spåra bild",

@@ -1045,7 +1045,10 @@
       "border_power": "Poder de fronteira (%)",
       "use_absolute_center": "Use centro absoluto",
       "center_x": "Centro X",
-      "center_y": "Centro Y"
+      "center_y": "Centro Y",
+      "galvo_presets": "Grades rápidas",
+      "preset_mopa_color": "Grade de cores MOPA (Frequência × Pulso Q)",
+      "preset_freq_speed": "Frequência × Velocidade"
     },
     "trace_image": {
       "title": "Imagem de rastreamento",

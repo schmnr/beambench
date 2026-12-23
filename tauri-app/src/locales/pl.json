@@ -1045,7 +1045,10 @@
       "border_power": "Moc graniczna (%)",
       "use_absolute_center": "Użyj absolutnego środka",
       "center_x": "Środek X",
-      "center_y": "Środek Y"
+      "center_y": "Środek Y",
+      "galvo_presets": "Szybkie siatki",
+      "preset_mopa_color": "Siatka kolorów MOPA (Częstotliwość × Impuls Q)",
+      "preset_freq_speed": "Częstotliwość × Prędkość"
     },
     "trace_image": {
       "title": "Obraz śledzenia",

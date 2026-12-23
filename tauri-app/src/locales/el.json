@@ -1045,7 +1045,10 @@
       "border_power": "Ισχύς συνόρων (%)",
       "use_absolute_center": "Χρησιμοποιήστε το απόλυτο κέντρο",
       "center_x": "Κέντρο X",
-      "center_y": "Κέντρο Y"
+      "center_y": "Κέντρο Y",
+      "galvo_presets": "Γρήγορα πλέγματα",
+      "preset_mopa_color": "Χρωματικό πλέγμα MOPA (Συχνότητα × Παλμός Q)",
+      "preset_freq_speed": "Συχνότητα × Ταχύτητα"
     },
     "trace_image": {
       "title": "Ίχνη εικόνας",
