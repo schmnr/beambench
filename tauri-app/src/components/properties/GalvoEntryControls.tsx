@@ -29,7 +29,7 @@ interface Props {
   profile?: GalvoProfileSettings | null;
   settings?: GalvoEntrySettings | null;
   onChange: (settings: GalvoEntrySettings) => void;
-  /** Offer wobble. Only entries that mark along a line can use it. */
+  /** Offer wobble. Available on Line, Fill, and 3D Sliced entries. */
   wobble?: boolean;
   /** Offer the folded Timing group: jump speed and the delays around each mark. */
   timing?: boolean;

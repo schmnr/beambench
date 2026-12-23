@@ -3193,7 +3193,12 @@
       "dual_radius": "Dobbel radius",
       "ratio_2": "Forhold 2",
       "converted_to_path": "Konvertert til bane",
-      "convert_to_path": "Konverter til bane"
+      "convert_to_path": "Konverter til bane",
+      "auto_place_tabs": "Plasser broer automatisk",
+      "auto_tabs_mode": "Plasseringsmodus for broer",
+      "auto_tabs_count": "Antall",
+      "auto_tabs_spacing": "Avstand",
+      "auto_tabs_avoid_corners": "Unngå hjørner"
     },
     "raster_properties": {
       "title": "Rasterjusteringer",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Laserkilde",
       "gcode_source_unknown": "Ukjent ({id})",
       "gcode_source_unknown_warning": "Kilden \"{id}\" er ikke konfigurert i denne maskinprofilen. Velg en støttet kilde før kjøring.",
-      "gcode_source_ir_hint": "Den infrarøde strålen er usynlig. Bruk vernebriller godkjent for alle bølgelengder på denne maskinen."
+      "gcode_source_ir_hint": "Den infrarøde strålen er usynlig. Bruk vernebriller godkjent for alle bølgelengder på denne maskinen.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Kuttinnstillinger",

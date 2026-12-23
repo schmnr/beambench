@@ -743,6 +743,7 @@ mod tests {
             layer_id: "galvo-layer".into(),
             cut_entry_id: "galvo-cut".into(),
             source_object_id: None,
+            depth_pass: None,
             wait: Default::default(),
         }]);
         let cfg = XToolV2CompileConfig::for_model(XToolV2Model::F2Ultra);

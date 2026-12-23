@@ -3193,7 +3193,12 @@
       "dual_radius": "Raggio doppio",
       "ratio_2": "Rapporto 2",
       "converted_to_path": "Convertito in percorso",
-      "convert_to_path": "Converti in percorso"
+      "convert_to_path": "Converti in percorso",
+      "auto_place_tabs": "Posiziona ponticelli automaticamente",
+      "auto_tabs_mode": "Modalità posizionamento ponticelli",
+      "auto_tabs_count": "Conteggio",
+      "auto_tabs_spacing": "Spaziatura",
+      "auto_tabs_avoid_corners": "Evita gli angoli"
     },
     "raster_properties": {
       "title": "Regolazioni raster",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Sorgente laser",
       "gcode_source_unknown": "Sconosciuta ({id})",
       "gcode_source_unknown_warning": "La sorgente \"{id}\" non è configurata su questo profilo macchina. Scegli una sorgente supportata prima di eseguire.",
-      "gcode_source_ir_hint": "Il fascio infrarosso è invisibile. Indossa occhiali protettivi certificati per tutte le lunghezze d'onda di questa macchina."
+      "gcode_source_ir_hint": "Il fascio infrarosso è invisibile. Indossa occhiali protettivi certificati per tutte le lunghezze d'onda di questa macchina.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Impostazioni di taglio",

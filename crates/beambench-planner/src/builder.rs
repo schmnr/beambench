@@ -814,6 +814,126 @@ fn fill_polyline_batches(
     batches
 }
 
+/// Partition standard Fill objects into compositing batches according to `grouping_mode`.
+///
+/// - `AllShapesAtOnce`: delegates to `fill_polyline_batches` (identical to legacy behavior).
+/// - `ShapesIndividually`: one batch per object (ordered by nearest-neighbor travel).
+/// - `GroupsTogether`: one batch per top-level group ID (ungrouped objects individually,
+///   ordered by nearest-neighbor travel).
+fn build_fill_batches(
+    vector_objects: &[&ProjectObject],
+    all_objects: &[ProjectObject],
+    grouping_mode: OffsetFillGroupingMode,
+    start_pos: Point2D,
+    warnings: &mut Vec<PlanWarning>,
+) -> Vec<Vec<(f64, Vec<Polyline>)>> {
+    let mut normalized_items: Vec<(&ProjectObject, (f64, Vec<Polyline>))> =
+        Vec::with_capacity(vector_objects.len());
+    for &obj in vector_objects {
+        let Some(normalized) = normalize_object(obj) else {
+            warnings.push(PlanWarning {
+                message: format!("Failed to normalize object '{}' for fill", obj.name),
+            });
+            continue;
+        };
+        let polylines: Vec<_> = normalized
+            .polylines
+            .into_iter()
+            .filter(|poly| poly.closed && poly.points.len() >= 3)
+            .collect();
+        normalized_items.push((obj, (obj.power_scale, polylines)));
+    }
+
+    match grouping_mode {
+        OffsetFillGroupingMode::AllShapesAtOnce => {
+            let fill_object_polylines = normalized_items
+                .into_iter()
+                .map(|(_, subject)| subject)
+                .collect();
+            fill_polyline_batches(fill_object_polylines)
+        }
+        OffsetFillGroupingMode::ShapesIndividually => {
+            let batches: Vec<Vec<(f64, Vec<Polyline>)>> = normalized_items
+                .into_iter()
+                .filter(|(_, (_, polys))| !polys.is_empty())
+                .map(|(_, subject)| vec![subject])
+                .collect();
+            order_fill_batches_nearest(batches, start_pos)
+        }
+        OffsetFillGroupingMode::GroupsTogether => {
+            let top_ancestors = crate::optimize::sort_keys::build_top_ancestor_map(all_objects);
+            let mut batch_indices: HashMap<ObjectId, usize> = HashMap::new();
+            let mut batches: Vec<Vec<(f64, Vec<Polyline>)>> = Vec::new();
+            for (obj, subject) in normalized_items {
+                if subject.1.is_empty() {
+                    continue;
+                }
+                let key = top_ancestors.get(&obj.id).copied().unwrap_or(obj.id);
+                let batch_index = *batch_indices.entry(key).or_insert_with(|| {
+                    batches.push(Vec::new());
+                    batches.len() - 1
+                });
+                batches[batch_index].push(subject);
+            }
+            order_fill_batches_nearest(batches, start_pos)
+        }
+    }
+}
+
+type FillSubject = (f64, Vec<Polyline>);
+
+fn fill_batch_bounds(batch: &[FillSubject]) -> Option<Bounds> {
+    batch
+        .iter()
+        .filter_map(|(_, polys)| bounds_from_polylines(polys))
+        .reduce(|a, b| a.union(&b))
+}
+
+fn point_distance_to_bounds(p: Point2D, b: &Bounds) -> f64 {
+    let cx = p.x.clamp(b.min.x, b.max.x);
+    let cy = p.y.clamp(b.min.y, b.max.y);
+    p.distance_to(&Point2D::new(cx, cy))
+}
+
+fn order_fill_batches_nearest(
+    batches: Vec<Vec<FillSubject>>,
+    mut pos: Point2D,
+) -> Vec<Vec<FillSubject>> {
+    if batches.len() <= 1 {
+        return batches;
+    }
+    let mut remaining: Vec<(Vec<FillSubject>, Option<Bounds>)> = batches
+        .into_iter()
+        .map(|batch| {
+            let bounds = fill_batch_bounds(&batch);
+            (batch, bounds)
+        })
+        .collect();
+    let mut ordered = Vec::with_capacity(remaining.len());
+    while !remaining.is_empty() {
+        let best_idx = remaining
+            .iter()
+            .enumerate()
+            .min_by(|(_, (_, a)), (_, (_, b))| {
+                let da = a.as_ref().map_or(f64::INFINITY, |bounds| {
+                    point_distance_to_bounds(pos, bounds)
+                });
+                let db = b.as_ref().map_or(f64::INFINITY, |bounds| {
+                    point_distance_to_bounds(pos, bounds)
+                });
+                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .map(|(idx, _)| idx)
+            .unwrap_or(0);
+        let (batch, bounds) = remaining.remove(best_idx);
+        if let Some(b) = bounds {
+            pos = Point2D::new((b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5);
+        }
+        ordered.push(batch);
+    }
+    ordered
+}
+
 fn polylines_to_vecpath(polylines: &[Polyline]) -> VecPath {
     let subpaths = polylines
         .iter()
@@ -2702,15 +2822,21 @@ struct TurningRounds {
 impl TurningRounds {
     fn tag_round(segments: &mut [PlanSegment], round: u32, rounds: u32) {
         for segment in segments {
-            if let PlanSegment::Raster {
-                depth_pass: Some(tag),
-                ..
-            } = segment
-            {
-                tag.round = Some(beambench_common::DepthRound {
-                    round: round + 1,
-                    of: rounds,
-                });
+            match segment {
+                PlanSegment::Raster {
+                    depth_pass: Some(tag),
+                    ..
+                }
+                | PlanSegment::GalvoPath {
+                    depth_pass: Some(tag),
+                    ..
+                } => {
+                    tag.round = Some(beambench_common::DepthRound {
+                        round: round + 1,
+                        of: rounds,
+                    });
+                }
+                _ => {}
             }
         }
     }
@@ -2872,15 +2998,21 @@ fn repeat_layer_rounds(
     // A sliced depth pass says which round it belongs to, so a running job
     // can report it. The first `round_len` segments are round 1.
     for (index, segment) in segments[segment_start..].iter_mut().enumerate() {
-        if let PlanSegment::Raster {
-            depth_pass: Some(tag),
-            ..
-        } = segment
-        {
-            tag.round = Some(beambench_common::DepthRound {
-                round: (index / round_len) as u32 + 1,
-                of: rounds,
-            });
+        match segment {
+            PlanSegment::Raster {
+                depth_pass: Some(tag),
+                ..
+            }
+            | PlanSegment::GalvoPath {
+                depth_pass: Some(tag),
+                ..
+            } => {
+                tag.round = Some(beambench_common::DepthRound {
+                    round: (index / round_len) as u32 + 1,
+                    of: rounds,
+                });
+            }
+            _ => {}
         }
     }
     Ok(())
@@ -3816,6 +3948,24 @@ fn build_plan_inner(
                             }
                         }
                     }
+                    if depth_spec.is_some()
+                        && let Some(wobble) = entry
+                            .galvo
+                            .as_ref()
+                            .and_then(|g| g.wobble.as_ref())
+                            .filter(|w| w.enabled)
+                    {
+                        let pass_segments: Vec<PlanSegment> =
+                            all_segments.drain(pass_segment_start..).collect();
+                        let wobbled = path_cache.compact_raster_segments(
+                            pass_segments,
+                            wobble,
+                            input.depth_map_output == crate::DepthMapOutput::Galvo,
+                            &mut wobble_points_used,
+                            &input.cancellation,
+                        )?;
+                        all_segments.extend(wobbled);
+                    }
                     if depth_spec.is_none()
                         && image_pass_idx > 0
                         && layer.primary_entry().z_step_per_pass_mm.abs() > f64::EPSILON
@@ -4204,25 +4354,18 @@ fn build_plan_inner(
                         raw_angle_passes
                     };
 
-                    let mut fill_object_polylines = Vec::new();
-                    for obj in &vector_objects {
-                        let Some(normalized) = normalize_object(obj) else {
-                            warnings.push(PlanWarning {
-                                message: format!(
-                                    "Failed to normalize object '{}' for fill",
-                                    obj.name
-                                ),
-                            });
-                            continue;
-                        };
-                        let polylines: Vec<_> = normalized
-                            .polylines
-                            .into_iter()
-                            .filter(|poly| poly.closed && poly.points.len() >= 3)
-                            .collect();
-                        fill_object_polylines.push((obj.power_scale, polylines));
-                    }
-                    for subjects in fill_polyline_batches(fill_object_polylines) {
+                    let fill_grouping_mode = raster_settings
+                        .map(|s| s.fill_grouping_mode)
+                        .unwrap_or(OffsetFillGroupingMode::AllShapesAtOnce);
+                    let fill_start_pos =
+                        tail_position(&all_segments, resolved_start_pos(optimization));
+                    for subjects in build_fill_batches(
+                        &vector_objects,
+                        &project.objects,
+                        fill_grouping_mode,
+                        fill_start_pos,
+                        &mut warnings,
+                    ) {
                         for (power_scale, composite) in
                             composite_power_regions(subjects, DEFAULT_TOLERANCE_MM)
                         {
@@ -4413,6 +4556,23 @@ fn build_plan_inner(
                                             wait.pass = fill_pass_idx;
                                         }
                                     }
+                                }
+                                if let Some(wobble) = entry
+                                    .galvo
+                                    .as_ref()
+                                    .and_then(|g| g.wobble.as_ref())
+                                    .filter(|w| w.enabled)
+                                {
+                                    let pass_segments: Vec<PlanSegment> =
+                                        all_segments.drain(fill_pass_start..).collect();
+                                    let wobbled = path_cache.compact_raster_segments(
+                                        pass_segments,
+                                        wobble,
+                                        input.depth_map_output == crate::DepthMapOutput::Galvo,
+                                        &mut wobble_points_used,
+                                        &input.cancellation,
+                                    )?;
+                                    all_segments.extend(wobbled);
                                 }
                             }
                         }
@@ -12999,5 +13159,283 @@ mod tests {
         assert!((abs_plan.bounds.min.y - 60.0).abs() < 1e-6);
         assert!((abs_plan.bounds.max.x - 70.0).abs() < 1e-6);
         assert!((abs_plan.bounds.max.y - 70.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fill_grouping_mode_partitions_all_individual_and_groups() {
+        let mut base = create_test_project();
+        let mut layer = Layer::new("Fill", OperationType::Fill);
+        let rs = layer.primary_entry_mut().raster_settings.as_mut().unwrap();
+        rs.line_interval_mm = 1.0;
+        rs.overscan_mm = 0.0;
+        let lid = layer.id;
+        base.layers.push(layer);
+
+        let make_rect = |name: &str, x0: f64, y0: f64| {
+            ProjectObject::new(
+                name,
+                lid,
+                Bounds::new(Point2D::new(x0, y0), Point2D::new(x0 + 10.0, y0 + 10.0)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: 10.0,
+                    height: 10.0,
+                    corner_radius: 0.0,
+                },
+            )
+        };
+        // Two overlapping squares in group A, plus one ungrouped square overlapping with them
+        // so AllShapesAtOnce merges all 3 into 1 raster block.
+        let a = make_rect("A", 10.0, 10.0);
+        let b = make_rect("B", 18.0, 10.0);
+        let c = make_rect("C", 26.0, 10.0);
+
+        let a_id = a.id;
+        let b_id = b.id;
+        let group = ProjectObject::new(
+            "GroupAB",
+            lid,
+            a.bounds.union(&b.bounds),
+            ObjectData::Group {
+                children: vec![a_id, b_id],
+            },
+        );
+        base.objects.push(a);
+        base.objects.push(b);
+        base.objects.push(c);
+        base.objects.push(group);
+
+        let with_mode = |mode: beambench_core::FillGroupingMode| {
+            let mut project = base.clone();
+            project.layers[0]
+                .primary_entry_mut()
+                .raster_settings
+                .as_mut()
+                .unwrap()
+                .fill_grouping_mode = mode;
+            project
+        };
+
+        let raster_count = |plan: &ExecutionPlan| {
+            plan.segments
+                .iter()
+                .filter(|s| matches!(s, PlanSegment::Raster { .. }))
+                .count()
+        };
+
+        let all_plan = build_plan(&with_mode(
+            beambench_core::FillGroupingMode::AllShapesAtOnce,
+        ))
+        .unwrap();
+        let default_plan = build_plan(&base).unwrap();
+        assert_eq!(all_plan.segments_digest(), default_plan.segments_digest());
+        assert_eq!(raster_count(&all_plan), 1);
+
+        let indiv_plan = build_plan(&with_mode(
+            beambench_core::FillGroupingMode::ShapesIndividually,
+        ))
+        .unwrap();
+        assert_eq!(
+            raster_count(&indiv_plan),
+            3,
+            "ShapesIndividually should emit 1 raster segment per shape"
+        );
+
+        let grouped_plan =
+            build_plan(&with_mode(beambench_core::FillGroupingMode::GroupsTogether)).unwrap();
+        assert_eq!(
+            raster_count(&grouped_plan),
+            2,
+            "GroupsTogether should emit 1 segment for GroupAB and 1 for ungrouped C"
+        );
+    }
+
+    #[test]
+    fn wobble_applies_to_fill_on_galvo_and_gantry_without_affecting_disabled_default() {
+        let mut base = create_test_project();
+        let mut layer = Layer::new("Fill", OperationType::Fill);
+        let rs = layer.primary_entry_mut().raster_settings.as_mut().unwrap();
+        rs.line_interval_mm = 2.0;
+        rs.overscan_mm = 0.0;
+        let lid = layer.id;
+        base.layers.push(layer);
+        let rect = ProjectObject::new(
+            "Box",
+            lid,
+            Bounds::new(Point2D::new(20.0, 20.0), Point2D::new(30.0, 30.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        );
+        base.objects.push(rect);
+
+        let with_wobble = |wobble: Option<beambench_core::galvo::GalvoWobble>| {
+            let mut project = base.clone();
+            project.layers[0].primary_entry_mut().galvo =
+                wobble.map(|w| beambench_core::galvo::GalvoEntrySettings {
+                    wobble: Some(w),
+                    ..Default::default()
+                });
+            project
+        };
+
+        let galvo_input = default_plan_input().with_depth_map_output(crate::DepthMapOutput::Galvo);
+
+        // Disabled wobble is byte/digest-identical to no wobble.
+        let plain_project = with_wobble(None);
+        let disabled_project = with_wobble(Some(beambench_core::galvo::GalvoWobble {
+            enabled: false,
+            diameter_mm: 0.4,
+            step_mm: 0.1,
+        }));
+        let plain_plan = build_plan_with_input(&plain_project, &galvo_input).unwrap();
+        let disabled_plan = build_plan_with_input(&disabled_project, &galvo_input).unwrap();
+        assert_eq!(
+            plain_plan.segments_digest(),
+            disabled_plan.segments_digest()
+        );
+
+        // Enabled wobble on Galvo Fill produces wobbled GalvoPath segments and lowers cleanly.
+        let enabled_project = with_wobble(Some(beambench_core::galvo::GalvoWobble {
+            enabled: true,
+            diameter_mm: 0.4,
+            step_mm: 0.1,
+        }));
+        let galvo_plan = build_plan_with_input(&enabled_project, &galvo_input).unwrap();
+        let galvo_paths: Vec<_> = galvo_plan
+            .segments
+            .iter()
+            .filter_map(|s| match s {
+                PlanSegment::GalvoPath { path, .. } => Some(path),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !galvo_paths.is_empty(),
+            "Fill wobble on galvo should emit GalvoPath segments"
+        );
+        assert!(
+            galvo_paths
+                .iter()
+                .all(|p| p.per_loop() > 0 && p.radius() > 0.19)
+        );
+        assert!(galvo_plan.bounds.max.x > plain_plan.bounds.max.x + 0.15);
+
+        let mut profile = beambench_core::galvo::GalvoProfileSettings::default();
+        profile
+            .sources
+            .push(beambench_core::galvo::GalvoSource::default());
+        let program =
+            crate::galvo::lower_plan_to_galvo(&galvo_plan, &enabled_project.layers, &profile)
+                .unwrap();
+        assert!(!program.strokes.is_empty());
+        assert!(program.strokes.iter().all(|s| s.motion.is_some()));
+
+        // Enabled wobble on Gantry Fill produces wobbled Vector segments.
+        let gantry_plan = build_plan(&enabled_project).unwrap();
+        let vec_segs: Vec<_> = gantry_plan
+            .segments
+            .iter()
+            .filter_map(|s| match s {
+                PlanSegment::Vector { polyline, .. } => Some(polyline),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !vec_segs.is_empty(),
+            "Fill wobble on gantry should emit Vector segments"
+        );
+        assert!(vec_segs.iter().all(|p| p.len() > 20));
+    }
+
+    #[test]
+    fn wobble_applies_to_depth_map_3d_sliced_on_galvo_and_gantry() {
+        let make_depth_project = |wobble_enabled: bool| {
+            let mut project = create_test_project();
+            let mut layer = Layer::new("Depth", OperationType::Image);
+            let entry = layer.primary_entry_mut();
+            let rs = entry.raster_settings.as_mut().unwrap();
+            rs.mode = RasterMode::DepthMap;
+            rs.line_interval_mm = 2.0;
+            rs.depth_layers = 2;
+            rs.overscan_mm = 0.0;
+            entry.galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+                wobble: Some(beambench_core::galvo::GalvoWobble {
+                    enabled: wobble_enabled,
+                    diameter_mm: 0.4,
+                    step_mm: 0.2,
+                }),
+                ..Default::default()
+            });
+            let lid = layer.id;
+            project.layers.push(layer);
+
+            let png_bytes = create_test_png(4, 4, 0);
+            let asset = Asset::new(
+                "depth.png",
+                AssetMediaType::Png,
+                png_bytes.len() as u64,
+                Some(4),
+                Some(4),
+            );
+            let asset_id = asset.id;
+            project.add_asset(asset, png_bytes);
+            project.objects.push(ProjectObject::new(
+                "depth_img",
+                lid,
+                Bounds::new(Point2D::new(20.0, 20.0), Point2D::new(30.0, 30.0)),
+                ObjectData::RasterImage {
+                    asset_key: asset_id.to_string(),
+                    original_width_px: 4,
+                    original_height_px: 4,
+                    adjustments: None,
+                    masks: Vec::new(),
+                },
+            ));
+            project
+        };
+
+        let galvo_input = default_plan_input().with_depth_map_output(crate::DepthMapOutput::Galvo);
+        let project = make_depth_project(true);
+        let galvo_plan = build_plan_with_input(&project, &galvo_input).unwrap();
+        assert!(galvo_plan.has_depth_passes());
+        let wobbled_depth_paths: Vec<_> = galvo_plan
+            .segments
+            .iter()
+            .filter_map(|s| match s {
+                PlanSegment::GalvoPath {
+                    path,
+                    depth_pass: Some(tag),
+                    ..
+                } => Some((path, tag)),
+                _ => None,
+            })
+            .collect();
+        assert!(!wobbled_depth_paths.is_empty());
+        assert!(wobbled_depth_paths.iter().all(|(p, _)| p.per_loop() > 0));
+
+        let mut profile = beambench_core::galvo::GalvoProfileSettings::default();
+        profile
+            .sources
+            .push(beambench_core::galvo::GalvoSource::default());
+        let program =
+            crate::galvo::lower_plan_to_galvo(&galvo_plan, &project.layers, &profile).unwrap();
+        assert_eq!(program.pass_markers.len(), 2);
+        assert!(program.strokes.iter().all(|s| s.motion.is_some()));
+
+        let gantry_input = default_plan_input().with_depth_map_output(crate::DepthMapOutput::Grbl);
+        let gantry_plan = build_plan_with_input(&project, &gantry_input).unwrap();
+        let vec_count = gantry_plan
+            .segments
+            .iter()
+            .filter(|s| matches!(s, PlanSegment::Vector { polyline, .. } if polyline.len() > 8))
+            .count();
+        assert!(
+            vec_count > 0,
+            "Gantry 3D Sliced wobble should emit wobbled Vector segments"
+        );
     }
 }

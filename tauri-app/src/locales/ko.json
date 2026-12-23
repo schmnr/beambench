@@ -3193,7 +3193,12 @@
       "dual_radius": "이중 반경",
       "ratio_2": "비율 2",
       "converted_to_path": "경로로 변환됨",
-      "convert_to_path": "경로로 변환"
+      "convert_to_path": "경로로 변환",
+      "auto_place_tabs": "탭 자동 배치",
+      "auto_tabs_mode": "탭 배치 모드",
+      "auto_tabs_count": "개수",
+      "auto_tabs_spacing": "간격",
+      "auto_tabs_avoid_corners": "모서리 피하기"
     },
     "raster_properties": {
       "title": "래스터 조정",
@@ -3429,7 +3434,8 @@
       "gcode_source": "레이저 광원",
       "gcode_source_unknown": "알 수 없음 ({id})",
       "gcode_source_unknown_warning": "광원 \"{id}\"이(가) 이 장비 프로필에 설정되어 있지 않습니다. 실행 전에 지원되는 광원을 선택하세요.",
-      "gcode_source_ir_hint": "적외선 빔은 눈에 보이지 않습니다. 이 장비의 모든 파장에 맞는 보안경을 착용하세요."
+      "gcode_source_ir_hint": "적외선 빔은 눈에 보이지 않습니다. 이 장비의 모든 파장에 맞는 보안경을 착용하세요.",
+      "pass_through": "패스스루"
     },
     "cut_settings": {
       "title": "컷 설정",

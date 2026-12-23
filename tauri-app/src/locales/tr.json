@@ -3193,7 +3193,12 @@
       "dual_radius": "Çift yarıçap",
       "ratio_2": "Oran 2",
       "converted_to_path": "Yola dönüştürüldü",
-      "convert_to_path": "Yola dönüştür"
+      "convert_to_path": "Yola dönüştür",
+      "auto_place_tabs": "Sekmeleri otomatik yerleştir",
+      "auto_tabs_mode": "Sekme yerleştirme modu",
+      "auto_tabs_count": "Adet",
+      "auto_tabs_spacing": "Aralık",
+      "auto_tabs_avoid_corners": "Köşelerden kaçın"
     },
     "raster_properties": {
       "title": "Raster Ayarları",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Lazer kaynağı",
       "gcode_source_unknown": "Bilinmeyen ({id})",
       "gcode_source_unknown_warning": "\"{id}\" kaynağı bu makine profilinde yapılandırılmamış. Çalıştırmadan önce desteklenen bir kaynak seçin.",
-      "gcode_source_ir_hint": "Kızılötesi ışın görünmezdir. Bu makinedeki tüm dalga boyları için uygun koruyucu gözlük takın."
+      "gcode_source_ir_hint": "Kızılötesi ışın görünmezdir. Bu makinedeki tüm dalga boyları için uygun koruyucu gözlük takın.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Kesim ayarları",

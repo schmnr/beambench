@@ -13,6 +13,7 @@ import type {
   LayerPatch,
   Project,
   ProjectObject,
+  AutoTabMode,
   ObjectData,
   Bounds,
   Point2D,
@@ -722,6 +723,8 @@ interface ProjectStoreState {
   placeTab: (objectId: string, worldX: number, worldY: number) => Promise<void>;
   removeTab: (objectId: string, worldX: number, worldY: number) => Promise<void>;
   clearTabs: (objectId: string) => Promise<void>;
+  autoPlaceTabs: (objectIds: string[], mode: AutoTabMode, avoidCorners?: boolean) => Promise<void>;
+  clearObjectTabs: (objectIds: string[]) => Promise<void>;
   applyRadius: (objectId: string, radiusMm: number) => Promise<void>;
   applyCornerRadius: (
     objectId: string,
@@ -3840,6 +3843,56 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
           project: {
             ...project,
             objects: project.objects.map((o) => (o.id === objectId ? updated : o)),
+            dirty: true,
+          },
+        });
+        invalidatePreview();
+        await refreshUndo();
+      }
+    } catch (e) {
+      notifyError(String(e));
+    }
+  },
+
+  autoPlaceTabs: async (objectIds, mode, avoidCorners = true) => {
+    const generation = documentGeneration;
+    try {
+      const updated = requireCurrentDocument(
+        generation,
+        await vectorService.autoPlaceTabs(objectIds, mode, avoidCorners),
+      );
+      const { project } = get();
+      if (project && updated.length > 0) {
+        const byId = new Map(updated.map((o) => [o.id, o]));
+        set({
+          project: {
+            ...project,
+            objects: project.objects.map((o) => byId.get(o.id) ?? o),
+            dirty: true,
+          },
+        });
+        invalidatePreview();
+        await refreshUndo();
+      }
+    } catch (e) {
+      notifyError(String(e));
+    }
+  },
+
+  clearObjectTabs: async (objectIds) => {
+    const generation = documentGeneration;
+    try {
+      const updated = requireCurrentDocument(
+        generation,
+        await vectorService.clearObjectTabs(objectIds),
+      );
+      const { project } = get();
+      if (project && updated.length > 0) {
+        const byId = new Map(updated.map((o) => [o.id, o]));
+        set({
+          project: {
+            ...project,
+            objects: project.objects.map((o) => byId.get(o.id) ?? o),
             dirty: true,
           },
         });

@@ -844,6 +844,27 @@ pub fn clear_tabs(
     beambench_service::ops::workflows::vector::clear_tabs(&svc, object_id)
 }
 #[tauri::command]
+pub fn auto_place_tabs(
+    svc: State<'_, Arc<ServiceContext>>,
+    object_ids: Vec<String>,
+    mode: beambench_core::vector::AutoTabMode,
+    avoid_corners: Option<bool>,
+) -> Result<Vec<ProjectObject>, String> {
+    beambench_service::ops::workflows::vector::auto_place_tabs(
+        &svc,
+        object_ids,
+        mode,
+        avoid_corners,
+    )
+}
+#[tauri::command]
+pub fn clear_object_tabs(
+    svc: State<'_, Arc<ServiceContext>>,
+    object_ids: Vec<String>,
+) -> Result<Vec<ProjectObject>, String> {
+    beambench_service::ops::workflows::vector::clear_object_tabs(&svc, object_ids)
+}
+#[tauri::command]
 pub fn resolve_tab_markers(
     svc: State<'_, Arc<ServiceContext>>,
     object_id: String,

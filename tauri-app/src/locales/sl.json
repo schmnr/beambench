@@ -3193,7 +3193,12 @@
       "dual_radius": "Dvojni polmer",
       "ratio_2": "Razmerje 2",
       "converted_to_path": "Pretvorjeno v pot",
-      "convert_to_path": "Pretvori v pot"
+      "convert_to_path": "Pretvori v pot",
+      "auto_place_tabs": "Samodejno postavi zavihke",
+      "auto_tabs_mode": "Način postavitve zavihkov",
+      "auto_tabs_count": "Število",
+      "auto_tabs_spacing": "Razmik",
+      "auto_tabs_avoid_corners": "Izogni se vogalom"
     },
     "raster_properties": {
       "title": "Rastrske prilagoditve",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Laserski vir",
       "gcode_source_unknown": "Neznano ({id})",
       "gcode_source_unknown_warning": "Vir »{id}« ni nastavljen v tem profilu stroja. Pred zagonom izberite podprt vir.",
-      "gcode_source_ir_hint": "Infrardeči žarek je neviden. Nosite zaščitna očala za vse valovne dolžine tega stroja."
+      "gcode_source_ir_hint": "Infrardeči žarek je neviden. Nosite zaščitna očala za vse valovne dolžine tega stroja.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Nastavitve reza",

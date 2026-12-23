@@ -2,9 +2,29 @@ use beambench_common::Point2D;
 use beambench_common::path::{PathCommand, SubPath, VecPath};
 use serde::{Deserialize, Serialize};
 
-use crate::object::TabAnchor;
+use crate::object::{ProjectObject, TabAnchor};
+use crate::vector::convert::object_to_world_vecpath;
 use crate::vector::flatten::{DEFAULT_TOLERANCE_MM, flatten_vecpath};
 use crate::vector::trim::project_point_on_polyline_with_dist;
+
+/// Maximum number of auto-placed tabs per closed subpath.
+pub const AUTO_TAB_MAX_PER_SUBPATH: usize = 64;
+/// Minimum allowed spacing for `AutoTabMode::EvenSpacing`, in millimetres.
+pub const AUTO_TAB_MIN_SPACING_MM: f64 = 2.0;
+/// Maximum allowed spacing for `AutoTabMode::EvenSpacing`, in millimetres.
+pub const AUTO_TAB_MAX_SPACING_MM: f64 = 500.0;
+/// Exclusion distance around sharp corners when `avoid_corners` is enabled.
+pub const AUTO_TAB_CORNER_AVOID_MM: f64 = 2.0;
+/// Turning angle threshold (degrees) above which a vertex counts as a sharp corner.
+pub const AUTO_TAB_CORNER_ANGLE_DEG: f64 = 30.0;
+
+/// Distribution strategy for automatic tab placement on closed contours.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AutoTabMode {
+    EvenSpacing { spacing_mm: f64 },
+    FixedCount { count: usize },
+}
 
 /// Add tabs (gaps) to a closed path at evenly-spaced positions.
 pub fn add_tabs(path: &VecPath, count: u32, width_mm: f64) -> VecPath {
@@ -245,6 +265,204 @@ pub fn resolve_tab_positions(path: &VecPath, tabs: &[TabAnchor]) -> Vec<TabMarke
             })
         })
         .collect()
+}
+
+/// Generate evenly distributed tab anchors for every eligible closed subpath of `path`.
+///
+/// - Skips open subpaths and tiny closed contours shorter than `2 * tab_size_mm`.
+/// - `EvenSpacing` clamps spacing to `2.0..=500.0` mm and places
+///   `max(2, round(perimeter / spacing_mm))` tabs, capped at `64` per subpath.
+/// - `FixedCount` places `count.clamp(1, 64)` tabs per closed subpath.
+/// - When `avoid_corners` is true, any anchor within `2.0 mm` of a sharp vertex
+///   (turning angle > `30°`) is nudged toward the midpoint of its adjacent edge.
+pub fn generate_auto_tabs_for_path(
+    path: &VecPath,
+    mode: AutoTabMode,
+    avoid_corners: bool,
+    tab_size_mm: f64,
+) -> Vec<TabAnchor> {
+    let polylines = flatten_vecpath(path, DEFAULT_TOLERANCE_MM);
+    let min_perimeter = (2.0 * tab_size_mm.max(0.0)).max(f64::EPSILON);
+    let mut anchors = Vec::new();
+
+    for (sp_idx, polyline) in polylines.iter().enumerate() {
+        if !polyline.closed || polyline.points.len() < 3 {
+            continue;
+        }
+
+        // Remove duplicate consecutive vertices (and closing duplicate) so edge
+        // directions and corner angles are well-defined.
+        let mut pts: Vec<Point2D> = Vec::with_capacity(polyline.points.len());
+        for &pt in &polyline.points {
+            if pts.last().is_none_or(|prev| prev.distance_to(&pt) > 1e-9) {
+                pts.push(pt);
+            }
+        }
+        if pts.len() >= 2 && pts.last().unwrap().distance_to(&pts[0]) <= 1e-9 {
+            pts.pop();
+        }
+        if pts.len() < 3 {
+            continue;
+        }
+
+        let n = pts.len();
+        let mut edge_starts = Vec::with_capacity(n);
+        let mut edge_lens = Vec::with_capacity(n);
+        let mut edge_dirs = Vec::with_capacity(n);
+        let mut perimeter = 0.0;
+
+        for i in 0..n {
+            let a = pts[i];
+            let b = pts[(i + 1) % n];
+            let dx = b.x - a.x;
+            let dy = b.y - a.y;
+            let len = (dx * dx + dy * dy).sqrt();
+            edge_starts.push(perimeter);
+            edge_lens.push(len);
+            if len > 1e-12 {
+                edge_dirs.push((dx / len, dy / len));
+            } else {
+                edge_dirs.push((1.0, 0.0));
+            }
+            perimeter += len;
+        }
+
+        if !perimeter.is_finite() || perimeter < min_perimeter {
+            continue;
+        }
+
+        let count = match mode {
+            AutoTabMode::EvenSpacing { spacing_mm } => {
+                if !spacing_mm.is_finite() {
+                    continue;
+                }
+                let spacing = spacing_mm.clamp(AUTO_TAB_MIN_SPACING_MM, AUTO_TAB_MAX_SPACING_MM);
+                ((perimeter / spacing).round() as usize).clamp(2, AUTO_TAB_MAX_PER_SUBPATH)
+            }
+            AutoTabMode::FixedCount { count } => count.clamp(1, AUTO_TAB_MAX_PER_SUBPATH),
+        };
+
+        // Identify sharp corners (turning angle > 30 degrees).
+        let sharp_vertices: Vec<usize> = if avoid_corners {
+            (0..n)
+                .filter(|&v| {
+                    let prev_e = (v + n - 1) % n;
+                    let (ax, ay) = edge_dirs[prev_e];
+                    let (bx, by) = edge_dirs[v];
+                    let dot = (ax * bx + ay * by).clamp(-1.0, 1.0);
+                    dot.acos().to_degrees() > AUTO_TAB_CORNER_ANGLE_DEG
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let mut sp_positions: Vec<f64> = Vec::with_capacity(count);
+        for i in 0..count {
+            let mut s = ((i as f64 + 0.5) / count as f64) * perimeter;
+
+            if avoid_corners && !sharp_vertices.is_empty() {
+                s = nudge_away_from_sharp_corners(
+                    s,
+                    perimeter,
+                    &edge_starts,
+                    &edge_lens,
+                    &sharp_vertices,
+                );
+            }
+
+            let pos = (s.rem_euclid(perimeter) / perimeter).clamp(0.0, 1.0 - 1e-12);
+            let is_dup = sp_positions.iter().any(|&existing| {
+                let d = (existing - pos).abs();
+                d.min(1.0 - d) < 1e-4
+            });
+            if !is_dup {
+                sp_positions.push(pos);
+            }
+        }
+
+        sp_positions.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        for position in sp_positions {
+            anchors.push(TabAnchor {
+                subpath_index: sp_idx,
+                position,
+            });
+        }
+    }
+
+    anchors
+}
+
+/// Generate evenly distributed tab anchors for a `ProjectObject` in world space.
+pub fn generate_auto_tabs_for_object(
+    obj: &ProjectObject,
+    mode: AutoTabMode,
+    avoid_corners: bool,
+    tab_size_mm: f64,
+) -> Vec<TabAnchor> {
+    let Some(path) = object_to_world_vecpath(obj) else {
+        return Vec::new();
+    };
+    generate_auto_tabs_for_path(&path, mode, avoid_corners, tab_size_mm)
+}
+
+/// Nudge an arc-length position `s` away from any sharp vertex within
+/// `AUTO_TAB_CORNER_AVOID_MM` toward the midpoint of the adjacent edge.
+fn nudge_away_from_sharp_corners(
+    s: f64,
+    perimeter: f64,
+    edge_starts: &[f64],
+    edge_lens: &[f64],
+    sharp_vertices: &[usize],
+) -> f64 {
+    let n = edge_starts.len();
+    let s = s.rem_euclid(perimeter);
+
+    let mut nearest_v: Option<(usize, f64, f64)> = None;
+    for &v in sharp_vertices {
+        let v_arc = edge_starts[v];
+        // Signed shortest circular delta from v_arc to s in [-perimeter/2, perimeter/2).
+        let mut delta = (s - v_arc).rem_euclid(perimeter);
+        if delta > perimeter * 0.5 {
+            delta -= perimeter;
+        }
+        let dist = delta.abs();
+        if dist < AUTO_TAB_CORNER_AVOID_MM
+            && nearest_v.is_none_or(|(_, best_dist, _)| dist < best_dist)
+        {
+            nearest_v = Some((v, dist, delta));
+        }
+    }
+
+    let Some((v, _, delta)) = nearest_v else {
+        return s;
+    };
+
+    let prev_e = (v + n - 1) % n;
+    let next_e = v;
+    // Choose the adjacent edge on the same side as `s`, or the longer incident
+    // edge when `s` sits directly on the vertex.
+    let (adj_e, forward) = if delta.abs() <= 1e-6 {
+        if edge_lens[next_e] >= edge_lens[prev_e] {
+            (next_e, true)
+        } else {
+            (prev_e, false)
+        }
+    } else if delta > 0.0 {
+        (next_e, true)
+    } else {
+        (prev_e, false)
+    };
+
+    let half_edge = edge_lens[adj_e] * 0.5;
+    // Nudge past the 2 mm corner exclusion zone toward the midpoint of the
+    // adjacent edge, stopping at the midpoint for short edges.
+    let nudge_dist = (AUTO_TAB_CORNER_AVOID_MM + 0.5).min(half_edge);
+    if forward {
+        (edge_starts[v] + nudge_dist).rem_euclid(perimeter)
+    } else {
+        (edge_starts[v] - nudge_dist).rem_euclid(perimeter)
+    }
 }
 
 /// Push a point onto a cut segment, skipping duplicates of the last point.
@@ -594,5 +812,189 @@ mod tests {
         let json = serde_json::to_string(&anchor).unwrap();
         let restored: TabAnchor = serde_json::from_str(&json).unwrap();
         assert_eq!(anchor, restored);
+    }
+
+    #[test]
+    fn auto_tabs_even_spacing_respects_clamping_and_cap() {
+        // 100x100 square => perimeter = 400 mm.
+        let rect = shape_to_vecpath(ShapeKind::Rectangle, 100.0, 100.0, 0.0);
+
+        // 400 / 50 = 8 tabs.
+        let tabs = generate_auto_tabs_for_path(
+            &rect,
+            AutoTabMode::EvenSpacing { spacing_mm: 50.0 },
+            true,
+            3.0,
+        );
+        assert_eq!(tabs.len(), 8);
+
+        // Huge spacing (clamped to 500 mm) still places at least 2 tabs.
+        let min_tabs = generate_auto_tabs_for_path(
+            &rect,
+            AutoTabMode::EvenSpacing { spacing_mm: 2000.0 },
+            true,
+            3.0,
+        );
+        assert_eq!(min_tabs.len(), 2);
+
+        // Tiny spacing (clamped to 2.0 mm -> 200 raw) is capped at 64 tabs.
+        let capped_tabs = generate_auto_tabs_for_path(
+            &rect,
+            AutoTabMode::EvenSpacing { spacing_mm: 0.1 },
+            false,
+            3.0,
+        );
+        assert_eq!(capped_tabs.len(), AUTO_TAB_MAX_PER_SUBPATH);
+    }
+
+    #[test]
+    fn auto_tabs_fixed_count_places_requested_tabs_per_closed_subpath() {
+        let path = VecPath {
+            subpaths: vec![
+                SubPath {
+                    commands: vec![
+                        PathCommand::MoveTo { x: 0.0, y: 0.0 },
+                        PathCommand::LineTo { x: 100.0, y: 0.0 },
+                        PathCommand::LineTo { x: 100.0, y: 100.0 },
+                        PathCommand::LineTo { x: 0.0, y: 100.0 },
+                        PathCommand::Close,
+                    ],
+                    closed: true,
+                },
+                SubPath {
+                    commands: vec![
+                        PathCommand::MoveTo { x: 20.0, y: 20.0 },
+                        PathCommand::LineTo { x: 80.0, y: 20.0 },
+                        PathCommand::LineTo { x: 80.0, y: 80.0 },
+                        PathCommand::LineTo { x: 20.0, y: 80.0 },
+                        PathCommand::Close,
+                    ],
+                    closed: true,
+                },
+            ],
+        };
+
+        let tabs =
+            generate_auto_tabs_for_path(&path, AutoTabMode::FixedCount { count: 4 }, true, 3.0);
+        assert_eq!(tabs.len(), 8);
+        assert_eq!(tabs.iter().filter(|t| t.subpath_index == 0).count(), 4);
+        assert_eq!(tabs.iter().filter(|t| t.subpath_index == 1).count(), 4);
+    }
+
+    #[test]
+    fn auto_tabs_corner_avoidance_nudges_anchors_off_sharp_vertices() {
+        // 100x100 square (perimeter 400 mm). With count=2, raw positions are
+        // 0.25 (100 mm) and 0.75 (300 mm), which land directly on sharp 90° corners.
+        let square = polygon(&[(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]);
+        let corners = [
+            Point2D::new(0.0, 0.0),
+            Point2D::new(100.0, 0.0),
+            Point2D::new(100.0, 100.0),
+            Point2D::new(0.0, 100.0),
+        ];
+
+        let raw =
+            generate_auto_tabs_for_path(&square, AutoTabMode::FixedCount { count: 2 }, false, 3.0);
+        assert_eq!(raw.len(), 2);
+        let raw_pts = resolve_tab_positions(&square, &raw);
+        assert!(
+            raw_pts.iter().all(|m| corners
+                .iter()
+                .any(|c| c.distance_to(&Point2D::new(m.world_x, m.world_y)) < 1e-6)),
+            "without corner avoidance, count=2 lands on corners"
+        );
+
+        let nudged =
+            generate_auto_tabs_for_path(&square, AutoTabMode::FixedCount { count: 2 }, true, 3.0);
+        assert_eq!(nudged.len(), 2);
+        let nudged_pts = resolve_tab_positions(&square, &nudged);
+        for m in &nudged_pts {
+            let pt = Point2D::new(m.world_x, m.world_y);
+            for c in &corners {
+                let d = c.distance_to(&pt);
+                assert!(
+                    d >= AUTO_TAB_CORNER_AVOID_MM,
+                    "tab at ({}, {}) is too close ({d} mm) to corner ({}, {})",
+                    pt.x,
+                    pt.y,
+                    c.x,
+                    c.y
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn auto_tabs_skips_open_subpaths_and_tiny_loops() {
+        let open_path = VecPath {
+            subpaths: vec![SubPath {
+                commands: vec![
+                    PathCommand::MoveTo { x: 0.0, y: 0.0 },
+                    PathCommand::LineTo { x: 100.0, y: 0.0 },
+                ],
+                closed: false,
+            }],
+        };
+        assert!(
+            generate_auto_tabs_for_path(
+                &open_path,
+                AutoTabMode::FixedCount { count: 4 },
+                true,
+                3.0
+            )
+            .is_empty()
+        );
+
+        // 1x1 square has perimeter 4 mm < 2 * 3.0 mm = 6.0 mm.
+        let tiny_square = polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+        assert!(
+            generate_auto_tabs_for_path(
+                &tiny_square,
+                AutoTabMode::FixedCount { count: 4 },
+                true,
+                3.0
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn auto_tabs_for_object_uses_world_geometry_and_skips_raster() {
+        use crate::object::{ObjectData, ProjectObject};
+        use beambench_common::geometry::Bounds;
+
+        let mut project = crate::Project::new("tabs-test");
+        let layer = project.ensure_default_layer();
+        let rect = ProjectObject::new(
+            "Rect",
+            layer,
+            Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(40.0, 40.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 40.0,
+                height: 40.0,
+                corner_radius: 0.0,
+            },
+        );
+        let tabs =
+            generate_auto_tabs_for_object(&rect, AutoTabMode::FixedCount { count: 4 }, true, 3.0);
+        assert_eq!(tabs.len(), 4);
+
+        let raster = ProjectObject::new(
+            "Img",
+            layer,
+            Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(50.0, 50.0)),
+            ObjectData::RasterImage {
+                asset_key: "asset-1".into(),
+                original_width_px: 100,
+                original_height_px: 100,
+                adjustments: None,
+                masks: Vec::new(),
+            },
+        );
+        assert!(
+            generate_auto_tabs_for_object(&raster, AutoTabMode::FixedCount { count: 4 }, true, 3.0)
+                .is_empty()
+        );
     }
 }

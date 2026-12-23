@@ -3193,7 +3193,12 @@
       "dual_radius": "二重半径",
       "ratio_2": "比率 2",
       "converted_to_path": "パスに変換しました",
-      "convert_to_path": "パスに変換"
+      "convert_to_path": "パスに変換",
+      "auto_place_tabs": "タブを自動配置",
+      "auto_tabs_mode": "タブ配置モード",
+      "auto_tabs_count": "個数",
+      "auto_tabs_spacing": "間隔",
+      "auto_tabs_avoid_corners": "角を避ける"
     },
     "raster_properties": {
       "title": "ラスター調整",
@@ -3429,7 +3434,8 @@
       "gcode_source": "レーザー光源",
       "gcode_source_unknown": "不明 ({id})",
       "gcode_source_unknown_warning": "光源「{id}」はこのマシンプロファイルに設定されていません。実行前に対応する光源を選択してください。",
-      "gcode_source_ir_hint": "赤外線ビームは目に見えません。このマシンのすべての波長に対応した保護メガネを着用してください。"
+      "gcode_source_ir_hint": "赤外線ビームは目に見えません。このマシンのすべての波長に対応した保護メガネを着用してください。",
+      "pass_through": "パススルー"
     },
     "cut_settings": {
       "title": "カット設定",

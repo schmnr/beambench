@@ -4169,6 +4169,182 @@ pub fn clear_tabs(svc: &Arc<ServiceContext>, object_id: String) -> Result<Projec
     clear_tabs_inner(svc, parse_id(&object_id)?)
 }
 
+/// Automatically place tabs around closed contours for one or more objects in a
+/// single undoable edit. Selected groups are expanded to their leaf objects.
+pub fn auto_place_tabs(
+    svc: &Arc<ServiceContext>,
+    object_ids: Vec<String>,
+    mode: beambench_core::vector::AutoTabMode,
+    avoid_corners: Option<bool>,
+) -> Result<Vec<ProjectObject>, String> {
+    let oids: Vec<ObjectId> = object_ids
+        .into_iter()
+        .map(|id| parse_id(&id))
+        .collect::<Result<_, _>>()?;
+    auto_place_tabs_inner(svc, &oids, mode, avoid_corners.unwrap_or(true))
+}
+
+/// Clear all tab anchors on one or more objects in a single undoable edit.
+/// Selected groups are expanded to their leaf objects.
+pub fn clear_object_tabs(
+    svc: &Arc<ServiceContext>,
+    object_ids: Vec<String>,
+) -> Result<Vec<ProjectObject>, String> {
+    let oids: Vec<ObjectId> = object_ids
+        .into_iter()
+        .map(|id| parse_id(&id))
+        .collect::<Result<_, _>>()?;
+    clear_object_tabs_inner(svc, &oids)
+}
+
+fn collect_tab_target_ids(project: &Project, oids: &[ObjectId]) -> Result<Vec<ObjectId>, String> {
+    let mut stack: Vec<ObjectId> = oids.iter().rev().copied().collect();
+    let mut visited = std::collections::HashSet::new();
+    let mut targets = Vec::new();
+    while let Some(id) = stack.pop() {
+        if !visited.insert(id) {
+            continue;
+        }
+        let obj = project.find_object(id).ok_or("Object not found")?;
+        ensure_unlocked(obj)?;
+        match &obj.data {
+            ObjectData::Group { children } => {
+                for &child in children.iter().rev() {
+                    stack.push(child);
+                }
+            }
+            _ => targets.push(id),
+        }
+    }
+    Ok(targets)
+}
+
+fn layer_tab_width_mm(project: &Project, layer_id: beambench_core::LayerRef) -> f64 {
+    project
+        .find_layer(layer_id)
+        .and_then(|layer| {
+            layer.entries.iter().find_map(|entry| {
+                matches!(
+                    entry.operation,
+                    beambench_core::OperationType::Line
+                        | beambench_core::OperationType::Cut
+                        | beambench_core::OperationType::Score
+                        | beambench_core::OperationType::OffsetFill
+                )
+                .then(|| entry.vector_settings.as_ref().map(|vs| vs.tab_width_mm))
+                .flatten()
+            })
+        })
+        .unwrap_or(3.0)
+}
+
+fn auto_place_tabs_inner(
+    svc: &ServiceContext,
+    oids: &[ObjectId],
+    mode: beambench_core::vector::AutoTabMode,
+    avoid_corners: bool,
+) -> Result<Vec<ProjectObject>, String> {
+    if oids.is_empty() {
+        return Err("No objects selected".to_string());
+    }
+    svc.atomic_edit(|| {
+        let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
+        let project = guard.as_mut().ok_or("No project open")?;
+        let targets = collect_tab_target_ids(project, oids)?;
+        if targets.is_empty() {
+            return Err("No objects selected".to_string());
+        }
+
+        let mut planned: Vec<(ObjectId, Vec<beambench_core::object::TabAnchor>)> = Vec::new();
+        let mut vector_count = 0usize;
+        for oid in &targets {
+            let source = project.find_object(*oid).ok_or("Object not found")?;
+            let Some(vp) = object_to_world_vecpath_resolved(source, project) else {
+                continue;
+            };
+            vector_count += 1;
+            let tab_size_mm = layer_tab_width_mm(project, source.layer_id);
+            let anchors = beambench_core::vector::generate_auto_tabs_for_path(
+                &vp,
+                mode,
+                avoid_corners,
+                tab_size_mm,
+            );
+            planned.push((*oid, anchors));
+        }
+
+        if vector_count == 0 {
+            return Err("[object_not_vector] Object is not a vector type".to_string());
+        }
+
+        let changed = planned.iter().any(|(oid, anchors)| {
+            project
+                .find_object(*oid)
+                .is_some_and(|obj| obj.tabs != *anchors)
+        });
+        if !changed {
+            let unchanged = planned
+                .iter()
+                .filter_map(|(oid, _)| project.find_object(*oid).cloned())
+                .collect();
+            return Ok(unchanged);
+        }
+
+        svc.push_project_undo_snapshot(project)
+            .map_err(|e| e.to_string())?;
+        let mut updated = Vec::with_capacity(planned.len());
+        for (oid, anchors) in planned {
+            project.ensure_resolved(oid).map_err(|e| e.to_string())?;
+            let obj = project.find_object_mut(oid).ok_or("Object not found")?;
+            obj.tabs = anchors;
+            updated.push(obj.clone());
+        }
+        project.dirty = true;
+        drop(guard);
+        planning::invalidate_plan_cache(svc).map_err(String::from)?;
+        Ok(updated)
+    })
+}
+
+fn clear_object_tabs_inner(
+    svc: &ServiceContext,
+    oids: &[ObjectId],
+) -> Result<Vec<ProjectObject>, String> {
+    if oids.is_empty() {
+        return Ok(Vec::new());
+    }
+    svc.atomic_edit(|| {
+        let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
+        let project = guard.as_mut().ok_or("No project open")?;
+        let targets = collect_tab_target_ids(project, oids)?;
+        let to_clear: Vec<ObjectId> = targets
+            .into_iter()
+            .filter(|oid| {
+                project
+                    .find_object(*oid)
+                    .is_some_and(|obj| !obj.tabs.is_empty())
+            })
+            .collect();
+        if to_clear.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        svc.push_project_undo_snapshot(project)
+            .map_err(|e| e.to_string())?;
+        let mut updated = Vec::with_capacity(to_clear.len());
+        for oid in to_clear {
+            project.ensure_resolved(oid).map_err(|e| e.to_string())?;
+            let obj = project.find_object_mut(oid).ok_or("Object not found")?;
+            obj.tabs.clear();
+            updated.push(obj.clone());
+        }
+        project.dirty = true;
+        drop(guard);
+        planning::invalidate_plan_cache(svc).map_err(String::from)?;
+        Ok(updated)
+    })
+}
+
 fn clear_tabs_inner(svc: &ServiceContext, oid: ObjectId) -> Result<ProjectObject, String> {
     svc.atomic_edit(|| {
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
@@ -4370,6 +4546,8 @@ generate_barcode { barcode_type : BarcodeType , data : String , width : f64 , he
 place_tab { object_id : String , world_x : f64 , world_y : f64 } => place_tab (svc , object_id , world_x , world_y);
 remove_tab { object_id : String , world_x : f64 , world_y : f64 } => remove_tab (svc , object_id , world_x , world_y);
 clear_tabs { object_id : String } => clear_tabs (svc , object_id);
+auto_place_tabs { object_ids : Vec < String > , mode : beambench_core::vector::AutoTabMode , avoid_corners : Option < bool > } => auto_place_tabs (svc , object_ids , mode , avoid_corners);
+clear_object_tabs { object_ids : Vec < String > } => clear_object_tabs (svc , object_ids);
 resolve_tab_markers { object_id : String } => resolve_tab_markers (svc , object_id);
 unlink_virtual_clone { object_id : String } => unlink_virtual_clone (svc , object_id);
 }
@@ -6261,6 +6439,53 @@ mod tests {
         let project = guard.as_ref().unwrap();
         assert!(project.find_object(object_id).unwrap().tabs.is_empty());
         assert!(project.dirty);
+    }
+
+    #[test]
+    fn auto_place_tabs_and_clear_object_tabs_are_undoable() {
+        let (mut project, layer_id) = test_project();
+        let r1 = add_rect(&mut project, layer_id, 0.0, 0.0, 40.0, 40.0);
+        let r2 = add_rect(&mut project, layer_id, 60.0, 0.0, 40.0, 40.0);
+        let svc = svc_with_project(project);
+
+        let updated = auto_place_tabs_inner(
+            &svc,
+            &[r1, r2],
+            beambench_core::vector::AutoTabMode::FixedCount { count: 4 },
+            true,
+        )
+        .unwrap();
+        assert_eq!(updated.len(), 2);
+        assert_eq!(updated[0].tabs.len(), 4);
+        assert_eq!(updated[1].tabs.len(), 4);
+        assert!(svc.undo_state().unwrap().can_undo);
+
+        // Undo restores both objects to empty tabs in one step.
+        crate::ops::project::undo_project(&svc).unwrap();
+        {
+            let guard = svc.project.lock().unwrap();
+            let proj = guard.as_ref().unwrap();
+            assert!(proj.find_object(r1).unwrap().tabs.is_empty());
+            assert!(proj.find_object(r2).unwrap().tabs.is_empty());
+        }
+
+        // Re-apply and clear both in one undo step.
+        auto_place_tabs_inner(
+            &svc,
+            &[r1, r2],
+            beambench_core::vector::AutoTabMode::EvenSpacing { spacing_mm: 40.0 },
+            true,
+        )
+        .unwrap();
+        let cleared = clear_object_tabs_inner(&svc, &[r1, r2]).unwrap();
+        assert_eq!(cleared.len(), 2);
+        assert!(cleared.iter().all(|o| o.tabs.is_empty()));
+
+        crate::ops::project::undo_project(&svc).unwrap();
+        let guard = svc.project.lock().unwrap();
+        let proj = guard.as_ref().unwrap();
+        assert_eq!(proj.find_object(r1).unwrap().tabs.len(), 4);
+        assert_eq!(proj.find_object(r2).unwrap().tabs.len(), 4);
     }
 
     #[test]

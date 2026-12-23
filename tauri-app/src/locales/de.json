@@ -3193,7 +3193,12 @@
       "dual_radius": "Doppelradius",
       "ratio_2": "Verhältnis 2",
       "converted_to_path": "In Pfad umgewandelt",
-      "convert_to_path": "In Pfad umwandeln"
+      "convert_to_path": "In Pfad umwandeln",
+      "auto_place_tabs": "Stege automatisch platzieren",
+      "auto_tabs_mode": "Steg-Platzierungsmodus",
+      "auto_tabs_count": "Anzahl",
+      "auto_tabs_spacing": "Abstand",
+      "auto_tabs_avoid_corners": "Ecken vermeiden"
     },
     "raster_properties": {
       "title": "Rasteranpassungen",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Laserquelle",
       "gcode_source_unknown": "Unbekannt ({id})",
       "gcode_source_unknown_warning": "Quelle „{id}“ ist in diesem Maschinenprofil nicht konfiguriert. Wählen Sie vor dem Start eine unterstützte Quelle.",
-      "gcode_source_ir_hint": "Der Infrarotstrahl ist unsichtbar. Tragen Sie eine Schutzbrille für alle Wellenlängen dieser Maschine."
+      "gcode_source_ir_hint": "Der Infrarotstrahl ist unsichtbar. Tragen Sie eine Schutzbrille für alle Wellenlängen dieser Maschine.",
+      "pass_through": "Durchleitung"
     },
     "cut_settings": {
       "title": "Schnitteinstellungen",

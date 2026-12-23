@@ -86,6 +86,10 @@ pub enum PlanSegment {
         layer_id: String,
         cut_entry_id: String,
         source_object_id: Option<String>,
+        /// Set on wobbled passes of a sliced depth engraving so progress,
+        /// focus stepping, and cleanup pass resolution behave like raster slices.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        depth_pass: Option<DepthPassTag>,
         #[serde(default, skip_serializing_if = "PlanWait::is_none")]
         wait: PlanWait,
     },
@@ -548,6 +552,9 @@ impl ExecutionPlan {
             matches!(
                 segment,
                 PlanSegment::Raster {
+                    depth_pass: Some(_),
+                    ..
+                } | PlanSegment::GalvoPath {
                     depth_pass: Some(_),
                     ..
                 }

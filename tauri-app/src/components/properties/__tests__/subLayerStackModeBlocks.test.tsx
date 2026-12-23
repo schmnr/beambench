@@ -673,3 +673,74 @@ describe('Raster ramp length capability gating', () => {
     expect(screen.queryByRole('spinbutton', { name: 'Ramp length (mm)' })).toBeNull();
   });
 });
+
+describe('Phase 3 Cut Tools in SubLayerStack', () => {
+  it('Fill Grouping radio group updates raster_settings.fill_grouping_mode on standard Fill', async () => {
+    const update = await show(fillLayer);
+    const groupBlock = screen.getByTestId(`fill-grouping-${ENTRY}`);
+    expect(within(groupBlock).getByRole('radiogroup', { name: 'Grouping' })).toBeInTheDocument();
+    expect(within(groupBlock).getByLabelText('Fill all shapes at once')).toBeChecked();
+
+    fireEvent.click(within(groupBlock).getByLabelText('Fill groups together'));
+    expect(lastPatch(update).raster_settings.fill_grouping_mode).toBe('groups_together');
+
+    fireEvent.click(within(groupBlock).getByLabelText('Fill shapes individually'));
+    expect(lastPatch(update).raster_settings.fill_grouping_mode).toBe('shapes_individually');
+  });
+
+  it('Inline Pass-Through toggle binds raster_settings.pass_through and disables Mode, Line Interval, and DPI', async () => {
+    let update = await show(imageLayer);
+    const toggle = within(raster()).getByRole('checkbox', { name: 'Pass-Through' });
+    expect(toggle).not.toBeChecked();
+    expect(within(raster()).getByRole('combobox', { name: 'Mode' })).not.toBeDisabled();
+    expect(within(raster()).getByRole('spinbutton', { name: 'Line Interval (mm)' })).not.toBeDisabled();
+    expect(within(raster()).getByRole('spinbutton', { name: 'DPI' })).not.toBeDisabled();
+
+    fireEvent.click(toggle);
+    expect(lastPatch(update).raster_settings.pass_through).toBe(true);
+
+    resetDesignStores();
+    update = await show(withEntry(imageLayer, (entry) => {
+      entry.raster_settings = makeRasterSettings({ mode: 'threshold', pass_through: true, ramp_length_mm: 1.0 });
+    }));
+    expect(within(raster()).getByRole('checkbox', { name: 'Pass-Through' })).toBeChecked();
+    expect(within(raster()).getByTestId(`pass-through-notice-${ENTRY}`)).toBeInTheDocument();
+    expect(within(raster()).getByRole('combobox', { name: 'Mode' })).toBeDisabled();
+    expect(within(raster()).getByRole('spinbutton', { name: 'Line Interval (mm)' })).toBeDisabled();
+    expect(within(raster()).getByRole('spinbutton', { name: 'DPI' })).toBeDisabled();
+    expect(within(raster()).queryByRole('spinbutton', { name: 'Ramp length (mm)' })).toBeNull();
+  });
+
+  it('Wobble controls are offered on Galvo Fill and Galvo 3D Sliced sub-layers', async () => {
+    // Galvo Fill
+    const updateFill = await show(() => {
+      fillLayer();
+      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
+    });
+    const fillWobble = screen.getByRole('checkbox', { name: 'Wobble' });
+    expect(fillWobble).not.toBeChecked();
+    fireEvent.click(fillWobble);
+    expect(lastPatch(updateFill).galvo.wobble.enabled).toBe(true);
+
+    resetDesignStores();
+
+    // Galvo 3D Sliced
+    const updateDepth = await show(() => {
+      depthMapLayer();
+      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
+    });
+    const depthWobble = screen.getByRole('checkbox', { name: 'Wobble' });
+    expect(depthWobble).not.toBeChecked();
+    fireEvent.click(depthWobble);
+    expect(lastPatch(updateDepth).galvo.wobble.enabled).toBe(true);
+
+    resetDesignStores();
+
+    // Regular Galvo Image (non-3D Sliced) still does not offer Wobble
+    await show(() => {
+      imageLayer();
+      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
+    });
+    expect(screen.queryByRole('checkbox', { name: 'Wobble' })).toBeNull();
+  });
+});

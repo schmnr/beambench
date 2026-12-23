@@ -634,6 +634,8 @@ fn main() {
             commands::vector::place_tab,
             commands::vector::remove_tab,
             commands::vector::clear_tabs,
+            commands::vector::auto_place_tabs,
+            commands::vector::clear_object_tabs,
             commands::vector::resolve_tab_markers,
             commands::vector::trim_shape,
             commands::vector::preview_trim_segment,

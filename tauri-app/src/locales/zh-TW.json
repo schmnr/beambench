@@ -3193,7 +3193,12 @@
       "dual_radius": "雙半徑",
       "ratio_2": "比例 2",
       "converted_to_path": "已轉換為路徑",
-      "convert_to_path": "轉換為路徑"
+      "convert_to_path": "轉換為路徑",
+      "auto_place_tabs": "自動放置連接橋",
+      "auto_tabs_mode": "連接橋放置模式",
+      "auto_tabs_count": "數量",
+      "auto_tabs_spacing": "間距",
+      "auto_tabs_avoid_corners": "避開尖角"
     },
     "raster_properties": {
       "title": "點陣調整",
@@ -3429,7 +3434,8 @@
       "gcode_source": "雷射光源",
       "gcode_source_unknown": "未知 ({id})",
       "gcode_source_unknown_warning": "光源「{id}」未在此機器設定檔中定義。執行前請選擇支援的光源。",
-      "gcode_source_ir_hint": "紅外線雷射肉眼不可見。請配戴適用於此機器所有波長的防護眼鏡。"
+      "gcode_source_ir_hint": "紅外線雷射肉眼不可見。請配戴適用於此機器所有波長的防護眼鏡。",
+      "pass_through": "直通"
     },
     "cut_settings": {
       "title": "切割設定",

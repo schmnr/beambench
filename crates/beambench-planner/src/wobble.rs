@@ -7,6 +7,7 @@
 use beambench_common::geometry::{Bounds, Point2D};
 use beambench_core::galvo::GalvoWobble;
 
+use crate::plan::{PlanWait, PowerMode, ScanDirection, raster_local_to_world};
 use crate::{PlanSegment, PlannerCancellation, PlannerError};
 
 use serde::{Deserialize, Serialize};
@@ -248,7 +249,7 @@ fn too_large() -> PlannerError {
 }
 
 impl PathCache {
-    fn intern(
+    pub(crate) fn intern(
         &mut self,
         mut centre: Vec<Point2D>,
         closed: bool,
@@ -390,15 +391,174 @@ impl PathCache {
                 layer_id: std::mem::take(layer_id),
                 cut_entry_id: std::mem::take(cut_entry_id),
                 source_object_id: source_object_id.take(),
+                depth_pass: None,
                 wait: *wait,
             };
         }
         Ok(())
     }
+
+    /// Expand binary Fill or 3D Sliced raster scan runs into wobbled segments.
+    ///
+    /// On galvo (`galvo_mode = true`), each run becomes a `PlanSegment::GalvoPath`
+    /// backed by an interned `MotionPath` so preview, bounds, duration, and galvo
+    /// lowering share the exact wobbled geometry. On gantry (`galvo_mode = false`),
+    /// each run becomes a wobbled `PlanSegment::Vector` polyline.
+    ///
+    /// Cleanup passes of a 3D Sliced stack and non-binary rasters are left untouched.
+    pub fn compact_raster_segments(
+        &mut self,
+        segments: Vec<PlanSegment>,
+        wobble: &GalvoWobble,
+        galvo_mode: bool,
+        used: &mut usize,
+        cancel: &PlannerCancellation,
+    ) -> Result<Vec<PlanSegment>, PlannerError> {
+        if wobble.validate().is_err() {
+            return Err(PlannerError::InvalidSettings(
+                "[galvo_wobble_invalid] The wobble diameter or step is outside the allowed range."
+                    .into(),
+            ));
+        }
+
+        let mut expanded = Vec::with_capacity(segments.len());
+        for segment in segments {
+            let is_wobble_target = matches!(
+                &segment,
+                PlanSegment::Raster {
+                    power_mode: PowerMode::Binary,
+                    depth_pass,
+                    ..
+                } if !depth_pass.is_some_and(|tag| tag.cleanup)
+            );
+            if !is_wobble_target {
+                expanded.push(segment);
+                continue;
+            }
+
+            let PlanSegment::Raster {
+                scanlines,
+                speed_mm_min,
+                layer_id,
+                cut_entry_id,
+                scan_angle_deg,
+                scan_origin,
+                scan_axis,
+                power_max_percent,
+                depth_pass,
+                wait,
+                ..
+            } = segment
+            else {
+                unreachable!()
+            };
+
+            let mut world_runs: Vec<(Point2D, Point2D)> = Vec::new();
+            for scanline in &scanlines {
+                if !scanline.y_mm.is_finite() {
+                    continue;
+                }
+                let forwards = matches!(scanline.direction, ScanDirection::LeftToRight);
+                let mut runs: Vec<(f64, f64)> = scanline
+                    .runs
+                    .iter()
+                    .filter_map(|run| {
+                        if !(run.start_x_mm.is_finite() && run.end_x_mm.is_finite()) {
+                            return None;
+                        }
+                        let min = run.start_x_mm.min(run.end_x_mm);
+                        let max = run.start_x_mm.max(run.end_x_mm);
+                        (max - min > f64::EPSILON).then_some((min, max))
+                    })
+                    .collect();
+                runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+                if !forwards {
+                    runs.reverse();
+                }
+                for (min, max) in runs {
+                    let (from_x, to_x) = if forwards { (min, max) } else { (max, min) };
+                    let start = raster_local_to_world(
+                        Point2D::new(from_x, scanline.y_mm),
+                        scan_axis,
+                        scan_angle_deg,
+                        scan_origin,
+                    );
+                    let end = raster_local_to_world(
+                        Point2D::new(to_x, scanline.y_mm),
+                        scan_axis,
+                        scan_angle_deg,
+                        scan_origin,
+                    );
+                    world_runs.push((start, end));
+                }
+            }
+
+            let total_runs = world_runs.len();
+            for (idx, (start, end)) in world_runs.into_iter().enumerate() {
+                if idx % 256 == 0 && cancel.should_cancel() {
+                    return Err(PlannerError::Cancelled);
+                }
+                let run_wait = PlanWait {
+                    before_s: if idx == 0 { wait.before_s } else { 0.0 },
+                    after_s: if idx + 1 == total_runs {
+                        wait.after_s
+                    } else {
+                        0.0
+                    },
+                    round: wait.round,
+                    pass: wait.pass,
+                    start_pause_ms: 0,
+                    end_pause_ms: 0,
+                };
+                if galvo_mode {
+                    let Some(path) = self.intern(vec![start, end], false, Some(wobble), cancel)?
+                    else {
+                        continue;
+                    };
+                    *used = used.saturating_add(path.count());
+                    if *used > MAX_SCHEDULED_SAMPLES {
+                        return Err(too_large());
+                    }
+                    expanded.push(PlanSegment::GalvoPath {
+                        path,
+                        power_percent: power_max_percent,
+                        speed_mm_min,
+                        layer_id: layer_id.clone(),
+                        cut_entry_id: cut_entry_id.clone(),
+                        source_object_id: None,
+                        depth_pass,
+                        wait: run_wait,
+                    });
+                } else {
+                    let Some(polyline) = wobble_polyline(&[start, end], false, wobble) else {
+                        continue;
+                    };
+                    *used = used.saturating_add(polyline.len());
+                    if *used > MAX_SCHEDULED_SAMPLES {
+                        return Err(too_large());
+                    }
+                    expanded.push(PlanSegment::Vector {
+                        polyline,
+                        closed: false,
+                        power_percent: power_max_percent,
+                        speed_mm_min,
+                        layer_id: layer_id.clone(),
+                        cut_entry_id: cut_entry_id.clone(),
+                        perforation_enabled: false,
+                        perforation_on_ms: 0.0,
+                        perforation_off_ms: 0.0,
+                        source_object_id: None,
+                        source_subpath_index: None,
+                        wait: run_wait,
+                    });
+                }
+            }
+        }
+        Ok(expanded)
+    }
 }
 
-// Original expanded implementation serves as an independent reference.
-#[cfg(test)]
+/// Expand a polyline into small overlapping wobble circles along its centre line.
 pub fn wobble_polyline(
     points: &[Point2D],
     closed: bool,

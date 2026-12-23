@@ -3193,7 +3193,12 @@
       "dual_radius": "双半径",
       "ratio_2": "比例 2",
       "converted_to_path": "已转换为路径",
-      "convert_to_path": "转换为路径"
+      "convert_to_path": "转换为路径",
+      "auto_place_tabs": "自动放置连接桥",
+      "auto_tabs_mode": "连接桥放置模式",
+      "auto_tabs_count": "数量",
+      "auto_tabs_spacing": "间距",
+      "auto_tabs_avoid_corners": "避开尖角"
     },
     "raster_properties": {
       "title": "栅格调整",
@@ -3429,7 +3434,8 @@
       "gcode_source": "激光光源",
       "gcode_source_unknown": "未知 ({id})",
       "gcode_source_unknown_warning": "光源“{id}”未在此设备配置中定义。运行前请选择受支持的光源。",
-      "gcode_source_ir_hint": "红外激光不可见。请佩戴适用于此设备所有波长的激光防护眼镜。"
+      "gcode_source_ir_hint": "红外激光不可见。请佩戴适用于此设备所有波长的激光防护眼镜。",
+      "pass_through": "直通"
     },
     "cut_settings": {
       "title": "切割设置",

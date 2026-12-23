@@ -1,5 +1,5 @@
 import { invoke } from './invoke';
-import type { ArrayResult, Bounds, ImageMaskPolarity, Point2D, ProjectObject } from '../types/project';
+import type { ArrayResult, AutoTabMode, Bounds, ImageMaskPolarity, Point2D, ProjectObject } from '../types/project';
 import type {
   CopyAlongPathOptions,
   BooleanAssistantOperation,
@@ -367,6 +367,16 @@ export const vectorService = {
 
   clearTabs: (objectId: string): Promise<ProjectObject> =>
     invoke('clear_tabs', { objectId }),
+
+  autoPlaceTabs: (
+    objectIds: string[],
+    mode: AutoTabMode,
+    avoidCorners = true,
+  ): Promise<ProjectObject[]> =>
+    invoke('auto_place_tabs', { objectIds, mode, avoidCorners }),
+
+  clearObjectTabs: (objectIds: string[]): Promise<ProjectObject[]> =>
+    invoke('clear_object_tabs', { objectIds }),
 
   resolveTabMarkers: (objectId: string): Promise<{ subpathIndex: number; position: number; worldX: number; worldY: number }[]> =>
     invoke('resolve_tab_markers', { objectId }),

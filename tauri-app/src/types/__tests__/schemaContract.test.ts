@@ -162,6 +162,21 @@ describe('schema contract tests', () => {
     expect(settings.offset_fill_grouping_mode).toBe('groups_together');
   });
 
+  it('RasterSettings accepts fill_grouping_mode', () => {
+    const allShapes: RasterSettings = makeRasterSettings({
+      fill_grouping_mode: 'all_shapes_at_once',
+    });
+    const groups: RasterSettings = makeRasterSettings({
+      fill_grouping_mode: 'groups_together',
+    });
+    const individual: RasterSettings = makeRasterSettings({
+      fill_grouping_mode: 'shapes_individually',
+    });
+    expect(allShapes.fill_grouping_mode).toBe('all_shapes_at_once');
+    expect(groups.fill_grouping_mode).toBe('groups_together');
+    expect(individual.fill_grouping_mode).toBe('shapes_individually');
+  });
+
   it('VectorSettings accepts Cut Quality Pack fields with defaults', () => {
     const defaults = makeVectorSettings();
     expect(defaults.overcut_mm).toBe(0);

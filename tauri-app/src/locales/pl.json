@@ -3193,7 +3193,12 @@
       "dual_radius": "Podwójny promień",
       "ratio_2": "Proporcja 2",
       "converted_to_path": "Przekonwertowano na ścieżkę",
-      "convert_to_path": "Konwertuj na ścieżkę"
+      "convert_to_path": "Konwertuj na ścieżkę",
+      "auto_place_tabs": "Rozmieść mostki automatycznie",
+      "auto_tabs_mode": "Tryb rozmieszczania mostków",
+      "auto_tabs_count": "Liczba",
+      "auto_tabs_spacing": "Odstęp",
+      "auto_tabs_avoid_corners": "Omijaj narożniki"
     },
     "raster_properties": {
       "title": "Korekty rastra",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Źródło lasera",
       "gcode_source_unknown": "Nieznane ({id})",
       "gcode_source_unknown_warning": "Źródło „{id}” nie jest skonfigurowane w tym profilu maszyny. Przed uruchomieniem wybierz obsługiwane źródło.",
-      "gcode_source_ir_hint": "Wiązka podczerwona jest niewidoczna. Noś okulary ochronne przeznaczone dla wszystkich długości fal tej maszyny."
+      "gcode_source_ir_hint": "Wiązka podczerwona jest niewidoczna. Noś okulary ochronne przeznaczone dla wszystkich długości fal tej maszyny.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Ustawienia cięcia",

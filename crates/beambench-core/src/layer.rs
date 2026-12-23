@@ -273,6 +273,14 @@ pub struct RasterSettings {
     /// global passes, on a galvo. 0 repeats every round unchanged.
     #[serde(default, skip_serializing_if = "is_zero_focus_step")]
     pub round_angle_step_deg: f64,
+    /// How standard Fill shapes are grouped when rasterizing (all shapes at
+    /// once, groups together, or each shape individually).
+    #[serde(default, skip_serializing_if = "is_default_fill_grouping")]
+    pub fill_grouping_mode: FillGroupingMode,
+}
+
+fn is_default_fill_grouping(mode: &FillGroupingMode) -> bool {
+    *mode == FillGroupingMode::AllShapesAtOnce
 }
 
 /// Largest turn of a fill's hatch from one round to the next, in degrees.
@@ -366,6 +374,7 @@ impl Default for RasterSettings {
             depth_cleanup: None,
             depth_focus_step_mm: 0.0,
             round_angle_step_deg: 0.0,
+            fill_grouping_mode: FillGroupingMode::AllShapesAtOnce,
         }
     }
 }
@@ -602,6 +611,9 @@ pub enum OffsetFillGroupingMode {
     GroupsTogether,
     ShapesIndividually,
 }
+
+/// Shared grouping mode used by both Offset Fill and standard Fill layers.
+pub type FillGroupingMode = OffsetFillGroupingMode;
 
 impl Default for VectorSettings {
     fn default() -> Self {
@@ -1953,5 +1965,36 @@ mod tests {
                 "expected invalid: {bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn fill_grouping_mode_is_backward_compatible_and_omitted_when_default() {
+        let default_rs = RasterSettings::default();
+        assert_eq!(
+            default_rs.fill_grouping_mode,
+            FillGroupingMode::AllShapesAtOnce
+        );
+        let default_json = serde_json::to_string(&default_rs).unwrap();
+        assert!(
+            !default_json.contains("fill_grouping_mode"),
+            "default fill_grouping_mode should be omitted: {default_json}"
+        );
+        let roundtrip: RasterSettings = serde_json::from_str(&default_json).unwrap();
+        assert_eq!(
+            roundtrip.fill_grouping_mode,
+            FillGroupingMode::AllShapesAtOnce
+        );
+
+        let custom = RasterSettings {
+            fill_grouping_mode: FillGroupingMode::GroupsTogether,
+            ..Default::default()
+        };
+        let custom_json = serde_json::to_string(&custom).unwrap();
+        assert!(custom_json.contains(r#""fill_grouping_mode":"groups_together""#));
+        let restored: RasterSettings = serde_json::from_str(&custom_json).unwrap();
+        assert_eq!(
+            restored.fill_grouping_mode,
+            FillGroupingMode::GroupsTogether
+        );
     }
 }

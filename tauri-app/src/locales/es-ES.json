@@ -3193,7 +3193,12 @@
       "dual_radius": "Radio doble",
       "ratio_2": "Relación 2",
       "converted_to_path": "Convertido a trayecto",
-      "convert_to_path": "Convertir a trayecto"
+      "convert_to_path": "Convertir a trayecto",
+      "auto_place_tabs": "Colocar pestañas automáticamente",
+      "auto_tabs_mode": "Modo de colocación de pestañas",
+      "auto_tabs_count": "Cantidad",
+      "auto_tabs_spacing": "Espaciado",
+      "auto_tabs_avoid_corners": "Evitar esquinas"
     },
     "raster_properties": {
       "title": "Ajustes de trama",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Fuente láser",
       "gcode_source_unknown": "Desconocida ({id})",
       "gcode_source_unknown_warning": "La fuente \"{id}\" no está configurada en este perfil de máquina. Selecciona una fuente compatible antes de ejecutar.",
-      "gcode_source_ir_hint": "El haz infrarrojo es invisible. Utiliza gafas de protección homologadas para todas las longitudes de onda de esta máquina."
+      "gcode_source_ir_hint": "El haz infrarrojo es invisible. Utiliza gafas de protección homologadas para todas las longitudes de onda de esta máquina.",
+      "pass_through": "Paso directo"
     },
     "cut_settings": {
       "title": "Ajustes de corte",

@@ -388,6 +388,11 @@ impl FocusSteps {
                             cut_entry_id,
                             depth_pass: Some(_),
                             ..
+                        } | PlanSegment::GalvoPath {
+                            layer_id,
+                            cut_entry_id,
+                            depth_pass: Some(_),
+                            ..
                         } if *layer_id == id && cut_entry_id == entry
                     )
                 })
@@ -457,6 +462,11 @@ impl FocusSteps {
                 cut_entry_id,
                 depth_pass: Some(tag),
                 ..
+            }
+            | PlanSegment::GalvoPath {
+                cut_entry_id,
+                depth_pass: Some(tag),
+                ..
             } if !self.passes.is_empty() => self
                 .passes
                 .get(&(layer_id.to_string(), cut_entry_id.clone()))
@@ -511,6 +521,7 @@ fn lower_plan(
                 source_object_id,
                 power_percent,
                 speed_mm_min,
+                depth_pass,
                 ..
             } => {
                 if *power_percent == 0. {
@@ -524,8 +535,9 @@ fn lower_plan(
                     cut_entry_id,
                     *power_percent,
                     *speed_mm_min,
-                    false,
+                    depth_pass.is_some_and(|tag| tag.cleanup),
                 )?;
+                let first_stroke = program.strokes.len();
                 let flags = curve_flags
                     .entry((path.identity(), layer_id, source_object_id, cut_entry_id))
                     .or_insert_with(|| {
@@ -557,6 +569,26 @@ fn lower_plan(
                     z_offset_mm,
                     focus_drop_mm,
                 });
+                if let Some(DepthPassTag {
+                    pass,
+                    total,
+                    cleanup: false,
+                    round,
+                    ..
+                }) = *depth_pass
+                {
+                    let already_marked = program.pass_markers.last().is_some_and(|marker| {
+                        marker.pass == pass && marker.total == total && marker.round == round
+                    });
+                    if !already_marked {
+                        program.pass_markers.push(GalvoPassMarker {
+                            pass,
+                            total,
+                            round,
+                            first_stroke,
+                        });
+                    }
+                }
             }
             PlanSegment::Vector {
                 polyline,

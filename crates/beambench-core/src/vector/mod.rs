@@ -32,8 +32,10 @@ pub use path_ops::{
     get_fillet_candidates, optimize_path, set_start_point,
 };
 pub use tabs::{
-    TabMarkerResolved, add_tabs, position_to_world_point, project_point_to_tab_anchor,
-    resolve_tab_positions,
+    AUTO_TAB_CORNER_ANGLE_DEG, AUTO_TAB_CORNER_AVOID_MM, AUTO_TAB_MAX_PER_SUBPATH,
+    AUTO_TAB_MAX_SPACING_MM, AUTO_TAB_MIN_SPACING_MM, AutoTabMode, TabMarkerResolved, add_tabs,
+    generate_auto_tabs_for_object, generate_auto_tabs_for_path, position_to_world_point,
+    project_point_to_tab_anchor, resolve_tab_positions,
 };
 pub use transform::bake_transform;
 pub use trim::{

@@ -3193,7 +3193,12 @@
       "dual_radius": "Dvojitý poloměr",
       "ratio_2": "Poměr 2",
       "converted_to_path": "Převedeno na cestu",
-      "convert_to_path": "Převést na cestu"
+      "convert_to_path": "Převést na cestu",
+      "auto_place_tabs": "Automaticky umístit můstky",
+      "auto_tabs_mode": "Režim umístění můstků",
+      "auto_tabs_count": "Počet",
+      "auto_tabs_spacing": "Rozestup",
+      "auto_tabs_avoid_corners": "Vyhnout se rohům"
     },
     "raster_properties": {
       "title": "Úpravy rastru",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Zdroj laseru",
       "gcode_source_unknown": "Neznámý ({id})",
       "gcode_source_unknown_warning": "Zdroj „{id}“ není v tomto profilu stroje nastaven. Před spuštěním vyberte podporovaný zdroj.",
-      "gcode_source_ir_hint": "Infračervený paprsek je neviditelný. Používejte ochranné brýle pro všechny vlnové délky tohoto stroje."
+      "gcode_source_ir_hint": "Infračervený paprsek je neviditelný. Používejte ochranné brýle pro všechny vlnové délky tohoto stroje.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Nastavení řezu",

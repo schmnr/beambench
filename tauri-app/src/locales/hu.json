@@ -3193,7 +3193,12 @@
       "dual_radius": "Kettős sugár",
       "ratio_2": "Arány 2",
       "converted_to_path": "Útvonallá alakítva",
-      "convert_to_path": "Átalakítás útvonallá"
+      "convert_to_path": "Átalakítás útvonallá",
+      "auto_place_tabs": "Tartófülek automatikus elhelyezése",
+      "auto_tabs_mode": "Tartófülek elhelyezési módja",
+      "auto_tabs_count": "Darabszám",
+      "auto_tabs_spacing": "Távolság",
+      "auto_tabs_avoid_corners": "Sarkok elkerülése"
     },
     "raster_properties": {
       "title": "Raszterbeállítások",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Lézerforrás",
       "gcode_source_unknown": "Ismeretlen ({id})",
       "gcode_source_unknown_warning": "A(z) „{id}” forrás nincs beállítva ebben a gépprofilban. Futtatás előtt válasszon támogatott forrást.",
-      "gcode_source_ir_hint": "Az infravörös sugár láthatatlan. Viseljen a gép minden hullámhosszára minősített védőszemüveget."
+      "gcode_source_ir_hint": "Az infravörös sugár láthatatlan. Viseljen a gép minden hullámhosszára minősített védőszemüveget.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Vágási beállítások",

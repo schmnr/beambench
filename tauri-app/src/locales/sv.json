@@ -3193,7 +3193,12 @@
       "dual_radius": "Dubbel radie",
       "ratio_2": "Förhållande 2",
       "converted_to_path": "Konverterat till bana",
-      "convert_to_path": "Konvertera till bana"
+      "convert_to_path": "Konvertera till bana",
+      "auto_place_tabs": "Placera flikar automatiskt",
+      "auto_tabs_mode": "Placeringsläge för flikar",
+      "auto_tabs_count": "Antal",
+      "auto_tabs_spacing": "Avstånd",
+      "auto_tabs_avoid_corners": "Undvik hörn"
     },
     "raster_properties": {
       "title": "Rasterjusteringar",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Laserkälla",
       "gcode_source_unknown": "Okänd ({id})",
       "gcode_source_unknown_warning": "Källan \"{id}\" är inte konfigurerad i denna maskinprofil. Välj en stödd källa före körning.",
-      "gcode_source_ir_hint": "Den infraröda strålen är osynlig. Använd skyddsglasögon klassade för alla våglängder på denna maskin."
+      "gcode_source_ir_hint": "Den infraröda strålen är osynlig. Använd skyddsglasögon klassade för alla våglängder på denna maskin.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Skärinställningar",

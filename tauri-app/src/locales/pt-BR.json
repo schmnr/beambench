@@ -3193,7 +3193,12 @@
       "dual_radius": "Raio duplo",
       "ratio_2": "Proporção 2",
       "converted_to_path": "Convertido em caminho",
-      "convert_to_path": "Converter em caminho"
+      "convert_to_path": "Converter em caminho",
+      "auto_place_tabs": "Posicionar abas automaticamente",
+      "auto_tabs_mode": "Modo de posicionamento de abas",
+      "auto_tabs_count": "Quantidade",
+      "auto_tabs_spacing": "Espaçamento",
+      "auto_tabs_avoid_corners": "Evitar cantos"
     },
     "raster_properties": {
       "title": "Ajustes de raster",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Fonte do laser",
       "gcode_source_unknown": "Desconhecida ({id})",
       "gcode_source_unknown_warning": "A fonte \"{id}\" não está configurada neste perfil de máquina. Escolha uma fonte compatível antes de executar.",
-      "gcode_source_ir_hint": "O feixe infravermelho é invisível. Use óculos de proteção classificados para todos os comprimentos de onda desta máquina."
+      "gcode_source_ir_hint": "O feixe infravermelho é invisível. Use óculos de proteção classificados para todos os comprimentos de onda desta máquina.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Configurações de corte",

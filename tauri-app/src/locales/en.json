@@ -3439,7 +3439,12 @@
       "dual_radius": "Dual Radius",
       "ratio_2": "Ratio 2",
       "converted_to_path": "Converted to path",
-      "convert_to_path": "Convert to Path"
+      "convert_to_path": "Convert to Path",
+      "auto_place_tabs": "Auto-Place Tabs",
+      "auto_tabs_mode": "Tab placement mode",
+      "auto_tabs_count": "Count",
+      "auto_tabs_spacing": "Spacing",
+      "auto_tabs_avoid_corners": "Avoid corners"
     },
     "raster_properties": {
       "title": "Raster Adjustments",
@@ -3675,7 +3680,8 @@
       "gcode_source": "Laser source",
       "gcode_source_unknown": "Unknown ({id})",
       "gcode_source_unknown_warning": "Source \"{id}\" is not configured on this machine profile. Choose a supported source before running.",
-      "gcode_source_ir_hint": "Infrared beam is invisible. Wear eye protection rated for every wavelength on this machine."
+      "gcode_source_ir_hint": "Infrared beam is invisible. Wear eye protection rated for every wavelength on this machine.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Cut settings",

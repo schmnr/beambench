@@ -20,6 +20,7 @@ import { useMachineStore } from '../../stores/machineStore';
 import { useAppStore } from '../../stores/appStore';
 import type {
   CutEntry,
+  FillGroupingMode,
   LayerPowerMode,
   OffsetFillGroupingMode,
   OperationType,
@@ -186,10 +187,11 @@ function linesPerInchToLineInterval(linesPerInch: number, minIntervalMm: number)
 }
 
 /** The same spacing as Line Interval, as lines per inch. Editing either sets the other. */
-function LinesPerInchInput({ label, lineIntervalMm, minIntervalMm = 0.01, onChange }: {
+function LinesPerInchInput({ label, lineIntervalMm, minIntervalMm = 0.01, disabled = false, onChange }: {
   label: string;
   lineIntervalMm: number;
   minIntervalMm?: number;
+  disabled?: boolean;
   onChange: (lineIntervalMm: number) => void;
 }) {
   return (
@@ -200,6 +202,7 @@ function LinesPerInchInput({ label, lineIntervalMm, minIntervalMm = 0.01, onChan
       min={2.54}
       max={25.4 / minIntervalMm}
       step={1}
+      disabled={disabled}
       inputWidthClassName={CORE_FIELD_WIDTH}
     />
   );
@@ -585,6 +588,9 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         const showZOffset = features.zOffset;
         const groupingMode = entry.vector_settings?.offset_fill_grouping_mode ?? GROUP_ALL_SHAPES;
         const groupingLabelId = `${tabIdBase}-grouping-${entry.id}`;
+        const fillGroupingMode = entry.raster_settings?.fill_grouping_mode ?? GROUP_ALL_SHAPES;
+        const fillGroupingLabelId = `${tabIdBase}-fill-grouping-${entry.id}`;
+        const isPassThrough = entry.operation === OPERATION_IMAGE && Boolean(entry.raster_settings?.pass_through);
         const rasterMode = (entry.raster_settings?.mode ?? RASTER_MODE_FLOYD_STEINBERG) as RasterMode;
 
         return (
@@ -699,7 +705,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     profile={activeProfile?.galvo}
                     bsl={isBslGalvo}
                     settings={entry.galvo}
-                    wobble={usesLineSurface(entry.operation)}
+                    wobble={usesLineSurface(entry.operation) || entry.operation === OPERATION_FILL || isDepthMap}
                     timing={features.galvoTiming}
                     waits={features.galvo && features.galvoTiming}
                     displayUnit={displayUnit}
@@ -922,25 +928,50 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 {showsRasterSettings && !isOffsetFill && (
                   <ModeBlock cutControl={CUT_CONTROL_ADVANCED} title={t('panels.sub_layer_stack.raster')} testId={`raster-settings-${entry.id}`}>
                     {entry.operation === OPERATION_IMAGE && (
-                      <Select
-                        label={t('panels.sub_layer_stack.mode')}
-                        value={rasterMode}
-                        options={rasterModeOptions(rasterMode)}
-                        onChange={(value) => {
-                          void updateCutEntry(layer.id, entry.id, {
-                            raster_settings: {
-                              ...(entry.raster_settings ?? defaultRasterSettings()),
-                              mode: value as RasterMode,
-                              // Start a new gantry stack with a short schedule.
-                              ...(value === RASTER_MODE_DEPTH_MAP && !features.galvo &&
-                                entry.raster_settings?.depth_layers == null &&
-                                !entry.raster_settings?.depth_cleanup && !entry.raster_settings?.depth_start_layer &&
-                                { depth_layers: 4 }),
-                            },
-                          });
-                        }}
-                        selectClassName="min-w-[170px]"
-                      />
+                      <>
+                        <Select
+                          label={t('panels.sub_layer_stack.mode')}
+                          value={rasterMode}
+                          options={rasterModeOptions(rasterMode)}
+                          disabled={isPassThrough}
+                          onChange={(value) => {
+                            void updateCutEntry(layer.id, entry.id, {
+                              raster_settings: {
+                                ...(entry.raster_settings ?? defaultRasterSettings()),
+                                mode: value as RasterMode,
+                                // Start a new gantry stack with a short schedule.
+                                ...(value === RASTER_MODE_DEPTH_MAP && !features.galvo &&
+                                  entry.raster_settings?.depth_layers == null &&
+                                  !entry.raster_settings?.depth_cleanup && !entry.raster_settings?.depth_start_layer &&
+                                  { depth_layers: 4 }),
+                              },
+                            });
+                          }}
+                          selectClassName="min-w-[170px]"
+                        />
+                        {!isDepthMap && (
+                          <Toggle
+                            label={t('panels.sub_layer_stack.pass_through')}
+                            checked={isPassThrough}
+                            onChange={(pass_through) =>
+                              void updateCutEntry(layer.id, entry.id, {
+                                raster_settings: {
+                                  ...(entry.raster_settings ?? defaultRasterSettings()),
+                                  pass_through,
+                                },
+                              })
+                            }
+                          />
+                        )}
+                        {isPassThrough && (
+                          <span
+                            className="text-hint text-bb-text-muted"
+                            data-testid={`pass-through-notice-${entry.id}`}
+                          >
+                            {t('panels.raster_properties.pass_through_notice')}
+                          </span>
+                        )}
+                      </>
                     )}
                     {isDepthMap && (
                       <div data-testid={`depth-map-settings-${entry.id}`}>
@@ -981,6 +1012,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       min={displayLineInterval(minInterval, displayUnit)}
                       max={displayLineInterval(10, displayUnit)}
                       step={fineFill ? lengthStep(displayUnit, 0.0001, 0.000004) : lengthStep(displayUnit, 0.001, 0.00004)}
+                      disabled={isPassThrough}
                       inputWidthClassName={CORE_FIELD_WIDTH}
                     />
                     <LinesPerInchInput
@@ -989,6 +1021,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                         : 'panels.sub_layer_stack.lines_per_inch')}
                       lineIntervalMm={lineInterval}
                       minIntervalMm={minInterval}
+                      disabled={isPassThrough}
                       onChange={(mm) => void updateCutEntry(layer.id, entry.id, buildLineIntervalPatch(entry, mm))}
                     />
                     <NumberInput commit="blur"
@@ -1084,6 +1117,34 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                         })
                       }
                     />
+                    {entry.operation === OPERATION_FILL && (
+                      <div className="flex flex-col gap-1.5" data-testid={`fill-grouping-${entry.id}`}>
+                        <div id={fillGroupingLabelId} className="text-label text-bb-text-soft">
+                          {t('panels.sub_layer_stack.grouping')}
+                        </div>
+                        <div role="radiogroup" aria-labelledby={fillGroupingLabelId} className="flex flex-col gap-1.5">
+                          {GROUPING_OPTIONS.map((option) => (
+                            <label key={option.value} className="flex items-center gap-2 text-label text-bb-text">
+                              <input type="radio"
+                                name={`fill-grouping-${entry.id}`}
+                                value={option.value}
+                                checked={fillGroupingMode === option.value}
+                                onChange={(event) =>
+                                  void updateCutEntry(layer.id, entry.id, {
+                                    raster_settings: {
+                                      ...(entry.raster_settings ?? defaultRasterSettings()),
+                                      fill_grouping_mode: event.target.value as FillGroupingMode,
+                                    },
+                                  })
+                                }
+                                className="m-0 accent-bb-accent"
+                              />
+                              <span>{t(option.labelKey)}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </ModeBlock>
                 )}
 

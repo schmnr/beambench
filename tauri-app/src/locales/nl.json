@@ -3193,7 +3193,12 @@
       "dual_radius": "Dubbele radius",
       "ratio_2": "Verhouding 2",
       "converted_to_path": "Geconverteerd naar pad",
-      "convert_to_path": "Converteren naar pad"
+      "convert_to_path": "Converteren naar pad",
+      "auto_place_tabs": "Lipjes automatisch plaatsen",
+      "auto_tabs_mode": "Plaatsingsmodus voor lipjes",
+      "auto_tabs_count": "Aantal",
+      "auto_tabs_spacing": "Afstand",
+      "auto_tabs_avoid_corners": "Hoeken vermijden"
     },
     "raster_properties": {
       "title": "Rasteraanpassingen",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Laserbron",
       "gcode_source_unknown": "Onbekend ({id})",
       "gcode_source_unknown_warning": "Bron \"{id}\" is niet geconfigureerd op dit machineprofiel. Kies een ondersteunde bron voordat u start.",
-      "gcode_source_ir_hint": "De infraroodstraal is onzichtbaar. Draag een veiligheidsbril die geschikt is voor elke golflengte op deze machine."
+      "gcode_source_ir_hint": "De infraroodstraal is onzichtbaar. Draag een veiligheidsbril die geschikt is voor elke golflengte op deze machine.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Snij-instellingen",

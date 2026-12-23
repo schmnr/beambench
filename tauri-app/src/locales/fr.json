@@ -3193,7 +3193,12 @@
       "dual_radius": "Double rayon",
       "ratio_2": "Ratio 2",
       "converted_to_path": "Converti en chemin",
-      "convert_to_path": "Convertir en chemin"
+      "convert_to_path": "Convertir en chemin",
+      "auto_place_tabs": "Placer les attaches automatiquement",
+      "auto_tabs_mode": "Mode de placement des attaches",
+      "auto_tabs_count": "Nombre",
+      "auto_tabs_spacing": "Espacement",
+      "auto_tabs_avoid_corners": "Éviter les coins"
     },
     "raster_properties": {
       "title": "Réglages raster",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Source laser",
       "gcode_source_unknown": "Inconnue ({id})",
       "gcode_source_unknown_warning": "La source « {id} » n'est pas configurée dans ce profil machine. Choisissez une source prise en charge avant de lancer.",
-      "gcode_source_ir_hint": "Le faisceau infrarouge est invisible. Portez des lunettes de protection adaptées à toutes les longueurs d'onde de cette machine."
+      "gcode_source_ir_hint": "Le faisceau infrarouge est invisible. Portez des lunettes de protection adaptées à toutes les longueurs d'onde de cette machine.",
+      "pass_through": "Mode direct"
     },
     "cut_settings": {
       "title": "Paramètres de coupe",

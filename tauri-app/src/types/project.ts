@@ -125,6 +125,8 @@ export type OffsetFillGroupingMode =
   | 'groups_together'
   | 'shapes_individually';
 
+export type FillGroupingMode = OffsetFillGroupingMode;
+
 export interface RasterSettings {
   dpi: number;
   mode: RasterMode;
@@ -157,6 +159,8 @@ export interface RasterSettings {
   depth_focus_step_mm?: number;
   /** Degrees a fill's hatch turns further with every round of global passes. Unset means 0. */
   round_angle_step_deg?: number;
+  /** How standard Fill shapes are grouped when rasterizing. Unset means all_shapes_at_once. */
+  fill_grouping_mode?: FillGroupingMode;
 }
 
 export interface VectorSettings {
@@ -384,6 +388,10 @@ export interface TabAnchor {
   subpath_index: number;
   position: number;
 }
+
+export type AutoTabMode =
+  | { kind: 'even_spacing'; spacing_mm: number }
+  | { kind: 'fixed_count'; count: number };
 
 // --- Variable text ---
 

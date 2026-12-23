@@ -3193,7 +3193,12 @@
       "dual_radius": "Kaksoissäde",
       "ratio_2": "Suhde 2",
       "converted_to_path": "Muunnettu poluksi",
-      "convert_to_path": "Muunna poluksi"
+      "convert_to_path": "Muunna poluksi",
+      "auto_place_tabs": "Aseta kannakset automaattisesti",
+      "auto_tabs_mode": "Kannasten sijoitustila",
+      "auto_tabs_count": "Määrä",
+      "auto_tabs_spacing": "Väli",
+      "auto_tabs_avoid_corners": "Vältä kulmia"
     },
     "raster_properties": {
       "title": "Rasterin säädöt",
@@ -3429,7 +3434,8 @@
       "gcode_source": "Laserlähde",
       "gcode_source_unknown": "Tuntematon ({id})",
       "gcode_source_unknown_warning": "Lähdettä \"{id}\" ei ole määritetty tähän koneprofiiliin. Valitse tuettu lähde ennen ajoa.",
-      "gcode_source_ir_hint": "Infrapunasäde on näkymätön. Käytä suojalaseja, jotka suojaavat kaikilta tämän koneen aallonpituuksilta."
+      "gcode_source_ir_hint": "Infrapunasäde on näkymätön. Käytä suojalaseja, jotka suojaavat kaikilta tämän koneen aallonpituuksilta.",
+      "pass_through": "Pass-Through"
     },
     "cut_settings": {
       "title": "Leikkausasetukset",

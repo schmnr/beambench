@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Added Phase 3 Cut Tools bundle:
+  - **Auto-Place Tabs**: automatically distributes tab anchors along closed
+    contours by fixed count (`1–64` per subpath) or even spacing
+    (`2–500 mm`), skips open paths and contours shorter than twice the tab
+    width, optionally avoids sharp corners (`> 30°`, `2 mm` margin), supports
+    multi-object undoable placement and clearing, and exposes inline **Auto-Place
+    Tabs** controls in the Tabs properties section.
+  - **Fill Grouping on Standard Fill**: added backward-compatible
+    `fill_grouping_mode` (`Fill all shapes at once`, `Fill groups together`,
+    `Fill shapes individually`) to `RasterSettings`, honored during Fill
+    planning with nearest-neighbor batch ordering for grouped/individual fills,
+    and exposed the **Grouping** radio controls in `SubLayerStack`.
+  - **Inline Pass-Through Toggle**: added a **Pass-Through** toggle directly in
+    the Image sub-layer raster block, disabling re-dither mode, line interval,
+    and DPI overrides and hiding ramp length while Pass-Through is active.
+  - **Wobble on Fill & 3D Sliced**: enabled wobble circle expansion on Fill and
+    3D Sliced scan paths across galvo (`GalvoPath` with depth-pass progress and
+    focus-step preservation) and gantry (`Vector`) plans, and exposed Wobble
+    controls in `SubLayerStack` for Fill and 3D Sliced sub-layers alongside
+    Line.
 - Added **Custom G-Code Dialect (Safe Template Mode)** for G-code machine
   profiles, allowing owners of uncommon G-code controllers to customize output
   templates (`job_header`, `job_footer`, `laser_on`, mandatory `laser_off`,
