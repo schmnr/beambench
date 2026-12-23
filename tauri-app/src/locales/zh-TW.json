@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "僅用於預覽。儲存的影像和雷射輸出不會改變。",
       "invert_adjustment_help": "「反轉」會隨此影像儲存，並在圖層的點陣處理之前套用。",
+      "double_invert_warning": "兩項反轉設定皆已開啟，在此影像上會互相抵銷。",
       "negative_image_help": "「負片影像」會反轉圖層輸出。如果上方的「反轉」也已開啟，兩次反轉可能會互相抵消。",
       "title": "調整影像",
       "drag_to_move": "拖曳移動",

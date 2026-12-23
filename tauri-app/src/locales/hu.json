@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Csak előnézet. A mentett kép és a lézerkimenet nem változik.",
       "invert_adjustment_help": "Az invertálás ezzel a képpel együtt mentődik, és a réteg raszterfeldolgozása előtt fut le.",
+      "double_invert_warning": "Mindkét invertálás be van kapcsolva. Ennél a képnél kioltják egymást.",
       "negative_image_help": "A Negatív kép megfordítja a réteg kimenetét. Ha a fenti Invertálás is be van kapcsolva, a két invertálás kiolthatja egymást.",
       "title": "Kép beállítása",
       "drag_to_move": "Húzza a mozgatáshoz",

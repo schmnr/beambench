@@ -1032,6 +1032,7 @@
     "adjust_image": {
       "invert_display_help": "Preview only. The saved image and laser output are unchanged.",
       "invert_adjustment_help": "Invert is saved with this image and runs before the layer’s raster processing.",
+      "double_invert_warning": "Both inversions are on. They cancel each other for this image.",
       "negative_image_help": "Negative Image inverts the layer output. If Invert above is also on, the two inversions can cancel.",
       "title": "Adjust Image",
       "drag_to_move": "Drag to move",

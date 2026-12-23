@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Alleen voorvertoning. De opgeslagen afbeelding en laseruitvoer blijven ongewijzigd.",
       "invert_adjustment_help": "Omkeren wordt bij deze afbeelding opgeslagen en uitgevoerd vóór de rasterverwerking van de laag.",
+      "double_invert_warning": "Beide omkeringen zijn ingeschakeld. Voor deze afbeelding heffen ze elkaar op.",
       "negative_image_help": "Negatief beeld keert de laaguitvoer om. Als Omkeren hierboven ook aan staat, kunnen de twee omkeringen elkaar opheffen.",
       "title": "Afbeelding aanpassen",
       "drag_to_move": "Sleep om te verplaatsen",

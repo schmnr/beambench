@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Apenas visualização. A imagem salva e a saída do laser não são alteradas.",
       "invert_adjustment_help": "A inversão é salva com esta imagem e aplicada antes do processamento raster da camada.",
+      "double_invert_warning": "As duas inversões estão ativadas. Elas se anulam nesta imagem.",
       "negative_image_help": "Imagem negativa inverte a saída da camada. Se Inverter acima também estiver ativado, as duas inversões podem se anular.",
       "title": "Ajustar imagem",
       "drag_to_move": "Arraste para mover",

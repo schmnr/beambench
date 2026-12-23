@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Aperçu uniquement. L’image enregistrée et la sortie laser ne sont pas modifiées.",
       "invert_adjustment_help": "L’inversion est enregistrée avec cette image et appliquée avant le traitement raster du calque.",
+      "double_invert_warning": "Les deux inversions sont activées. Elles s’annulent pour cette image.",
       "negative_image_help": "Image négative inverse la sortie du calque. Si Inverser ci-dessus est également activé, les deux inversions peuvent s’annuler.",
       "title": "Ajuster l'image",
       "drag_to_move": "Faites glisser pour déplacer",

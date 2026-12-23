@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { AdjustImageDialog } from '../AdjustImageDialog';
@@ -114,7 +115,7 @@ describe('AdjustImageDialog', () => {
 
     expect(screen.getByTestId('invert-display-help').textContent).toContain('Preview only');
     expect(screen.getByText(/runs before the layer/)).toBeDefined();
-    expect(screen.getByText(/two inversions can cancel/)).toBeDefined();
+    expect(screen.getByText(/cancel each other for this image/)).toBeDefined();
 
     fireEvent.click(screen.getByTestId('adjust-auto'));
 
@@ -127,7 +128,19 @@ describe('AdjustImageDialog', () => {
     expect((screen.getByTestId('adjust-sharpen') as HTMLInputElement).value).toBe('0.2');
   });
 
-  it('exposes legacy double inversion and prevents selecting both controls again', async () => {
+  it('keeps the switches exclusive with one image, ignoring shapes and images on other layers', async () => {
+    const project = useProjectStore.getState().project!;
+    useProjectStore.setState({
+      project: {
+        ...project,
+        layers: [...project.layers, makeLayer({ id: 'l2', operation: 'image' })],
+        objects: [
+          ...project.objects,
+          makeProjectObject({ id: 'shape', layer_id: 'l1' }),
+          { ...project.objects[0], id: 'img2', layer_id: 'l2' },
+        ],
+      },
+    });
     render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
 
     expect(screen.getByTestId('double-invert-warning')).toBeDefined();
@@ -148,6 +161,61 @@ describe('AdjustImageDialog', () => {
         expect.objectContaining({ invert: false, negative: true }),
       );
     });
+  });
+
+  it.each(['move', 'delete'])('keeps both inversions after a %s leaves one image', async (action) => {
+    const project = useProjectStore.getState().project!;
+    const second = { ...project.objects[0], id: 'img2' };
+    useProjectStore.setState({ project: { ...project, objects: [...project.objects, second] } });
+    render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
+
+    const invert = screen.getByRole('checkbox', { name: 'Invert' });
+    const negative = screen.getByRole('checkbox', { name: 'Negative Image' });
+    await screen.findByAltText('Original');
+    for (const toggle of [invert, negative]) {
+      fireEvent.click(toggle);
+      expect(screen.queryByTestId('double-invert-warning')).toBeNull();
+      fireEvent.click(toggle);
+      expect(invert).toBeChecked();
+      expect(negative).toBeChecked();
+      expect(screen.getByTestId('double-invert-warning')).toHaveTextContent(/cancel each other for this image/);
+    }
+
+    act(() => {
+      useProjectStore.setState({
+        project: action === 'delete' ? project : {
+          ...project,
+          layers: [...project.layers, makeLayer({ id: 'l2', operation: 'image' })],
+          objects: [...project.objects, { ...second, layer_id: 'l2' }],
+        },
+      });
+    });
+    fireEvent.change(screen.getByTestId('adjust-brightness'), { target: { value: '0.4' } });
+    await waitFor(() => expect(mockedImportService.adjustImagePreview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ brightness: 0.4, invert: true, negative: true }),
+    ));
+    fireEvent.click(screen.getByTestId('adjust-submit'));
+    await waitFor(() => expect(mockedProjectService.applyAdjustImageDialog).toHaveBeenCalledWith(
+      'img1', expect.objectContaining({ brightness: 0.4, invert: true }),
+      'l1', expect.objectContaining({ invert: true }),
+    ));
+  });
+
+  it('keeps a shared layer negative when an image preset enables Invert alongside a raster clone', async () => {
+    const project = useProjectStore.getState().project!;
+    const clone = makeProjectObject({
+      id: 'clone', layer_id: 'l1', data: { type: 'virtual_clone', source_id: 'img1' },
+    });
+    useProjectStore.setState({ project: { ...project, objects: [...project.objects, clone] } });
+    const data = project.objects[0].data;
+    if (data.type !== 'raster_image') throw new Error('Expected an image');
+    mockedImportService.getImagePresets.mockResolvedValueOnce([{ name: 'Inverted', adjustments: data.adjustments }]);
+    render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Invert' }));
+    await waitFor(() => expect(optionLabels('Presets')).toContain('Inverted'));
+    await chooseOption('Presets', 'Inverted');
+    expect(screen.getByRole('checkbox', { name: 'Invert' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Negative Image' })).toBeChecked();
   });
 
   function useSlicedDepthLayer() {
@@ -418,6 +486,7 @@ describe('AdjustImageDialog', () => {
       expect(Number((screen.getByTestId('adjust-saturation') as HTMLInputElement).value)).toBe(1.4);
       expect(Number((screen.getByTestId('adjust-sharpen') as HTMLInputElement).value)).toBe(0.75);
       expect((screen.getByRole('checkbox', { name: 'Invert' }) as HTMLInputElement).checked).toBe(true);
+      expect(screen.getByRole('checkbox', { name: 'Negative Image' })).not.toBeChecked();
       expect((screen.getByRole('checkbox', { name: 'Edge Enhance' }) as HTMLInputElement).checked).toBe(true);
     });
   });

@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Endast förhandsvisning. Den sparade bilden och laserutmatningen ändras inte.",
       "invert_adjustment_help": "Invertering sparas med bilden och utförs före lagrets rasterbearbetning.",
+      "double_invert_warning": "Båda inverteringarna är aktiverade. De tar ut varandra för den här bilden.",
       "negative_image_help": "Negativ bild inverterar lagrets utmatning. Om Invertera ovan också är aktiverat kan de två inverteringarna ta ut varandra.",
       "title": "Justera bild",
       "drag_to_move": "Dra för att flytta",

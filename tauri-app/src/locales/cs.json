@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Pouze náhled. Uložený obrázek ani laserový výstup se nezmění.",
       "invert_adjustment_help": "Inverze se uloží s tímto obrázkem a provede se před rastrovým zpracováním vrstvy.",
+      "double_invert_warning": "Obě inverze jsou zapnuté. U tohoto obrázku se navzájem ruší.",
       "negative_image_help": "Negativní obrázek invertuje výstup vrstvy. Pokud je zapnutá i výše uvedená Inverze, mohou se obě inverze navzájem zrušit.",
       "title": "Upravit obrázek",
       "drag_to_move": "Přetažením se přesunete",

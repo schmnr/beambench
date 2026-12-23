@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Tylko podgląd. Zapisany obraz i wyjście lasera pozostają bez zmian.",
       "invert_adjustment_help": "Odwrócenie jest zapisywane z tym obrazem i wykonywane przed przetwarzaniem rastrowym warstwy.",
+      "double_invert_warning": "Obie inwersje są włączone. W przypadku tego obrazu wzajemnie się znoszą.",
       "negative_image_help": "Obraz negatywowy odwraca wyjście warstwy. Jeśli powyższe Odwróć jest również włączone, oba odwrócenia mogą się wzajemnie anulować.",
       "title": "Dostosuj obraz",
       "drag_to_move": "Przeciągnij, aby przenieść",

@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "仅用于预览。保存的图像和激光输出不会改变。",
       "invert_adjustment_help": "“反转”会随此图像保存，并在图层的栅格处理之前应用。",
+      "double_invert_warning": "两项反转设置均已开启，在此图像上会相互抵消。",
       "negative_image_help": "“负片图像”会反转图层输出。如果上方的“反转”也已开启，两次反转可能会相互抵消。",
       "title": "调整图像",
       "drag_to_move": "拖动移动",

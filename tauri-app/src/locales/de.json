@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Nur Vorschau. Das gespeicherte Bild und die Laserausgabe bleiben unverändert.",
       "invert_adjustment_help": "Invertieren wird mit diesem Bild gespeichert und vor der Rasterverarbeitung der Ebene angewendet.",
+      "double_invert_warning": "Beide Umkehrungen sind aktiv. Bei diesem Bild heben sie sich gegenseitig auf.",
       "negative_image_help": "Negatives Bild invertiert die Ebenenausgabe. Ist Invertieren oben ebenfalls aktiv, können sich beide Invertierungen aufheben.",
       "title": "Bild anpassen",
       "drag_to_move": "Zum Verschieben ziehen",

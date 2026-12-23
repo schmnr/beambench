@@ -156,6 +156,68 @@ mod layer_transfer {
     }
 
     #[test]
+    fn separating_images_preserves_both_sides_of_a_negative_layer() {
+        for action in ["move", "delete", "batch delete"] {
+            for move_exception in [false, true] {
+                let (ctx, id, target) = scene();
+                let other = ObjectId::new();
+                {
+                    let mut guard = ctx.project.lock().unwrap();
+                    let project = guard.as_mut().unwrap();
+                    let mut exception = project.find_object(id).unwrap().clone();
+                    exception.id = other;
+                    let ObjectData::RasterImage { adjustments, .. } = &mut exception.data else {
+                        unreachable!()
+                    };
+                    adjustments.get_or_insert_default().invert = true;
+                    project.add_object(exception);
+                }
+                let (leaving, staying) = if move_exception {
+                    (other, id)
+                } else {
+                    (id, other)
+                };
+                let before = desktop::get_project(&ctx).unwrap().unwrap();
+                let source = before.find_object(staying).unwrap().layer_id;
+                match action {
+                    "move" => {
+                        desktop::reassign_layer(&ctx, vec![leaving.to_string()], target.to_string())
+                            .unwrap()
+                    }
+                    "delete" => desktop::remove_object(&ctx, leaving.to_string()).unwrap(),
+                    _ => assert_eq!(
+                        desktop::remove_objects(&ctx, vec![leaving.to_string()]).unwrap(),
+                        1
+                    ),
+                }
+                let after = desktop::get_project(&ctx).unwrap().unwrap();
+                assert_eq!(after.find_layer(source), before.find_layer(source));
+                assert_eq!(after.find_object(staying), before.find_object(staying));
+                if action == "move" {
+                    let moved = after.find_object(leaving).unwrap();
+                    assert_eq!(moved.layer_id, target);
+                    assert_eq!(moved.data, before.find_object(leaving).unwrap().data);
+                    assert!(
+                        after
+                            .find_layer(target)
+                            .unwrap()
+                            .primary_entry()
+                            .raster_settings
+                            .as_ref()
+                            .unwrap()
+                            .invert
+                    );
+                } else {
+                    assert!(after.find_object(leaving).is_none());
+                }
+                let restored = edits::undo_project(&ctx).unwrap();
+                assert_eq!(restored.objects, before.objects);
+                assert_eq!(restored.layers, before.layers);
+            }
+        }
+    }
+
+    #[test]
     fn settings_paste_keeps_processing_before_checking_for_a_no_op() {
         let (ctx, _, target) = scene();
         let before = desktop::get_project(&ctx).unwrap().unwrap();

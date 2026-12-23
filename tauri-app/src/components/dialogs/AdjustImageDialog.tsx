@@ -31,6 +31,7 @@ import { projectService } from '../../services/projectService';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { useProjectStore } from '../../stores/projectStore';
+import { objectContentKind } from '../../commands/selectionContext';
 import { useAppStore } from '../../stores/appStore';
 import { defaultRasterSettings } from '../../types/cutEntryDefaults';
 import { effectiveDpi, effectiveLineIntervalMm, imageRasterSettings } from '../../types/rasterSettings';
@@ -112,6 +113,13 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
     if (!currentObject) return null;
     return state.project?.layers.find((candidate) => candidate.id === currentObject.layer_id) ?? null;
   });
+
+  const hasOtherImage = useProjectStore(({ project }) =>
+    !!project && !!layer && project.objects.some((candidate) =>
+      candidate.layer_id === layer.id && candidate.id !== objectId &&
+      objectContentKind(candidate.data, project.objects) === 'raster',
+    ),
+  );
 
   const assetKey =
     object?.data.type === 'raster_image'
@@ -476,6 +484,13 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
     }
   };
 
+  // Only an explicit edit can clear the other switch. Moving or deleting a
+  // sibling must leave a saved exception to the layer's negative intact.
+  const changeImageInvert = (checked: boolean) => {
+    setInvertAdjust(checked);
+    if (checked && !hasOtherImage) setNegative(false);
+  };
+
   const applyPreset = (name: string) => {
     const preset = presets.find((candidate) => candidate.name === name);
     setSelectedPreset(name);
@@ -483,8 +498,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
     setBrightness(preset.adjustments.brightness);
     setContrast(preset.adjustments.contrast);
     setGamma(preset.adjustments.gamma);
-    setInvertAdjust(preset.adjustments.invert);
-    if (preset.adjustments.invert) setNegative(false);
+    changeImageInvert(preset.adjustments.invert);
     setThreshold(preset.adjustments.threshold);
     setSaturation(preset.adjustments.saturation);
     setSharpen(preset.adjustments.sharpen ?? 0);
@@ -922,10 +936,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                 <Toggle
                   label={t('dialog.adjust_image.invert')}
                   checked={invertAdjust}
-                  onChange={(checked) => {
-                    setInvertAdjust(checked);
-                    if (checked) setNegative(false);
-                  }}
+                  onChange={changeImageInvert}
                   disabled={toneDisabled}
                 />
                 <Toggle label={t('dialog.adjust_image.edge_enhance')} checked={edgeEnhance} onChange={setEdgeEnhance} disabled={toneDisabled} />
@@ -955,15 +966,13 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
               checked={negative}
               onChange={(checked) => {
                 setNegative(checked);
-                if (checked) setInvertAdjust(false);
+                if (checked && !hasOtherImage) setInvertAdjust(false);
               }}
               disabled={busy}
             />
             {invertAdjust && negative ? (
               <DialogNotice tone="warning" testId="double-invert-warning">
-                {t('dialog.adjust_image.negative_image_help', {
-                  defaultValue: 'Negative Image inverts the layer output. If Invert above is also on, the two inversions can cancel.',
-                })}
+                {t('dialog.adjust_image.double_invert_warning')}
               </DialogNotice>
             ) : (
               <p className={HELP_TEXT_CLASS}>

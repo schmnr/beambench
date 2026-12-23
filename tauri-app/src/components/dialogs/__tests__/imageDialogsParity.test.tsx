@@ -360,7 +360,7 @@ describe('Adjust image parity', () => {
     }
     expect(screen.getByTestId('invert-display-help')).toHaveTextContent('Preview only. The saved image and laser output are unchanged.');
     expect(screen.getByText(/Invert is saved with this image/)).toBeInTheDocument();
-    expect(screen.getByTestId('double-invert-warning')).toHaveTextContent(/two inversions can cancel/);
+    expect(screen.getByTestId('double-invert-warning')).toHaveTextContent(/cancel each other for this image/);
     await waitFor(() => expect(screen.getByAltText('Original')).toHaveAttribute('src', 'blob:source'));
     await waitFor(() => expect(screen.getByAltText('Processed')).toHaveAttribute('src', 'data:image/png;base64,AAAA'));
     expect(screen.getByText('50 × 40')).toBeInTheDocument();

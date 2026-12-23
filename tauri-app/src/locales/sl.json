@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Samo predogled. Shranjena slika in laserski izhod ostaneta nespremenjena.",
       "invert_adjustment_help": "Obrat se shrani s to sliko in izvede pred rastrsko obdelavo plasti.",
+      "double_invert_warning": "Oba obrata sta vklopljena. Pri tej sliki se medsebojno izničita.",
       "negative_image_help": "Negativna slika obrne izhod plasti. Če je vklopljen tudi zgornji Obrni, se lahko oba obrata izničita.",
       "title": "Prilagodi sliko",
       "drag_to_move": "Povlecite za premikanje",

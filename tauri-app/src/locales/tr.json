@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Yalnızca önizleme. Kaydedilen görüntü ve lazer çıktısı değişmez.",
       "invert_adjustment_help": "Ters çevirme bu görüntüyle birlikte kaydedilir ve katmanın raster işlemesinden önce uygulanır.",
+      "double_invert_warning": "Her iki ters çevirme ayarı da açık. Bu görüntüde birbirlerini etkisiz hale getirirler.",
       "negative_image_help": "Negatif Görüntü katman çıktısını ters çevirir. Yukarıdaki Ters Çevir de açıksa iki ters çevirme birbirini iptal edebilir.",
       "title": "Görüntüyü Ayarla",
       "drag_to_move": "Taşımak için sürükleyin",

@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Solo vista previa. La imagen guardada y la salida del láser no cambian.",
       "invert_adjustment_help": "La inversión se guarda con esta imagen y se aplica antes del procesamiento ráster de la capa.",
+      "double_invert_warning": "Ambas inversiones están activadas. Se anulan entre sí para esta imagen.",
       "negative_image_help": "Imagen negativa invierte la salida de la capa. Si Invertir también está activado arriba, ambas inversiones pueden anularse.",
       "title": "Ajustar imagen",
       "drag_to_move": "Arrastra para mover",

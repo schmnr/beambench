@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Solo anteprima. L’immagine salvata e l’uscita laser non vengono modificate.",
       "invert_adjustment_help": "L’inversione viene salvata con questa immagine e applicata prima dell’elaborazione raster del livello.",
+      "double_invert_warning": "Entrambe le inversioni sono attive. Per questa immagine si annullano a vicenda.",
       "negative_image_help": "Immagine negativa inverte l’uscita del livello. Se anche Inverti sopra è attivo, le due inversioni possono annullarsi.",
       "title": "Regola l'immagine",
       "drag_to_move": "Trascina per muoverti",

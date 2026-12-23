@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Vain esikatselu. Tallennettu kuva ja laserin tulostus eivät muutu.",
       "invert_adjustment_help": "Käänteisyys tallennetaan tämän kuvan mukana ja suoritetaan ennen tason rasterikäsittelyä.",
+      "double_invert_warning": "Molemmat käänteistoiminnot ovat käytössä. Ne kumoavat toisensa tässä kuvassa.",
       "negative_image_help": "Negatiivinen kuva kääntää tason tulostuksen. Jos myös yllä oleva Käänteinen on käytössä, käännöt voivat kumota toisensa.",
       "title": "Säädä kuvaa",
       "drag_to_move": "Siirrä vetämällä",

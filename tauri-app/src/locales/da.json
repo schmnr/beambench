@@ -876,6 +876,7 @@
     "adjust_image": {
       "invert_display_help": "Kun forhåndsvisning. Det gemte billede og laseroutputtet ændres ikke.",
       "invert_adjustment_help": "Invertering gemmes med dette billede og udføres før lagets rasterbehandling.",
+      "double_invert_warning": "Begge inverteringer er slået til. De ophæver hinanden for dette billede.",
       "negative_image_help": "Negativt billede inverterer lagets output. Hvis Inverter ovenfor også er slået til, kan de to inverteringer ophæve hinanden.",
       "title": "Juster billede",
       "drag_to_move": "Træk for at flytte",

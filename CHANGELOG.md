@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On layers with multiple images, **Invert** can now override **Negative Image**
+  for one image. Adjust Image warns when the two cancel. Moving or deleting
+  another image keeps that choice intact.
 - Added Ruida **Send to Laser** and **Controller Files** (File List) support:
   send compiled jobs to controller flash under a 1–8 character filename with
   fail-closed duplicate detection and explicit overwrite confirmation (without
