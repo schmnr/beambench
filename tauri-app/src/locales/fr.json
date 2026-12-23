@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Décalage X du pointeur",
       "laser_offset_y": "Décalage Y du pointeur",
       "laser_offset_help": "Décalage du pointeur vers le faisceau en coordonnées machine (position du faisceau moins position du pointeur).",
+      "pointer_alignment_label": "Alignement du pointeur",
+      "pointer_alignment_laser_spot": "Point laser (0, 0)",
+      "pointer_alignment_crosshair_standard": "Réticule 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Réticule Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Utilisez Point laser (0, 0) lors du cadrage direct par faisceau ou avec le module IR 1064 nm.",
       "speed": "Vitesse",
       "offset": "Décalage",
       "remove_entry": "Supprimer l'entrée",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Paramètres GRBL officiels par défaut pour le LP5 en mode normal avec diode 450 nm et infrarouge 1064 nm sélectionnables.",
             "advisory": "120 x 160 mm, origine arrière gauche, S255, 460800 bauds. Profil double source unifié : chaque tâche sélectionne le mode normal (M3030), puis chaque calque choisit le bleu 450 nm (M3010) ou l'infrarouge 1064 nm (M3011) après M5. Le cadrage utilise la source visible 450 nm. Portez des lunettes pour 450 nm et 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Préréglage USB double source basé sur les paramètres publiés par le fabricant. Tests physiques en attente.",
+            "advisory": "116 x 116 mm, origine arrière gauche, S1000, 1000000 bauds. Profil double source unifié (Experimental) : chaque tâche envoie les commandes de démarrage du fabricant (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), puis chaque calque sélectionne le bleu 455 nm (M18S1) ou l'infrarouge 1064 nm (M18S0) après M5. Le cadrage utilise par défaut la source bleue visible 455 nm. Le faisceau infrarouge est invisible et la sélection n'a pas été confirmée sur machine : portez des lunettes adaptées à 455 nm et 1064 nm. Les tâches sont envoyées ligne par ligne et le firmware Lumos peut signaler Idle alors que le mouvement continue. La mise à l'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration séparée."
           }
         },
         "report_active_profile": "Enregistrez et activez ce profil pour joindre ses réglages à vos résultats.",

@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Mutató X eltolása",
       "laser_offset_y": "Mutató Y eltolása",
       "laser_offset_help": "Eltolás a mutatótól a sugárig gépkoordinátákban (sugár pozíciója mínusz mutató pozíciója).",
+      "pointer_alignment_label": "Mutató igazítása",
+      "pointer_alignment_laser_spot": "Lézerpont (0, 0)",
+      "pointer_alignment_crosshair_standard": "Szálkereszt 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Szálkereszt Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Használja a Lézerpont (0, 0) opciót közvetlen sugárral vagy a 1064 nm-es IR modullal történő keretezéskor.",
       "speed": "Sebesség",
       "offset": "Eltolás",
       "remove_entry": "Bejegyzés eltávolítása",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Hivatalos GRBL alapértékek LP5 normál módhoz választható 450 nm dióda és 1064 nm infravörös forrással.",
             "advisory": "120 x 160 mm, bal hátsó origó, S255, 460800 baud. Egységes kettős forrású profil: minden feladat a normál módot választja (M3030), majd minden réteg M5 után a 450 nm kék (M3010) vagy az 1064 nm infravörös (M3011) forrást. A keretezés a látható 450 nm forrást használja. Viseljen 450 nm és 1064 nm elleni szemüveget."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Kettős forrású USB előbeállítás a gyártó közzétett adatai alapján. Fizikai tesztelés folyamatban.",
+            "advisory": "116 x 116 mm, bal hátsó origó, S1000, 1000000 baud. Egységesített kettős forrású profil (Experimental): minden munka elküldi a gyártó indító parancsait (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), majd minden réteg az M5 után 455 nm kék (M18S1) vagy 1064 nm infravörös (M18S0) forrást választ. A keretezés alapértelmezés szerint a látható 455 nm kék forrást használja. Az infravörös sugár láthatatlan, és a választás nincs fizikai gépen megerősítve: viseljen 455 nm és 1064 nm elleni szemvédelmet. A munkák soronként kerülnek küldésre, és a Lumos firmware Idle állapotot jelezhet a mozgás befejezése előtt. A kezdőpont-keresés és az automatikus légbefúvás ki van kapcsolva. A kiegészítők külön beállítást igényelnek."
           }
         },
         "report_active_profile": "Mentse és aktiválja ezt a profilt, hogy beállításait az eredményekkel együtt megoszthassa.",

@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Odmik kazalca X",
       "laser_offset_y": "Odmik kazalca Y",
       "laser_offset_help": "Odmik od kazalca do žarka v strojnih koordinatah (položaj žarka minus položaj kazalca).",
+      "pointer_alignment_label": "Poravnava kazalca",
+      "pointer_alignment_laser_spot": "Laserska pika (0, 0)",
+      "pointer_alignment_crosshair_standard": "Križec 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Križec Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Uporabite Laserska pika (0, 0) pri uokvirjanju neposredno z žarkom ali z modulom 1064 nm IR.",
       "speed": "Hitrost",
       "offset": "Odmik",
       "remove_entry": "Odstrani vnos",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Uradne privzete nastavitve GRBL za LP5 v običajnem načinu z izbirnim 450 nm diodnim in 1064 nm infrardečim virom.",
             "advisory": "120 x 160 mm, izhodišče zadaj levo, S255, 460800 baud. Enotni dvovirni profil: vsako opravilo izbere običajni način (M3030), nato vsak sloj po M5 izbere modri 450 nm (M3010) ali infrardeči 1064 nm (M3011) vir. Okvirjanje uporablja vidni 450 nm vir. Nosite očala za 450 nm in 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Dvoizvorna prednastavitev USB na podlagi objavljenih nastavitev proizvajalca. Fizično testiranje še čaka.",
+            "advisory": "116 x 116 mm, izhodišče zadaj levo, S1000, 1000000 baud. Združen dvoizvorni profil (Experimental): vsako opravilo pošlje zagonske ukaze proizvajalca (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), nato vsak sloj po M5 izbere modri 455 nm (M18S1) ali infrardeči 1064 nm (M18S0) vir. Uokvirjanje privzeto uporablja vidni modri vir 455 nm. Infrardeči žarek je neviden in preklop ni bil potrjen na napravi: nosite zaščito za oči za 455 nm in 1064 nm. Opravila se pošiljajo vrstico za vrstico, vdelana programska oprema Lumos pa lahko javi Idle, ko gibanje še poteka. Iskanje izhodišča in samodejni zračni tok sta izklopljena. Dodatki zahtevajo ločeno nastavitev."
           }
         },
         "report_active_profile": "Shranite in aktivirajte ta profil, da njegove nastavitve delite z rezultati.",

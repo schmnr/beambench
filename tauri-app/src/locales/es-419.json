@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Desplazamiento X del puntero",
       "laser_offset_y": "Desplazamiento Y del puntero",
       "laser_offset_help": "Desplazamiento del puntero al haz en coordenadas de máquina (posición del haz menos posición del puntero).",
+      "pointer_alignment_label": "Alineación del puntero",
+      "pointer_alignment_laser_spot": "Punto láser (0, 0)",
+      "pointer_alignment_crosshair_standard": "Mira 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Mira Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Usa Punto láser (0, 0) al encuadrar directamente con el haz o con el módulo IR de 1064 nm.",
       "speed": "Velocidad",
       "offset": "Desplazamiento",
       "remove_entry": "Eliminar entrada",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Valores predeterminados GRBL oficiales para LP5 en modo regular con diodo de 450 nm e infrarrojo de 1064 nm seleccionables.",
             "advisory": "120 x 160 mm, origen trasero izquierdo, S255, 460800 baudios. Perfil unificado de doble fuente: cada trabajo selecciona modo regular (M3030) y cada capa selecciona azul de 450 nm (M3010) o infrarrojo de 1064 nm (M3011) después de M5. El enmarcado usa la fuente visible de 450 nm. Use gafas protectoras para 450 nm y 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Ajuste preestablecido USB de doble fuente basado en la configuración publicada por el fabricante. Pruebas físicas pendientes.",
+            "advisory": "116 x 116 mm, origen trasero izquierdo, S1000, 1000000 baudios. Perfil unificado de doble fuente (Experimental): cada trabajo envía los comandos de inicio del fabricante (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0) y cada capa selecciona azul de 455 nm (M18S1) o infrarrojo de 1064 nm (M18S0) después de M5. El encuadre usa de forma predeterminada la fuente azul visible de 455 nm. El haz infrarrojo es invisible y la selección de láser no ha sido confirmada en una máquina: usa protección ocular para 455 nm y 1064 nm. Los trabajos se envían línea por línea y el firmware de Lumos puede reportar Idle mientras el movimiento aún termina. El retorno al inicio y la asistencia de aire automática están desactivados. Los accesorios requieren configuración aparte."
           }
         },
         "report_active_profile": "Guarda y activa este perfil para compartir sus ajustes con los resultados.",

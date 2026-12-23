@@ -1213,6 +1213,11 @@
       "laser_offset_x": "指示偏移 X",
       "laser_offset_y": "指示偏移 Y",
       "laser_offset_help": "機器座標系下從指示點到光束的偏移量（光束位置減去指示點位置）。",
+      "pointer_alignment_label": "指示對齊",
+      "pointer_alignment_laser_spot": "雷射點 (0, 0)",
+      "pointer_alignment_crosshair_standard": "十字光斑 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "十字光斑 Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "直接使用雷射光束或 1064 nm 紅外線模組走邊框時，請選擇雷射點 (0, 0)。",
       "speed": "速度",
       "offset": "偏移量",
       "remove_entry": "刪除條目",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "LP5 標準模式官方 GRBL 預設值，支援於 450 nm 二極體與 1064 nm 紅外線光源之間切換。",
             "advisory": "120 x 160 mm，左後原點，S255，460800 鮑率。統一雙光源設定檔：每次作業先選擇標準模式 (M3030)，再由各圖層於 M5 後選擇 450 nm 藍光 (M3010) 或 1064 nm 紅外線 (M3011)。邊框預覽預設使用可見 450 nm 光源。請配戴 450 nm 與 1064 nm 防護眼鏡。"
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. 依據製造商公開設定建立的雙光源 USB 預設。尚待實機測試。",
+            "advisory": "116 x 116 mm，左後原點，S1000，1000000 鮑率。統一雙光源設定檔 (Experimental)：每次作業會先傳送製造商啟動指令（M15S1、M16、M57A130B120、M107X-60Y-60、M19S0），隨後各圖層在 M5 後切換 455 nm 藍光（M18S1）或 1064 nm 紅外線（M18S0）。走邊框預設使用可見的 455 nm 藍光光源。紅外線光束不可見且尚未於實機確認：請配戴同時防護 455 nm 與 1064 nm 的護目鏡。作業逐行傳送，Lumos 韌體可能在移動尚未完成時即回報 Idle。歸零與自動氣輔已停用。配件需另行設定。"
           }
         },
         "report_active_profile": "請儲存並啟用此設定檔，以便隨測試結果分享其設定。",

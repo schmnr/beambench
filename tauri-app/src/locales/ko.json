@@ -1213,6 +1213,11 @@
       "laser_offset_x": "포인터 X 오프셋",
       "laser_offset_y": "포인터 Y 오프셋",
       "laser_offset_help": "기계 좌표에서 포인터와 빔 사이의 이동량(빔 위치에서 포인터 위치를 뺀 값).",
+      "pointer_alignment_label": "포인터 정렬",
+      "pointer_alignment_laser_spot": "레이저 스팟 (0, 0)",
+      "pointer_alignment_crosshair_standard": "십자선 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "십자선 Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "레이저 빔으로 직접 프레이밍하거나 1064 nm IR 모듈을 사용할 때는 레이저 스팟 (0, 0)을 사용하세요.",
       "speed": "속도",
       "offset": "오프셋",
       "remove_entry": "항목 삭제",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "450 nm 다이오드와 1064 nm 적외선 광원을 선택할 수 있는 LP5 일반 모드 공식 GRBL 기본값입니다.",
             "advisory": "120 x 160 mm, 좌측 상단 원점, S255, 460800 baud. 통합 듀얼 광원 프로필: 각 작업은 일반 모드(M3030)를 선택한 뒤 각 레이어가 M5 이후 450 nm 블루(M3010) 또는 1064 nm 적외선(M3011)을 선택합니다. 프레이밍은 가시 450 nm 광원을 사용합니다. 450 nm와 1064 nm용 보안경을 착용하세요."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. 제조사 공개 설정 기반 듀얼 소스 USB 프리셋입니다. 실기 테스트 대기 중입니다.",
+            "advisory": "116 x 116 mm, 좌측 후방 원점, S1000, 1000000 보드레이트. 통합 듀얼 소스 프로필 (Experimental): 각 작업은 제조사 시작 명령(M15S1, M16, M57A130B120, M107X-60Y-60, M19S0)을 전송한 뒤, 각 레이어가 M5 이후 455 nm 블루(M18S1) 또는 1064 nm 적외선(M18S0)을 선택합니다. 프레이밍은 기본적으로 가시광 455 nm 블루 소스를 사용합니다. 적외선 빔은 보이지 않으며 실기에서 소스 전환이 검증되지 않았으므로 455 nm 및 1064 nm용 보호안경을 착용하세요. 작업은 한 줄씩 전송되며 동작이 끝나기 전에 펌웨어가 Idle을 보고할 수 있습니다. 호밍과 자동 에어 어시스트는 꺼져 있습니다. 액세서리는 별도 설정이 필요합니다."
           }
         },
         "report_active_profile": "결과와 함께 설정을 공유하려면 이 프로필을 저장하고 활성화하세요.",

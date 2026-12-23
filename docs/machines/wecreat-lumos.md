@@ -13,8 +13,9 @@
 
 | Model | Preset ID, version 1 | Workspace X × Y | Baud | Power | Laser selection |
 | --- | --- | --- | --- | --- | --- |
-| Lumos, 455 nm blue | `wecreat_lumos_455nm` | 116 × 116 mm | 1000000 | S1000 | `M18S1` |
-| Lumos, 1064 nm infrared | `wecreat_lumos_1064nm` | 116 × 116 mm | 1000000 | S1000 | `M18S0` |
+| Lumos, 455 nm Blue + 1064 nm IR (unified) | `wecreat_lumos` | 116 × 116 mm | 1000000 | S1000 | Per-layer `M18S1` (455 nm) / `M18S0` (1064 nm); framing uses visible `455 nm` |
+| Lumos, 455 nm blue (legacy) | `wecreat_lumos_455nm` | 116 × 116 mm | 1000000 | S1000 | `M18S1` |
+| Lumos, 1064 nm infrared (legacy) | `wecreat_lumos_1064nm` | 116 × 116 mm | 1000000 | S1000 | `M18S0` |
 
 Both use the existing GRBL adapter, rear-left/top-left origin, no homing, no
 air commands and no footer. Jobs are sent one line at a time, each line

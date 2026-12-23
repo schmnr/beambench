@@ -300,7 +300,6 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
     setEditingProfile(draft);
     setIsDirty(isProfileDraftDirty(draft, profiles.find((profile) => profile.id === draft.id)));
   };
-
   const features = machineCapabilities(editingProfile);
 
   return createPortal(
@@ -504,6 +503,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                     displayUnit={displayUnit}
                     speedTimeUnit={speedTimeUnit}
                     updateField={updateField}
+                    onPatchProfile={patchProfile}
                     scanningOffsetTableTestId={SCANNING_OFFSET_TABLE_TEST_ID}
                   />
                 </Section>

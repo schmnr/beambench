@@ -595,3 +595,114 @@ fn d1_connection_lost_while_idle_gives_no_stop_warning() {
 
     assert_eq!(disconnect_stop_warning(&mut events), Some(None));
 }
+
+#[test]
+fn d1_crosshair_offset_shifts_burn_relative_to_frame_and_invalidates_changed_offset() {
+    for (ox, oy, expected_burn_g92) in [
+        (-16.0, 0.0, "G92 X26.000 Y15.000"),
+        (0.0, -21.0, "G92 X10.000 Y36.000"),
+    ] {
+        let emulator = Emulator::new();
+        let ctx = context(&emulator);
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.enable_laser_offset = true;
+            profile.laser_offset_x = ox;
+            profile.laser_offset_y = oy;
+        }
+
+        // Laser-off frame stays anchored at the crosshair pointer origin (0, 0).
+        let frame = machine::frame_job(&ctx, "rectangular", &[], false, None).unwrap();
+        assert_eq!(frame.state, JobState::ReadyToRun);
+        let frame_text = emulator.state.lock().unwrap().uploads[0].clone();
+        assert!(frame_text.contains("G92 X10.000 Y15.000"), "{frame_text}");
+        assert!(
+            frame_text.ends_with("G1 S0\nG0 X10.000 Y15.000\nM18\n"),
+            "{frame_text}"
+        );
+        emulator.running();
+        wait_state(&ctx, JobState::Running);
+        emulator.complete();
+        wait_state(&ctx, JobState::Completed);
+
+        // Burn shifts by (ox, oy) relative to the crosshair framing origin,
+        // while keeping file coordinates nonnegative via G92 and returning to crosshair (0, 0).
+        let job = machine::start_job_with_options_confirming_advisories(
+            &ctx,
+            &planning::SessionJobOptions::default(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(job.state, JobState::ReadyToRun);
+        let burn_text = emulator.state.lock().unwrap().uploads[1].clone();
+        assert!(burn_text.contains(expected_burn_g92), "{burn_text}");
+        assert!(burn_text.contains("S250"), "{burn_text}");
+        assert!(
+            burn_text.contains("G0 X0.000 Y0.000"),
+            "expected nonnegative burn geometry: {burn_text}"
+        );
+        // Changing the pointer offset invalidates the frame proof after cancellation.
+        machine::cancel_job(&ctx).unwrap();
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            settings.machine_profiles[0].laser_offset_x = ox - 1.0;
+        }
+        assert!(machine::start_job(&ctx).is_err());
+    }
+}
+
+#[test]
+fn d1_crosshair_offset_fails_closed_when_shifted_motion_exceeds_bed() {
+    let emulator = Emulator::new();
+    let ctx = context(&emulator);
+    {
+        let mut project_guard = ctx.project.lock().unwrap();
+        let project = project_guard.as_mut().unwrap();
+        // Match the D1 Pro stock bed so the 420 mm rectangle fits unshifted
+        // ([-420..0] on 430 mm bed), but with -16 mm X crosshair offset burn
+        // travel needs [-436..0] = 436 mm > 430 mm.
+        project.workspace.bed_width_mm = 430.0;
+        project.workspace.bed_height_mm = 400.0;
+        project.job_origin = AnchorPoint::TopRight;
+        project.objects.clear();
+        let layer = project.layers[0].id;
+        project.add_object(ProjectObject::new(
+            "WideRect",
+            layer,
+            Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(420.0, 30.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 420.0,
+                height: 30.0,
+                corner_radius: 0.0,
+            },
+        ));
+    }
+    {
+        let mut settings = ctx.settings.lock().unwrap();
+        let profile = &mut settings.machine_profiles[0];
+        profile.enable_laser_offset = true;
+        profile.laser_offset_x = -16.0;
+        profile.laser_offset_y = 0.0;
+    }
+
+    let frame_err = machine::frame_job(&ctx, "rectangular", &[], false, None)
+        .err()
+        .expect("shifted burn travel exceeding 430 mm bed must fail closed on Frame");
+    assert!(
+        frame_err.message.contains("exceeds the stock workspace"),
+        "{frame_err}"
+    );
+    let preflight_err =
+        machine::run_preflight_check_with_options(&ctx, &planning::SessionJobOptions::default())
+            .err()
+            .expect("shifted burn travel exceeding 430 mm bed must fail closed on Preflight");
+    assert!(
+        preflight_err
+            .message
+            .contains("exceeds the stock workspace"),
+        "{preflight_err}"
+    );
+    assert!(emulator.state.lock().unwrap().uploads.is_empty());
+}

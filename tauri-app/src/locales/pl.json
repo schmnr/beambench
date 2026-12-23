@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Przesunięcie wskaźnika X",
       "laser_offset_y": "Przesunięcie wskaźnika Y",
       "laser_offset_help": "Przesunięcie od wskaźnika do wiązki we współrzędnych maszyny (pozycja wiązki minus pozycja wskaźnika).",
+      "pointer_alignment_label": "Wyrównanie wskaźnika",
+      "pointer_alignment_laser_spot": "Punkt lasera (0, 0)",
+      "pointer_alignment_crosshair_standard": "Krzyżyk 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Krzyżyk Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Użyj opcji Punkt lasera (0, 0) podczas kadrowania bezpośrednio wiązką lub modułem IR 1064 nm.",
       "speed": "Prędkość",
       "offset": "Przesunięcie",
       "remove_entry": "Usuń wpis",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Oficjalne domyślne ustawienia GRBL dla LP5 w trybie zwykłym z wybieranym źródłem diodowym 450 nm i podczerwonym 1064 nm.",
             "advisory": "120 x 160 mm, początek z tyłu po lewej, S255, 460800 baud. Zunifikowany profil dwuźródłowy: każde zadanie wybiera tryb zwykły (M3030), a każda warstwa wybiera niebieski 450 nm (M3010) lub podczerwień 1064 nm (M3011) po M5. Ramkowanie używa widocznego źródła 450 nm. Noś okulary dla 450 nm i 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Dwuzródłowy profil USB na podstawie opublikowanych ustawień producenta. Testy fizyczne w toku.",
+            "advisory": "116 x 116 mm, początek z tyłu po lewej, S1000, 1000000 baud. Zunifikowany profil dwuzródłowy (Experimental): każde zadanie wysyła polecenia startowe producenta (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), a każda warstwa po M5 wybiera niebieski 455 nm (M18S1) lub podczerwień 1064 nm (M18S0). Kadrowanie domyślnie używa widzialnego źródła 455 nm. Wiązka podczerwona jest niewidoczna, a przełączanie nie zostało potwierdzone na urządzeniu: noś ochronę oczu dla 455 nm i 1064 nm. Zadania są wysyłane linia po linii, a oprogramowanie Lumos może zgłaszać Idle przed zakończeniem ruchu. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
           }
         },
         "report_active_profile": "Zapisz i aktywuj ten profil, aby udostępnić jego ustawienia wraz z wynikami.",

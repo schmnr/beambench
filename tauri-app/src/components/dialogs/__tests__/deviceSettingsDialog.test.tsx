@@ -3231,6 +3231,73 @@ describe('DeviceSettingsDialog', () => {
     expect(screen.queryByTestId('laser-offset-fields')).toBeNull();
   });
 
+  it('shows xTool D1 Pointer Alignment quick-preset chips only on D1 profiles and saves selected offsets', async () => {
+    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    const grbl = makeProfile({
+      id: 'prof-grbl',
+      name: 'Generic GRBL',
+      firmware_type: 'grbl',
+      enable_laser_offset: false,
+      laser_offset_x: 0,
+      laser_offset_y: 0,
+    });
+    useMachineStore.setState({
+      profiles: [grbl],
+      activeProfileId: grbl.id,
+      saveProfile,
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const { unmount } = render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="machine" />);
+    expect(screen.queryByTestId('xtool-d1-pointer-presets')).toBeNull();
+    unmount();
+
+    const d1 = makeProfile({
+      id: 'prof-d1',
+      name: 'xTool D1 Pro 20W (USB)',
+      firmware_type: 'xtool_d1',
+      preset_id: 'xtool_d1_pro_20w_usb',
+      enable_laser_offset: false,
+      laser_offset_x: 0,
+      laser_offset_y: 0,
+    });
+    useMachineStore.setState({
+      profiles: [d1],
+      activeProfileId: d1.id,
+      saveProfile,
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+
+    render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="machine" />);
+    expect(screen.getByTestId('xtool-d1-pointer-presets')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('xtool-d1-pointer-preset-crosshair_5w_10w_20w'));
+    expect((screen.getByLabelText('Pointer X Offset (mm)') as HTMLInputElement).value).toBe('-16');
+    expect((screen.getByLabelText('Pointer Y Offset (mm)') as HTMLInputElement).value).toBe('0');
+
+    fireEvent.click(screen.getByTestId('xtool-d1-pointer-preset-crosshair_pro_40w'));
+    expect((screen.getByLabelText('Pointer X Offset (mm)') as HTMLInputElement).value).toBe('0');
+    expect((screen.getByLabelText('Pointer Y Offset (mm)') as HTMLInputElement).value).toBe('-21');
+
+    fireEvent.click(screen.getByTestId('machine-save-btn'));
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
+    const saved40w = saveProfile.mock.calls[0][0] as MachineProfile;
+    expect(saved40w.enable_laser_offset).toBe(true);
+    expect(saved40w.laser_offset_x).toBeCloseTo(0, 6);
+    expect(saved40w.laser_offset_y).toBeCloseTo(-21, 6);
+
+    fireEvent.click(screen.getByTestId('xtool-d1-pointer-preset-laser_spot'));
+    expect(screen.queryByLabelText('Pointer X Offset (mm)')).toBeNull();
+    fireEvent.click(screen.getByTestId('machine-save-btn'));
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(2));
+    const savedSpot = saveProfile.mock.calls[1][0] as MachineProfile;
+    expect(savedSpot.enable_laser_offset).toBe(false);
+    expect(savedSpot.laser_offset_x).toBe(0);
+    expect(savedSpot.laser_offset_y).toBe(0);
+  });
+
   it('exposes ruida_table_axis in MachineTab and hides GRBL-only Output policy and fire button on Ruida', async () => {
     const profile = makeProfile({
       id: 'prof-ruida',

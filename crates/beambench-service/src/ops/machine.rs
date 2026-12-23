@@ -6963,6 +6963,9 @@ fn run_preflight_for_snapshot(
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     if let MachineSessionHandle::XToolD1(d1) = session {
         validate_d1_scope(&project_for_controller, &profile, d1)?;
+        let (width_mm, height_mm) = profile.workspace_dimensions_mm();
+        let plan_bounds = calculate_plan_bounds(&plan.segments);
+        validate_d1_plan_bounds(&plan_bounds, width_mm, height_mm, None)?;
     }
     // A stale or auto-detected profile must not send a depth stack down
     // another controller's ordinary image path.
@@ -10273,6 +10276,13 @@ fn start_frame_with_policy(
         }
         MachineSessionHandle::XToolD1(session) => {
             validate_d1_scope(&project, &profile, session)?;
+            let (width_mm, height_mm) = profile.workspace_dimensions_mm();
+            validate_d1_plan_bounds(
+                &bounds,
+                width_mm,
+                height_mm,
+                profile.active_laser_offset_mm(),
+            )?;
             clear_relative_frame_confirmation(ctx)?;
             PreparedFrame::XToolD1(
                 compile_d1_job(
@@ -12642,9 +12652,51 @@ fn validate_d1_scope(
             "xTool D1 requires a top-left workspace origin. Apply its USB or Wi-Fi preset and use a top-left project workspace.",
         ));
     }
-    if profile.rotary_enabled || profile.enable_laser_offset {
+    if profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
-            "xTool D1 currently supports flat work positioned at the laser spot. Disable rotary and laser pointer offset.",
+            "xTool D1 currently supports flat work only. Disable rotary mode.",
+        ));
+    }
+    if profile.enable_laser_offset
+        && (!profile.laser_offset_x.is_finite() || !profile.laser_offset_y.is_finite())
+    {
+        return Err(ServiceError::invalid_state(
+            "xTool D1 laser pointer offset must be finite.",
+        ));
+    }
+    Ok(())
+}
+
+/// Fail-closed D1 stock-workspace bounds check from the local `(0, 0)` head
+/// anchor. When `shifted_offset` is supplied (during laser-off crosshair
+/// framing), also verifies that the subsequent offset-shifted burn travel will
+/// stay inside the D1 bed.
+fn validate_d1_plan_bounds(
+    bounds: &beambench_common::geometry::Bounds,
+    width_mm: f64,
+    height_mm: f64,
+    shifted_offset: Option<(f64, f64)>,
+) -> ServiceResult<()> {
+    let fits = |min_x: f64, max_x: f64, min_y: f64, max_y: f64| {
+        [min_x, max_x, min_y, max_y].iter().all(|v| v.is_finite())
+            && max_x.max(0.0) - min_x.min(0.0) <= width_mm + 1e-6
+            && max_y.max(0.0) - min_y.min(0.0) <= height_mm + 1e-6
+    };
+    if !fits(bounds.min.x, bounds.max.x, bounds.min.y, bounds.max.y) {
+        return Err(ServiceError::invalid_state(
+            "xTool D1 output exceeds the stock workspace.",
+        ));
+    }
+    if let Some((ox, oy)) = shifted_offset
+        && !fits(
+            bounds.min.x + ox,
+            bounds.max.x + ox,
+            bounds.min.y + oy,
+            bounds.max.y + oy,
+        )
+    {
+        return Err(ServiceError::invalid_state(
+            "xTool D1 burn motion with the active laser pointer offset exceeds the stock workspace.",
         ));
     }
     Ok(())

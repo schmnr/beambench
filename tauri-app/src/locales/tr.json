@@ -1213,6 +1213,11 @@
       "laser_offset_x": "İşaretçi X Ofseti",
       "laser_offset_y": "İşaretçi Y Ofseti",
       "laser_offset_help": "Makine koordinatlarında işaretçiden ışına kayma (ışın konumu eksi işaretçi konumu).",
+      "pointer_alignment_label": "İşaretçi hizalama",
+      "pointer_alignment_laser_spot": "Lazer noktası (0, 0)",
+      "pointer_alignment_crosshair_standard": "Artı işaret 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Artı işaret Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Doğrudan ışınla veya 1064 nm IR modülüyle çerçeveleme yaparken Lazer noktası (0, 0) seçeneğini kullanın.",
       "speed": "Hız",
       "offset": "Ofset",
       "remove_entry": "Girişi kaldır",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Seçilebilir 450 nm diyot ve 1064 nm kızılötesi kaynaklı LP5 normal mod için resmi GRBL varsayılanları.",
             "advisory": "120 x 160 mm, sol arka başlangıç, S255, 460800 baud. Birleşik çift kaynaklı profil: her iş normal modu (M3030) seçer, ardından her katman M5 sonrasında 450 nm mavi (M3010) veya 1064 nm kızılötesi (M3011) seçer. Çerçeveleme görünür 450 nm kaynağı kullanır. 450 nm ve 1064 nm için gözlük takın."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı çift kaynaklı USB ön ayarı. Fiziksel test bekleniyor.",
+            "advisory": "116 x 116 mm, arka-sol başlangıç, S1000, 1000000 baud. Birleştirilmiş çift kaynaklı profil (Experimental): her iş üreticinin başlangıç komutlarını (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0) gönderir, ardından her katman M5 sonrasında 455 nm mavi (M18S1) veya 1064 nm kızılötesi (M18S0) seçer. Çerçeveleme varsayılan olarak görünür 455 nm mavi kaynağı kullanır. Kızılötesi ışın görünmezdir ve kaynak seçimi makinede doğrulanmamıştır: hem 455 nm hem 1064 nm için göz koruması takın. İşler satır satır gönderilir ve Lumos yazılımı hareket sürerken Idle bildirebilir. Sıfırlama ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
           }
         },
         "report_active_profile": "Ayarlarını sonuçlarınızla paylaşmak için bu profili kaydedip etkinleştirin.",

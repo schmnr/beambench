@@ -1047,6 +1047,18 @@ mod tests {
         assert!(!bsl_cal.enable_laser_offset);
         assert_eq!(bsl_cal.laser_offset_x_mm, 0.0);
         assert_eq!(bsl_cal.laser_offset_y_mm, 0.0);
+
+        let d1_crosshair = MachineProfile {
+            firmware_type: "xtool_d1".to_string(),
+            enable_laser_offset: true,
+            laser_offset_x: 0.0,
+            laser_offset_y: -21.0,
+            ..MachineProfile::default()
+        };
+        let d1_cal = build_planner_calibration(&d1_crosshair);
+        assert!(d1_cal.enable_laser_offset);
+        assert_eq!(d1_cal.laser_offset_x_mm, 0.0);
+        assert_eq!(d1_cal.laser_offset_y_mm, -21.0);
     }
 
     #[test]

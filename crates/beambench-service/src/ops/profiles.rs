@@ -272,6 +272,26 @@ fn builtin_preset_gcode_sources(preset_id: &str) -> Vec<GcodeLaserSource> {
                 power_scale_max: None,
             },
         ],
+        "wecreat_lumos" => vec![
+            GcodeLaserSource {
+                id: "diode_455nm".to_string(),
+                name: "455 nm Blue Diode".to_string(),
+                wavelength_nm: 455,
+                kind: GcodeSourceKind::Diode,
+                select_gcode: "M18S1".to_string(),
+                visible_for_framing: true,
+                power_scale_max: None,
+            },
+            GcodeLaserSource {
+                id: "ir_1064nm".to_string(),
+                name: "1064 nm Infrared".to_string(),
+                wavelength_nm: 1064,
+                kind: GcodeSourceKind::Infrared,
+                select_gcode: "M18S0".to_string(),
+                visible_for_framing: false,
+                power_scale_max: None,
+            },
+        ],
         _ => Vec::new(),
     }
 }
@@ -747,8 +767,27 @@ fn creality_falcon_t1c_preset(source: SelectableSource) -> StaticProfilePreset {
 
 /// Scope and sources: docs/machines/wecreat-lumos.md. The manufacturer's own
 /// start commands come first, then the laser selection.
+const WECREAT_LUMOS_COMMON_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-60\nM19S0";
 const WECREAT_LUMOS_BLUE_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-60\nM19S0\nM18S1";
 const WECREAT_LUMOS_INFRARED_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-60\nM19S0\nM18S0";
+
+/// Optional opt-in startup header for xTool S1 USB GRBL sessions whose firmware
+/// requires explicit job-mode initialization (`$L`, `M109 S1`, `M96 S0`,
+/// `M110 X1Y1Z1`, `M7 S1`).
+///
+/// Sourced from MIT-licensed `PiLight@1aed62f` (`crates/core/src/plugin.rs:194-196`).
+/// Kept strictly opt-in — all `xtool_s1_*` presets leave `job_header_gcode` empty
+/// and remain Experimental until physical owner captures confirm behavior on
+/// real xTool S1 hardware across firmware revisions.
+pub const XTOOL_S1_OPTIONAL_START_HEADER_GCODE: &str = "$L\nM109 S1\nM96 S0\nM110 X1Y1Z1\nM7 S1";
+
+/// Return the documented opt-in startup header for `xtool_s1_*` presets, or
+/// `None` for other preset IDs.
+pub fn xtool_s1_optional_start_header(preset_id: &str) -> Option<&'static str> {
+    preset_id
+        .starts_with("xtool_s1_")
+        .then_some(XTOOL_S1_OPTIONAL_START_HEADER_GCODE)
+}
 
 fn wecreat_lumos_preset(source: SelectableSource) -> StaticProfilePreset {
     StaticProfilePreset {
@@ -3271,6 +3310,13 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             advisory: "120 x 120 mm, front-left origin, S1000, 115200 baud. Every job first sends M500 D11 to select the 1030 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1030 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
             job_header_gcode: FALCON_T1C_INFRARED_HEADER,
         }),
+        // Unified dual-source preset (Experimental; keeps legacy single-source presets untouched).
+        wecreat_lumos_preset(SelectableSource {
+            id: "wecreat_lumos",
+            name: "WeCreat Lumos (455 nm Blue + 1064 nm IR)",
+            advisory: "116 x 116 mm, rear-left origin, S1000, 1000000 baud. Unified dual-source profile (Experimental): every job sends the manufacturer's start commands (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), then each layer selects 455 nm blue (M18S1) or 1064 nm infrared (M18S0) after M5. Framing uses the visible 455 nm blue source by default. The infrared beam is invisible and laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Jobs are sent one line at a time, and Lumos firmware may report Idle while motion is still finishing. Homing and automatic air assist are off. Accessories need separate setup.",
+            job_header_gcode: WECREAT_LUMOS_COMMON_HEADER,
+        }),
         wecreat_lumos_preset(SelectableSource {
             id: "wecreat_lumos_455nm",
             name: "WeCreat Lumos - 455 nm",
@@ -3502,7 +3548,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
+                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot or enable Laser Pointer Offset for the red crosshair (-16 mm X for 5W/10W/20W, -21 mm Y for Pro 40W). Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Rotary and extension frames are not supported.",
             ),
             firmware_type: "xtool_d1",
             default_baud_rate: 230400,
@@ -3531,7 +3577,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
+                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot or enable Laser Pointer Offset for the red crosshair (-16 mm X for 5W/10W/20W, -21 mm Y for Pro 40W). Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Rotary and extension frames are not supported.",
             ),
             firmware_type: "xtool_d1",
             default_baud_rate: 230400,
@@ -3560,7 +3606,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
+                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot or enable Laser Pointer Offset for the red crosshair (-16 mm X for 5W/10W/20W, -21 mm Y for Pro 40W). Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Rotary and extension frames are not supported.",
             ),
             firmware_type: "xtool_d1",
             default_baud_rate: 230400,
@@ -3589,7 +3635,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
+                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot or enable Laser Pointer Offset for the red crosshair (-16 mm X for 5W/10W/20W, -21 mm Y for Pro 40W). Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Rotary and extension frames are not supported.",
             ),
             firmware_type: "xtool_d1",
             default_baud_rate: 230400,
@@ -3612,13 +3658,42 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
         StaticProfilePreset {
+            id: "xtool_d1_pro_ir_wifi",
+            version: 1,
+            name: "xTool D1 Pro 1064nm IR (Wi-Fi)",
+            description: "Native Wi-Fi profile for the stock xTool D1 Pro 1064 nm infrared module (430 × 400 mm). Physical validation pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. The 1064 nm infrared beam is invisible — wear eye protection rated for 1064 nm. Use Current Position with Laser Spot (0, 0); pointer and scanning offsets stay disabled and Constant Power (M3) is enabled by default. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Rotary and extension frames are not supported.",
+            ),
+            firmware_type: "xtool_d1",
+            default_baud_rate: 230400,
+            bed_width_mm: 430.0,
+            bed_height_mm: 400.0,
+            max_speed_mm_min: 6000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: true,
+            emit_s_every_g1: true,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        StaticProfilePreset {
             id: "xtool_d1_5w_10w_usb",
             version: 1,
             name: "xTool D1 5W / 10W (USB)",
             description: "Native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
+                "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot or enable Laser Pointer Offset for the red crosshair (-16 mm X for 5W/10W/20W, -21 mm Y for Pro 40W). Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Rotary and extension frames are not supported.",
             ),
             firmware_type: "xtool_d1",
             default_baud_rate: 230400,
@@ -3647,7 +3722,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
+                "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot or enable Laser Pointer Offset for the red crosshair (-16 mm X for 5W/10W/20W, -21 mm Y for Pro 40W). Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Rotary and extension frames are not supported.",
             ),
             firmware_type: "xtool_d1",
             default_baud_rate: 230400,
@@ -3676,7 +3751,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
+                "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot or enable Laser Pointer Offset for the red crosshair (-16 mm X for 5W/10W/20W, -21 mm Y for Pro 40W). Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Rotary and extension frames are not supported.",
             ),
             firmware_type: "xtool_d1",
             default_baud_rate: 230400,
@@ -3705,7 +3780,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
+                "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot or enable Laser Pointer Offset for the red crosshair (-16 mm X for 5W/10W/20W, -21 mm Y for Pro 40W). Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Rotary and extension frames are not supported.",
             ),
             firmware_type: "xtool_d1",
             default_baud_rate: 230400,
@@ -3727,10 +3802,40 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
+        StaticProfilePreset {
+            id: "xtool_d1_pro_ir_usb",
+            version: 1,
+            name: "xTool D1 Pro 1064nm IR (USB)",
+            description: "Native USB profile for the stock xTool D1 Pro 1064 nm infrared module (430 × 400 mm). Physical validation pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Select xTool D1 / D1 Pro under Serial at 230400 baud. The 1064 nm infrared beam is invisible — wear eye protection rated for 1064 nm. Use Current Position with Laser Spot (0, 0); pointer and scanning offsets stay disabled and Constant Power (M3) is enabled by default. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Rotary and extension frames are not supported.",
+            ),
+            firmware_type: "xtool_d1",
+            default_baud_rate: 230400,
+            bed_width_mm: 430.0,
+            bed_height_mm: 400.0,
+            max_speed_mm_min: 6000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: true,
+            emit_s_every_g1: true,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
         // Scope and sources: docs/machines/xtool-s1.md. Experimental GRBL USB
-        // presets for the stock xTool S1 blue-diode modules (10W / 20W / 40W).
-        // Uses synchronous one-line-at-a-time streaming. Max speed reflects the
-        // manufacturer's 600 mm/s (36000 mm/min) rating as an upper limit only.
+        // presets for the stock xTool S1 blue-diode (10W / 20W / 40W) and 2W
+        // 1064 nm IR modules. Uses synchronous one-line-at-a-time streaming.
+        // Max speed reflects the manufacturer's 600 mm/s (36000 mm/min) rating
+        // as an upper limit only.
         StaticProfilePreset {
             id: "xtool_s1_10w",
             version: 1,
@@ -3738,7 +3843,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Experimental GRBL USB profile for the stock xTool S1 10W blue-diode module (498 × 319 mm). Physical testing pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary, conveyor and the 1064 nm IR module are not configured.",
+                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. If your firmware requires explicit job-mode startup commands, you can optionally test the documented S1 startup header ($L, M109 S1, M96 S0, M110 X1Y1Z1, M7 S1) in Custom G-code Header — left blank by default until confirmed on physical hardware. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
             ),
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -3767,7 +3872,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Experimental GRBL USB profile for the stock xTool S1 20W blue-diode module (498 × 319 mm). Physical testing pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary, conveyor and the 1064 nm IR module are not configured.",
+                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. If your firmware requires explicit job-mode startup commands, you can optionally test the documented S1 startup header ($L, M109 S1, M96 S0, M110 X1Y1Z1, M7 S1) in Custom G-code Header — left blank by default until confirmed on physical hardware. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
             ),
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -3796,7 +3901,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Experimental GRBL USB profile for the stock xTool S1 40W blue-diode module (498 × 319 mm). Physical testing pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary, conveyor and the 1064 nm IR module are not configured.",
+                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. If your firmware requires explicit job-mode startup commands, you can optionally test the documented S1 startup header ($L, M109 S1, M96 S0, M110 X1Y1Z1, M7 S1) in Custom G-code Header — left blank by default until confirmed on physical hardware. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
             ),
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -3808,6 +3913,35 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             homing_enabled: false,
             origin: WorkspaceOrigin::TopLeft,
             use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Synchronous,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        StaticProfilePreset {
+            id: "xtool_s1_2w_ir",
+            version: 1,
+            name: "xTool S1 (2W 1064nm IR, USB)",
+            description: "Experimental GRBL USB profile for the xTool S1 2W 1064 nm infrared module (470 × 305 mm). Physical testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. The 1064 nm infrared beam is invisible — wear eye protection rated for 1064 nm. 470 × 305 mm, rear-left origin, S1000, USB 115200 baud, Constant Power (M3). Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. If your firmware requires explicit job-mode startup commands, you can optionally test the documented S1 startup header ($L, M109 S1, M96 S0, M110 X1Y1Z1, M7 S1) in Custom G-code Header — left blank by default until confirmed on physical hardware. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
+            ),
+            firmware_type: "grbl",
+            default_baud_rate: 115_200,
+            bed_width_mm: 470.0,
+            bed_height_mm: 305.0,
+            max_speed_mm_min: 36_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: true,
             emit_s_every_g1: false,
             use_g0_for_overscan: false,
             air_assist_on_gcode: "",
@@ -8989,20 +9123,35 @@ mod tests {
 
     #[test]
     fn d1_presets_preview_and_clear_inherited_accessories_and_offsets() {
-        for (id, width, height) in [
-            ("xtool_d1_5w_10w_wifi", 432.0, 406.0),
-            ("xtool_d1_pro_5w_10w_wifi", 430.0, 400.0),
-            ("xtool_d1_pro_20w_wifi", 430.0, 390.0),
-            ("xtool_d1_pro_40w_wifi", 430.0, 348.0),
-            ("xtool_d1_5w_10w_usb", 432.0, 406.0),
-            ("xtool_d1_pro_5w_10w_usb", 430.0, 400.0),
-            ("xtool_d1_pro_20w_usb", 430.0, 390.0),
-            ("xtool_d1_pro_40w_usb", 430.0, 348.0),
+        for (id, width, height, expect_constant_power) in [
+            ("xtool_d1_5w_10w_wifi", 432.0, 406.0, false),
+            ("xtool_d1_pro_5w_10w_wifi", 430.0, 400.0, false),
+            ("xtool_d1_pro_20w_wifi", 430.0, 390.0, false),
+            ("xtool_d1_pro_40w_wifi", 430.0, 348.0, false),
+            ("xtool_d1_pro_ir_wifi", 430.0, 400.0, true),
+            ("xtool_d1_5w_10w_usb", 432.0, 406.0, false),
+            ("xtool_d1_pro_5w_10w_usb", 430.0, 400.0, false),
+            ("xtool_d1_pro_20w_usb", 430.0, 390.0, false),
+            ("xtool_d1_pro_40w_usb", 430.0, 348.0, false),
+            ("xtool_d1_pro_ir_usb", 430.0, 400.0, true),
         ] {
             let preset = find_preset(id).unwrap();
             assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (width, height));
             assert_eq!(preset.firmware_type, "xtool_d1");
             assert_eq!(preset.s_value_max, 1000);
+            assert_eq!(preset.use_constant_power, expect_constant_power, "{id}");
+            let advisory = preset.advisory_text.as_deref().unwrap();
+            assert!(
+                advisory.contains("Rotary and extension frames are not supported"),
+                "{id}: {advisory}"
+            );
+            if expect_constant_power {
+                assert!(advisory.contains("1064 nm"), "{id}: {advisory}");
+                assert!(advisory.contains("Constant Power (M3)"), "{id}: {advisory}");
+            } else {
+                assert!(advisory.contains("-16 mm X"), "{id}: {advisory}");
+                assert!(advisory.contains("-21 mm Y"), "{id}: {advisory}");
+            }
             let mut profile = MachineProfile {
                 enable_laser_offset: true,
                 enable_scanning_offset: true,
@@ -9034,9 +9183,74 @@ mod tests {
                     && !profile.supports_z_moves
                     && !profile.home_on_connect
             );
+            assert_eq!(profile.use_constant_power, expect_constant_power, "{id}");
             assert_eq!(profile.origin, WorkspaceOrigin::TopLeft);
             assert!(profile.air_assist_on_gcode.is_empty() && profile.job_header_gcode.is_empty());
         }
+    }
+
+    #[test]
+    fn xtool_s1_2w_ir_preset_and_optional_header_helper_stay_experimental() {
+        let preset = find_preset("xtool_s1_2w_ir").unwrap();
+        assert_eq!(preset.name, "xTool S1 (2W 1064nm IR, USB)");
+        assert!(preset.description.starts_with("Experimental"));
+        assert!(preset.description.contains("Physical testing pending"));
+        assert_eq!(preset.firmware_type, "grbl");
+        assert_eq!(preset.default_baud_rate, 115_200);
+        assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (470.0, 305.0));
+        assert_eq!(preset.origin, WorkspaceOrigin::TopLeft);
+        assert_eq!(
+            preset.preferred_default_origin,
+            Some(WorkspaceOrigin::TopLeft)
+        );
+        assert_eq!(preset.s_value_max, 1000);
+        assert_eq!(preset.transfer_mode, TransferMode::Synchronous);
+        assert!(!preset.homing_enabled);
+        assert!(preset.use_constant_power);
+        assert!(preset.job_header_gcode.is_empty());
+        assert!(preset.job_footer_gcode.is_empty());
+
+        let advisory = preset.advisory_text.as_deref().unwrap();
+        assert!(advisory.contains("1064 nm"), "{advisory}");
+        assert!(advisory.contains("470 × 305 mm"), "{advisory}");
+        assert!(advisory.contains("$L"), "{advisory}");
+        assert!(advisory.contains("M110 X1Y1Z1"), "{advisory}");
+
+        let (profile, project, gcode) =
+            rectangle_job_for_preset("xtool_s1_2w_ir", WorkspaceOrigin::TopLeft);
+        assert_eq!(profile.transfer_mode, TransferMode::Synchronous);
+        assert!(profile.use_constant_power);
+        assert_eq!(
+            (
+                project.workspace.bed_width_mm,
+                project.workspace.bed_height_mm
+            ),
+            (470.0, 305.0)
+        );
+        assert_eq!(&gcode[..3], ["G90", "G21", "M5"]);
+        assert!(
+            gcode.iter().any(|line| line.starts_with("M3 S")),
+            "expected constant power M3 in S1 2W IR G-code: {gcode:?}"
+        );
+        assert!(gcode.iter().any(|line| line.starts_with("G1")));
+        assert_eq!(gcode.last().map(String::as_str), Some("M5"));
+
+        for id in [
+            "xtool_s1_10w",
+            "xtool_s1_20w",
+            "xtool_s1_40w",
+            "xtool_s1_2w_ir",
+        ] {
+            let header = xtool_s1_optional_start_header(id).unwrap();
+            assert_eq!(header, XTOOL_S1_OPTIONAL_START_HEADER_GCODE);
+            for expected_cmd in ["$L", "M109 S1", "M96 S0", "M110 X1Y1Z1", "M7 S1"] {
+                assert!(
+                    header.lines().any(|line| line == expected_cmd),
+                    "missing {expected_cmd} in {header}"
+                );
+            }
+        }
+        assert_eq!(xtool_s1_optional_start_header("xtool_d1_pro_20w_usb"), None);
     }
 
     #[test]
@@ -11143,6 +11357,8 @@ mod tests {
             "laserpecker_lp4_1064nm",
             "laserpecker_lp5_450nm",
             "laserpecker_lp5_1064nm",
+            "wecreat_lumos_455nm",
+            "wecreat_lumos_1064nm",
         ] {
             let legacy = catalog
                 .iter()
@@ -11155,16 +11371,39 @@ mod tests {
         }
 
         let ctx = ServiceContext::new();
-        for (preset_id, expected_prefix, blue_cmd, ir_id, ir_cmd) in [
+        for (preset_id, expected_prefix, blue_id, blue_cmd, ir_id, ir_cmd) in [
             (
                 "creality_falcon_t1c",
                 "",
+                "diode_450nm",
                 "M500 D12",
                 "ir_1030nm",
                 "M500 D11",
             ),
-            ("laserpecker_lp4", "M3030", "M3010", "ir_1064nm", "M3011"),
-            ("laserpecker_lp5", "M3030", "M3010", "ir_1064nm", "M3011"),
+            (
+                "laserpecker_lp4",
+                "M3030",
+                "diode_450nm",
+                "M3010",
+                "ir_1064nm",
+                "M3011",
+            ),
+            (
+                "laserpecker_lp5",
+                "M3030",
+                "diode_450nm",
+                "M3010",
+                "ir_1064nm",
+                "M3011",
+            ),
+            (
+                "wecreat_lumos",
+                WECREAT_LUMOS_COMMON_HEADER,
+                "diode_455nm",
+                "M18S1",
+                "ir_1064nm",
+                "M18S0",
+            ),
         ] {
             let created = save_profile(&ctx, sample_input()).unwrap();
             let applied = apply_profile_preset(&ctx, created.id, preset_id).unwrap();
@@ -11178,12 +11417,12 @@ mod tests {
             project.workspace.origin = profile.origin;
 
             let mut blue_layer = Layer::new("Blue", OperationType::Line);
-            blue_layer.primary_entry_mut().gcode_source_id = Some("diode_450nm".to_string());
-            let blue_id = blue_layer.id;
+            blue_layer.primary_entry_mut().gcode_source_id = Some(blue_id.to_string());
+            let blue_layer_id = blue_layer.id;
             project.layers.push(blue_layer);
             project.add_object(ProjectObject::new(
                 "blue-rect",
-                blue_id,
+                blue_layer_id,
                 Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
                 ObjectData::Shape {
                     kind: ShapeKind::Rectangle,
@@ -11220,11 +11459,84 @@ mod tests {
             assert_eq!(gcode[blue_pos - 1], "M5", "{preset_id}: {gcode:?}");
             assert_eq!(gcode[ir_pos - 1], "M5", "{preset_id}: {gcode:?}");
             assert!(blue_pos < ir_pos, "{preset_id}: {gcode:?}");
-            if !expected_prefix.is_empty() {
-                let prefix_pos = gcode.iter().position(|l| l == expected_prefix).unwrap();
-                assert!(prefix_pos < blue_pos, "{preset_id}: {gcode:?}");
+            for prefix_line in expected_prefix.lines().filter(|l| !l.trim().is_empty()) {
+                let prefix_pos = gcode.iter().position(|l| l == prefix_line).unwrap();
+                assert!(
+                    prefix_pos < blue_pos,
+                    "{preset_id}: expected {prefix_line} before {blue_cmd} in {gcode:?}"
+                );
             }
         }
+    }
+
+    #[test]
+    fn unified_wecreat_lumos_remains_experimental_and_frames_ir_with_visible_455nm() {
+        use beambench_common::geometry::{Bounds, Point2D};
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::build_frame_plan;
+
+        let preset = find_preset("wecreat_lumos").unwrap();
+        assert_eq!(preset.name, "WeCreat Lumos (455 nm Blue + 1064 nm IR)");
+        assert!(preset.description.starts_with("Experimental"));
+        assert_eq!(preset.transfer_mode, TransferMode::Synchronous);
+        assert_eq!(preset.default_baud_rate, 1_000_000);
+        assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (116.0, 116.0));
+        assert_eq!(preset.origin, WorkspaceOrigin::TopLeft);
+        assert_eq!(preset.gcode_sources.len(), 2);
+        assert_eq!(preset.gcode_sources[0].id, "diode_455nm");
+        assert!(preset.gcode_sources[0].visible_for_framing);
+        assert_eq!(preset.gcode_sources[1].id, "ir_1064nm");
+        assert!(!preset.gcode_sources[1].visible_for_framing);
+
+        let ctx = ServiceContext::new();
+        let created = save_profile(&ctx, sample_input()).unwrap();
+        let profile = apply_profile_preset(&ctx, created.id, "wecreat_lumos")
+            .unwrap()
+            .profile;
+
+        let mut project = beambench_core::Project::new("Lumos IR Only");
+        project.workspace.bed_width_mm = profile.bed_width_mm;
+        project.workspace.bed_height_mm = profile.bed_height_mm;
+        project.workspace.origin = profile.origin;
+        let mut ir_layer = Layer::new("IR Only", OperationType::Line);
+        ir_layer.primary_entry_mut().gcode_source_id = Some("ir_1064nm".to_string());
+        let ir_layer_id = ir_layer.id;
+        project.layers.push(ir_layer);
+        project.add_object(ProjectObject::new(
+            "ir-rect",
+            ir_layer_id,
+            Bounds::new(Point2D::new(20.0, 20.0), Point2D::new(40.0, 40.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 20.0,
+                height: 20.0,
+                corner_radius: 0.0,
+            },
+        ));
+
+        let frame_plan = build_frame_plan(
+            &Bounds::new(Point2D::new(20.0, 20.0), Point2D::new(40.0, 40.0)),
+            1.0,
+            1200.0,
+        );
+        let mut frame_config =
+            super::super::output::build_gcode_config(&project.optimization, &profile);
+        super::super::output::apply_frame_gcode_source(&mut frame_config, &profile, &project, true);
+        assert_eq!(
+            frame_config.frame_gcode_source_id.as_deref(),
+            Some("diode_455nm")
+        );
+        let frame_gcode = generate_gcode(&frame_plan, &frame_config).unwrap();
+        assert!(
+            frame_gcode.iter().any(|l| l == "M18S1"),
+            "expected visible 455 nm M18S1 for framing IR layer: {frame_gcode:?}"
+        );
+        assert!(
+            frame_gcode.iter().all(|l| l != "M18S0"),
+            "framing must not fire invisible 1064 nm M18S0: {frame_gcode:?}"
+        );
     }
 }
 

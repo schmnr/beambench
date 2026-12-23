@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Osoittimen X-siirtymä",
       "laser_offset_y": "Osoittimen Y-siirtymä",
       "laser_offset_help": "Siirtymä osoittimesta säteeseen konekoordinaateissa (säteen sijainti miinus osoittimen sijainti).",
+      "pointer_alignment_label": "Osoittimen kohdistus",
+      "pointer_alignment_laser_spot": "Laserpiste (0, 0)",
+      "pointer_alignment_crosshair_standard": "Ristikko 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Ristikko Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Käytä Laserpistettä (0, 0), kun kehystät suoraan säteellä tai 1064 nm IR-moduulilla.",
       "speed": "Nopeus",
       "offset": "Poikkeama",
       "remove_entry": "Poista merkintä",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Viralliset GRBL-oletusasetukset LP5:n normaalitilaan valittavalla 450 nm diodi- ja 1064 nm infrapunalähteellä.",
             "advisory": "120 x 160 mm, takavasen origo, S255, 460800 baud. Yhdistetty kaksoislähdeprofiili: jokainen työ valitsee normaalitilan (M3030), minkä jälkeen kukin taso valitsee 450 nm sinisen (M3010) tai 1064 nm infrapunan (M3011) M5:n jälkeen. Kehystys käyttää näkyvää 450 nm lähdettä. Käytä suojalaseja 450 nm ja 1064 nm aallonpituuksille."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Kaksoislähteen USB-esiasetus valmistajan julkaisemien asetusten perusteella. Fyysinen testaus kesken.",
+            "advisory": "116 x 116 mm, takavasen origo, S1000, 1000000 baud. Yhdistetty kaksoislähdeprofiili (Experimental): jokainen työ lähettää valmistajan aloituskomennot (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), minkä jälkeen jokainen taso valitsee 455 nm sinisen (M18S1) tai 1064 nm infrapunan (M18S0) M5-komennon jälkeen. Kehystys käyttää oletuksena näkyvää 455 nm sinistä lähdettä. Infrapunasäde on näkymätön eikä lähteen valintaa ole vahvistettu laitteella: käytä suojalaseja 455 nm ja 1064 nm aallonpituuksille. Työt lähetetään rivi kerrallaan, ja Lumos-laiteohjelmisto voi ilmoittaa Idle-tilan liikkeen ollessa vielä kesken. Kotiajo ja automaattinen ilmapuhallus ovat pois päältä. Lisävarusteet vaativat erillisen määrityksen."
           }
         },
         "report_active_profile": "Tallenna ja aktivoi tämä profiili, jotta voit jakaa sen asetukset tulosten mukana.",

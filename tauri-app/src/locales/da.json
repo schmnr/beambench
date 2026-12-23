@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Pegerforskydning X",
       "laser_offset_y": "Pegerforskydning Y",
       "laser_offset_help": "Forskydning fra peger til stråle i maskinkoordinater (stråleposition minus pegerposition).",
+      "pointer_alignment_label": "Justering af markør",
+      "pointer_alignment_laser_spot": "Laserpunkt (0, 0)",
+      "pointer_alignment_crosshair_standard": "Trådkors 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Trådkors Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Brug Laserpunkt (0, 0), når du indrammer direkte med strålen eller med 1064 nm IR-modulet.",
       "speed": "Hastighed",
       "offset": "Forskydning",
       "remove_entry": "Fjern indtastning",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Officielle GRBL-standarder for LP5 i normal tilstand med valgfri 450 nm diode- og 1064 nm infrarød kilde.",
             "advisory": "120 x 160 mm, bageste venstre origo, S255, 460800 baud. Samlet profil med dobbelt kilde: hvert job vælger normal tilstand (M3030), hvorefter hvert lag vælger 450 nm blå (M3010) eller 1064 nm infrarød (M3011) efter M5. Indramning bruger som standard den synlige 450 nm kilde. Brug beskyttelsesbriller til både 450 nm og 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. USB-forudindstilling med dobbelt kilde baseret på producentens offentliggjorte indstillinger. Fysisk test afventer.",
+            "advisory": "116 x 116 mm, bageste venstre nulpunkt, S1000, 1000000 baud. Samlet profil med dobbelt kilde (Experimental): hvert job sender producentens startkommandoer (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), hvorefter hvert lag vælger 455 nm blå (M18S1) eller 1064 nm infrarød (M18S0) efter M5. Indramning bruger som standard den synlige 455 nm blå kilde. Den infrarøde stråle er usynlig, og kildevalget er ikke bekræftet på en maskine: brug øjenværn til både 455 nm og 1064 nm. Job sendes én linje ad gangen, og Lumos-firmware kan rapportere Idle, mens bevægelsen stadig afsluttes. Homing og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
           }
         },
         "report_active_profile": "Gem og aktivér denne profil for at dele dens indstillinger med resultaterne.",

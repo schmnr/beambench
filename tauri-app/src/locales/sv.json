@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Pekförskjutning X",
       "laser_offset_y": "Pekförskjutning Y",
       "laser_offset_help": "Förskjutning från pekare till stråle i maskinkoordinater (strålposition minus pekarposition).",
+      "pointer_alignment_label": "Pekarinriktning",
+      "pointer_alignment_laser_spot": "Laserpunkt (0, 0)",
+      "pointer_alignment_crosshair_standard": "Hårkors 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Hårkors Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Använd Laserpunkt (0, 0) vid inramning direkt med strålen eller med 1064 nm IR-modulen.",
       "speed": "Hastighet",
       "offset": "Förskjutning",
       "remove_entry": "Ta bort posten",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Officiella GRBL-standardvärden för LP5 i normalt läge med valbar 450 nm diod- och 1064 nm infraröd källa.",
             "advisory": "120 x 160 mm, bakre vänstra origo, S255, 460800 baud. Enhetlig profil med dubbla källor: varje jobb väljer normalt läge (M3030), sedan väljer varje lager 450 nm blå (M3010) eller 1064 nm infraröd (M3011) efter M5. Inramning använder den synliga 450 nm källan. Använd skyddsglasögon för 450 nm och 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. USB-förinställning med dubbla källor baserad på tillverkarens publicerade inställningar. Fysiskt test återstår.",
+            "advisory": "116 x 116 mm, bakre vänstra origo, S1000, 1000000 baud. Samlad profil med dubbla källor (Experimental): varje jobb skickar tillverkarens startkommandon (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), därefter väljer varje lager 455 nm blå (M18S1) eller 1064 nm infraröd (M18S0) efter M5. Inramning använder som standard den synliga 455 nm blå källan. Den infraröda strålen är osynlig och källvalet har inte bekräftats på maskin: använd ögonskydd för både 455 nm och 1064 nm. Jobb skickas en rad i taget och Lumos-firmware kan rapportera Idle medan rörelsen pågår. Homing och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
           }
         },
         "report_active_profile": "Spara och aktivera profilen för att dela dess inställningar med resultaten.",

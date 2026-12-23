@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Posun ukazovátka X",
       "laser_offset_y": "Posun ukazovátka Y",
       "laser_offset_help": "Posun od ukazovátka k paprsku ve strojních souřadnicích (poloha paprsku minus poloha ukazovátka).",
+      "pointer_alignment_label": "Zarovnání ukazovátka",
+      "pointer_alignment_laser_spot": "Laserový bod (0, 0)",
+      "pointer_alignment_crosshair_standard": "Kříž 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Kříž Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Použijte Laserový bod (0, 0) při rámování přímo paprskem nebo s 1064 nm IR modulem.",
       "speed": "Rychlost",
       "offset": "Odsazení",
       "remove_entry": "Odebrat záznam",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Výchozí GRBL profil pro LP5 v běžném režimu s volitelným 450 nm diodovým a 1064 nm infračerveným zdrojem.",
             "advisory": "120 x 160 mm, počátek vzadu vlevo, S255, 460800 baud. Sjednocený dvouzdrojový profil: každá úloha zvolí běžný režim (M3030) a každá vrstva poté zvolí 450 nm modrý (M3010) nebo 1064 nm infračervený (M3011) zdroj po M5. Rámování ve výchozím nastavení používá viditelný 450 nm zdroj. Používejte ochranné brýle pro 450 nm i 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. USB dvouzrojová předvolba podle zveřejněných nastavení výrobce. Fyzické testování probíhá.",
+            "advisory": "116 x 116 mm, zadní levý počátek, S1000, 1000000 baud. Sjednocený dvouzrojový profil (Experimental): každá úloha odešle spouštěcí příkazy výrobce (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0) a každá vrstva poté po M5 zvolí 455 nm modrý (M18S1) nebo 1064 nm infračervený (M18S0) zdroj. Rámování ve výchozím nastavení používá viditelný 455 nm modrý zdroj. Infračervený paprsek je neviditelný a přepínání nebylo na stroji potvrzeno: noste ochranu očí pro 455 nm i 1064 nm. Úlohy se odesílají po jednom řádku a firmware Lumos může hlásit Idle, i když pohyb ještě dobíhá. Homing a automatický ofuk jsou vypnuty. Příslušenství vyžaduje samostatné nastavení."
           }
         },
         "report_active_profile": "Uložte a aktivujte tento profil, chcete-li sdílet jeho nastavení s výsledky.",

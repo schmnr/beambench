@@ -14,12 +14,33 @@
 | xTool S1 (10W, USB) | `xtool_s1_10w` | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
 | xTool S1 (20W, USB) | `xtool_s1_20w` | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
 | xTool S1 (40W, USB) | `xtool_s1_40w` | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
+| xTool S1 (2W 1064nm IR, USB) | `xtool_s1_2w_ir` | 470 × 305 mm | 115200 | S1000 (M3) | Synchronous (one line at a time) |
 
-All three presets use the existing GRBL serial adapter (`grbl`), rear-left
-(`TopLeft`) origin, `S1000` dynamic power (`M4`), no automatic homing, no
-air-assist commands, and empty job header/footer. The profile speed limit is
-the manufacturer's published maximum working speed, 36000 mm/min (600 mm/s);
-it is an upper limit only, not a material recommendation.
+All four presets use the existing GRBL serial adapter (`grbl`), rear-left
+(`TopLeft`) origin, `S1000` (dynamic `M4` on blue-diode presets, constant `M3`
+on the 2W 1064 nm IR preset), no automatic homing, no air-assist commands, and
+empty job header/footer by default. The profile speed limit is the
+manufacturer's published maximum working speed, 36000 mm/min (600 mm/s); it is
+an upper limit only, not a material recommendation.
+
+### Optional opt-in startup header
+
+If a specific S1 firmware revision requires explicit job-mode startup commands
+over USB, you can optionally test the documented startup header (sourced from
+MIT-licensed `PiLight@1aed62f`, `crates/core/src/plugin.rs:194-196`) in
+**Custom G-code Header**:
+
+```gcode
+$L
+M109 S1
+M96 S0
+M110 X1Y1Z1
+M7 S1
+```
+
+All `xtool_s1_*` presets leave **Custom G-code Header** blank by default and
+remain **Experimental** until physical owner captures confirm startup and
+status behavior on real S1 hardware.
 
 ## Setup and transfer-mode rationale
 

@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Offset X puntatore",
       "laser_offset_y": "Offset Y puntatore",
       "laser_offset_help": "Spostamento dal puntatore al raggio in coordinate macchina (posizione raggio meno posizione puntatore).",
+      "pointer_alignment_label": "Allineamento puntatore",
+      "pointer_alignment_laser_spot": "Punto laser (0, 0)",
+      "pointer_alignment_crosshair_standard": "Mirino 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Mirino Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Usa Punto laser (0, 0) per l'inquadratura diretta con il fascio o con il modulo IR 1064 nm.",
       "speed": "Velocità",
       "offset": "Scostamento",
       "remove_entry": "Rimuovi la voce",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Impostazioni GRBL ufficiali per LP5 in modalità normale con diodo 450 nm e infrarosso 1064 nm selezionabili.",
             "advisory": "120 x 160 mm, origine posteriore sinistra, S255, 460800 baud. Profilo unificato a doppia sorgente: ogni lavoro seleziona la modalità normale (M3030), poi ogni livello seleziona blu 450 nm (M3010) o infrarosso 1064 nm (M3011) dopo M5. L'inquadratura usa la sorgente visibile 450 nm. Indossa occhiali per 450 nm e 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Preset USB a doppia sorgente basato sulle impostazioni pubblicate dal produttore. Test fisici in sospeso.",
+            "advisory": "116 x 116 mm, origine posteriore sinistra, S1000, 1000000 baud. Profilo unificato a doppia sorgente (Experimental): ogni lavoro invia i comandi di avvio del produttore (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), quindi ogni livello seleziona blu 455 nm (M18S1) o infrarosso 1064 nm (M18S0) dopo M5. L'inquadratura usa di default la sorgente blu visibile 455 nm. Il fascio infrarosso è invisibile e la selezione non è stata confermata su una macchina: indossa protezioni oculari per 455 nm e 1064 nm. I lavori sono inviati una riga alla volta e il firmware Lumos può segnalare Idle mentre il movimento è ancora in corso. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
           }
         },
         "report_active_profile": "Salva e attiva questo profilo per condividere le impostazioni con i risultati.",

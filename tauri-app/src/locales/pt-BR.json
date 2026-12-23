@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Deslocamento X do ponteiro",
       "laser_offset_y": "Deslocamento Y do ponteiro",
       "laser_offset_help": "Deslocamento do ponteiro ao feixe em coordenadas da máquina (posição do feixe menos posição do ponteiro).",
+      "pointer_alignment_label": "Alinhamento do ponteiro",
+      "pointer_alignment_laser_spot": "Ponto laser (0, 0)",
+      "pointer_alignment_crosshair_standard": "Mira 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Mira Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Use Ponto laser (0, 0) ao enquadrar diretamente com o feixe ou com o módulo IR de 1064 nm.",
       "speed": "Velocidade",
       "offset": "Deslocamento",
       "remove_entry": "Remover entrada",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Padrões GRBL oficiais para o LP5 no modo normal com diodo de 450 nm e infravermelho de 1064 nm selecionáveis.",
             "advisory": "120 x 160 mm, origem traseira esquerda, S255, 460800 baud. Perfil unificado de fonte dupla: cada trabalho seleciona o modo normal (M3030) e cada camada seleciona azul 450 nm (M3010) ou infravermelho 1064 nm (M3011) após M5. O enquadramento usa a fonte visível de 450 nm. Use óculos para 450 nm e 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. Predefinição USB de fonte dupla baseada nas configurações publicadas pelo fabricante. Testes físicos pendentes.",
+            "advisory": "116 x 116 mm, origem traseira esquerda, S1000, 1000000 baud. Perfil unificado de fonte dupla (Experimental): cada trabalho envia os comandos iniciais do fabricante (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0) e cada camada seleciona azul 455 nm (M18S1) ou infravermelho 1064 nm (M18S0) após M5. O enquadramento usa por padrão a fonte azul visível de 455 nm. O feixe infravermelho é invisível e a seleção não foi confirmada em máquina: use proteção ocular para 455 nm e 1064 nm. Os trabalhos são enviados linha por linha e o firmware Lumos pode relatar Idle enquanto o movimento ainda termina. Homing e assistência de ar automática estão desativados. Acessórios exigem configuração separada."
           }
         },
         "report_active_profile": "Salve e ative este perfil para compartilhar as configurações com os resultados.",

@@ -1361,6 +1361,7 @@ function MachineTab({
           displayUnit={displayUnit}
           speedTimeUnit={speedTimeUnit}
           updateField={updateField}
+          onPatchProfile={updateFields}
         />
       </DeviceSection>
 
@@ -2243,6 +2244,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
                   displayUnit={displayUnit}
                   speedTimeUnit={speedTimeUnit}
                   updateField={updateField}
+                  onPatchProfile={patchProfile}
                 />
               </DeviceSection>
             </div>

@@ -1213,6 +1213,11 @@
       "laser_offset_x": "Pekerforskyvning X",
       "laser_offset_y": "Pekerforskyvning Y",
       "laser_offset_help": "Forskyvning fra peker til stråle i maskinkoordinater (stråleposisjon minus pekerposisjon).",
+      "pointer_alignment_label": "Pekerjustering",
+      "pointer_alignment_laser_spot": "Laserpunkt (0, 0)",
+      "pointer_alignment_crosshair_standard": "Trådkors 5W / 10W / 20W (-16 mm X)",
+      "pointer_alignment_crosshair_pro_40w": "Trådkors Pro 40W (-21 mm Y)",
+      "pointer_alignment_ir_hint": "Bruk Laserpunkt (0, 0) ved innramming direkte med strålen eller med 1064 nm IR-modulen.",
       "speed": "Hastighet",
       "offset": "Forskyvning",
       "remove_entry": "Fjern oppføring",
@@ -4464,6 +4469,10 @@
           "laserpecker_lp5": {
             "description": "Offisielle GRBL-standarder for LP5 i normalmodus med valgbar 450 nm diode- og 1064 nm infrarød kilde.",
             "advisory": "120 x 160 mm, bakre venstre origo, S255, 460800 baud. Samlet profil med dobbel kilde: hver jobb velger normalmodus (M3030), deretter velger hvert lag 450 nm blå (M3010) eller 1064 nm infrarød (M3011) etter M5. Innramming bruker synlig 450 nm kilde som standard. Bruk vernebriller for 450 nm og 1064 nm."
+          },
+          "wecreat_lumos": {
+            "description": "Experimental. USB-forhåndsinnstilling med dobbel kilde basert på produsentens publiserte innstillinger. Fysisk testing gjenstår.",
+            "advisory": "116 x 116 mm, bakre venstre origo, S1000, 1000000 baud. Samlet profil med dobbel kilde (Experimental): hver jobb sender produsentens startkommandoer (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), deretter velger hvert lag 455 nm blå (M18S1) eller 1064 nm infrarød (M18S0) etter M5. Innramming bruker den synlige 455 nm blå kilden som standard. Den infrarøde strålen er usynlig og kildevalget er ikke bekreftet på en maskin: bruk øyevern for både 455 nm og 1064 nm. Jobber sendes én linje om gangen, og Lumos-fastvaren kan rapportere Idle mens bevegelsen fortsatt pågår. Homing og automatisk luftassistanse er av. Tilbehør krever eget oppsett."
           }
         },
         "report_active_profile": "Lagre og aktiver denne profilen for å dele innstillingene med resultatene dine.",

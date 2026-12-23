@@ -32,6 +32,7 @@ interface ProfileCalibrationFieldsProps {
   displayUnit: DisplayUnit;
   speedTimeUnit: SpeedTimeUnit;
   updateField: ProfileFieldUpdater;
+  onPatchProfile?: (patch: Partial<MachineProfile>) => void;
   scanningOffsetTableTestId?: string;
 }
 
@@ -41,6 +42,7 @@ export function ProfileCalibrationFields({
   displayUnit,
   speedTimeUnit,
   updateField,
+  onPatchProfile,
   scanningOffsetTableTestId = 'scanning-offset-table',
 }: ProfileCalibrationFieldsProps) {
   const { t } = useTranslation();
@@ -78,6 +80,16 @@ export function ProfileCalibrationFields({
             onChangeEnabled={(v) => updateField('enable_laser_offset', v)}
             onChangeX={(v) => updateField('laser_offset_x', v)}
             onChangeY={(v) => updateField('laser_offset_y', v)}
+            onApplyPreset={
+              onPatchProfile
+                ? (enabled, x, y) =>
+                    onPatchProfile({
+                      enable_laser_offset: enabled,
+                      laser_offset_x: x,
+                      laser_offset_y: y,
+                    })
+                : undefined
+            }
           />
           <Toggle
             label={t('dialog.device_settings.enable_scanning_offset')}

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- Added xTool D1 / D1 Pro crosshair pointer offset support, 1064 nm IR presets,
+  xTool S1 2W IR polish, and a unified WeCreat Lumos dual-source profile:
+  - Wired `profile.active_laser_offset_mm()` cleanly through xTool D1 / D1 Pro
+    Burn and Frame preparation (framing at the crosshair origin, shifting burn
+    coordinates by the active pointer offset with fail-closed D1 bed-bounds
+    enforcement and frame-proof invalidation on offset change), and added
+    1-click **Pointer Alignment** quick-preset chips (**Laser Spot (0, 0)**,
+    **Crosshair 5W / 10W / 20W (-16 mm X)**, **Crosshair Pro 40W (-21 mm Y)**)
+    for xTool D1 / D1 Pro profiles in Device Settings.
+  - Added **xTool D1 Pro 1064nm IR (Wi-Fi)** (`xtool_d1_pro_ir_wifi`) and
+    **xTool D1 Pro 1064nm IR (USB)** (`xtool_d1_pro_ir_usb`) presets (430 × 400
+    mm, offsets disabled, Constant Power M3 default).
+  - Added **xTool S1 (2W 1064nm IR, USB)** (`xtool_s1_2w_ir`, 470 × 305 mm,
+    synchronous 115200 baud, Constant Power M3, Experimental) and a documented
+    opt-in S1 startup header helper (`$L`, `M109 S1`, `M96 S0`, `M110 X1Y1Z1`,
+    `M7 S1`) while keeping all `xtool_s1_*` presets Experimental pending
+    physical hardware capture.
+  - Added a unified **WeCreat Lumos (455 nm Blue + 1064 nm IR)** (`wecreat_lumos`)
+    dual-source preset (Experimental) exposing both `455 nm` (`M18S1`, default
+    visible framing source) and `1064 nm` (`M18S0`) sources alongside the
+    manufacturer's common start sequence while preserving legacy single-source
+    preset IDs.
 - Consolidated machine profile settings forms across Device Settings (`Machine`
   and `Profiles` tabs) and the Machine Profiles dialog into shared
   capability-gated components backed by `profileDraft.ts`, keeping workspace
