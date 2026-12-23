@@ -4772,6 +4772,7 @@
         "capture_new_image": "Yeni görüntü yakala",
         "capture_failed_preserved": "Yakalama başarısız oldu. Son geçerli görüntünüz ve hizalamanız etkin kalır.",
         "capture_before_alignment": "Kamerayı hizalamadan önce bir görüntü yakalayın.",
+        "capture_focusing": "Otomatik odak kamerayı kullanıyor. Bittiğinde yeniden deneyin.",
         "capture_stage": {
           "resolving": "Kamera bulunuyor…",
           "opening": "Kamera açılıyor…",

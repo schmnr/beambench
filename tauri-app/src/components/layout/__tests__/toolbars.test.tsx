@@ -13,6 +13,7 @@ import { useMacroStore } from '../../../stores/macroStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useAppStore } from '../../../stores/appStore';
+import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import { makeAppSettings, makeLayer, makeMachineProfile, makeMachineStatus, makeProject, makeProjectObject, makeTransformLocks } from '../../../test-utils/projectFixtures';
 import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS } from '../../machine/stateColors';
 import { getEffectiveHotkey } from '../../../commands/commandRegistry';
@@ -36,6 +37,7 @@ const initialMacroState = useMacroStore.getState();
 const initialMachineState = useMachineStore.getState();
 const initialCameraState = useCameraStore.getState();
 const initialAppState = useAppStore.getState();
+const initialRemoteState = useRemoteHostStore.getState();
 
 beforeEach(() => {
   useMacroStore.setState({ loadMacros: vi.fn().mockResolvedValue(undefined) });
@@ -51,6 +53,7 @@ afterEach(() => {
   useCameraStore.setState(initialCameraState, true);
   useMachineStore.setState(initialMachineState, true);
   useAppStore.setState(initialAppState, true);
+  useRemoteHostStore.setState(initialRemoteState, true);
 });
 
 describe('MainToolbar', () => {
@@ -113,7 +116,8 @@ describe('MainToolbar', () => {
     useMachineStore.setState({ activeProfileId: null });
     useCameraStore.setState({ overlayVisible: true, toggleOverlayVisible });
     render(<MainToolbar />);
-    const button = screen.getByRole('button', { name: 'Select or create an active machine profile to choose a camera.' });
+    // The capture button beside it gives the same guidance.
+    const [button] = screen.getAllByRole('button', { name: 'Select or create an active machine profile to choose a camera.' });
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(button);
     expect(toggleOverlayVisible).not.toHaveBeenCalled();
@@ -121,6 +125,80 @@ describe('MainToolbar', () => {
     act(() => useMachineStore.setState({ activeProfileId: 'profile-1', sessionState: 'disconnected' }));
     fireEvent.click(screen.getByRole('button', { name: 'Camera Overlay' }));
     expect(toggleOverlayVisible).toHaveBeenCalledOnce();
+  });
+
+  describe('camera capture button', () => {
+    const button = () => screen.getByTestId('toolbar-camera-capture') as HTMLButtonElement;
+    const captureFrame = vi.fn().mockResolvedValue(undefined);
+    beforeEach(() => {
+      captureFrame.mockClear();
+      useMachineStore.setState({ activeProfileId: 'profile-1', sessionState: 'disconnected' });
+      useCameraStore.setState({ selectedCameraId: 'cam-1', captureFrame });
+    });
+
+    it.each(['design', 'run'] as const)('takes a new picture in %s mode and leaves the view alone', (workspaceMode) => {
+      useUiStore.setState({ workspaceMode, zoom: 137, viewportOffset: { x: 12, y: 34 } });
+      render(<MainToolbar />);
+      expect(button().getAttribute('aria-label')).toBe('Capture New Image');
+      fireEvent.click(button());
+      expect(captureFrame).toHaveBeenCalledOnce();
+      expect(useUiStore.getState()).toMatchObject({ workspaceMode, zoom: 137, viewportOffset: { x: 12, y: 34 } });
+    });
+
+    it('shows progress and ignores clicks while a picture is taken', () => {
+      useCameraStore.setState({ loading: true, captureStage: 'opening' });
+      render(<MainToolbar />);
+      expect(button().getAttribute('aria-label')).toBe('Opening camera…');
+      expect(button().getAttribute('aria-busy')).toBe('true');
+      expect(button().querySelector('[data-testid="button-spinner"]')).not.toBeNull();
+      fireEvent.click(button());
+      expect(captureFrame).not.toHaveBeenCalled();
+    });
+
+    it('is ready to try again after a failed capture', () => {
+      useCameraStore.setState({ loading: false, captureStage: 'error', error: 'Camera not found' });
+      render(<MainToolbar />);
+      expect(button().getAttribute('aria-label')).toBe('Capture New Image');
+      fireEvent.click(button());
+      expect(captureFrame).toHaveBeenCalledOnce();
+    });
+
+    it('waits while autofocus uses the camera', () => {
+      useCameraStore.setState({ focusRun: new AbortController().signal });
+      render(<MainToolbar />);
+      expect(button().disabled).toBe(true);
+      expect(button().title).toBe("Autofocus is using the camera. Try again when it's done.");
+    });
+
+    it('stays available while a job runs', () => {
+      useMachineStore.setState({ sessionState: 'running' });
+      render(<MainToolbar />);
+      fireEvent.click(button());
+      expect(captureFrame).toHaveBeenCalledOnce();
+    });
+
+    it('opens the camera panel when no camera is chosen', () => {
+      const showPanel = vi.fn();
+      useUiStore.setState({ showPanel });
+      useCameraStore.setState({ selectedCameraId: null });
+      render(<MainToolbar />);
+      expect(button().getAttribute('aria-label')).toBe('Choose camera');
+      fireEvent.click(button());
+      expect(showPanel).toHaveBeenCalledWith('camera');
+      expect(captureFrame).not.toHaveBeenCalled();
+    });
+
+    it('is disabled without a machine profile or while a remote host is used', () => {
+      useMachineStore.setState({ activeProfileId: null });
+      const { unmount } = render(<MainToolbar />);
+      expect(button().disabled).toBe(true);
+      unmount();
+      useMachineStore.setState({ activeProfileId: 'profile-1' });
+      useRemoteHostStore.setState({ enabled: true });
+      render(<MainToolbar />);
+      expect(button().disabled).toBe(true);
+      expect(button().title).toBe('Use the Laser panel to control the remote host.');
+    });
   });
 
   it('places the grid spacing menu between Grid and Snap and offers common sizes', () => {

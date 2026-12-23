@@ -4772,6 +4772,7 @@
         "capture_new_image": "Zajemi novo sliko",
         "capture_failed_preserved": "Zajem ni uspel. Zadnja veljavna slika in poravnava ostajata aktivni.",
         "capture_before_alignment": "Pred poravnavo kamere zajemite sliko.",
+        "capture_focusing": "Samodejno ostrenje uporablja kamero. Poskusite znova, ko se konča.",
         "capture_stage": {
           "resolving": "Iskanje kamere…",
           "opening": "Odpiranje kamere…",

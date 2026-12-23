@@ -131,6 +131,7 @@ describe('cameraStore overlay display state', () => {
       activeProfileId: 'profile-1',
       loadProfiles: vi.fn().mockResolvedValue(undefined),
     });
+    vi.mocked(cameraService.listDevices).mockResolvedValue([]);
     vi.mocked(cameraService.updateOverlayDisplay).mockResolvedValue(agentState());
     vi.mocked(cameraService.getAgentState).mockResolvedValue(agentState());
     vi.mocked(cameraService.fitOverlayToBed).mockResolvedValue(agentState());
@@ -387,6 +388,39 @@ describe('cameraStore overlay display state', () => {
     );
     expect(useCameraStore.getState().captureStage).toBe('success');
     expect(useCameraStore.getState().loading).toBe(false);
+  });
+
+  it('looks for cameras first when the camera panel was never opened', async () => {
+    const device = { camera_id: 'cam-1', display_name: 'USB Camera', backend_kind: 'native' as const,
+      available: true, width_px: 0, height_px: 0, status_text: 'Ready', legacy_camera_ids: ['old-cam'] };
+    vi.mocked(cameraService.listDevices).mockResolvedValue([device]);
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState());
+    vi.mocked(cameraService.saveFrame).mockResolvedValue(frame);
+    vi.mocked(captureBrowserCameraFrame).mockResolvedValue({
+      imageData: new Uint8Array([1]), widthPx: 100, heightPx: 50, mediaType: 'image/png',
+    });
+    // Looking for cameras also swaps the saved old ID for the current one.
+    useCameraStore.setState({ devices: [], selectedCameraId: 'gone-cam' });
+
+    await useCameraStore.getState().captureFrame();
+
+    expect(cameraService.captureFrame).not.toHaveBeenCalled();
+    expect(vi.mocked(cameraService.saveFrame).mock.lastCall?.[0]).toBe('cam-1');
+    expect(useCameraStore.getState()).toMatchObject({ loading: false, captureStage: 'success' });
+  });
+
+  it('stops with one message and the old picture when looking for cameras fails', async () => {
+    vi.mocked(cameraService.listDevices).mockRejectedValue('camera list failed');
+    useCameraStore.setState({ devices: [], selectedCameraId: 'cam-1', overlayState: {
+      selected_camera_id: 'cam-1', frame, calibration: null, alignment: null, overlay_ready: false,
+    } });
+
+    await useCameraStore.getState().captureFrame();
+
+    expect(cameraService.captureFrame).not.toHaveBeenCalled();
+    expect(useCameraStore.getState()).toMatchObject({
+      loading: false, captureStage: 'error', error: 'camera list failed', overlayState: { frame },
+    });
   });
 
   it('captures the selected Linux camera natively without requesting a browser portal', async () => {

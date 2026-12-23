@@ -1,3 +1,4 @@
+import { ButtonSpinner } from './Button';
 import { Tooltip } from './Tooltip';
 import { CommandTooltip } from './CommandTooltip';
 
@@ -16,6 +17,8 @@ interface IconButtonProps {
    * `header`: a panel header icon (mockup `.icons span`, 24 x 24, 6 px radius).
    */
   size?: IconButtonSize;
+  /** Shows a spinner in place of the icon and ignores clicks. Keeps the tooltip and the focus. */
+  busy?: boolean;
   /** Test id for the button. */
   testId?: string;
   /** Command whose keyboard shortcut is shown in the tooltip. */
@@ -43,20 +46,22 @@ export function iconButtonClass(size: IconButtonSize, active: boolean, disabled:
   return `${DIM[size]} inline-flex shrink-0 items-center justify-center transition-colors ${state}`;
 }
 
-export function IconButton({ icon, label, onClick, disabled, active, pressed, size = 'md', commandId, testId }: IconButtonProps) {
+export function IconButton({ icon, label, onClick, disabled, active, pressed, busy = false, size = 'md', commandId, testId }: IconButtonProps) {
   const button = (
     <button
       type="button"
-      onClick={disabled ? undefined : onClick}
+      onClick={disabled || busy ? undefined : onClick}
       disabled={disabled}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
       aria-label={label}
       aria-pressed={pressed}
       data-testid={testId}
       // Disabled buttons get no mouse events, so fall back to the native title.
       title={disabled ? label : undefined}
-      className={iconButtonClass(size, Boolean(active ?? pressed), Boolean(disabled))}
+      className={`${iconButtonClass(size, Boolean(active ?? pressed), Boolean(disabled))}${busy ? ' cursor-progress' : ''}`}
     >
-      {icon}
+      {busy ? <ButtonSpinner className="text-bb-accent" /> : icon}
     </button>
   );
   return commandId

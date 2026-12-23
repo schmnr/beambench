@@ -4772,6 +4772,7 @@
         "capture_new_image": "Neues Bild aufnehmen",
         "capture_failed_preserved": "Aufnahme fehlgeschlagen. Das letzte gute Bild und die Ausrichtung bleiben aktiv.",
         "capture_before_alignment": "Nimm ein Bild auf, bevor du die Kamera ausrichtest.",
+        "capture_focusing": "Der Autofokus verwendet gerade die Kamera. Versuchen Sie es erneut, wenn er fertig ist.",
         "capture_stage": {
           "resolving": "Kamera wird gesucht…",
           "opening": "Kamera wird geöffnet…",

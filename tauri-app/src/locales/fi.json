@@ -4772,6 +4772,7 @@
         "capture_new_image": "Ota uusi kuva",
         "capture_failed_preserved": "Kuvaus epäonnistui. Viimeisin onnistunut kuva ja kohdistus ovat edelleen käytössä.",
         "capture_before_alignment": "Ota kuva ennen kameran kohdistamista.",
+        "capture_focusing": "Automaattitarkennus käyttää kameraa. Yritä uudelleen, kun se on valmis.",
         "capture_stage": {
           "resolving": "Etsitään kameraa…",
           "opening": "Avataan kameraa…",

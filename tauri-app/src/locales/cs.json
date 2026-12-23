@@ -4772,6 +4772,7 @@
         "capture_new_image": "Pořídit nový snímek",
         "capture_failed_preserved": "Pořízení snímku selhalo. Poslední dobrý snímek a zarovnání zůstávají aktivní.",
         "capture_before_alignment": "Před zarovnáním kamery pořiďte snímek.",
+        "capture_focusing": "Automatické ostření právě používá kameru. Zkuste to znovu, až skončí.",
         "capture_stage": {
           "resolving": "Hledání kamery…",
           "opening": "Otevírání kamery…",

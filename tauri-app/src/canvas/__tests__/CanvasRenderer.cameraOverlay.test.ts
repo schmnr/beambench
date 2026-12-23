@@ -130,6 +130,34 @@ describe('CanvasRenderer camera overlay', () => {
     expect(ctx.globalAlpha).toBe(1);
   });
 
+  it('keeps drawing the old picture until the new one has loaded', () => {
+    const ctx = mockContext();
+    const renderer = new CanvasRenderer(ctx);
+    const draw = (frameHandleId: string | null) => {
+      drawOrder.length = 0;
+      renderer.renderBaseScene({
+        workspace: { bed_width_mm: 300, bed_height_mm: 200, origin: 'top_left' },
+        objects: [], layers: [], selectedObjectIds: [],
+        vp: { offset: { x: 0, y: 0 }, zoom: 100, canvasWidth: 800, canvasHeight: 600 },
+        gridVisible: false, gridSpacingMm: 10, toolOverlay: { type: 'none' },
+        cameraOverlay: frameHandleId === null ? null : {
+          frameHandleId, sourceWidthPx: 100, sourceHeightPx: 80, widthPx: 100, heightPx: 80,
+          transform: { scale: 0.5, rotation_deg: 0, translation_x: 20, translation_y: 30 }, opacity: 0.35,
+        },
+      });
+      return drawOrder.includes('cameraOverlay');
+    };
+    renderer.ensureCameraOverlayImage('frame-1', 'asset://frame-1.png');
+    expect(draw('frame-1')).toBe(true);
+    // The next picture is known but its file has not loaded yet.
+    expect(draw('frame-2')).toBe(true);
+    // Hiding the overlay lets go of the old picture.
+    expect(draw(null)).toBe(false);
+    expect(draw('frame-2')).toBe(false);
+    renderer.ensureCameraOverlayImage('frame-2', 'asset://frame-2.png');
+    expect(draw('frame-2')).toBe(true);
+  });
+
   it('rebuilds the corrected picture when the fisheye lens changes', () => {
     const renderer = new CanvasRenderer(mockContext());
     renderer.ensureCameraOverlayImage('frame-1', 'asset://frame-1.png');

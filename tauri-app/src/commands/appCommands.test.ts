@@ -13,6 +13,7 @@ import {
 import { persistenceService } from '../services/persistenceService';
 import { appService } from '../services/appService';
 import { useProjectStore } from '../stores/projectStore';
+import { useCameraStore } from '../stores/cameraStore';
 import { useMachineStore } from '../stores/machineStore';
 import { usePreviewStore } from '../stores/previewStore';
 import { useUiStore } from '../stores/uiStore';
@@ -25,6 +26,7 @@ import { DEFAULT_TOOLBAR_VISIBILITY } from '../panels';
 import i18n, { SUPPORTED_LOCALES } from '../i18n';
 
 const initialProjectState = useProjectStore.getState();
+const initialCameraState = useCameraStore.getState();
 const initialMachineState = useMachineStore.getState();
 const initialPreviewState = usePreviewStore.getState();
 const initialUiState = useUiStore.getState();
@@ -35,6 +37,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   useProjectStore.setState(initialProjectState, true);
   useMachineStore.setState(initialMachineState, true);
+  useCameraStore.setState(initialCameraState, true);
   usePreviewStore.setState(initialPreviewState, true);
   useUiStore.setState(initialUiState, true);
   useUndoStore.setState(initialUndoState, true);
@@ -1011,6 +1014,16 @@ describe('app command bridge', () => {
         JSON.stringify(init),
       ).toBe(true);
     }
+  });
+
+  it('leaves the camera capture shortcut to the window, so Option+C still types in text fields', async () => {
+    const event = new KeyboardEvent('keydown', { key: 'c', altKey: true });
+    expect(isNativeMenuOwnedShortcut(event, true)).toBe(false);
+    const captureFrame = vi.fn().mockResolvedValue(undefined);
+    useCameraStore.setState({ selectedCameraId: 'cam-1', captureFrame });
+    useMachineStore.setState({ activeProfileId: 'profile-1' });
+    await executeAppCommand(APP_COMMANDS.VIEW_CAPTURE_CAMERA);
+    expect(captureFrame).toHaveBeenCalledOnce();
   });
 
   it('does not claim command shortcuts while text input is focused', () => {

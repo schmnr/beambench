@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlignCamera, Camera, Check, FitToBed, Move, RefreshCw, Save, X } from '../../icons';
+import { AlignCamera, Check, FitToBed, Move, RefreshCw, Save, Search, X } from '../../icons';
 import { CameraResetButton } from '../dialogs/CameraResetButton';
 import { ToolButton } from '../shared/ToolButton';
 import { useMachineStore } from '../../stores/machineStore';
@@ -35,7 +35,7 @@ export function RescanCamerasButton({ onRescan }: { onRescan: () => void }) {
   const { t } = useTranslation();
   const loading = useCameraStore((s) => s.loading || !!s.focusRun);
   return (
-    <ToolButton label={t('panels.machine.camera.rescan_cameras')} icon={<RefreshCw size={16} aria-hidden />}
+    <ToolButton label={t('panels.machine.camera.rescan_cameras')} icon={<Search size={16} aria-hidden />}
       onClick={onRescan} disabled={loading} />
   );
 }
@@ -72,7 +72,7 @@ export function CameraCaptureActions({
           disabled={!controlsEnabled || focusing}
           busy={loading}
           onClick={onCapture}
-          icon={<Camera size={16} aria-hidden />}
+          icon={<RefreshCw size={16} aria-hidden />}
         />
       </div>
       {loading && stageKey && <div role="status" className="text-hint text-bb-text-soft">{t(stageKey)}</div>}

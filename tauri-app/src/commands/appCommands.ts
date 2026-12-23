@@ -54,6 +54,7 @@ import {
   resolveEffectiveData,
 } from './selectionContext';
 import { findCommandForKeyboardEvent, nativeAcceleratorForCommand, nativeAcceleratorUpdates } from './commandRegistry';
+import { runCameraCapture } from './cameraCapture';
 import { zoomToFitBounds } from '../canvas/ViewportTransform';
 import { getCanvasViewportSize } from '../canvas/canvasViewportRegistry';
 import {
@@ -1200,6 +1201,9 @@ export async function executeAppCommand(
     case APP_COMMANDS.WINDOW_SIDE_PANELS:
       ui.toggleSidePanels();
       return;
+    case APP_COMMANDS.VIEW_CAPTURE_CAMERA:
+      runCameraCapture();
+      return;
     case APP_COMMANDS.WINDOW_PREVIEW:
       if (ps.project) preview.togglePreview();
       return;
@@ -1554,7 +1558,10 @@ export function isNativeMenuOwnedShortcut(event: KeyboardEvent, nativeMenuActive
   if (!nativeMenuActive) return false;
   if (activeElementAcceptsTextInput() || useUiStore.getState().textEditObjectId !== null) return false;
   const customHotkeys = useAppStore.getState().settings?.custom_hotkeys ?? {};
-  return findCommandForKeyboardEvent(event, customHotkeys) !== null;
+  const commandId = findCommandForKeyboardEvent(event, customHotkeys);
+  // The camera capture has no native menu item. A menu shortcut would also
+  // take Option+C away from text fields, where it types a letter.
+  return commandId !== null && commandId !== APP_COMMANDS.VIEW_CAPTURE_CAMERA;
 }
 
 export function setToolFromCommand(tool: ToolType): void {

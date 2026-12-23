@@ -4772,6 +4772,7 @@
         "capture_new_image": "Capturer une nouvelle image",
         "capture_failed_preserved": "La capture a échoué. Votre dernière image valide et son alignement restent actifs.",
         "capture_before_alignment": "Capturez une image avant d’aligner la caméra.",
+        "capture_focusing": "L’autofocus utilise la caméra. Réessayez quand il aura terminé.",
         "capture_stage": {
           "resolving": "Recherche de la caméra…",
           "opening": "Ouverture de la caméra…",

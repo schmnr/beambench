@@ -4772,6 +4772,7 @@
         "capture_new_image": "Új kép készítése",
         "capture_failed_preserved": "A képrögzítés sikertelen. Az utolsó jó kép és igazítás továbbra is aktív.",
         "capture_before_alignment": "A kamera igazítása előtt készíts egy képet.",
+        "capture_focusing": "Az automatikus fókusz éppen használja a kamerát. Próbálja újra, ha befejeződött.",
         "capture_stage": {
           "resolving": "Kamera keresése…",
           "opening": "Kamera megnyitása…",

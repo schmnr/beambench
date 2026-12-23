@@ -11,6 +11,7 @@ import { displayToMm, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '.
 import type { VariableTextConfig, VariableTextMode } from '../../types/variableText';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
+import { RefreshCw } from '../../icons';
 import { NumberInput } from '../shared/NumberInput';
 import { Select } from '../shared/Select';
 import { TextArea } from '../shared/TextArea';
@@ -177,7 +178,7 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
                 options={[...new Set([...DATE_FORMATS, /\{Date:([^}]+)\}/.exec(config.template)?.[1] ?? 'YYYY-MM-DD'])].map((value) => ({ value, label: value }))}
                 onChange={(value) => setConfig((current) => ({ ...current, template: current.template.replace(/\{Date(?::[^}]+)?\}/g, `{Date:${value}}`) }))} />
               <p className="text-hint leading-5 text-bb-text-muted">{t('personalization.date_help')}</p>
-              <DialogButton onClick={() => setDateTimestamp(new Date().toISOString())}>{t('personalization.refresh_date')}</DialogButton>
+              <DialogButton icon={<RefreshCw size={14} aria-hidden />} onClick={() => setDateTimestamp(new Date().toISOString())}>{t('personalization.refresh_date')}</DialogButton>
             </>}
             {config.mode === 'merge_csv' && <>
               <DialogButton onClick={() => void loadCsv()}>{t('personalization.load')}</DialogButton>

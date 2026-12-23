@@ -56,6 +56,17 @@ const DISABLED_QUIET = 'disabled:bg-bb-surface disabled:text-bb-text-disabled di
 const DISABLED_PRIMARY =
   'disabled:bg-bb-track disabled:text-bb-text-soft disabled:shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]';
 
+/** The spinner a busy button shows in place of its icon. */
+export function ButtonSpinner({ className = '' }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="button-spinner"
+      className={`inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none ${className}`.trimEnd()}
+    />
+  );
+}
+
 export function Button({
   tone = 'default',
   size = 'compact',
@@ -99,11 +110,7 @@ export function Button({
       className={classes}
     >
       {busy ? (
-        <span
-          aria-hidden="true"
-          data-testid="button-spinner"
-          className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
-        />
+        <ButtonSpinner />
       ) : (
         icon
       )}

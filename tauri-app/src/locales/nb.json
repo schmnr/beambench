@@ -4772,6 +4772,7 @@
         "capture_new_image": "Ta nytt bilde",
         "capture_failed_preserved": "Opptaket mislyktes. Det siste gode bildet og justeringen er fortsatt aktive.",
         "capture_before_alignment": "Ta et bilde før du justerer kameraet.",
+        "capture_focusing": "Autofokus bruker kameraet. Prøv igjen når det er ferdig.",
         "capture_stage": {
           "resolving": "Finner kamera…",
           "opening": "Åpner kamera…",

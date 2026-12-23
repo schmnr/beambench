@@ -511,11 +511,28 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   },
 
   captureFrame: async (workspace) => {
-    const isCurrent = captureCameraSelection();
     if (get().loading || get().focusRun) return;
     void workspace;
+    let isCurrent = captureCameraSelection();
     set({ loading: true, captureStage: 'resolving', error: null });
     try {
+      const listed = () => get().devices.some((device) => matchesCameraDevice(device, get().selectedCameraId));
+      if (get().selectedCameraId && !listed()) {
+        // Nothing has looked for cameras yet when the camera panel was never
+        // opened, and a camera can be plugged in later. Looking can also
+        // replace an old camera ID with the current one, so the selection
+        // this capture belongs to is read again afterwards.
+        const generation = selectionGeneration;
+        const profileId = useMachineStore.getState().activeProfileId;
+        await get().refreshDevices();
+        if (generation !== selectionGeneration || profileId !== useMachineStore.getState().activeProfileId) return;
+        isCurrent = captureCameraSelection();
+        if (get().error && !listed()) {
+          // The search failed and has already shown why.
+          set({ loading: false, captureStage: 'error' });
+          return;
+        }
+      }
       const selectedCameraId = get().selectedCameraId;
       const devices = get().devices;
       const selectedDevice = devices.find((device) => matchesCameraDevice(device, selectedCameraId));

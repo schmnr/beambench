@@ -12,7 +12,7 @@ import { sessionJobOptions } from '../../types/jobOptions';
 import type { StartFromMode, AnchorPoint } from '../../types/project';
 import type { PortInfo } from '../../types/machine';
 import { PreviewWindow } from '../dialogs/PreviewWindow';
-import { ChevronRight, Square } from '../../icons';
+import { ChevronRight, RefreshCw, Square } from '../../icons';
 import { Button } from '../shared/Button';
 import { dialogControlClassName } from '../shared/DialogPrimitives';
 import { Select } from '../shared/Select';
@@ -350,7 +350,7 @@ export function RemoteHostPanel() {
                 </label>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <Button fill wrap disabled={!ready} onClick={() => void run(listPorts)}>
+                <Button fill wrap icon={<RefreshCw size={14} aria-hidden />} disabled={!ready} onClick={() => void run(listPorts)}>
                   {t('remote_host.refresh_ports')}
                 </Button>
                 <Button

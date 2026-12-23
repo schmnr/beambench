@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { hotkeyFromKeyboardEvent, matchesHotkey, normalizeHotkey, parseHotkey } from '../hotkeyMatch';
 
 function makeEvent(init: Partial<KeyboardEvent>): KeyboardEvent {
@@ -79,5 +79,22 @@ describe('matchesHotkey ', () => {
   it('does not fire plain typed keys', () => {
     const e = makeEvent({ key: 'h' });
     expect(matchesHotkey('Ctrl+Shift+H', e)).toBe(false);
+  });
+});
+
+describe('Option shortcuts on macOS', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const optionC = makeEvent({ key: 'ç', code: 'KeyC', altKey: true });
+
+  it('reads the letter behind the symbol Option types', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    expect(matchesHotkey('Alt+c', optionC)).toBe(true);
+    expect(hotkeyFromKeyboardEvent(optionC)).toBe('Alt+c');
+    expect(matchesHotkey('Alt+c', makeEvent({ key: 'c', code: 'KeyJ', altKey: true }))).toBe(true);
+  });
+
+  it('leaves other systems as they were', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    expect(matchesHotkey('Alt+c', optionC)).toBe(false);
   });
 });

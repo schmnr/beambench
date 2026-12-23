@@ -4772,6 +4772,7 @@
         "capture_new_image": "擷取新影像",
         "capture_failed_preserved": "擷取失敗。上一個有效影像及其對齊設定仍然有效。",
         "capture_before_alignment": "請先擷取影像，再對齊相機。",
+        "capture_focusing": "自動對焦正在使用相機。請在完成後再試一次。",
         "capture_stage": {
           "resolving": "正在尋找相機…",
           "opening": "正在開啟相機…",

@@ -490,6 +490,8 @@ export class CanvasRenderer {
     canvas: HTMLCanvasElement | null;
   } | null = null;
   private cameraOverlayWarpCache: Map<string, HTMLCanvasElement> = new Map();
+  /** The camera picture drawn last. It stays on screen until its replacement has loaded. */
+  private lastCameraOverlay: { image: HTMLImageElement; overlay: CameraOverlayRenderParams } | null = null;
   private vectorPathIds: WeakMap<PathCommand[], number> = new WeakMap();
   private nextVectorPathId = 1;
   private renderCallback: (() => void) | null = null;
@@ -539,6 +541,7 @@ export class CanvasRenderer {
     this.cameraOverlayImageCache.clear();
     this.cameraOverlayImageErrorCache.clear();
     this.cameraOverlayWarpCache.clear();
+    this.lastCameraOverlay = null;
   }
 
   /** A backing-store resize clears the bitmap outside the renderer. */
@@ -1258,20 +1261,26 @@ export class CanvasRenderer {
 
   private drawCameraOverlay(
     ctx: CanvasRenderingContext2D,
-    overlay: CameraOverlayRenderParams | null | undefined,
+    requested: CameraOverlayRenderParams | null | undefined,
     vp: ViewportParams,
   ): void {
-    if (!overlay || overlay.opacity <= 0) {
+    if (!requested) this.lastCameraOverlay = null;
+    if (!requested || requested.opacity <= 0) {
       return;
     }
-    if (this.cameraOverlayImageErrorCache.has(overlay.frameHandleId)) {
+    if (this.cameraOverlayImageErrorCache.has(requested.frameHandleId)) {
       return;
     }
 
-    const image = this.cameraOverlayImageCache.get(overlay.frameHandleId);
-    if (!image || !image.complete || image.naturalWidth === 0) {
-      return;
+    const loaded = this.cameraOverlayImageCache.get(requested.frameHandleId);
+    if (loaded?.complete && loaded.naturalWidth > 0) {
+      this.lastCameraOverlay = { image: loaded, overlay: requested };
     }
+    // A new picture takes a moment to load. Keep the previous one, placed
+    // where it was, so the canvas does not blink.
+    if (!this.lastCameraOverlay) return;
+    const { image } = this.lastCameraOverlay;
+    const overlay = { ...this.lastCameraOverlay.overlay, opacity: requested.opacity, tone: requested.tone };
 
     const corrected = overlay.imageWarp
       ? this.correctedCameraOverlayImage(image, overlay)

@@ -45,6 +45,7 @@ import {
   MirrorAcrossLineIcon,
   DockToEdgeIcon,
 } from '../icons/ArrangeIcons';
+import { CameraCaptureButton } from './CameraCaptureButton';
 import { GridSpacingControl } from './GridSpacingControl';
 import { projectDisplayName } from '../../utils/windowTitle';
 
@@ -338,6 +339,7 @@ export function MainToolbar() {
         disabled={activeProfileId === null}
         active={activeProfileId !== null && overlayVisible}
       />
+      <CameraCaptureButton iconSize={sz} />
       <Separator />
 
       {/* Settings */}

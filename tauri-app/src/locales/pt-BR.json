@@ -4772,6 +4772,7 @@
         "capture_new_image": "Capturar nova imagem",
         "capture_failed_preserved": "A captura falhou. A última imagem válida e o alinhamento continuam ativos.",
         "capture_before_alignment": "Capture uma imagem antes de alinhar a câmera.",
+        "capture_focusing": "O foco automático está usando a câmera. Tente de novo quando terminar.",
         "capture_stage": {
           "resolving": "Procurando câmera…",
           "opening": "Abrindo câmera…",

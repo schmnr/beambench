@@ -165,6 +165,7 @@ export const APP_COMMANDS = {
   VIEW_TOGGLE_GRID: 'view.toggle_grid',
   VIEW_TOGGLE_SNAP_TO_GRID: 'view.toggle_snap_to_grid',
   VIEW_TOGGLE_SNAP_TO_OBJECTS: 'view.toggle_snap_to_objects',
+  VIEW_CAPTURE_CAMERA: 'view.capture_camera',
 
   WINDOW_SIDE_PANELS: 'window.side_panels',
   WINDOW_PREVIEW: 'window.preview',

@@ -5018,6 +5018,7 @@
         "capture_new_image": "Capture New Image",
         "capture_failed_preserved": "Capture failed. Your last good image and alignment are still active.",
         "capture_before_alignment": "Capture an image before aligning the camera.",
+        "capture_focusing": "Autofocus is using the camera. Try again when it's done.",
         "capture_stage": {
           "resolving": "Finding camera…",
           "opening": "Opening camera…",

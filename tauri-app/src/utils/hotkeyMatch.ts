@@ -7,6 +7,8 @@
 //
 // Returns false for empty/missing specs or specs with no non-modifier key.
 
+import { isMacPlatform } from './platform';
+
 export interface ParsedHotkey {
   ctrl: boolean;
   shift: boolean;
@@ -115,9 +117,18 @@ export function matchesHotkey(spec: string | null | undefined, e: KeyboardEvent)
   return parsed ? matchesParsedHotkey(parsed, e) : false;
 }
 
+/**
+ * The key of a shortcut event. On macOS, Option turns a letter into a symbol
+ * (Option+C reports "ç"), so the letter is read from the physical key.
+ */
+function eventKey(e: KeyboardEvent): string {
+  const letter = e.altKey && isMacPlatform() ? /^Key([A-Z])$/.exec(e.code ?? '')?.[1] : undefined;
+  return normalizeHotkeyKey(letter && !/^[a-z]$/i.test(e.key) ? letter : e.key);
+}
+
 export function hotkeyFromKeyboardEvent(e: KeyboardEvent): string | null {
   if (['Control', 'Shift', 'Alt', 'Meta', 'OS'].includes(e.key)) return null;
-  const key = normalizeHotkeyKey(e.key);
+  const key = eventKey(e);
   if (!key || key === 'Dead' || key === 'Unidentified') return null;
   const tokens: string[] = [];
   if (e.ctrlKey || e.metaKey) tokens.push('Ctrl');
@@ -133,5 +144,5 @@ export function matchesParsedHotkey(parsed: ParsedHotkey, e: KeyboardEvent): boo
   if (parsed.ctrl !== ctrl) return false;
   if (parsed.shift !== e.shiftKey) return false;
   if (parsed.alt !== e.altKey) return false;
-  return normalizeHotkeyKey(e.key) === parsed.key;
+  return eventKey(e) === parsed.key;
 }

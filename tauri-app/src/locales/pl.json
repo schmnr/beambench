@@ -4772,6 +4772,7 @@
         "capture_new_image": "Zrób nowe zdjęcie",
         "capture_failed_preserved": "Przechwytywanie nie powiodło się. Ostatni prawidłowy obraz i wyrównanie nadal są aktywne.",
         "capture_before_alignment": "Zrób zdjęcie przed wyrównaniem kamery.",
+        "capture_focusing": "Autofokus używa teraz kamery. Spróbuj ponownie, gdy skończy.",
         "capture_stage": {
           "resolving": "Wyszukiwanie kamery…",
           "opening": "Otwieranie kamery…",

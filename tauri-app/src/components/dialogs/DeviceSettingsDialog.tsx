@@ -1604,7 +1604,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
         description={bslProfile ? undefined : discoveryState.status_text}
         actions={
           <>
-            <DialogButton onClick={() => void refreshDiscoveryState()}>
+            <DialogButton icon={<RefreshCw size={14} aria-hidden />} onClick={() => void refreshDiscoveryState()}>
               {t('dialog.device_settings.refresh')}
             </DialogButton>
             <DialogButton

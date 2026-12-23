@@ -5,6 +5,9 @@
 - The Gweike G3 no longer sits on "Validating" when you connect right after
   switching it on. The Focus card shows that the laser is starting up and
   turns on autofocus when it is ready.
+- Take a new camera picture while you design. The button is next to Camera
+  Overlay in the top bar, and the shortcut is Alt+C (Option+C on a Mac). The
+  old picture stays until the new one is ready.
 
 ## 0.2.63
 
