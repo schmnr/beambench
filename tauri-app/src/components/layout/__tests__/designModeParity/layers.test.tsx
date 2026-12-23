@@ -524,13 +524,13 @@ describe('Design parity: raster block (10.6) and fill angles (10.13)', () => {
     expect(inCard().queryByRole('combobox', { name: 'Fill angles' })).toBeNull();
   });
 
-  it('10.6 a JCZ galvo disables Grayscale with the unsupported suffix and hides overscan', async () => {
+  it('10.6 a JCZ galvo offers Grayscale and hides overscan', async () => {
     await renderDesign(() => {
       imageLayer();
       useProjectStore.getState().project!.layers[0].entries[0].raster_settings = makeRasterSettings({ mode: 'grayscale' });
       useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'jcz', firmware_type: 'jcz', galvo: { field_width_mm: 110, field_height_mm: 110, swap_xy: false, flip_x: false, flip_y: false, sources: [] } } as Partial<MachineProfile>)], activeProfileId: 'jcz' });
     });
-    expect(optionsOf(rasterModeSelect())[0]).toEqual({ text: 'Grayscale · Unsupported on this machine', value: 'grayscale', disabled: true });
+    expect(optionsOf(rasterModeSelect())[0]).toEqual({ text: 'Grayscale', value: 'grayscale', disabled: false });
     expect(inCard().queryByLabelText('Overscan (mm)')).toBeNull();
   });
 
