@@ -10,7 +10,7 @@ import {
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import { projectService } from '../../services/projectService';
-import { makeLayer, makeProject, makeProjectObject } from '../../test-utils/projectFixtures';
+import { makeLayer, makeProject, makeProjectObject, makeRasterSettings } from '../../test-utils/projectFixtures';
 
 const initialProjectState = useProjectStore.getState();
 const initialUiState = useUiStore.getState();
@@ -135,6 +135,32 @@ describe('clipboardCut', () => {
       [expect.objectContaining({ id: 'obj-1', layer_id: targetLayer.id })],
       false,
     );
+  });
+
+  it.each([false, true])('carries the copy-time negative through layer reassignment (in place %s)', async (inPlace) => {
+    const source = makeLayer({
+      id: 'source', operation: 'image', raster_settings: makeRasterSettings({ invert: true }),
+    });
+    const target = makeLayer({ id: 'target', operation: 'image' });
+    const image = makeProjectObject({
+      id: 'image', layer_id: source.id,
+      data: { type: 'raster_image', asset_key: 'photo', original_width_px: 20, original_height_px: 20 },
+    });
+    const pasteObjects = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [source, target], objects: [image] }), pasteObjects });
+    clipboardCopy([image.id]);
+    source.entries[0].raster_settings!.invert = false;
+    useProjectStore.setState({ project: makeProject({ layers: [target] }), selectedLayerId: target.id });
+
+    await (inPlace ? clipboardPasteInPlace() : clipboardPaste());
+    expect(pasteObjects).toHaveBeenCalledWith(
+      [{ ...image, layer_id: target.id }], inPlace,
+      [{ object_ids: [image.id], layer: expect.objectContaining({
+        id: source.id,
+        entries: [expect.objectContaining({ raster_settings: expect.objectContaining({ invert: true }) })],
+      }) }],
+    );
+    expect(getClipboard()).toEqual([image]);
   });
 
   it('recreates a missing clipboard source layer before pasting', async () => {

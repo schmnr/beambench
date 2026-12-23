@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Paste** and **Paste in Place** keep the copied image's inversion when
+  pasting onto a different layer, including when the layer already has photos.
 - Added **Dot Mode** to the Line/Vector Cut Quality Pack (`0.1–5000 ms` pulse
   duration, `0.05–50 mm` arc-length dot spacing, mutually exclusive with
   Perforation and capped at 250,000 dots per job): resamples open and closed

@@ -333,6 +333,12 @@ export interface PatternLayoutTag {
   rows: number;
 }
 
+/** Layer state at copy time, before paste retargets the object's layer_id. */
+export interface ClipboardImageLayer {
+  layer: Layer;
+  object_ids: string[];
+}
+
 export interface LayerPatch {
   name?: string;
   enabled?: boolean;

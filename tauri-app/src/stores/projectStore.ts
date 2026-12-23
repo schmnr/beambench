@@ -6,6 +6,7 @@ import { isUserCancel } from '../utils/userCancel';
 import { create } from 'zustand';
 import type {
   Layer,
+  ClipboardImageLayer,
   CutEntry,
   CutEntryPatch,
   LayerBatchToggle,
@@ -540,7 +541,7 @@ interface ProjectStoreState {
   duplicateObjectInPlace: (objectId: string) => Promise<void>;
   duplicateObjects: (objectIds: string[]) => Promise<void>;
   duplicateObjectsInPlace: (objectIds: string[]) => Promise<void>;
-  pasteObjects: (objects: ProjectObject[], inPlace: boolean) => Promise<void>;
+  pasteObjects: (objects: ProjectObject[], inPlace: boolean, imageLayers?: ClipboardImageLayer[]) => Promise<void>;
   alignObjects: (objectIds: string[], alignmentType: AlignmentType, anchorObjectId?: string | null) => Promise<void>;
   distributeObjects: (objectIds: string[], direction: DistributionDirection) => Promise<void>;
   setProject: (project: Project) => void;
@@ -1968,11 +1969,11 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     }
   },
 
-  pasteObjects: async (objects, inPlace) => {
+  pasteObjects: async (objects, inPlace, imageLayers) => {
     const generation = documentGeneration;
     try {
       if (objects.length === 0) return;
-      const pasted = requireCurrentDocument(generation, await projectService.pasteObjects(objects, inPlace));
+      const pasted = requireCurrentDocument(generation, await projectService.pasteObjects(objects, inPlace, imageLayers));
       const pastedIds = pasted.map((object) => object.id);
       const project = requireCurrentDocument(generation, await getProjectForCurrentDocument(generation));
       if (project) {

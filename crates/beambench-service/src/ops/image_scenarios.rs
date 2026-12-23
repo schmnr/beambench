@@ -156,6 +156,214 @@ mod layer_transfer {
     }
 
     #[test]
+    fn duplicate_keeps_the_image_and_layer_inversions() {
+        for in_place in [false, true] {
+            let (ctx, id, _) = scene();
+            {
+                let mut guard = ctx.project.lock().unwrap();
+                let project = guard.as_mut().unwrap();
+                let image = project.find_object_mut(id).unwrap();
+                let ObjectData::RasterImage { adjustments, .. } = &mut image.data else {
+                    unreachable!()
+                };
+                adjustments.get_or_insert_default().invert = true;
+            }
+            let before = desktop::get_project(&ctx).unwrap().unwrap();
+            let copies = if in_place {
+                desktop::duplicate_objects_in_place(&ctx, vec![id.to_string()])
+            } else {
+                desktop::duplicate_objects(&ctx, vec![id.to_string()])
+            }
+            .unwrap();
+            let original = before.find_object(id).unwrap();
+            assert_eq!(copies[0].data, original.data);
+            assert_eq!(copies[0].layer_id, original.layer_id);
+            let after = desktop::get_project(&ctx).unwrap().unwrap();
+            assert_eq!(after.layers, before.layers);
+            assert_eq!(after.find_object(id), Some(original));
+            assert_eq!(edits::undo_project(&ctx).unwrap().objects, before.objects);
+        }
+    }
+
+    #[test]
+    fn paste_keeps_copy_time_negative_after_cut_and_automatic_routing() {
+        for in_place in [false, true] {
+            let (ctx, id, target) = scene();
+            let (template, source) = {
+                let mut guard = ctx.project.lock().unwrap();
+                let project = guard.as_mut().unwrap();
+                let mut template = project.find_object(id).unwrap().clone();
+                let layer = project.find_layer(template.layer_id).unwrap().clone();
+                project.remove_object(id);
+                project.layers.retain(|candidate| candidate.id != layer.id);
+                template.layer_id = if in_place {
+                    let mut line = Layer::new("Line", OperationType::Line);
+                    line.color_tag = beambench_common::ColorTag("#FF0000".into());
+                    project.add_layer(line).id
+                } else {
+                    target
+                };
+                (
+                    template,
+                    edits::ClipboardImageLayer {
+                        layer,
+                        object_ids: vec![id],
+                    },
+                )
+            };
+            let before = desktop::get_project(&ctx).unwrap().unwrap();
+            let copies =
+                desktop::paste_objects(&ctx, vec![template.clone()], in_place, Some(vec![source]))
+                    .unwrap();
+            let after = desktop::get_project(&ctx).unwrap().unwrap();
+            let entry = after
+                .find_layer(copies[0].layer_id)
+                .unwrap()
+                .primary_entry();
+            assert_eq!(entry.operation, OperationType::Image);
+            let settings = entry.raster_settings.as_ref().unwrap();
+            assert!(settings.invert);
+            assert_eq!(settings.mode, RasterMode::Halftone);
+            assert_eq!(copies[0].data, template.data);
+            if !in_place {
+                assert_eq!(copies[0].layer_id, target);
+                assert_eq!(entry.speed_mm_min, 2350.0);
+            }
+            let restored = edits::undo_project(&ctx).unwrap();
+            assert_eq!(restored.layers, before.layers);
+            assert_eq!(restored.objects, before.objects);
+            assert!(!ctx.undo_state().unwrap().can_undo);
+        }
+    }
+
+    #[test]
+    fn pasting_mixed_negatives_seeds_the_empty_layer_only_once() {
+        let (ctx, id, target) = scene();
+        let before = desktop::get_project(&ctx).unwrap().unwrap();
+        let mut first = before.find_object(id).unwrap().clone();
+        let negative = before.find_layer(first.layer_id).unwrap();
+        let mut normal = negative.clone();
+        normal.id = LayerId::new();
+        normal
+            .primary_entry_mut()
+            .raster_settings
+            .as_mut()
+            .unwrap()
+            .invert = false;
+        first.layer_id = target;
+        let mut second = first.clone();
+        second.id = ObjectId::new();
+        // Clipboard records are keyed by object, independently of selection order.
+        let layers = serde_json::from_value(serde_json::json!([
+            { "layer": normal, "object_ids": [second.id] },
+            { "layer": negative, "object_ids": [id] },
+        ]))
+        .unwrap();
+        let copies =
+            desktop::paste_objects(&ctx, vec![first.clone(), second], false, Some(layers)).unwrap();
+        let after = desktop::get_project(&ctx).unwrap().unwrap();
+        let dest = after.find_layer(target).unwrap().primary_entry();
+        assert!(dest.raster_settings.as_ref().unwrap().invert);
+        assert_eq!(copies[0].data, first.data);
+        let ObjectData::RasterImage {
+            adjustments: Some(adj),
+            ..
+        } = &copies[1].data
+        else {
+            panic!("expected compensation for the second image");
+        };
+        assert!(adj.invert);
+    }
+
+    #[test]
+    fn paste_offsets_only_the_copies_on_an_occupied_layer() {
+        for negative in [false, true] {
+            let (ctx, id, target) = scene();
+            let (image, source) = {
+                let mut guard = ctx.project.lock().unwrap();
+                let project = guard.as_mut().unwrap();
+                let mut image = project.find_object(id).unwrap().clone();
+                let mut source = project.find_layer(image.layer_id).unwrap().clone();
+                let mut resident = image.clone();
+                resident.id = ObjectId::new();
+                resident.layer_id = target;
+                project.add_object(resident);
+                let dest = project.find_layer_mut(target).unwrap().primary_entry_mut();
+                dest.raster_settings = source.primary_entry().raster_settings.clone();
+                dest.raster_settings.as_mut().unwrap().invert = negative;
+                source
+                    .primary_entry_mut()
+                    .raster_settings
+                    .as_mut()
+                    .unwrap()
+                    .invert = !negative;
+                image.layer_id = target;
+                (image, source)
+            };
+            let before = desktop::get_project(&ctx).unwrap().unwrap();
+            let mut exception = image.clone();
+            exception.id = ObjectId::new();
+            let ObjectData::RasterImage { adjustments, .. } = &mut exception.data else {
+                unreachable!()
+            };
+            *adjustments = Some(RasterAdjustments {
+                invert: true,
+                brightness: 0.3,
+                ..Default::default()
+            });
+            let mut linked = image.clone();
+            linked.id = ObjectId::new();
+            linked.data = ObjectData::VirtualClone { source_id: id };
+            let snapshot = edits::ClipboardImageLayer {
+                layer: source.clone(),
+                object_ids: vec![id, exception.id, linked.id],
+            };
+            let copies = desktop::paste_objects(
+                &ctx,
+                vec![linked.clone(), image.clone(), exception],
+                negative,
+                Some(vec![snapshot]),
+            )
+            .unwrap();
+            assert_eq!(
+                copies[0].data,
+                ObjectData::VirtualClone {
+                    source_id: copies[1].id
+                }
+            );
+            for (copy, invert, brightness) in [(&copies[1], true, 0.0), (&copies[2], false, 0.3)] {
+                let ObjectData::RasterImage {
+                    adjustments: Some(adj),
+                    ..
+                } = &copy.data
+                else {
+                    panic!("missing adjustments")
+                };
+                assert_eq!(adj.invert, invert);
+                assert_eq!(adj.brightness, brightness);
+            }
+            let after = desktop::get_project(&ctx).unwrap().unwrap();
+            assert_eq!(after.layers, before.layers);
+            assert!(after.objects.starts_with(&before.objects));
+            assert_eq!(edits::undo_project(&ctx).unwrap().objects, before.objects);
+
+            // The same clone without its source cannot change the live source.
+            let snapshot = edits::ClipboardImageLayer {
+                layer: source,
+                object_ids: vec![linked.id],
+            };
+            assert!(
+                desktop::paste_objects(&ctx, vec![linked], false, Some(vec![snapshot])).is_err()
+            );
+            assert!(!ctx.undo_state().unwrap().can_undo);
+            assert_eq!(
+                desktop::get_project(&ctx).unwrap().unwrap().objects,
+                before.objects
+            );
+        }
+    }
+
+    #[test]
     fn separating_images_preserves_both_sides_of_a_negative_layer() {
         for action in ["move", "delete", "batch delete"] {
             for move_exception in [false, true] {

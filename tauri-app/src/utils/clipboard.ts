@@ -145,18 +145,29 @@ export function clipboardCopy(objectIds: string[]): void {
   useUiStore.getState().setHasClipboard(clipboard.objects.length > 0);
 }
 
-export async function clipboardPaste(): Promise<void> {
+async function pasteClipboard(inPlace: boolean): Promise<void> {
   const clip = clipboard;
   if (!clip || clip.objects.length === 0) return;
   const store = useProjectStore.getState();
-  await store.pasteObjects(await objectsForPaste(clip, store.selectedLayerId), false);
+  const objects = await objectsForPaste(clip, store.selectedLayerId);
+  // The final image layer may only be known after the backend routes the
+  // paste. Send one copy-time snapshot per source, including linked images.
+  const imageLayers = clip.layers
+    .filter((layer) => layer.entries.some((entry) => entry.operation === 'image'))
+    .map((layer) => ({
+      layer,
+      object_ids: clip.objects.filter((object) => object.layer_id === layer.id).map((object) => object.id),
+    }));
+  if (imageLayers.length) await store.pasteObjects(objects, inPlace, imageLayers);
+  else await store.pasteObjects(objects, inPlace);
 }
 
-export async function clipboardPasteInPlace(): Promise<void> {
-  const clip = clipboard;
-  if (!clip || clip.objects.length === 0) return;
-  const store = useProjectStore.getState();
-  await store.pasteObjects(await objectsForPaste(clip, store.selectedLayerId), true);
+export function clipboardPaste(): Promise<void> {
+  return pasteClipboard(false);
+}
+
+export function clipboardPasteInPlace(): Promise<void> {
+  return pasteClipboard(true);
 }
 
 export async function clipboardDuplicate(objectIds: string[]): Promise<void> {

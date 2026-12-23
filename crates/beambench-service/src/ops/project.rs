@@ -3761,10 +3761,19 @@ pub fn duplicate_objects_in_place(
     duplicate_objects_impl(ctx, object_ids, true)
 }
 
+/// The object's requested layer may already differ from the layer copied.
+/// Keep one snapshot per source layer, keyed by the original object IDs.
+#[derive(Debug, Deserialize)]
+pub struct ClipboardImageLayer {
+    pub layer: Layer,
+    pub object_ids: Vec<ObjectId>,
+}
+
 pub fn paste_objects(
     ctx: &ServiceContext,
     objects: &[ProjectObject],
     in_place: bool,
+    image_layers: &[ClipboardImageLayer],
 ) -> ServiceResult<Vec<ProjectObject>> {
     ctx.atomic_edit(|| {
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
@@ -3809,12 +3818,17 @@ pub fn paste_objects(
 
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
-        let mut added = Vec::with_capacity(prepared.len());
-        for mut object in prepared {
+        for object in &mut prepared {
             let target = paste_routing_target(&object.data, project, &pending_data, 0);
             object.layer_id = resolve_paste_layer(project, object.layer_id, target)?;
-            added.push(project.add_object(object).clone());
         }
+        if !image_layers.is_empty() {
+            super::image_layers::prepare_paste(project, &mut prepared, image_layers, &id_map)?;
+        }
+        let added: Vec<_> = prepared
+            .into_iter()
+            .map(|object| project.add_object(object).clone())
+            .collect();
         drop(project_guard);
         invalidate_plan(ctx)?;
         ctx.emit_event(
@@ -5621,7 +5635,7 @@ pub(crate) mod tests {
         *ctx.project.lock().unwrap() = Some(project);
 
         remove_objects(&ctx, &[source_id]).unwrap();
-        let pasted = paste_objects(&ctx, &[source], false).unwrap();
+        let pasted = paste_objects(&ctx, &[source], false, &[]).unwrap();
 
         assert_eq!(pasted.len(), 1);
         assert_ne!(pasted[0].id, source_id);
@@ -5671,7 +5685,7 @@ pub(crate) mod tests {
         );
         *ctx.project.lock().unwrap() = Some(project);
 
-        let pasted = paste_objects(&ctx, &[child, clone, group], true).unwrap();
+        let pasted = paste_objects(&ctx, &[child, clone, group], true, &[]).unwrap();
 
         let pasted_child_id = pasted[0].id;
         match &pasted[1].data {
@@ -5714,7 +5728,7 @@ pub(crate) mod tests {
         );
         *ctx.project.lock().unwrap() = Some(project);
 
-        let pasted = paste_objects(&ctx, &[clone, raster], true).unwrap();
+        let pasted = paste_objects(&ctx, &[clone, raster], true, &[]).unwrap();
 
         assert_eq!(pasted[0].layer_id, image_layer_id);
         match &pasted[0].data {

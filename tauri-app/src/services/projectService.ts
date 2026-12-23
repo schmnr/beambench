@@ -2,6 +2,7 @@ import { invoke } from './invoke';
 import type {
   Project,
   Layer,
+  ClipboardImageLayer,
   CutEntry,
   CutEntryPatch,
   CutEntryTemplate,
@@ -333,8 +334,8 @@ export const projectService = {
     return invoke<ProjectObject[]>('duplicate_objects_in_place', { objectIds });
   },
 
-  async pasteObjects(objects: ProjectObject[], inPlace: boolean): Promise<ProjectObject[]> {
-    return invoke<ProjectObject[]>('paste_objects', { objects, inPlace });
+  async pasteObjects(objects: ProjectObject[], inPlace: boolean, imageLayers?: ClipboardImageLayer[]): Promise<ProjectObject[]> {
+    return invoke<ProjectObject[]>('paste_objects', { objects, inPlace, imageLayers });
   },
 
   async alignObjects(

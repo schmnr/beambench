@@ -466,8 +466,15 @@ pub fn paste_objects(
     svc: &Arc<ServiceContext>,
     objects: Vec<ProjectObject>,
     in_place: bool,
+    image_layers: Option<Vec<project_ops::ClipboardImageLayer>>,
 ) -> Result<Vec<ProjectObject>, String> {
-    project_ops::paste_objects(svc, &objects, in_place).map_err(Into::into)
+    project_ops::paste_objects(
+        svc,
+        &objects,
+        in_place,
+        image_layers.as_deref().unwrap_or_default(),
+    )
+    .map_err(Into::into)
 }
 
 pub fn align_objects(
@@ -1698,7 +1705,7 @@ duplicate_object { object_id : String } => duplicate_object (svc , object_id);
 duplicate_objects { object_ids : Vec < String > } => duplicate_objects (svc , object_ids);
 duplicate_object_in_place { object_id : String } => duplicate_object_in_place (svc , object_id);
 duplicate_objects_in_place { object_ids : Vec < String > } => duplicate_objects_in_place (svc , object_ids);
-paste_objects { objects : Vec < ProjectObject > , in_place : bool } => paste_objects (svc , objects , in_place);
+paste_objects { objects : Vec < ProjectObject > , in_place : bool , image_layers : Option < Vec < project_ops :: ClipboardImageLayer > > } => paste_objects (svc , objects , in_place , image_layers);
 align_objects { object_ids : Vec < String > , alignment_type : String , anchor_object_id : Option < String > } => align_objects (svc , object_ids , alignment_type , anchor_object_id);
 distribute_objects { object_ids : Vec < String > , direction : String } => distribute_objects (svc , object_ids , direction);
 move_objects_together { object_ids : Vec < String > , axis : project_ops :: MoveTogetherAxis , anchor_object_id : String } => move_objects_together (svc , object_ids , axis , anchor_object_id);

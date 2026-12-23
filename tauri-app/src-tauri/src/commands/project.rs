@@ -356,8 +356,9 @@ pub fn paste_objects(
     svc: State<'_, Arc<ServiceContext>>,
     objects: Vec<ProjectObject>,
     in_place: bool,
+    image_layers: Option<Vec<project_ops::ClipboardImageLayer>>,
 ) -> Result<Vec<ProjectObject>, String> {
-    beambench_service::ops::workflows::project::paste_objects(&svc, objects, in_place)
+    beambench_service::ops::workflows::project::paste_objects(&svc, objects, in_place, image_layers)
 }
 #[tauri::command]
 pub fn align_objects(
