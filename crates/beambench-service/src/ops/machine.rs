@@ -5772,7 +5772,12 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     let job_active = job_lock.is_some();
     {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-        if let Err(error) = super::galvo_io::clear_done_locked(ctx, &mut session_lock, true) {
+        // JCZ disconnect writes the inactive port mask even in recovery,
+        // when a separate output write would be refused.
+        let is_jcz = matches!(session_lock.as_ref(), Some(MachineSessionHandle::Jcz(_)));
+        if !is_jcz
+            && let Err(error) = super::galvo_io::clear_done_locked(ctx, &mut session_lock, true)
+        {
             disconnect_warning = Some(format!(
                 "Could not confirm completion output reset. Check the external equipment. {}",
                 error.message
@@ -5836,13 +5841,16 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
             session_lock.as_ref(),
             disconnect_warning.clone(),
         );
+        let mut reset_confirmed = false;
         if let Some(ref mut session) = *session_lock {
             // Disconnect must always release the session: the phases where the
             // controller refuses a software stop (recovery, unowned activity,
             // power fault) are exactly the ones whose remedy is reconnecting.
             // Surface the failed stop as a warning instead of trapping the
             // user with an undroppable session.
-            if let Err(error) = session.disconnect()
+            let result = session.disconnect();
+            reset_confirmed = is_jcz && result.is_ok();
+            if let Err(error) = result
                 && disconnect_warning.is_none()
             {
                 disconnect_warning = Some(if xtool_was_working {
@@ -5854,7 +5862,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
                 });
             }
         }
-        super::galvo_io::finish_done_tracking(ctx, false);
+        super::galvo_io::finish_done_tracking(ctx, reset_confirmed);
         *session_lock = None;
     }
     if let Ok(mut endpoint) = ctx.xtool_stop_endpoint.lock() {
@@ -22496,7 +22504,7 @@ pub(crate) mod tests {
 
     /// What the "machine disconnected" event told the user about the stop.
     /// The outer `None` means no such event was sent.
-    fn disconnect_stop_warning(
+    pub(super) fn disconnect_stop_warning(
         events: &mut tokio::sync::broadcast::Receiver<String>,
     ) -> Option<Option<String>> {
         let mut warning = None;

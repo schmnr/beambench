@@ -1215,7 +1215,7 @@ fn jcz_active_low_completion_stays_inactive_through_frame_stop_and_disconnect() 
 fn recovery_pulse_cannot_trap_shutdown_or_leave_a_disconnected_timer() {
     use crate::ops::galvo_io::*;
     let _guard = PersistTestGuard::new();
-    for shutdown in [true, false] {
+    for (shutdown, lose_stop_reply) in [(true, false), (false, false), (false, true)] {
         let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
         let board = SharedBoard::new();
         connect(&ctx, &board, true).unwrap();
@@ -1232,7 +1232,13 @@ fn recovery_pulse_cannot_trap_shutdown_or_leave_a_disconnected_timer() {
         if shutdown {
             prepare_shutdown(&ctx).unwrap();
         } else {
-            let _ = disconnect_machine(&ctx);
+            if lose_stop_reply {
+                board.with(|b| b.lose_reply_after(0));
+            }
+            let mut events = ctx.events.subscribe();
+            disconnect_machine(&ctx).unwrap();
+            let warning = super::tests::disconnect_stop_warning(&mut events).unwrap();
+            assert_eq!(warning.is_some(), lose_stop_reply, "{warning:?}");
         }
         assert!(ctx.session.lock().unwrap().is_none());
         assert!(ctx.galvo_io.lock().unwrap().pending_done_pulse.is_none());

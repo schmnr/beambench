@@ -960,19 +960,13 @@ impl MarlinSerialSession {
             while let Some(line) = self.transport.read_line()? {
                 received_line = true;
                 let event = classify_marlin_response(&line);
-                let mut earlier_reply = false;
-                if self.manual_fire_active
-                    && matches!(
-                        event,
-                        LineProtocolEvent::Acknowledged { .. }
-                            | LineProtocolEvent::CommandError { .. }
-                            | LineProtocolEvent::RetryRequested { .. }
-                    )
-                {
-                    self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
-                    earlier_reply = self.fire_replies_due != 0;
-                }
+                let earlier_reply = self.manual_fire_active && self.fire_replies_due > 1;
                 if self.manual_fire_active {
+                    // Marlin can follow a rejection or resend request with an
+                    // ok for the same command. Only that ok settles its reply.
+                    if matches!(event, LineProtocolEvent::Acknowledged { .. }) {
+                        self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
+                    }
                     if cancelled() || started.elapsed() >= timeout {
                         return Err(MarlinSessionError::CommandTimedOut {
                             command: command.to_string(),
@@ -1953,6 +1947,57 @@ mod tests {
             assert!(session.is_manual_fire_active());
         }
     }
+    #[test]
+    fn rejected_fire_on_trailing_ok_cannot_confirm_fire_off() {
+        for rejection in [
+            "echo:Unknown command: \"M3 S5\"",
+            "Error: rejected",
+            "Resend: 1",
+        ] {
+            for cancel_after_write in [false, true] {
+                let (mut session, handle) = session(&standard_identity(true), false);
+                connect_and_activate(&mut session);
+                handle
+                    .state
+                    .lock()
+                    .unwrap()
+                    .rx
+                    .extend([rejection.into(), "ok".into()]);
+                let release = || cancel_after_write && handle.sent_lines().len() > 1;
+                let result = session.manual_fire_on_until(
+                    MarlinLaserMode::Standard,
+                    MarlinPowerScale::Pwm255,
+                    2.0,
+                    &release,
+                );
+                if cancel_after_write {
+                    assert!(matches!(
+                        result,
+                        Err(MarlinSessionError::CommandTimedOut { .. })
+                    ));
+                } else {
+                    assert!(matches!(
+                        result,
+                        Err(MarlinSessionError::CommandRejected { .. })
+                    ));
+                }
+                assert_eq!(handle.sent_lines(), ["M115", "M3 S5", "M5"]);
+                assert!(session.is_manual_fire_active());
+                assert_eq!(session.fire_replies_due, 1);
+
+                // A retry can clear the hold once both off commands have replies.
+                handle
+                    .state
+                    .lock()
+                    .unwrap()
+                    .rx
+                    .extend(["ok".into(), "ok".into()]);
+                session.manual_fire_off().unwrap();
+                assert!(!session.is_manual_fire_active());
+            }
+        }
+    }
+
     #[test]
     fn release_during_the_fire_write_interrupts_the_ack_wait() {
         let (mut session, state) = session(&standard_identity(true), false);

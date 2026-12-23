@@ -4,9 +4,13 @@
 
 - Limited acknowledgement waits during Marlin, Snapmaker and Smoothieware
   test fire. A late keepalive can no longer renew an expired hold.
+  A delayed acknowledgement after a Marlin command error can no longer
+  falsely confirm that the laser stopped.
 - Blocked unmonitored BSL stop and door inputs. Galvo completion outputs
   must return inactive before the next job, including after a stop.
   Disconnect before changing active-low JCZ completion pins.
+  Fixed a false warning when a JCZ board in recovery confirmed the
+  completion output reset during disconnect.
 - Checked JCZ focus travel against earlier manual moves. Interrupted moves
   require position recovery. Disconnect before switching JCZ lens slots
   so the next connection loads the correct calibration.
