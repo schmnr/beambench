@@ -98,6 +98,19 @@ const EMBEDDED_BSL_CODE =
 /** Any leading `[code]` tag: meant for matching here, never for display. */
 const ERROR_CODE_TAG = /^\[[a-z0-9_]+\]\s*/u;
 
+// Localize the affected control and retain the full device detail, including
+// the input pin, polarity, controller filename and any shutdown instructions.
+const controllerErrorLabels = new Map([
+  ['galvo_io_detect_cancelled', 'dialog.device_settings.galvo_io_detect_pin'],
+  ['galvo_io_detect_multiple', 'dialog.device_settings.galvo_io_detect_pin'],
+  ['galvo_io_detect_timeout', 'dialog.device_settings.galvo_io_detect_pin'],
+  ['galvo_io_stop_active', 'dialog.device_settings.galvo_io_stop_pin'],
+  ['galvo_io_door_open', 'dialog.device_settings.galvo_io_door_pin'],
+  ['galvo_io_read_failed', 'dialog.device_settings.galvo_io_title'],
+  ['ruida_duplicate_file', 'panels.machine.ruida_files.filename_label'],
+  ['ruida_storage_full', 'panels.machine.ruida_files.title'],
+]);
+
 /**
  * The messages users report most, found by the stable code the backend puts
  * in the sentence. `instruction` marks one that tells the user what to do
@@ -466,6 +479,12 @@ export function wrapBackendError(detail: string): string {
     // Safety guidance in the user's language, with the controller detail.
     return i18n.t('errors.operation_failed_with_detail', {
       detail: i18n.t(`errors.${safety[1]}`, { detail: cleanedDetail }),
+    });
+  }
+  const label = controllerErrorLabels.get(normalized.match(/^\[([a-z_]+)\]/u)?.[1] ?? '');
+  if (label) {
+    return i18n.t('errors.operation_failed_with_detail', {
+      detail: `${i18n.t(label)} — ${cleanedDetail}`,
     });
   }
   return i18n.t('errors.operation_failed_with_detail', {

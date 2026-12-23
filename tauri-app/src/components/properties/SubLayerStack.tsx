@@ -816,14 +816,14 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       />
                     </div>
                     <Tooltip label={t('panels.sub_layer_stack.min_power_start_speed_tooltip')}>
-                      <button
-                        type="button"
+                      <Button
+                        tone="quiet"
                         aria-label={t('panels.sub_layer_stack.min_power_start_speed_tooltip')}
                         data-testid={`sub-layer-min-power-tooltip-${entry.id}`}
-                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-bb-control text-bb-text-dim transition-colors hover:text-bb-text"
+                        className="h-6 w-6 shrink-0 !px-0"
                       >
                         <Info size={14} aria-hidden />
-                      </button>
+                      </Button>
                     </Tooltip>
                   </div>
                 )}

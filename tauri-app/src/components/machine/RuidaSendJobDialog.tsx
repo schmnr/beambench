@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Send, TriangleAlert } from '../../icons';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
-import { DialogButton, DialogFooter, dialogControlClassName } from '../shared/DialogPrimitives';
+import { DialogButton, DialogFooter } from '../shared/DialogPrimitives';
+import { TextInput } from '../shared/TextInput';
 import { Toggle } from '../shared/Toggle';
 import { MachineStateBanner } from './MachineStateBanner';
 import { machineService } from '../../services/machineService';
@@ -115,19 +116,16 @@ export function RuidaSendJobDialog({
           {t('panels.machine.ruida_files.send_dialog_description')}
         </p>
 
-        <label className="flex flex-col gap-1">
-          <span className="font-medium text-bb-text">
-            {t('panels.machine.ruida_files.filename_label')}
-          </span>
-          <input
+        <div className="flex flex-col gap-1">
+          <TextInput
+            label={t('panels.machine.ruida_files.filename_label')}
+            stacked
             data-testid="ruida-send-filename-input"
-            type="text"
             value={filename}
             maxLength={MAX_RUIDA_FILENAME_LENGTH}
             disabled={busy}
             autoFocus
-            onChange={(event) => setFilename(event.target.value)}
-            className={`${dialogControlClassName} font-mono uppercase`}
+            onChange={setFilename}
           />
           <span
             className={`text-hint ${valid ? 'text-bb-text-muted' : 'text-bb-error-fg'}`}
@@ -137,7 +135,7 @@ export function RuidaSendJobDialog({
               ? t('panels.machine.ruida_files.filename_hint')
               : t('panels.machine.ruida_files.filename_invalid')}
           </span>
-        </label>
+        </div>
 
         <Toggle
           testId="ruida-send-overwrite-toggle"

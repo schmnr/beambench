@@ -522,9 +522,6 @@ export function PrintAndCutDialog({ onClose }: PrintAndCutDialogProps) {
               {t('dialog.print_and_cut.activate')}
             </DialogButton>
           )}
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
-            {t('common.close')}
-          </DialogButton>
         </DialogFooter>
       )}
     >

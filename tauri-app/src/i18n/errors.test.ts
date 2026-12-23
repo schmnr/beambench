@@ -11,6 +11,16 @@ import { useAppStore } from '../stores/appStore';
 import type { AppSettings } from '../types/commands';
 
 describe('wrapBackendError', () => {
+  it.each([
+    ['galvo_io_door_open', 'dialog.device_settings.galvo_io_door_pin', 'Safety door opened on IN3 during marking.'],
+    ['ruida_duplicate_file', 'panels.machine.ruida_files.filename_label', 'Controller already contains a file named SIGN1.'],
+  ])('identifies the control and retains device details for %s', (code, label, detail) => {
+    const message = wrapBackendError(`[${code}] ${detail}`);
+    expect(message).toContain(i18n.t(label));
+    expect(message).toContain(detail);
+    expect(message).not.toContain(code);
+  });
+
   it.each(SUPPORTED_LOCALES)('explains GRBL stops and keeps the controller detail in %s', async (locale) => {
     const previous = i18n.language;
     try {

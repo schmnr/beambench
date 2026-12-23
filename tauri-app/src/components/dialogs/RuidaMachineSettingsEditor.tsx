@@ -526,8 +526,7 @@ export function RuidaMachineSettingsEditor() {
                     key={bitDef.bit}
                     className="inline-flex cursor-pointer items-center gap-1 text-hint text-bb-text"
                   >
-                    <input
-                      type="checkbox"
+                    <input type="checkbox"
                       checked={isRuidaBitSet(rawValue, bitDef.bit)}
                       data-testid={`ruida-bit-${setting.id}-${bitDef.bit}`}
                       onChange={(e) =>
@@ -645,8 +644,7 @@ export function RuidaMachineSettingsEditor() {
             >
               {t('dialog.device_settings.ruida_editor.import_file')}
             </DialogButton>
-            <input
-              type="file"
+            <input type="file"
               ref={fileInputRef}
               accept=".json,.lbset"
               className="hidden"

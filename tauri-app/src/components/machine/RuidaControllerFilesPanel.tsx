@@ -4,7 +4,7 @@ import { HardDrive, Play, RefreshCw, Trash2, TriangleAlert, Upload } from '../..
 import { Button } from '../shared/Button';
 import { Section } from '../shared/Panel';
 import { Toggle } from '../shared/Toggle';
-import { dialogControlClassName } from '../shared/DialogPrimitives';
+import { TextInput } from '../shared/TextInput';
 import { MachineStateBanner } from './MachineStateBanner';
 import { machineService } from '../../services/machineService';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -268,20 +268,21 @@ export function RuidaControllerFilesPanel({
             <div className="font-medium text-bb-text">
               {t('panels.machine.ruida_files.upload_rd_title')}
             </div>
-            <input
+            <TextInput
+              label={t('panels.machine.ruida_files.filename_label')}
+              labelHidden
+              inputWidthClassName="w-full min-w-0 font-mono"
               data-testid="ruida-upload-rd-name-input"
-              type="text"
               value={pendingUpload.name}
               maxLength={MAX_RUIDA_FILENAME_LENGTH}
               disabled={busy}
-              onChange={(event) =>
+              onChange={(name) =>
                 setPendingUpload((current) =>
                   current
-                    ? { ...current, name: event.target.value, duplicateName: null }
+                    ? { ...current, name, duplicateName: null }
                     : current,
                 )
               }
-              className={`${dialogControlClassName} font-mono uppercase`}
             />
             {uploadValidation && !uploadValidation.valid && (
               <span className="text-hint text-bb-error-fg">
@@ -354,8 +355,7 @@ export function RuidaControllerFilesPanel({
                         selected ? 'bg-bb-accent/15 text-bb-text' : 'hover:bg-bb-track'
                       }`}
                     >
-                      <input
-                        type="checkbox"
+                      <input type="checkbox"
                         checked={selected}
                         disabled={controlsLocked}
                         onChange={() => toggleIndex(file.index)}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight } from '../../icons';
 import { Select } from '../shared/Select';
+import { Button } from '../shared/Button';
 import { RUIDA_MAGIC_KEYS } from '../../types/machine';
 
 interface RuidaMagicKeyFieldProps {
@@ -55,8 +56,8 @@ export function RuidaMagicKeyField({
       data-testid="ruida-magic-key-section"
       className="rounded-bb-control border border-bb-border/60 bg-bb-surface-alt/40 px-2.5 py-1.5"
     >
-      <button
-        type="button"
+      <Button
+        tone="quiet"
         data-testid="ruida-magic-key-toggle"
         aria-expanded={isOpen}
         onClick={() => setExpanded((current) => !current)}
@@ -67,7 +68,7 @@ export function RuidaMagicKeyField({
           <span>{t('controller_choice.ruida_magic_key_label')}</span>
         </span>
         <span className="font-mono text-hint text-bb-text-soft">{formatHexKey(effectiveKey)}</span>
-      </button>
+      </Button>
 
       {isOpen && (
         <div className="mt-2 space-y-1.5" data-testid="ruida-magic-key-controls">

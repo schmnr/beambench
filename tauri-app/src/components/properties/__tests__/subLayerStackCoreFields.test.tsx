@@ -189,7 +189,7 @@ describe('Passes', () => {
 describe('Min Power', () => {
   const ruida = () => makeMachineProfile({ id: 'ruida', firmware_type: 'ruida' });
 
-  it('commits on blur and clamps to 0..100', async () => {
+  it('commits on blur and caps minimum power at the layer power', async () => {
     const update = await show(onProfile(ruida()));
     const field = screen.getByRole('spinbutton', { name: 'Min Power (%)' });
     fireEvent.change(field, { target: { value: '15' } });
@@ -198,7 +198,7 @@ describe('Min Power', () => {
     expect(update).toHaveBeenLastCalledWith(LINE_LAYER_ID, ENTRY, { power_min_percent: 15 });
     fireEvent.change(field, { target: { value: '150' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    expect(update).toHaveBeenLastCalledWith(LINE_LAYER_ID, ENTRY, { power_min_percent: 100 });
+    expect(update).toHaveBeenLastCalledWith(LINE_LAYER_ID, ENTRY, { power_min_percent: 80 });
   });
 });
 
