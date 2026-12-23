@@ -464,6 +464,7 @@
   - Text defaults now persist across sessions, system fonts are cached to avoid
     re-fetching on each selection, and `Path` is no longer offered as an unlinked
     creation default.
+- The startup screen is smaller, and its previews are sharper.
 
 ## 0.2.62
 
