@@ -88,6 +88,10 @@ pub struct FrameCalibration {
     pub red: Option<CorrectionSetup>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blue: Option<CorrectionSetup>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub co2: Option<CorrectionSetup>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uv: Option<CorrectionSetup>,
 }
 
 /// Project coordinates are centered in the workspace, then oriented within the
@@ -497,6 +501,8 @@ fn prepare_frame(
             Ok(FrameCalibration {
                 red: setup(&grids.red, "Red")?,
                 blue: setup(&grids.blue, "Blue")?,
+                co2: setup(&grids.co2, "CO2")?,
+                uv: setup(&grids.uv, "UV")?,
             })
         })
         .transpose()?;

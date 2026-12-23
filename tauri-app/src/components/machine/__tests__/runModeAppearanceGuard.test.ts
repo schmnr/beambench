@@ -31,6 +31,7 @@ import deviceSection from '../DeviceSection.tsx?raw';
 import manualSerialConnection from '../ManualSerialConnection.tsx?raw';
 import controllerChoiceControls from '../ControllerChoiceControls.tsx?raw';
 import galvoConnectionSetup from '../GalvoConnectionSetup.tsx?raw';
+import galvoConfigImportReview from '../GalvoConfigImportReview.tsx?raw';
 import galvoFirstUseWarning from '../GalvoFirstUseWarning.tsx?raw';
 import galvoSourceLimits from '../GalvoSourceLimits.tsx?raw';
 import machinePresetPanel from '../MachinePresetPanel.tsx?raw';
@@ -81,6 +82,7 @@ const FILES: Record<string, string> = {
   'ManualSerialConnection.tsx': manualSerialConnection,
   'ControllerChoiceControls.tsx': controllerChoiceControls,
   'GalvoConnectionSetup.tsx': galvoConnectionSetup,
+  'GalvoConfigImportReview.tsx': galvoConfigImportReview,
   'GalvoFirstUseWarning.tsx': galvoFirstUseWarning,
   'GalvoSourceLimits.tsx': galvoSourceLimits,
   'MachinePresetPanel.tsx': machinePresetPanel,

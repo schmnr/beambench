@@ -687,6 +687,8 @@ fn main() {
             commands::machine::backup_bsl_board,
             commands::machine::apply_bsl_import,
             commands::machine::add_basic_bsl,
+            commands::galvo_config::import_galvo_config_file,
+            commands::galvo_config::apply_galvo_config_import,
             commands::galvo_field_cal::galvo_field_cal_plan_sheet,
             commands::galvo_field_cal::galvo_field_cal_save_sheet_pdf,
             commands::galvo_field_cal::galvo_field_cal_save_sheet_png,

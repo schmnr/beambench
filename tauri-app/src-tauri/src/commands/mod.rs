@@ -6,6 +6,7 @@ pub mod connected_library;
 pub mod desktop_instance;
 pub mod export;
 pub mod feedback;
+pub mod galvo_config;
 pub mod galvo_field_cal;
 pub mod import;
 pub mod machine;

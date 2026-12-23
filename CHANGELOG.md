@@ -6,6 +6,13 @@
   pass-through size. Moves that would change other images on the destination
   layer stop with an explanation. The layer picker also recognizes linked
   images and layers with an Image step after a vector step.
+- Added a read-only, fail-closed EZCad2 (`markcfg7` / `markcfg0`) and SeaCAD
+  (`BslCAD.cfg`) configuration importer with a pre-apply review dialog in galvo
+  setup, importing field size, axis orientation, timing delays, source kind,
+  MOPA pulse-width capability, frequency limits, and red-dot offset while
+  reporting any referenced `.cor` filename to load next.
+- Generalized BSL lens calibration grids (`SourceGrids`) to support `CO2` and
+  `UV` galvo sources in addition to `Fiber` and `Diode`.
 
 - Material presets now keep existing images’ processing mode, halftone,
   newsprint, negative and 3D Sliced settings. Pass-through images keep their

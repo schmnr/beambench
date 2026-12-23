@@ -393,6 +393,50 @@ export interface GalvoProfileSettings {
 export const MIRROR_DISTANCE_MIN_MM = 50;
 export const MIRROR_DISTANCE_MAX_MM = 2000;
 
+export type GalvoConfigFormat = 'ezcad_markcfg' | 'seacad_bslcfg';
+
+export interface ImportedGalvoTiming {
+  jump_speed_mm_min?: number | null;
+  jump_delay_short_us?: number | null;
+  jump_delay_long_us?: number | null;
+  jump_delay_long_distance_mm?: number | null;
+  laser_on_delay_us?: number | null;
+  laser_off_delay_us?: number | null;
+  mark_end_delay_us?: number | null;
+  polygon_delay_us?: number | null;
+}
+
+export interface ImportedGalvoConfig {
+  field_width_mm: number;
+  field_height_mm: number;
+  swap_xy?: boolean | null;
+  flip_x?: boolean | null;
+  flip_y?: boolean | null;
+  timing: ImportedGalvoTiming;
+  source_kind?: GalvoSourceKind | null;
+  mopa_pulse_width_capable?: boolean | null;
+  frequency_khz_min?: number | null;
+  frequency_khz_max?: number | null;
+  default_frequency_khz?: number | null;
+  pointer_offset_x_mm?: number | null;
+  pointer_offset_y_mm?: number | null;
+  referenced_cor_file?: string | null;
+}
+
+export interface GalvoConfigImportedField {
+  field: string;
+  source_key: string;
+  display_value: string;
+}
+
+export interface GalvoConfigImportReport {
+  format: GalvoConfigFormat;
+  file_name: string;
+  config: ImportedGalvoConfig;
+  fields: GalvoConfigImportedField[];
+  warnings: string[];
+}
+
 /** The mirror distance used when none was entered. Mirrors the Rust estimate. */
 export function estimatedMirrorDistanceMm(galvo: Pick<GalvoProfileSettings, 'field_width_mm' | 'field_height_mm'>): number {
   const estimate = 2.4 * Math.max(galvo.field_width_mm, galvo.field_height_mm);

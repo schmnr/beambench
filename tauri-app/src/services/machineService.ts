@@ -28,6 +28,8 @@ import type {
   BslFocusReference,
   BslSetupDraft,
   DeviceFileImportReport,
+  GalvoConfigImportReport,
+  ImportedGalvoConfig,
   XToolV2MeasureResult,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
@@ -555,6 +557,31 @@ export const machineService = {
 
   async applyDeviceFileImport(profiles: MachineProfile[]): Promise<MachineProfile[]> {
     return invoke<MachineProfile[]>('apply_device_file_import', { profiles });
+  },
+
+  async pickGalvoConfigFilePath(): Promise<string | null> {
+    // Do not apply an extension filter: EZCad2 markcfg7 and markcfg0 files
+    // have no filename extension and would be greyed out on macOS.
+    const selected = await open({
+      title: i18n.t('dialog.galvo_config_import.button'),
+      multiple: false,
+      directory: false,
+    });
+    return typeof selected === 'string' ? selected : null;
+  },
+
+  async importGalvoConfigFile(path: string): Promise<GalvoConfigImportReport> {
+    return invoke<GalvoConfigImportReport>('import_galvo_config_file', { path });
+  },
+
+  async applyGalvoConfigImport(
+    config: ImportedGalvoConfig,
+    profileId?: string | null,
+  ): Promise<MachineProfile> {
+    return invoke<MachineProfile>('apply_galvo_config_import', {
+      config,
+      profileId: profileId ?? null,
+    });
   },
 
   async exportMachineProfile(profileId: string, path: string): Promise<void> {

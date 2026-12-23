@@ -4,13 +4,21 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { GalvoFieldCalibrationDialog } from '../dialogs/GalvoFieldCalibrationDialog';
 import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
+import { GalvoConfigImportReview } from './GalvoConfigImportReview';
 import { blankDossier } from '../../stores/onboardingStore';
 import { useAppStore } from '../../stores/appStore';
-import type { GalvoConnectionOptions, GalvoSourceKind } from '../../types/machine';
+import { useMachineStore } from '../../stores/machineStore';
+import { machineService } from '../../services/machineService';
+import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
+import type {
+  GalvoConfigImportReport,
+  GalvoConnectionOptions,
+  GalvoSourceKind,
+} from '../../types/machine';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { Select } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
-import { DialogButton } from '../shared/DialogPrimitives';
+import { DialogButton, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
 
 const SOURCE_FIBER: GalvoSourceKind = 'fiber';
 const SOURCE_CO2: GalvoSourceKind = 'co2';
@@ -58,7 +66,12 @@ export function GalvoConnectionSetup({
   const { t } = useTranslation();
   const { openJcz } = useOnboardingHost();
   const displayUnit = useAppStore((state) => state.settings?.display_unit ?? 'mm');
+  const activeProfileId = useMachineStore((state) => state.activeProfileId);
   const [fieldCalOpen, setFieldCalOpen] = useState(false);
+  const [importReport, setImportReport] = useState<GalvoConfigImportReport | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [applyingImport, setApplyingImport] = useState(false);
+  const [referencedCorFile, setReferencedCorFile] = useState<string | null>(null);
 
   const reportLaser = () => openJcz({
     ...blankDossier(),
@@ -66,6 +79,57 @@ export function GalvoConnectionSetup({
     laser_sources: options.source_kind ?? '',
     workspace_mm: usbPath && fieldWidthMm > 0 && fieldHeightMm > 0 ? [fieldWidthMm, fieldHeightMm] : null,
   }, usbPath, onSetup);
+
+  const importGalvoConfig = async () => {
+    setImportError(null);
+    try {
+      const path = await machineService.pickGalvoConfigFilePath();
+      if (!path) return;
+      const report = await machineService.importGalvoConfigFile(path);
+      setImportReport(report);
+    } catch (error) {
+      setImportError(localizeBackendMessage(backendErrorMessage(error)));
+    }
+  };
+
+  const confirmGalvoConfigImport = async () => {
+    if (!importReport) return;
+    setApplyingImport(true);
+    setImportError(null);
+    try {
+      if (activeProfileId) {
+        const saved = await machineService.applyGalvoConfigImport(
+          importReport.config,
+          activeProfileId,
+        );
+        useMachineStore.setState((current) => ({
+          profiles: (current.profiles ?? []).map((profile) =>
+            profile.id === saved.id ? saved : profile,
+          ),
+        }));
+      }
+      const imported = importReport.config;
+      const nextSource =
+        imported.source_kind === 'fiber' ||
+        imported.source_kind === 'co2' ||
+        imported.source_kind === 'uv'
+          ? imported.source_kind
+          : options.source_kind;
+      onChange({
+        ...options,
+        source_kind: nextSource,
+        swap_xy: imported.swap_xy ?? options.swap_xy,
+        flip_x: imported.flip_x ?? options.flip_x,
+        flip_y: imported.flip_y ?? options.flip_y,
+      });
+      setReferencedCorFile(imported.referenced_cor_file ?? null);
+      setImportReport(null);
+    } catch (error) {
+      setImportError(localizeBackendMessage(backendErrorMessage(error)));
+    } finally {
+      setApplyingImport(false);
+    }
+  };
 
   const chooseCorrectionFile = async () => {
     const path = await open({
@@ -93,8 +157,22 @@ export function GalvoConnectionSetup({
       >
         {t('controller_choice.galvo_untested_notice')}
       </p>
-      {onScan && <DialogButton onClick={onScan}>{t('dialog.onboarding.title_scan')}</DialogButton>}
-      <DialogButton onClick={reportLaser}>{t('dialog.device_settings.bsl_setup_send_details')}</DialogButton>
+      <div className="flex flex-wrap gap-1.5">
+        {onScan && <DialogButton onClick={onScan}>{t('dialog.onboarding.title_scan')}</DialogButton>}
+        <DialogButton onClick={reportLaser}>{t('dialog.device_settings.bsl_setup_send_details')}</DialogButton>
+        <DialogButton
+          disabled={disabled}
+          onClick={() => void importGalvoConfig()}
+          data-testid="galvo-import-config"
+        >
+          {t('dialog.galvo_config_import.button')}
+        </DialogButton>
+      </div>
+      {importError && !importReport && (
+        <DialogNotice tone={DIALOG_TONE.error} role="alert" testId="galvo-import-config-error">
+          {importError}
+        </DialogNotice>
+      )}
       {needsFirmware && (
         <p
           role="alert"
@@ -137,6 +215,11 @@ export function GalvoConnectionSetup({
         <div className="break-all text-hint text-bb-text-muted" data-testid="galvo-correction-file">
           {options.correction_file ?? t('controller_choice.galvo_correction_none')}
         </div>
+        {referencedCorFile && !options.correction_file && (
+          <p className="text-hint text-bb-accent" data-testid="galvo-referenced-cor-hint">
+            {t('dialog.galvo_config_import.cor_file_next_step', { file: referencedCorFile })}
+          </p>
+        )}
         <div className="flex flex-wrap gap-1.5">
           <DialogButton disabled={disabled} onClick={() => void chooseCorrectionFile()}>
             {t('controller_choice.galvo_correction_choose')}
@@ -168,6 +251,18 @@ export function GalvoConnectionSetup({
           flipX={options.flip_x}
           flipY={options.flip_y}
           onJczCorSaved={(path) => onChange({ ...options, correction_file: path })}
+        />
+      )}
+      {importReport && (
+        <GalvoConfigImportReview
+          report={importReport}
+          applying={applyingImport}
+          error={importError}
+          onCancel={() => {
+            setImportReport(null);
+            setImportError(null);
+          }}
+          onConfirm={() => void confirmGalvoConfigImport()}
         />
       )}
     </div>

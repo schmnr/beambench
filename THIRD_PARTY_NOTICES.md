@@ -86,7 +86,9 @@ This covers the HTTP/MJPEG network camera frame fetcher in
 reference in `crates/beambench-ruida/src/transport.rs` (referencing
 `src-tauri/src/session/ruida.rs`), the `.lbdev`/`.lbzip`/`.lbvendor` field
 mapping reference in `crates/beambench-core/src/import_lbdev.rs` (referencing
-`src/lib/lbdev.ts` and `src/lib/lbvendor.ts`), the JCZ UV source reference in
+`src/lib/lbdev.ts` and `src/lib/lbvendor.ts`), the EZCad2 `markcfg` INI key
+mapping reference in `crates/beambench-core/src/import_galvo_cfg.rs`
+(referencing `crates/core/src/jcz.rs`), the JCZ UV source reference in
 `crates/beambench-galvo/src/jcz/protocol.rs` and `jcz/list.rs` (referencing
 `crates/core/src/jcz.rs`), the galvo rotary strip-splitting and BSL/JCZ rotary
 motor modules in `crates/beambench-galvo/src/rotary.rs`, `bsl/rotary.rs`, and

@@ -20,6 +20,7 @@ pub mod galvo;
 pub mod import;
 pub mod import_clb;
 pub mod import_dxf;
+pub mod import_galvo_cfg;
 pub mod import_gcode;
 pub mod import_lbdev;
 pub mod import_lbrn;

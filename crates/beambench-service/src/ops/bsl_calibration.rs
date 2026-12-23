@@ -4,8 +4,9 @@ use beambench_galvo::bsl::calibration::{AreaProfile, GridCorrection};
 use serde::Deserialize;
 use std::path::Path;
 
-/// The lens settings of each source. A Gweike G3 has both. A laser with one source
-/// has the one that matches its kind: `red` for a fiber, `blue` for a diode.
+/// The lens settings of each source. A Gweike G3 has both `red` (fiber) and
+/// `blue` (diode). Single-source BSL machines have the slot that matches their
+/// laser kind: `red` for fiber, `blue` for diode, `co2` for CO2, or `uv` for UV.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Profiles {
@@ -13,6 +14,10 @@ struct Profiles {
     red: Option<AreaProfile>,
     #[serde(default)]
     blue: Option<AreaProfile>,
+    #[serde(default)]
+    co2: Option<AreaProfile>,
+    #[serde(default)]
+    uv: Option<AreaProfile>,
 }
 
 fn profiles(path: &Path) -> ServiceResult<Profiles> {
@@ -21,7 +26,11 @@ fn profiles(path: &Path) -> ServiceResult<Profiles> {
     })?;
     let profiles: Profiles = serde_json::from_reader(file)
         .map_err(|e| ServiceError::invalid_input(format!("Invalid BSL Area profile: {e}")))?;
-    if profiles.red.is_none() && profiles.blue.is_none() {
+    if profiles.red.is_none()
+        && profiles.blue.is_none()
+        && profiles.co2.is_none()
+        && profiles.uv.is_none()
+    {
         return Err(ServiceError::invalid_input(
             "Invalid BSL Area profile: it has no source.",
         ));
@@ -33,6 +42,8 @@ fn profiles(path: &Path) -> ServiceResult<Profiles> {
 pub(crate) struct SourceGrids {
     pub red: Option<GridCorrection>,
     pub blue: Option<GridCorrection>,
+    pub co2: Option<GridCorrection>,
+    pub uv: Option<GridCorrection>,
 }
 
 impl SourceGrids {
@@ -41,7 +52,8 @@ impl SourceGrids {
         match kind {
             GalvoSourceKind::Fiber => self.red.as_ref(),
             GalvoSourceKind::Diode => self.blue.as_ref(),
-            _ => None,
+            GalvoSourceKind::Co2 => self.co2.as_ref(),
+            GalvoSourceKind::Uv => self.uv.as_ref(),
         }
     }
 
@@ -49,12 +61,17 @@ impl SourceGrids {
         match kind {
             GalvoSourceKind::Fiber => self.red,
             GalvoSourceKind::Diode => self.blue,
-            _ => None,
+            GalvoSourceKind::Co2 => self.co2,
+            GalvoSourceKind::Uv => self.uv,
         }
     }
 
     fn all(&self) -> impl Iterator<Item = &GridCorrection> {
-        self.red.iter().chain(&self.blue)
+        self.red
+            .iter()
+            .chain(&self.blue)
+            .chain(&self.co2)
+            .chain(&self.uv)
     }
 
     /// The lens settings an outline is traced with: the diode's on a Gweike G3, and
@@ -63,6 +80,8 @@ impl SourceGrids {
         self.blue
             .as_ref()
             .or(self.red.as_ref())
+            .or(self.co2.as_ref())
+            .or(self.uv.as_ref())
             .ok_or_else(|| ServiceError::invalid_state("This laser has no lens settings."))
     }
 
@@ -86,6 +105,8 @@ pub(crate) fn read_source_grids(path: &Path) -> ServiceResult<SourceGrids> {
     Ok(SourceGrids {
         red: load(profiles.red, "Red")?,
         blue: load(profiles.blue, "Blue")?,
+        co2: load(profiles.co2, "CO2")?,
+        uv: load(profiles.uv, "UV")?,
     })
 }
 
@@ -209,5 +230,33 @@ mod tests {
         };
         assert!(error.message.contains("Blue source: Invalid lens map"));
         assert!(!has_lens_maps(&folder.path().join("missing.json")));
+    }
+
+    #[test]
+    fn co2_and_uv_sources_resolve_cleanly_in_source_grids() {
+        for (slot, kind, label) in [
+            ("co2", GalvoSourceKind::Co2, "CO2"),
+            ("uv", GalvoSourceKind::Uv, "UV"),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            let base = area(folder.path(), &["red"]);
+            let mut doc: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&base).unwrap()).unwrap();
+            let entry = doc["red"].take();
+            let path = folder.path().join("area.json");
+            std::fs::write(&path, json!({ slot: entry }).to_string()).unwrap();
+
+            assert!(has_lens_maps(&path));
+            let grids = read_source_grids(&path).unwrap();
+            assert!(grids.of_kind(kind).is_some(), "{label} should resolve");
+            assert!(grids.of_kind(GalvoSourceKind::Fiber).is_none());
+            assert!(grids.of_kind(GalvoSourceKind::Diode).is_none());
+            assert_eq!(grids.work_area_mm(), 170.0);
+            assert!(std::ptr::eq(
+                grids.framing().unwrap(),
+                grids.of_kind(kind).unwrap()
+            ));
+            assert!(grids.into_kind(kind).is_some());
+        }
     }
 }
