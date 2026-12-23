@@ -25,6 +25,8 @@
   with 1-click Sync, staged diff review with explicit Write/Revert, automatic
   timestamped pre-write JSON backups, JSON/`.lbset` import and JSON export,
   and an inline Axis Calibration (`$100`/`$101`/`$102`) helper.
+- GRBL and advanced serial settings now use the same buttons, input fields
+  and menus as the other settings screens.
 - Added `serial_dtr_mode` (`auto` / `assert` / `off`) and `grbl_jog_mode`
   (`auto` / `realtime_j` / `g91_fallback`, disabling continuous held jogging
   and emitting finite `G91 G0` / `G90` moves on pre-1.1f GRBL firmware)

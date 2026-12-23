@@ -230,8 +230,6 @@ const ALLOWED: Record<string, string[]> = {
     '<input type="number"',
   ],
   'DeviceSettingsDialog.tsx': [
-    // Inline edit field of a GRBL key/value row; the key beside it is its label.
-    '<input type="text"',
     // Selectable profile list row with its Active marker (aria-current), as approved with Devices.
     '<button onClick={() => handleSelectProfile(profile)}',
   ],

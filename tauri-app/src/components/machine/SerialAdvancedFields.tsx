@@ -1,3 +1,4 @@
+import { Button } from '../shared/Button';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight } from '../../icons';
@@ -40,7 +41,7 @@ export function SerialAdvancedFields({
       className="mt-1 rounded-bb-control border border-bb-border/70 bg-bb-surface/50"
       data-testid="serial-advanced-section"
     >
-      <button
+      <Button tone="quiet"
         type="button"
         aria-expanded={expanded}
         data-testid="serial-advanced-toggle"
@@ -51,7 +52,7 @@ export function SerialAdvancedFields({
           {expanded ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
           {t('dialog.device_settings.serial_advanced')}
         </span>
-      </button>
+      </Button>
       {expanded && (
         <div
           className="space-y-1.5 border-t border-bb-border/70 px-2.5 py-2"

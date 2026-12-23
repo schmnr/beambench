@@ -19,8 +19,11 @@ import {
   DialogButton,
   DialogNotice,
   DIALOG_TONE,
-  dialogControlClassName,
 } from '../shared/DialogPrimitives';
+import { Button } from '../shared/Button';
+import { IconButton } from '../shared/IconButton';
+import { Select } from '../shared/Select';
+import { TextInput } from '../shared/TextInput';
 import { EmptyState } from '../shared/EmptyState';
 import {
   buildGrblExportDocument,
@@ -450,30 +453,26 @@ export function GrblMachineSettingsEditor() {
           </span>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-hint text-bb-text-muted">
-            <span>{t('dialog.device_settings.grbl_editor.calibrate_requested')}</span>
-            <input
-              type="number"
-              min="0.1"
-              step="any"
-              value={calibrateRequested}
-              data-testid={`grbl-calibrate-requested-${key}`}
-              onChange={(e) => setCalibrateRequested(e.target.value)}
-              className={`${dialogControlClassName} w-full font-mono tabular-nums`}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-hint text-bb-text-muted">
-            <span>{t('dialog.device_settings.grbl_editor.calibrate_measured')}</span>
-            <input
-              type="number"
-              min="0.1"
-              step="any"
-              value={calibrateMeasured}
-              data-testid={`grbl-calibrate-measured-${key}`}
-              onChange={(e) => setCalibrateMeasured(e.target.value)}
-              className={`${dialogControlClassName} w-full font-mono tabular-nums`}
-            />
-          </label>
+          <TextInput
+            stacked
+            label={t('dialog.device_settings.grbl_editor.calibrate_requested')}
+            type="number"
+            min={0.1}
+            step="any"
+            value={calibrateRequested}
+            data-testid={`grbl-calibrate-requested-${key}`}
+            onChange={setCalibrateRequested}
+          />
+          <TextInput
+            stacked
+            label={t('dialog.device_settings.grbl_editor.calibrate_measured')}
+            type="number"
+            min={0.1}
+            step="any"
+            value={calibrateMeasured}
+            data-testid={`grbl-calibrate-measured-${key}`}
+            onChange={setCalibrateMeasured}
+          />
         </div>
         {result && result.ok && (
           <div className="mt-2 text-hint text-bb-text" data-testid={`grbl-calibrate-preview-${key}`}>
@@ -609,14 +608,15 @@ export function GrblMachineSettingsEditor() {
                 aria-hidden
                 className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-bb-text-muted"
               />
-              <input
+              <TextInput
+                labelHidden
                 type="search"
                 value={searchQuery}
                 data-testid="grbl-search-input"
-                aria-label={t('dialog.device_settings.grbl_editor.search_placeholder')}
+                label={t('dialog.device_settings.grbl_editor.search_placeholder')}
                 placeholder={t('dialog.device_settings.grbl_editor.search_placeholder')}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={`${dialogControlClassName} w-full pl-7`}
+                onChange={setSearchQuery}
+                inputWidthClassName="w-full pl-7"
               />
             </div>
             <DialogButton
@@ -633,38 +633,29 @@ export function GrblMachineSettingsEditor() {
             >
               {t('dialog.device_settings.grbl_editor.import_file')}
             </DialogButton>
-            <input
+            <input type="file"
               ref={fileInputRef}
-              type="file"
               accept=".json,.lbset,.txt"
               className="hidden"
               data-testid="grbl-import-file-input"
               onChange={(e) => void handleImportFileChange(e)}
             />
             {backups.length > 0 && (
-              <select
-                aria-label={t('dialog.device_settings.grbl_editor.restore_backup')}
-                data-testid="grbl-backup-select"
-                defaultValue=""
-                onChange={(e) => {
-                  const id = e.target.value;
-                  e.target.value = '';
-                  handleRestoreBackup(id);
-                }}
-                className={`${dialogControlClassName} max-w-[13rem]`}
-              >
-                <option value="">
-                  {t('dialog.device_settings.grbl_editor.restore_backup_placeholder', {
-                    count: backups.length,
-                  })}
-                </option>
-                {backups.map((backup) => (
-                  <option key={backup.id} value={backup.id}>
-                    {formatBackupTimestamp(backup.created_at)}
-                    {backup.profile_name ? ` — ${backup.profile_name}` : ''}
-                  </option>
-                ))}
-              </select>
+              <Select
+                hideLabel
+                label={t('dialog.device_settings.grbl_editor.restore_backup')}
+                testId="grbl-backup-select"
+                value=""
+                onChange={handleRestoreBackup}
+                selectClassName="max-w-[13rem]"
+                options={[
+                  { value: '', label: t('dialog.device_settings.grbl_editor.restore_backup_placeholder', { count: backups.length }) },
+                  ...backups.map((backup) => ({
+                    value: backup.id,
+                    label: formatBackupTimestamp(backup.created_at) + (backup.profile_name ? ` — ${backup.profile_name}` : ''),
+                  })),
+                ]}
+              />
             )}
             <DialogButton
               icon={<RefreshCw size={13} aria-hidden />}
@@ -754,8 +745,8 @@ export function GrblMachineSettingsEditor() {
                   data-testid={`grbl-group-${groupId}`}
                   className="overflow-hidden rounded-bb-control border border-bb-border bg-bb-surface/50"
                 >
-                  <button
-                    type="button"
+                  <Button
+                    tone="quiet"
                     aria-expanded={!isCollapsed}
                     data-testid={`grbl-group-toggle-${groupId}`}
                     onClick={() => toggleGroup(groupId)}
@@ -771,13 +762,13 @@ export function GrblMachineSettingsEditor() {
                     </span>
                     <span className="flex items-center gap-1.5 text-hint tabular-nums text-bb-text-muted">
                       {dirtyInGroup > 0 && (
-                        <span className="rounded bg-bb-accent/15 px-1.5 py-0.5 font-medium text-bb-accent">
+                        <span className="rounded-bb-control bg-bb-accent/15 px-1.5 py-0.5 font-medium text-bb-accent">
                           {dirtyInGroup}
                         </span>
                       )}
                       <span>{rows.length}</span>
                     </span>
-                  </button>
+                  </Button>
 
                   {!isCollapsed && (
                     <div className="divide-y divide-bb-border/80 border-t border-bb-border">
@@ -810,8 +801,7 @@ export function GrblMachineSettingsEditor() {
                               <div className="flex shrink-0 items-center gap-1.5">
                                 {meta.kind === 'boolean' ? (
                                   <label className="flex cursor-pointer items-center gap-1.5 font-mono text-hint text-bb-text">
-                                    <input
-                                      type="checkbox"
+                                    <input type="checkbox"
                                       aria-label={`${key} ${label}`}
                                       checked={Number(value) !== 0 && value.trim() !== ''}
                                       disabled={writing}
@@ -831,8 +821,7 @@ export function GrblMachineSettingsEditor() {
                                           key={bitDef.bit}
                                           className="flex cursor-pointer items-center gap-1 text-hint text-bb-text"
                                         >
-                                          <input
-                                            type="checkbox"
+                                          <input type="checkbox"
                                             aria-label={`${key} ${bitLabel}`}
                                             checked={isBitmaskBitSet(value, bitDef.bit)}
                                             disabled={writing}
@@ -849,7 +838,7 @@ export function GrblMachineSettingsEditor() {
                                       );
                                     })}
                                     <span
-                                      className="min-w-[2rem] rounded bg-bb-surface-2 px-1.5 py-0.5 text-right font-mono text-hint tabular-nums text-bb-text-muted"
+                                      className="min-w-[2rem] rounded-bb-control bg-bb-surface-2 px-1.5 py-0.5 text-right font-mono text-hint tabular-nums text-bb-text-muted"
                                       data-testid={`grbl-bitmask-value-${key}`}
                                     >
                                       {value || '0'}
@@ -857,14 +846,14 @@ export function GrblMachineSettingsEditor() {
                                   </div>
                                 ) : (
                                   <div className="flex items-center gap-1.5">
-                                    <input
-                                      type="text"
+                                    <TextInput
+                                      labelHidden
                                       inputMode="decimal"
-                                      aria-label={`${key} ${label}`}
+                                      label={`${key} ${label}`}
                                       value={value}
                                       disabled={writing}
-                                      onChange={(e) => stageValue(key, e.target.value)}
-                                      className={`${dialogControlClassName} w-24 text-right font-mono tabular-nums`}
+                                      onChange={(next) => stageValue(key, next)}
+                                      inputWidthClassName="w-24 text-right font-mono tabular-nums"
                                     />
                                     {meta.calibratableAxis && (
                                       <DialogButton
@@ -881,15 +870,12 @@ export function GrblMachineSettingsEditor() {
                                 )}
 
                                 {isDirty && (
-                                  <button
-                                    type="button"
-                                    title={t('dialog.device_settings.grbl_editor.revert_row')}
-                                    aria-label={`${t('dialog.device_settings.grbl_editor.revert_row')} ${key}`}
+                                  <IconButton
+                                    size="xs"
+                                    icon={<RotateCcw size={12} aria-hidden />}
+                                    label={`${t('dialog.device_settings.grbl_editor.revert_row')} ${key}`}
                                     onClick={() => stageValue(key, settings[key] ?? '')}
-                                    className="rounded p-1 text-bb-text-muted hover:bg-bb-hover hover:text-bb-text"
-                                  >
-                                    <RotateCcw size={12} aria-hidden />
-                                  </button>
+                                  />
                                 )}
                               </div>
                             </div>

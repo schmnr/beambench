@@ -492,8 +492,9 @@ describe('Design parity: raster block (10.6) and fill angles (10.13)', () => {
     expect(angles).toHaveTextContent('Single angle');
     expect(optionTexts(angles)).toEqual(['Single angle', 'Cross-Hatch', 'Multiple angles']);
     expect(inCard().queryByLabelText('Angle count')).toBeNull();
-    // A fill layer has no raster Mode select (image only).
-    expect(inCard().getAllByRole('combobox')).toHaveLength(2);
+    // Power Mode is a machine setting. Only an image has a raster Mode select.
+    expect(inCard().getByRole('combobox', { name: 'Power Mode' })).toBeInTheDocument();
+    expect(within(rasterBlock()).queryByRole('combobox', { name: 'Mode' })).toBeNull();
   });
 
   it('10.13 cross-hatch shows the angle count, increment and sweep summary', async () => {

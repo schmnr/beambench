@@ -13,7 +13,11 @@ interface TextInputProps {
   autoFocus?: boolean;
   'data-testid'?: string;
   /** Native type for text-like values (the keyboard and validation follow it). Default text. */
-  type?: 'text' | 'email' | 'url' | 'password';
+  type?: 'text' | 'email' | 'url' | 'password' | 'search' | 'number';
+  /** Native constraints for numeric drafts that can be empty while editing. */
+  min?: number;
+  step?: number | 'any';
+  inputMode?: 'decimal' | 'numeric';
   /** Native autocomplete hint, such as `off` for an address or token the browser should not offer. */
   autoComplete?: string;
   /**
@@ -51,6 +55,9 @@ export function TextInput({
   autoFocus,
   'data-testid': testId,
   type = 'text',
+  min,
+  step,
+  inputMode,
   placeholder,
   maxLength,
   required,
@@ -67,6 +74,9 @@ export function TextInput({
       {...(field ?? {})}
       ref={inputRef}
       type={type}
+      min={min}
+      step={step}
+      inputMode={inputMode}
       value={commitOnBlur ? draft ?? value : value}
       onChange={(e) => commitOnBlur ? setDraft(e.target.value) : onChange(e.target.value)}
       onBlur={() => {

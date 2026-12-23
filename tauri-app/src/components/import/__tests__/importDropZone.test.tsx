@@ -178,7 +178,8 @@ describe('ImportDropZone', () => {
       name: 'Layer 1', operation: 'image', color_tag: '#ff0000',
       entry_patch: {
         speed_mm_min: 777, power_percent: 42, power_min_percent: 5,
-        air_assist: true, z_offset_mm: 2, gcode_prefix: 'M8', gcode_suffix: 'M9',
+        air_assist: true, z_offset_mm: 2, z_step_per_pass_mm: 0, power_mode: null,
+        gcode_prefix: 'M8', gcode_suffix: 'M9',
       },
     });
     expect(mockedProjectService.addLayer).not.toHaveBeenCalled();
