@@ -33,6 +33,7 @@ enum Storage {
 enum Transform {
     Translate(f64),
     Reflect(f64),
+    Scale(f64),
     Trim(f64),
 }
 
@@ -109,6 +110,7 @@ impl Transform {
         match (self, other) {
             (Self::Translate(a), Self::Translate(b))
             | (Self::Reflect(a), Self::Reflect(b))
+            | (Self::Scale(a), Self::Scale(b))
             | (Self::Trim(a), Self::Trim(b)) => a.to_bits() == b.to_bits(),
             _ => false,
         }
@@ -334,6 +336,12 @@ impl ScanRuns {
     pub fn reflect(&mut self, origin: f64) {
         self.transform(Transform::Reflect(origin));
     }
+    pub fn scale(&mut self, factor: f64) {
+        if (factor - 1.0).abs() <= f64::EPSILON {
+            return;
+        }
+        self.transform(Transform::Scale(factor));
+    }
     pub fn trim(&mut self, amount: f64) {
         self.transform(Transform::Trim(amount));
     }
@@ -358,6 +366,14 @@ impl ScanRuns {
                             let (a, b) = (origin - *hi, origin - *lo);
                             *lo = a;
                             *hi = b;
+                        }
+                    }
+                    Transform::Scale(factor) => {
+                        if let Some((lo, hi)) = extent {
+                            let a = *lo * factor;
+                            let b = *hi * factor;
+                            *lo = a.min(b);
+                            *hi = a.max(b);
                         }
                     }
                     // Trim can delete the outermost runs entirely, so the new
@@ -410,6 +426,18 @@ fn apply(runs: &mut Vec<ScanRun>, transform: Transform) {
                 run.end_x_mm = end;
                 run.power_values.reverse();
             }
+            Transform::Scale(factor) => {
+                let start = run.start_x_mm * factor;
+                let end = run.end_x_mm * factor;
+                if factor >= 0.0 {
+                    run.start_x_mm = start;
+                    run.end_x_mm = end;
+                } else {
+                    run.start_x_mm = end;
+                    run.end_x_mm = start;
+                    run.power_values.reverse();
+                }
+            }
             Transform::Trim(trim) => {
                 run.start_x_mm += trim;
                 run.end_x_mm -= trim;
@@ -418,7 +446,9 @@ fn apply(runs: &mut Vec<ScanRun>, transform: Transform) {
         }
         true
     });
-    if matches!(transform, Transform::Reflect(_)) {
+    if matches!(transform, Transform::Reflect(_))
+        || matches!(transform, Transform::Scale(factor) if factor < 0.0)
+    {
         runs.reverse();
     }
 }

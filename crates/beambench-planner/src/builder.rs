@@ -4730,6 +4730,23 @@ fn build_plan_inner(
     //     bounds, travel endpoints, and stats all reflect the corrected geometry.
     apply_dot_width_correction(&mut all_segments, calibration);
 
+    // 5g. Apply active 2-point Print & Cut registration in canvas space BEFORE
+    //     converting to machine coordinates, and validate transformed bounds
+    //     fail-closed against the workspace bed limits.
+    if let Some(alignment) = &input.print_and_cut {
+        crate::print_and_cut::apply_transform_to_segments(
+            &mut all_segments,
+            alignment,
+            crate::print_and_cut::RasterRotationPolicy::RotateScanAngle,
+        )
+        .map_err(|err| PlannerError::InvalidSettings(err.to_string()))?;
+        crate::print_and_cut::validate_transformed_canvas_bounds(
+            &all_segments,
+            project.workspace.bed_width_mm,
+            project.workspace.bed_height_mm,
+        )?;
+    }
+
     // 6. Apply offsets BEFORE inserting travel segments, so travel
     //    moves are calculated relative to the final coordinate system.
 

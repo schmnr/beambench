@@ -308,7 +308,8 @@
       "save_ruida_rd": "儲存 .rd 檔案",
       "save_trocen_ud5": "匯出 Trocen (.ud5)",
       "save_topwisdom_out": "匯出 TopWisdom (.out)",
-      "save_hpgl_plt": "匯出 HPGL (.plt) — 實驗性"
+      "save_hpgl_plt": "匯出 HPGL (.plt) — 實驗性",
+      "print_and_cut": "列印與切割..."
     },
     "window": {
       "label": "視窗",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "參照的透鏡校正檔案：{file}",
       "cor_file_hint": "不會從另一台電腦的路徑自動載入校正檔案。套用這些設定後，請手動選取此 .cor 檔案。",
       "cor_file_next_step": "下一步：請選擇 {file} 作為您的透鏡校正檔案。"
+    },
+    "print_and_cut": {
+      "title": "列印與切割",
+      "step_1_tab": "1. 目標 1",
+      "step_2_tab": "2. 目標 2",
+      "step_3_tab": "3. 對齊",
+      "step_1_title": "步驟 1：第一個對位目標",
+      "step_1_description": "在畫布上選取第一個對位標記，再將雷射頭移至列印稿上的對應標記並擷取或輸入其位置。",
+      "step_2_title": "步驟 2：第二個對位目標",
+      "step_2_description": "選取第二個對位標記（與目標 1 相距至少 5 mm），將雷射頭移至對應標記並擷取或輸入其位置。",
+      "step_3_title": "步驟 3：檢視並啟用對齊",
+      "step_3_description": "選擇僅旋轉平移或同時補償列印縮放，確認預覽數值後即可啟用。",
+      "design_target_heading": "設計目標",
+      "use_selected_center": "使用選取物件中心",
+      "select_object_hint": "在畫布上選取對位物件，或在下方輸入座標。",
+      "machine_position_heading": "機台位置",
+      "capture_live_position": "擷取目前位置",
+      "apply_coordinates": "設定座標",
+      "manual_position_hint": "若控制器不支援即時位置回讀，請由機台面板讀取 X/Y 後手動輸入。",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "已設定",
+      "not_set_badge": "未設定",
+      "mode_heading": "對齊模式",
+      "mode_no_scale": "無縮放對齊",
+      "mode_no_scale_desc": "僅進行旋轉與平移（保留原始設計尺寸）。",
+      "mode_with_scale": "含縮放對齊",
+      "mode_with_scale_desc": "以等比例縮放（85%–115%）對齊兩個標記。",
+      "preview_heading": "對齊預覽",
+      "rotation_label": "旋轉角度",
+      "scale_label": "縮放比例",
+      "offset_label": "偏移量",
+      "residual_label": "殘差誤差",
+      "missing_points_hint": "請先在步驟 1 與步驟 2 中設定兩個設計目標與兩個機台位置。",
+      "activate": "啟用",
+      "reset": "重設",
+      "back": "上一步",
+      "next": "下一步",
+      "active_notice": "對齊已套用於走邊框、預覽與加工。切換專案或工作範圍時會自動清除。"
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "升高 Z",
         "galvo_z_down": "降低 Z",
         "galvo_z_bsl_downward_only": "僅支援向下移動（上限 {max} mm）。請透過立柱手動升起雷射頭。",
-        "send_to_laser": "傳送至雷射機"
+        "send_to_laser": "傳送至雷射機",
+        "print_and_cut_active": "列印與切割已啟用",
+        "print_and_cut_reset": "重設",
+        "print_and_cut_summary": "旋轉 {rotation}°，縮放 {scale}%"
       },
       "panel": {
         "positioning": "定位",

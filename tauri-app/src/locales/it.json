@@ -308,7 +308,8 @@
       "save_ruida_rd": "Salva file .rd",
       "save_trocen_ud5": "Esporta Trocen (.ud5)",
       "save_topwisdom_out": "Esporta TopWisdom (.out)",
-      "save_hpgl_plt": "Esporta HPGL (.plt) — Sperimentale"
+      "save_hpgl_plt": "Esporta HPGL (.plt) — Sperimentale",
+      "print_and_cut": "Stampa e taglia..."
     },
     "window": {
       "label": "Finestra",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "File di correzione lente referenziato: {file}",
       "cor_file_hint": "I file di correzione non vengono caricati automaticamente dal percorso di un altro computer. Seleziona questo file .cor dopo aver applicato le impostazioni.",
       "cor_file_next_step": "Passo successivo: seleziona {file} come file di correzione lente."
+    },
+    "print_and_cut": {
+      "title": "Stampa e taglia",
+      "step_1_tab": "1. Punto 1",
+      "step_2_tab": "2. Punto 2",
+      "step_3_tab": "3. Allinea",
+      "step_1_title": "Passaggio 1: Primo punto di registro",
+      "step_1_description": "Seleziona il primo crocino di registro sul piano, sposta la testa laser sul crocino stampato e acquisisci o inserisci la posizione.",
+      "step_2_title": "Passaggio 2: Secondo punto di registro",
+      "step_2_description": "Seleziona il secondo crocino (almeno a 5 mm dal Punto 1), sposta la testa laser sul crocino e acquisisci o inserisci la posizione.",
+      "step_3_title": "Passaggio 3: Verifica e attiva allineamento",
+      "step_3_description": "Scegli se allineare solo con rotazione rigida o compensare anche la scala di stampa, verifica l’anteprima e attiva.",
+      "design_target_heading": "Obiettivo nel disegno",
+      "use_selected_center": "Usa centro selezione",
+      "select_object_hint": "Seleziona un oggetto di registro sul piano o inserisci le coordinate qui sotto.",
+      "machine_position_heading": "Posizione macchina",
+      "capture_live_position": "Acquisisci posizione live",
+      "apply_coordinates": "Imposta coordinate",
+      "manual_position_hint": "Leggi X/Y dal pannello del controller se la lettura posizione live non è disponibile.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Impostato",
+      "not_set_badge": "Non impostato",
+      "mode_heading": "Modalità di allineamento",
+      "mode_no_scale": "Allinea senza scala",
+      "mode_no_scale_desc": "Solo rotazione e traslazione (mantiene le dimensioni esatte del disegno).",
+      "mode_with_scale": "Allinea con scala",
+      "mode_with_scale_desc": "Allinea entrambi i riferimenti con scala uniforme (85%–115%).",
+      "preview_heading": "Anteprima allineamento",
+      "rotation_label": "Rotazione",
+      "scale_label": "Scala",
+      "offset_label": "Scostamento",
+      "residual_label": "Errore residuo",
+      "missing_points_hint": "Imposta prima entrambi i punti di disegno e entrambe le posizioni macchina nei Passaggi 1 e 2.",
+      "activate": "Attiva",
+      "reset": "Ripristina",
+      "back": "Indietro",
+      "next": "Avanti",
+      "active_notice": "L’allineamento è attivo per inquadratura, anteprima e lavori. Si azzera automaticamente se cambi progetto o piano."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Alza Z",
         "galvo_z_down": "Abbassa Z",
         "galvo_z_bsl_downward_only": "Scende solo verso il basso (max {max} mm). Sollevare la testa manualmente sulla colonna.",
-        "send_to_laser": "Invia al laser"
+        "send_to_laser": "Invia al laser",
+        "print_and_cut_active": "Stampa e taglia attivo",
+        "print_and_cut_reset": "Ripristina",
+        "print_and_cut_summary": "Rotazione {rotation}°, scala {scale}%"
       },
       "panel": {
         "positioning": "Posizionamento",

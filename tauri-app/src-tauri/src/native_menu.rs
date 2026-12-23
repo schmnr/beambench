@@ -172,6 +172,7 @@ pub mod command {
     pub const LASER_MATERIAL_TEST: &str = "laser.material_test";
     pub const LASER_FOCUS_TEST: &str = "laser.focus_test";
     pub const LASER_INTERVAL_TEST: &str = "laser.interval_test";
+    pub const LASER_PRINT_AND_CUT: &str = "laser.print_and_cut";
 
     pub const VIEW_TOGGLE_GRID: &str = "view.toggle_grid";
     pub const VIEW_TOGGLE_SNAP_TO_GRID: &str = "view.toggle_snap_to_grid";
@@ -1294,6 +1295,13 @@ const LASER_TOOLS_MENU: &[NativeMenuEntry] = &[
         title: "Interval Test...",
         accelerator: None,
         enabled: true,
+    },
+    NativeMenuEntry::Separator,
+    NativeMenuEntry::Command {
+        id: command::LASER_PRINT_AND_CUT,
+        title: "Print & Cut...",
+        accelerator: None,
+        enabled: false,
     },
 ];
 
@@ -3033,6 +3041,7 @@ mod tests {
                 ("Laser Tools > Material Test...".to_string(), command::LASER_MATERIAL_TEST),
                 ("Laser Tools > Focus Test...".to_string(), command::LASER_FOCUS_TEST),
                 ("Laser Tools > Interval Test...".to_string(), command::LASER_INTERVAL_TEST),
+                ("Laser Tools > Print & Cut...".to_string(), command::LASER_PRINT_AND_CUT),
             ]
         );
     }

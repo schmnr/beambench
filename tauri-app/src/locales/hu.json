@@ -308,7 +308,8 @@
       "save_ruida_rd": ".rd fájl mentése",
       "save_trocen_ud5": "Trocen (.ud5) exportálása",
       "save_topwisdom_out": "TopWisdom (.out) exportálása",
-      "save_hpgl_plt": "HPGL (.plt) exportálása — Kísérleti"
+      "save_hpgl_plt": "HPGL (.plt) exportálása — Kísérleti",
+      "print_and_cut": "Nyomtatás és vágás..."
     },
     "window": {
       "label": "Ablak",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Hivatkozott lencsekorrekciós fájl: {file}",
       "cor_file_hint": "A korrekciós fájlok nem töltődnek be automatikusan egy másik számítógép elérési útjáról. A beállítások alkalmazása után válassza ki ezt a .cor fájlt.",
       "cor_file_next_step": "Következő lépés: válassza ki a(z) {file} fájlt lencsekorrekciós fájlként."
+    },
+    "print_and_cut": {
+      "title": "Nyomtatás és vágás",
+      "step_1_tab": "1. Célpont 1",
+      "step_2_tab": "2. Célpont 2",
+      "step_3_tab": "3. Igazítás",
+      "step_1_title": "1. lépés: Első regisztrációs célpont",
+      "step_1_description": "Jelölje ki az első illesztőjelet a vásznon, mozgassa a lézerfejet a nyomtatott jelre, majd rögzítse vagy adja meg a pozíciót.",
+      "step_2_title": "2. lépés: Második regisztrációs célpont",
+      "step_2_description": "Jelölje ki a második illesztőjelet (legalább 5 mm-re az 1. célponttól), mozgassa rá a lézerfejet, majd rögzítse vagy adja meg a pozíciót.",
+      "step_3_title": "3. lépés: Igazítás ellenőrzése és aktiválása",
+      "step_3_description": "Válasszon merev forgatást skálázás nélkül vagy skálakompenzációval, ellenőrizze az előnézetet és aktiválja.",
+      "design_target_heading": "Terv célpont",
+      "use_selected_center": "Kijelölés középpontja",
+      "select_object_hint": "Jelöljön ki egy illesztőobjektumot a vásznon, vagy adja meg a koordinátákat alább.",
+      "machine_position_heading": "Gép pozíció",
+      "capture_live_position": "Aktuális pozíció beolvasása",
+      "apply_coordinates": "Koordináták beállítása",
+      "manual_position_hint": "Olvassa le az X/Y értéket a vezérlőpanelről, ha nincs élő pozíció-kiolvasás.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Beállítva",
+      "not_set_badge": "Nincs beállítva",
+      "mode_heading": "Igazítási mód",
+      "mode_no_scale": "Igazítás skála nélkül",
+      "mode_no_scale_desc": "Csak forgatás és eltolás (megőrzi a terv pontos méreteit).",
+      "mode_with_scale": "Igazítás skálával",
+      "mode_with_scale_desc": "Mindkét jelet egyenletes skálázással illeszti (85%–115%).",
+      "preview_heading": "Igazítás előnézete",
+      "rotation_label": "Forgatás",
+      "scale_label": "Skála",
+      "offset_label": "Eltolás",
+      "residual_label": "Maradék hiba",
+      "missing_points_hint": "Előbb állítsa be mindkét tervcélpontot és géppozíciót az 1. és 2. lépésben.",
+      "activate": "Aktiválás",
+      "reset": "Visszaállítás",
+      "back": "Vissza",
+      "next": "Tovább",
+      "active_notice": "Az igazítás aktív a keretezéshez, előnézethez és munkákhoz. Projekt- vagy munkafelület-váltáskor automatikusan törlődik."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Z emelése",
         "galvo_z_down": "Z süllyesztése",
         "galvo_z_bsl_downward_only": "Csak lefelé mozog (max. {max} mm). Emelje fel a fejet kézzel az oszlopon.",
-        "send_to_laser": "Küldés a lézerre"
+        "send_to_laser": "Küldés a lézerre",
+        "print_and_cut_active": "Nyomtatás és vágás aktív",
+        "print_and_cut_reset": "Visszaállítás",
+        "print_and_cut_summary": "Forgatás {rotation}°, skála {scale}%"
       },
       "panel": {
         "positioning": "Elhelyezés",

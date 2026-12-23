@@ -306,6 +306,9 @@ pub struct ServiceContext {
     pub galvo_io: Mutex<crate::ops::galvo_io::GalvoIoRuntime>,
     /// True while the background galvo IO monitor thread is running.
     pub galvo_io_monitor_running: AtomicBool,
+    /// Ephemeral 2-point Print & Cut registration session state (never persisted;
+    /// auto-cleared on project close/new/replace or workspace/bed change).
+    pub print_and_cut: Mutex<crate::ops::print_and_cut::PrintAndCutSessionState>,
 }
 
 impl ServiceContext {
@@ -401,6 +404,7 @@ impl ServiceContext {
             galvo_setup_history: Mutex::new(Vec::new()),
             galvo_io: Mutex::new(crate::ops::galvo_io::GalvoIoRuntime::default()),
             galvo_io_monitor_running: AtomicBool::new(false),
+            print_and_cut: Mutex::new(crate::ops::print_and_cut::PrintAndCutSessionState::default()),
         }
     }
 
@@ -486,6 +490,7 @@ impl ServiceContext {
             galvo_setup_history: Mutex::new(Vec::new()),
             galvo_io: Mutex::new(crate::ops::galvo_io::GalvoIoRuntime::default()),
             galvo_io_monitor_running: AtomicBool::new(false),
+            print_and_cut: Mutex::new(crate::ops::print_and_cut::PrintAndCutSessionState::default()),
         }
     }
 

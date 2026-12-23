@@ -12,6 +12,7 @@ pub mod galvo;
 pub mod image_params;
 pub mod optimize;
 pub mod plan;
+pub mod print_and_cut;
 pub mod ramp;
 pub mod runs;
 pub mod scanline;
@@ -45,4 +46,7 @@ pub use plan::{
     DepthPassTag, DirectionMode, ExecutionPlan, PlanEntryFailure, PlanEntryFailureReason,
     PlanSegment, PlanStats, PlanWait, PlanWarning, PlannerCalibration, PowerMode, ScanAxis,
     ScanDirection, ScanRun, Scanline, raster_local_to_world, raster_scanline_motion_points,
+};
+pub use print_and_cut::{
+    RasterRotationPolicy, apply_transform_to_segments, validate_transformed_canvas_bounds,
 };

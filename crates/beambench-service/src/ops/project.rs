@@ -1210,6 +1210,7 @@ pub fn create_project_with_initial_layer(
         ctx.clear_project_history()
             .map_err(ServiceError::internal)?;
     }
+    super::print_and_cut::clear_for_context_change(ctx, "project_created");
     invalidate_plan(ctx)?;
 
     ctx.emit_event(
@@ -1253,6 +1254,7 @@ pub fn close_project(ctx: &ServiceContext) -> ServiceResult<()> {
             (project_guard.take(), path_guard.take())
         }
     };
+    super::print_and_cut::clear_for_context_change(ctx, "project_closed");
     invalidate_plan(ctx)?;
     if let Some(project) = closed_project {
         ctx.emit_event(
@@ -1284,6 +1286,7 @@ pub fn replace_project(ctx: &ServiceContext, project: Project) -> ServiceResult<
         ctx.clear_project_history()
             .map_err(ServiceError::internal)?;
     }
+    super::print_and_cut::clear_for_context_change(ctx, "project_replaced");
     invalidate_plan(ctx)?;
     Ok(())
 }
@@ -1327,6 +1330,7 @@ fn install_project_document(
         ctx.clear_project_history()
             .map_err(ServiceError::internal)?;
     }
+    super::print_and_cut::clear_for_context_change(ctx, "project_replaced");
     invalidate_plan(ctx)?;
     ctx.emit_event(
         "project.replaced",
@@ -1367,6 +1371,7 @@ pub fn bind_active_machine_profile(ctx: &ServiceContext) -> ServiceResult<Projec
         let result = project.clone();
         invalidate_plan(ctx)?;
         drop(project_guard);
+        super::print_and_cut::clear_for_context_change(ctx, "workspace_changed");
         ctx.emit_event(
             "project.object.updated",
             json!({

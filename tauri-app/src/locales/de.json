@@ -308,7 +308,8 @@
       "save_ruida_rd": ".rd-Datei speichern",
       "save_trocen_ud5": "Trocen (.ud5) exportieren",
       "save_topwisdom_out": "TopWisdom (.out) exportieren",
-      "save_hpgl_plt": "HPGL (.plt) exportieren — Experimentell"
+      "save_hpgl_plt": "HPGL (.plt) exportieren — Experimentell",
+      "print_and_cut": "Drucken & Schneiden..."
     },
     "window": {
       "label": "Fenster",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Referenzierte Linsenkorrekturdatei: {file}",
       "cor_file_hint": "Korrekturdateien werden nicht automatisch über den Pfad eines anderen Computers geladen. Wählen Sie diese .cor-Datei nach dem Anwenden aus.",
       "cor_file_next_step": "Nächster Schritt: Wählen Sie {file} als Linsenkorrekturdatei aus."
+    },
+    "print_and_cut": {
+      "title": "Drucken & Schneiden",
+      "step_1_tab": "1. Ziel 1",
+      "step_2_tab": "2. Ziel 2",
+      "step_3_tab": "3. Ausrichten",
+      "step_1_title": "Schritt 1: Erste Passmarke",
+      "step_1_description": "Wählen Sie die erste Passmarke auf der Arbeitsfläche aus, fahren Sie den Laserkopf auf die gedruckte Marke und erfassen oder geben Sie die Position ein.",
+      "step_2_title": "Schritt 2: Zweite Passmarke",
+      "step_2_description": "Wählen Sie die zweite Passmarke (mindestens 5 mm von Ziel 1 entfernt), fahren Sie den Laserkopf darauf und erfassen oder geben Sie die Position ein.",
+      "step_3_title": "Schritt 3: Ausrichtung prüfen & aktivieren",
+      "step_3_description": "Wählen Sie reine Drehung ohne Skalierung oder mit Skalierungsausgleich, prüfen Sie die Vorschau und aktivieren Sie die Ausrichtung.",
+      "design_target_heading": "Entwurfsziel",
+      "use_selected_center": "Auswahlmitte übernehmen",
+      "select_object_hint": "Wählen Sie ein Passmarken-Objekt auf der Zeichenfläche oder geben Sie Koordinaten ein.",
+      "machine_position_heading": "Maschinenposition",
+      "capture_live_position": "Aktuelle Position erfassen",
+      "apply_coordinates": "Koordinaten setzen",
+      "manual_position_hint": "Lesen Sie X/Y am Bedienfeld ab, falls keine Live-Positionsrückmeldung verfügbar ist.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Gesetzt",
+      "not_set_badge": "Nicht gesetzt",
+      "mode_heading": "Ausrichtungsmodus",
+      "mode_no_scale": "Ohne Skalierung ausrichten",
+      "mode_no_scale_desc": "Nur drehen und verschieben (behält exakte Entwurfsmaße bei).",
+      "mode_with_scale": "Mit Skalierung ausrichten",
+      "mode_with_scale_desc": "Gleicht beide Marken mit einheitlicher Skalierung an (85%–115%).",
+      "preview_heading": "Ausrichtungsvorschau",
+      "rotation_label": "Drehung",
+      "scale_label": "Skalierung",
+      "offset_label": "Versatz",
+      "residual_label": "Restfehler",
+      "missing_points_hint": "Legen Sie zuerst beide Entwurfsziele und Maschinenpositionen in Schritt 1 und 2 fest.",
+      "activate": "Aktivieren",
+      "reset": "Zurücksetzen",
+      "back": "Zurück",
+      "next": "Weiter",
+      "active_notice": "Die Ausrichtung ist für Rahmenfahrt, Vorschau und Jobs aktiv. Sie wird beim Projekt- oder Bettwechsel automatisch gelöscht."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Z anheben",
         "galvo_z_down": "Z absenken",
         "galvo_z_bsl_downward_only": "Fährt nur abwärts (max. {max} mm). Heben Sie den Kopf manuell an der Säule an.",
-        "send_to_laser": "An Laser senden"
+        "send_to_laser": "An Laser senden",
+        "print_and_cut_active": "Drucken & Schneiden aktiv",
+        "print_and_cut_reset": "Zurücksetzen",
+        "print_and_cut_summary": "Drehung {rotation}°, Skalierung {scale}%"
       },
       "panel": {
         "positioning": "Positionierung",

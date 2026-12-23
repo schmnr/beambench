@@ -308,7 +308,8 @@
       "save_ruida_rd": "Salvar arquivo .rd",
       "save_trocen_ud5": "Exportar Trocen (.ud5)",
       "save_topwisdom_out": "Exportar TopWisdom (.out)",
-      "save_hpgl_plt": "Exportar HPGL (.plt) — Experimental"
+      "save_hpgl_plt": "Exportar HPGL (.plt) — Experimental",
+      "print_and_cut": "Imprimir e cortar..."
     },
     "window": {
       "label": "Janela",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Arquivo de correção de lente referenciado: {file}",
       "cor_file_hint": "Arquivos de correção não são carregados automaticamente do caminho de outro computador. Selecione este arquivo .cor após aplicar as configurações.",
       "cor_file_next_step": "Próximo passo: selecione {file} como arquivo de correção de lente."
+    },
+    "print_and_cut": {
+      "title": "Imprimir e cortar",
+      "step_1_tab": "1. Alvo 1",
+      "step_2_tab": "2. Alvo 2",
+      "step_3_tab": "3. Alinhar",
+      "step_1_title": "Passo 1: Primeiro alvo de registro",
+      "step_1_description": "Selecione a primeira marca de registro na tela, mova a cabeça do laser até a marca impressa e capture ou digite a posição.",
+      "step_2_title": "Passo 2: Segundo alvo de registro",
+      "step_2_description": "Selecione a segunda marca de registro (a pelo menos 5 mm do Alvo 1), mova a cabeça do laser e capture ou digite a posição.",
+      "step_3_title": "Passo 3: Revisar e ativar alinhamento",
+      "step_3_description": "Escolha alinhar apenas com rotação rígida ou compensar também a escala da impressão, verifique a prévia e ative.",
+      "design_target_heading": "Alvo no desenho",
+      "use_selected_center": "Usar centro selecionado",
+      "select_object_hint": "Selecione um objeto de registro na tela ou digite as coordenadas abaixo.",
+      "machine_position_heading": "Posição da máquina",
+      "capture_live_position": "Capturar posição atual",
+      "apply_coordinates": "Definir coordenadas",
+      "manual_position_hint": "Leia X/Y no painel do controlador se a leitura de posição ao vivo não estiver disponível.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Definido",
+      "not_set_badge": "Não definido",
+      "mode_heading": "Modo de alinhamento",
+      "mode_no_scale": "Alinhar sem escala",
+      "mode_no_scale_desc": "Apenas rotaciona e desloca (mantém as dimensões exatas do desenho).",
+      "mode_with_scale": "Alinhar com escala",
+      "mode_with_scale_desc": "Ajusta ambas as marcas com escala uniforme (85%–115%).",
+      "preview_heading": "Prévia do alinhamento",
+      "rotation_label": "Rotação",
+      "scale_label": "Escala",
+      "offset_label": "Deslocamento",
+      "residual_label": "Erro residual",
+      "missing_points_hint": "Defina primeiro ambos os alvos de desenho e ambas as posições da máquina nos Passos 1 e 2.",
+      "activate": "Ativar",
+      "reset": "Redefinir",
+      "back": "Voltar",
+      "next": "Avançar",
+      "active_notice": "O alinhamento está ativo para enquadramento, prévia e trabalhos. É limpo automaticamente ao mudar de projeto ou mesa."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Subir Z",
         "galvo_z_down": "Descer Z",
         "galvo_z_bsl_downward_only": "Move apenas para baixo (máx. {max} mm). Erga o cabeçote manualmente na coluna.",
-        "send_to_laser": "Enviar para o laser"
+        "send_to_laser": "Enviar para o laser",
+        "print_and_cut_active": "Imprimir e cortar ativo",
+        "print_and_cut_reset": "Redefinir",
+        "print_and_cut_summary": "Rotação {rotation}°, escala {scale}%"
       },
       "panel": {
         "positioning": "Posicionamento",

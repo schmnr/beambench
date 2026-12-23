@@ -1119,6 +1119,7 @@ pub(crate) fn sync_open_project_workspace_from_profile(
     let project_id = project.metadata.project_id;
     drop(project_guard);
 
+    crate::ops::print_and_cut::clear_for_context_change(ctx, "workspace_changed");
     crate::ops::planning::invalidate_plan_cache(ctx)?;
     ctx.emit_event(
         "project.machine_profile.synced",
@@ -9856,6 +9857,31 @@ fn plan_frame_motion(
             "[user_origin_not_set] User Origin is selected, but no user origin has been set. Move the laser to the intended origin and choose Set Here before framing.",
         )
         .with_details(json!({ "kind": "user_origin_not_set" })));
+    }
+
+    if let Some(alignment) = crate::ops::print_and_cut::active_alignment(ctx)? {
+        beambench_planner::apply_transform_to_segments(
+            &mut frame_plan.segments,
+            &alignment,
+            beambench_planner::RasterRotationPolicy::RotateScanAngle,
+        )
+        .map_err(|err| ServiceError::invalid_state(err.to_string()))?;
+        let display_unit = ctx
+            .settings
+            .lock()
+            .map_err(|e| lock_err("settings", e))?
+            .display_unit;
+        beambench_planner::validate_transformed_canvas_bounds(
+            &frame_plan.segments,
+            project.workspace.bed_width_mm,
+            project.workspace.bed_height_mm,
+        )
+        .map_err(|error| match error {
+            PlannerError::BoundsExceeded(violation) => {
+                planning::bounds_exceeded_error(project, violation, display_unit)
+            }
+            other => ServiceError::invalid_state(format!("Frame validation failed: {other}")),
+        })?;
     }
 
     apply_workspace_origin_transform(

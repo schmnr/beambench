@@ -308,7 +308,8 @@
       "save_ruida_rd": ".rd ファイルを保存",
       "save_trocen_ud5": "Trocen (.ud5) を書き出し",
       "save_topwisdom_out": "TopWisdom (.out) を書き出し",
-      "save_hpgl_plt": "HPGL (.plt) を書き出し — 試験的"
+      "save_hpgl_plt": "HPGL (.plt) を書き出し — 試験的",
+      "print_and_cut": "プリント＆カット..."
     },
     "window": {
       "label": "ウィンドウ",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "参照されているレンズ補正ファイル: {file}",
       "cor_file_hint": "補正ファイルは別のコンピュータのパスからは自動的に読み込まれません。設定を適用した後にこの .cor ファイルを選択してください。",
       "cor_file_next_step": "次のステップ: レンズ補正ファイルとして {file} を選択してください。"
+    },
+    "print_and_cut": {
+      "title": "プリント＆カット",
+      "step_1_tab": "1. 基準点1",
+      "step_2_tab": "2. 基準点2",
+      "step_3_tab": "3. 位置合わせ",
+      "step_1_title": "ステップ1：第1基準点の設定",
+      "step_1_description": "キャンバス上の第1トンボを選択し、レーザーヘッドを印刷された第1トンボへ移動して位置を取得または入力します。",
+      "step_2_title": "ステップ2：第2基準点の設定",
+      "step_2_description": "第2トンボ（基準点1から5 mm以上離れた位置）を選択し、レーザーヘッドを移動して位置を取得または入力します。",
+      "step_3_title": "ステップ3：位置合わせの確認と有効化",
+      "step_3_description": "拡大縮小なしの回転位置合わせか、印刷倍率の補正ありを選択し、プレビューを確認して有効化します。",
+      "design_target_heading": "デザイン基準点",
+      "use_selected_center": "選択オブジェクトの中心を使用",
+      "select_object_hint": "キャンバス上の基準オブジェクトを選択するか、下に座標を入力してください。",
+      "machine_position_heading": "マシン位置",
+      "capture_live_position": "現在位置を取得",
+      "apply_coordinates": "座標を設定",
+      "manual_position_hint": "リアルタイム位置取得に対応していない場合はコントローラー画面のX/Yを入力してください。",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "設定済み",
+      "not_set_badge": "未設定",
+      "mode_heading": "位置合わせモード",
+      "mode_no_scale": "拡大縮小なしで位置合わせ",
+      "mode_no_scale_desc": "回転と平行移動のみ行います（デザイン寸法を維持）。",
+      "mode_with_scale": "拡大縮小ありで位置合わせ",
+      "mode_with_scale_desc": "均等倍率（85%〜115%）で両基準点を一致させます。",
+      "preview_heading": "位置合わせプレビュー",
+      "rotation_label": "回転角度",
+      "scale_label": "倍率",
+      "offset_label": "オフセット",
+      "residual_label": "残差誤差",
+      "missing_points_hint": "先にステップ1と2で両方のデザイン基準点とマシン位置を設定してください。",
+      "activate": "有効化",
+      "reset": "リセット",
+      "back": "戻る",
+      "next": "次へ",
+      "active_notice": "位置合わせはフレーム確認・プレビュー・加工に適用されます。プロジェクトやベッド設定を変更すると自動的に解除されます。"
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Zを上げる",
         "galvo_z_down": "Zを下げる",
         "galvo_z_bsl_downward_only": "下降のみ対応（最大 {max} mm）。上昇はコラムで手動調整してください。",
-        "send_to_laser": "レーザーへ送信"
+        "send_to_laser": "レーザーへ送信",
+        "print_and_cut_active": "プリント＆カット有効",
+        "print_and_cut_reset": "リセット",
+        "print_and_cut_summary": "回転 {rotation}°・拡大率 {scale}%"
       },
       "panel": {
         "positioning": "位置決め",

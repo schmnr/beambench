@@ -308,7 +308,8 @@
       "save_ruida_rd": ".rd 파일 저장",
       "save_trocen_ud5": "Trocen (.ud5) 내보내기",
       "save_topwisdom_out": "TopWisdom (.out) 내보내기",
-      "save_hpgl_plt": "HPGL (.plt) 내보내기 — 실험적"
+      "save_hpgl_plt": "HPGL (.plt) 내보내기 — 실험적",
+      "print_and_cut": "인쇄 및 커팅..."
     },
     "window": {
       "label": "창",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "참조된 렌즈 보정 파일: {file}",
       "cor_file_hint": "보정 파일은 다른 컴퓨터 경로에서 자동으로 불러오지 않습니다. 이 설정을 적용한 후 해당 .cor 파일을 선택하세요.",
       "cor_file_next_step": "다음 단계: 렌즈 보정 파일로 {file}을(를) 선택하세요."
+    },
+    "print_and_cut": {
+      "title": "인쇄 및 커팅",
+      "step_1_tab": "1. 기준점 1",
+      "step_2_tab": "2. 기준점 2",
+      "step_3_tab": "3. 정렬",
+      "step_1_title": "1단계: 첫 번째 기준점",
+      "step_1_description": "캔버스에서 첫 번째 기준 마크를 선택한 뒤 레이저 헤드를 인쇄된 마크로 이동하여 위치를 가져오거나 입력하세요.",
+      "step_2_title": "2단계: 두 번째 기준점",
+      "step_2_description": "두 번째 기준 마크(기준점 1에서 5 mm 이상 떨어짐)를 선택한 뒤 레이저 헤드를 이동하여 위치를 가져오거나 입력하세요.",
+      "step_3_title": "3단계: 정렬 검토 및 활성화",
+      "step_3_description": "배율 변경 없이 회전만 맞출지, 인쇄 배율까지 보정할지 선택하고 미리보기를 확인한 뒤 활성화하세요.",
+      "design_target_heading": "디자인 기준점",
+      "use_selected_center": "선택 개체 중심 사용",
+      "select_object_hint": "캔버스에서 기준 개체를 선택하거나 아래에 좌표를 입력하세요.",
+      "machine_position_heading": "장비 위치",
+      "capture_live_position": "현재 위치 가져오기",
+      "apply_coordinates": "좌표 적용",
+      "manual_position_hint": "실시간 위치 읽기가 지원되지 않으면 컨트롤러 패널의 X/Y 값을 직접 입력하세요.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "설정됨",
+      "not_set_badge": "미설정",
+      "mode_heading": "정렬 모드",
+      "mode_no_scale": "배율 없이 정렬",
+      "mode_no_scale_desc": "회전 및 이동만 적용합니다(원본 디자인 크기 유지).",
+      "mode_with_scale": "배율 포함 정렬",
+      "mode_with_scale_desc": "균일 배율(85%–115%)로 두 기준점을 모두 맞춥니다.",
+      "preview_heading": "정렬 미리보기",
+      "rotation_label": "회전",
+      "scale_label": "배율",
+      "offset_label": "오프셋",
+      "residual_label": "잔차 오차",
+      "missing_points_hint": "먼저 1단계와 2단계에서 디자인 기준점 두 개와 장비 위치 두 개를 설정하세요.",
+      "activate": "활성화",
+      "reset": "초기화",
+      "back": "이전",
+      "next": "다음",
+      "active_notice": "정렬이 프레임, 미리보기 및 작업에 적용됩니다. 프로젝트나 베드가 변경되면 자동으로 해제됩니다."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Z 올리기",
         "galvo_z_down": "Z 내리기",
         "galvo_z_bsl_downward_only": "하강만 지원합니다(최대 {max} mm). 헤드는 기둥에서 수동으로 올리세요.",
-        "send_to_laser": "레이저로 전송"
+        "send_to_laser": "레이저로 전송",
+        "print_and_cut_active": "인쇄 및 커팅 활성",
+        "print_and_cut_reset": "초기화",
+        "print_and_cut_summary": "회전 {rotation}°, 배율 {scale}%"
       },
       "panel": {
         "positioning": "포지셔닝",

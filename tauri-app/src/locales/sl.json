@@ -308,7 +308,8 @@
       "save_ruida_rd": "Shrani datoteko .rd",
       "save_trocen_ud5": "Izvozi Trocen (.ud5)",
       "save_topwisdom_out": "Izvozi TopWisdom (.out)",
-      "save_hpgl_plt": "Izvozi HPGL (.plt) — Poskusno"
+      "save_hpgl_plt": "Izvozi HPGL (.plt) — Poskusno",
+      "print_and_cut": "Tisk in izrez..."
     },
     "window": {
       "label": "Okno",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Navedena datoteka korekcije leče: {file}",
       "cor_file_hint": "Korekcijske datoteke se ne naložijo samodejno s poti drugega računalnika. Po uporabi teh nastavitev izberite to datoteko .cor.",
       "cor_file_next_step": "Naslednji korak: kot datoteko korekcije leče izberite {file}."
+    },
+    "print_and_cut": {
+      "title": "Tisk in izrez",
+      "step_1_tab": "1. Tarča 1",
+      "step_2_tab": "2. Tarča 2",
+      "step_3_tab": "3. Poravnava",
+      "step_1_title": "Korak 1: Prva registracijska tarča",
+      "step_1_description": "Izberite prvo registracijsko oznako na platnu, premaknite lasersko glavo na natisnjeno oznako in zajemite ali vnesite položaj.",
+      "step_2_title": "Korak 2: Druga registracijska tarča",
+      "step_2_description": "Izberite drugo registracijsko oznako (vsaj 5 mm od Tarče 1), premaknite lasersko glavo nanjo in zajemite ali vnesite položaj.",
+      "step_3_title": "Korak 3: Pregled in aktivacija poravnave",
+      "step_3_description": "Izberite poravnavo brez skaliranja ali s prilagoditvijo merila tiska, preverite predogled in aktivirajte.",
+      "design_target_heading": "Tarča v načrtu",
+      "use_selected_center": "Uporabi središče izbora",
+      "select_object_hint": "Izberite registracijski predmet na platnu ali spodaj vnesite koordinate.",
+      "machine_position_heading": "Položaj stroja",
+      "capture_live_position": "Zajemi trenutni položaj",
+      "apply_coordinates": "Nastavi koordinate",
+      "manual_position_hint": "Preberite X/Y na plošči krmilnika, če odčitavanje položaja v živo ni na voljo.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Nastavljeno",
+      "not_set_badge": "Ni nastavljeno",
+      "mode_heading": "Način poravnave",
+      "mode_no_scale": "Poravnaj brez merila",
+      "mode_no_scale_desc": "Samo zasuk in premik (ohrani natančne mere načrta).",
+      "mode_with_scale": "Poravnaj z merilom",
+      "mode_with_scale_desc": "Uskladi obe oznaki z enakomernim merilom (85%–115%).",
+      "preview_heading": "Predogled poravnave",
+      "rotation_label": "Zasuk",
+      "scale_label": "Merilo",
+      "offset_label": "Odmik",
+      "residual_label": "Preostala napaka",
+      "missing_points_hint": "Najprej nastavite obe tarči v načrtu in oba položaja stroja v korakih 1 in 2.",
+      "activate": "Aktiviraj",
+      "reset": "Ponastavi",
+      "back": "Nazaj",
+      "next": "Naprej",
+      "active_notice": "Poravnava je aktivna za okvirjanje, predogled in obdelavo. Samodejno se počisti ob spremembi projekta ali delovne mize."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Dvigni Z",
         "galvo_z_down": "Spusti Z",
         "galvo_z_bsl_downward_only": "Premika se samo navzdol (največ {max} mm). Glavo dvignite ročno na stebru.",
-        "send_to_laser": "Pošlji v laser"
+        "send_to_laser": "Pošlji v laser",
+        "print_and_cut_active": "Tisk in izrez aktiven",
+        "print_and_cut_reset": "Ponastavi",
+        "print_and_cut_summary": "Zasuk {rotation}°, merilo {scale}%"
       },
       "panel": {
         "positioning": "Pozicioniranje",

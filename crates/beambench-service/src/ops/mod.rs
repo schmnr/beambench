@@ -25,6 +25,7 @@ pub mod output;
 pub mod persistence;
 pub mod planning;
 pub mod preferences;
+pub mod print_and_cut;
 pub mod profiles;
 pub mod project;
 pub mod protocol_capture;

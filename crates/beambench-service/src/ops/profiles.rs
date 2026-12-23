@@ -11243,6 +11243,7 @@ pub fn set_active_profile(
     drop(settings);
     drop(settings_edit);
     super::machine::refresh_bsl_session(ctx);
+    super::print_and_cut::clear_for_context_change(ctx, "profile_changed");
     super::planning::invalidate_plan_cache(ctx)?;
     persist_settings_to_disk(ctx);
     match profile_id {

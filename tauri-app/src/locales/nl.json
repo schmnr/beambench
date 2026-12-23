@@ -308,7 +308,8 @@
       "save_ruida_rd": ".rd-bestand opslaan",
       "save_trocen_ud5": "Trocen (.ud5) exporteren",
       "save_topwisdom_out": "TopWisdom (.out) exporteren",
-      "save_hpgl_plt": "HPGL (.plt) exporteren — Experimenteel"
+      "save_hpgl_plt": "HPGL (.plt) exporteren — Experimenteel",
+      "print_and_cut": "Printen en snijden..."
     },
     "window": {
       "label": "Venster",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Gekoppeld lenscorrectiebestand: {file}",
       "cor_file_hint": "Correctiebestanden worden niet automatisch geladen vanaf het pad van een andere computer. Kies dit .cor-bestand na het toepassen van deze instellingen.",
       "cor_file_next_step": "Volgende stap: kies {file} als lenscorrectiebestand."
+    },
+    "print_and_cut": {
+      "title": "Printen en snijden",
+      "step_1_tab": "1. Doel 1",
+      "step_2_tab": "2. Doel 2",
+      "step_3_tab": "3. Uitlijnen",
+      "step_1_title": "Stap 1: Eerste registratiepunt",
+      "step_1_description": "Selecteer het eerste registratiemerk op het canvas, verplaats de laserkop naar het geprinte merk en lees of voer de positie in.",
+      "step_2_title": "Stap 2: Tweede registratiepunt",
+      "step_2_description": "Selecteer het tweede registratiemerk (minstens 5 mm van Doel 1), verplaats de laserkop erheen en lees of voer de positie in.",
+      "step_3_title": "Stap 3: Uitlijning controleren en activeren",
+      "step_3_description": "Kies uitlijnen zonder schaling of met schaalcompensatie, controleer het voorbeeld en activeer.",
+      "design_target_heading": "Ontwerpdoel",
+      "use_selected_center": "Middelpunt van selectie gebruiken",
+      "select_object_hint": "Selecteer een registratieobject op het canvas of voer hieronder coördinaten in.",
+      "machine_position_heading": "Machinepositie",
+      "capture_live_position": "Huidige positie uitlezen",
+      "apply_coordinates": "Coördinaten instellen",
+      "manual_position_hint": "Lees X/Y af op het controllerpaneel als live-positieterugmelding niet beschikbaar is.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Ingesteld",
+      "not_set_badge": "Niet ingesteld",
+      "mode_heading": "Uitlijnmodus",
+      "mode_no_scale": "Uitlijnen zonder schaal",
+      "mode_no_scale_desc": "Alleen roteren en verschuiven (behoudt exacte ontwerpafmetingen).",
+      "mode_with_scale": "Uitlijnen met schaal",
+      "mode_with_scale_desc": "Lijnt beide merken uit met uniforme schaling (85%–115%).",
+      "preview_heading": "Voorbeeld uitlijning",
+      "rotation_label": "Rotatie",
+      "scale_label": "Schaal",
+      "offset_label": "Verschuiving",
+      "residual_label": "Restfout",
+      "missing_points_hint": "Stel eerst beide ontwerpdoelen en beide machineposities in bij Stap 1 en 2.",
+      "activate": "Activeren",
+      "reset": "Resetten",
+      "back": "Terug",
+      "next": "Volgende",
+      "active_notice": "Uitlijning is actief voor kaderen, voorbeeld en opdrachten. Wordt automatisch gewist wanneer het project of bed wijzigt."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Z omhoog",
         "galvo_z_down": "Z omlaag",
         "galvo_z_bsl_downward_only": "Beweegt alleen omlaag (max. {max} mm). Breng de kop handmatig omhoog op de kolom.",
-        "send_to_laser": "Verzenden naar laser"
+        "send_to_laser": "Verzenden naar laser",
+        "print_and_cut_active": "Printen en snijden actief",
+        "print_and_cut_reset": "Resetten",
+        "print_and_cut_summary": "Rotatie {rotation}°, schaal {scale}%"
       },
       "panel": {
         "positioning": "Positionering",

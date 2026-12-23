@@ -15,6 +15,7 @@ pub mod payload;
 pub mod persistence;
 pub mod planner;
 pub mod preview;
+pub mod print_and_cut;
 pub mod project;
 pub mod quality_test;
 pub mod ruida_files;

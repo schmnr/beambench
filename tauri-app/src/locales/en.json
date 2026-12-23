@@ -377,7 +377,8 @@
       "save_ruida_rd": "Save .rd File",
       "save_trocen_ud5": "Export Trocen (.ud5)",
       "save_topwisdom_out": "Export TopWisdom (.out)",
-      "save_hpgl_plt": "Export HPGL (.plt) — Experimental"
+      "save_hpgl_plt": "Export HPGL (.plt) — Experimental",
+      "print_and_cut": "Print & Cut..."
     },
     "window": {
       "label": "Window",
@@ -2694,6 +2695,45 @@
       "cor_file_heading": "Referenced lens correction file: {file}",
       "cor_file_hint": "Correction files are not loaded automatically from another computer's path. Select this .cor file after applying these settings.",
       "cor_file_next_step": "Next step: choose {file} as your lens correction file."
+    },
+    "print_and_cut": {
+      "title": "Print & Cut",
+      "step_1_tab": "1. Target 1",
+      "step_2_tab": "2. Target 2",
+      "step_3_tab": "3. Align",
+      "step_1_title": "Step 1: First Registration Target",
+      "step_1_description": "Select the first registration mark on your canvas, then move the laser head to that printed mark and capture or enter its position.",
+      "step_2_title": "Step 2: Second Registration Target",
+      "step_2_description": "Select the second registration mark (at least 5 mm from Target 1), then move the laser head to that printed mark and capture or enter its position.",
+      "step_3_title": "Step 3: Review & Activate Alignment",
+      "step_3_description": "Choose whether to align with rigid rotation only or also compensate for print scale, verify the preview, and activate.",
+      "design_target_heading": "Design Target",
+      "use_selected_center": "Use Selected Center",
+      "select_object_hint": "Select a registration object on the canvas or enter coordinates below.",
+      "machine_position_heading": "Machine Position",
+      "capture_live_position": "Capture Live Position",
+      "apply_coordinates": "Set Coordinates",
+      "manual_position_hint": "Read X/Y from the controller panel if live position readback is unavailable.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Set",
+      "not_set_badge": "Not set",
+      "mode_heading": "Alignment Mode",
+      "mode_no_scale": "Align No Scale",
+      "mode_no_scale_desc": "Rotate and translate only (keeps exact design dimensions).",
+      "mode_with_scale": "Align With Scale",
+      "mode_with_scale_desc": "Match both marks with uniform scaling (85%–115%).",
+      "preview_heading": "Alignment Preview",
+      "rotation_label": "Rotation",
+      "scale_label": "Scale",
+      "offset_label": "Offset",
+      "residual_label": "Residual Error",
+      "missing_points_hint": "Set both design targets and both machine positions in Steps 1 and 2 first.",
+      "activate": "Activate",
+      "reset": "Reset",
+      "back": "Back",
+      "next": "Next",
+      "active_notice": "Alignment is active for framing, preview, and jobs. It clears automatically when the project or bed changes."
     }
   },
   "toolbars": {
@@ -3890,7 +3930,10 @@
         "galvo_z_up": "Raise Z",
         "galvo_z_down": "Lower Z",
         "galvo_z_bsl_downward_only": "Moves downward only (max {max} mm). Raise the head manually on the column.",
-        "send_to_laser": "Send to Laser"
+        "send_to_laser": "Send to Laser",
+        "print_and_cut_active": "Print & Cut Active",
+        "print_and_cut_reset": "Reset",
+        "print_and_cut_summary": "Rotation {rotation}°, Scale {scale}%"
       },
       "panel": {
         "positioning": "Positioning",

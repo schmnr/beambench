@@ -308,7 +308,8 @@
       "save_ruida_rd": "Zapisz plik .rd",
       "save_trocen_ud5": "Eksportuj Trocen (.ud5)",
       "save_topwisdom_out": "Eksportuj TopWisdom (.out)",
-      "save_hpgl_plt": "Eksportuj HPGL (.plt) — Eksperymentalne"
+      "save_hpgl_plt": "Eksportuj HPGL (.plt) — Eksperymentalne",
+      "print_and_cut": "Druk i cięcie..."
     },
     "window": {
       "label": "Okno",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Wskazany plik korekcji soczewki: {file}",
       "cor_file_hint": "Pliki korekcji nie są wczytywane automatycznie ze ścieżki innego komputera. Wybierz ten plik .cor po zastosowaniu ustawień.",
       "cor_file_next_step": "Następny krok: wybierz {file} jako plik korekcji soczewki."
+    },
+    "print_and_cut": {
+      "title": "Druk i cięcie",
+      "step_1_tab": "1. Cel 1",
+      "step_2_tab": "2. Cel 2",
+      "step_3_tab": "3. Wyrównaj",
+      "step_1_title": "Krok 1: Pierwszy znacznik rejestracji",
+      "step_1_description": "Zaznacz pierwszy znacznik na płótnie, przesuń głowicę lasera nad wydrukowany znacznik i odczytaj lub wpisz pozycję.",
+      "step_2_title": "Krok 2: Drugi znacznik rejestracji",
+      "step_2_description": "Zaznacz drugi znacznik (co najmniej 5 mm od Celu 1), przesuń głowicę lasera nad znacznik i odczytaj lub wpisz pozycję.",
+      "step_3_title": "Krok 3: Sprawdź i aktywuj wyrównanie",
+      "step_3_description": "Wybierz wyrównanie bez skalowania lub z kompensacją skali wydruku, sprawdź podgląd i aktywuj.",
+      "design_target_heading": "Cel w projekcie",
+      "use_selected_center": "Użyj środka zaznaczenia",
+      "select_object_hint": "Zaznacz obiekt rejestracyjny na płótnie lub wpisz współrzędne poniżej.",
+      "machine_position_heading": "Pozycja maszyny",
+      "capture_live_position": "Pobierz bieżącą pozycję",
+      "apply_coordinates": "Ustaw współrzędne",
+      "manual_position_hint": "Odczytaj X/Y z panelu sterownika, jeśli odczyt pozycji na żywo jest niedostępny.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Ustawiono",
+      "not_set_badge": "Nie ustawiono",
+      "mode_heading": "Tryb wyrównania",
+      "mode_no_scale": "Wyrównaj bez skali",
+      "mode_no_scale_desc": "Tylko obrót i przesunięcie (zachowuje dokładne wymiary projektu).",
+      "mode_with_scale": "Wyrównaj ze skalą",
+      "mode_with_scale_desc": "Dopasowuje oba znaczniki jednolitym skalowaniem (85%–115%).",
+      "preview_heading": "Podgląd wyrównania",
+      "rotation_label": "Obrót",
+      "scale_label": "Skala",
+      "offset_label": "Przesunięcie",
+      "residual_label": "Błąd resztkowy",
+      "missing_points_hint": "Najpierw ustaw oba cele w projekcie i obie pozycje maszyny w Krokach 1 i 2.",
+      "activate": "Aktywuj",
+      "reset": "Resetuj",
+      "back": "Wstecz",
+      "next": "Dalej",
+      "active_notice": "Wyrównanie jest aktywne dla obrysu, podglądu i zadań. Zostanie automatycznie wyczyszczone po zmianie projektu lub stołu."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Podnieś Z",
         "galvo_z_down": "Opuść Z",
         "galvo_z_bsl_downward_only": "Porusza się tylko w dół (maks. {max} mm). Podnieś głowicę ręcznie na kolumnie.",
-        "send_to_laser": "Wyślij do lasera"
+        "send_to_laser": "Wyślij do lasera",
+        "print_and_cut_active": "Druk i cięcie aktywne",
+        "print_and_cut_reset": "Resetuj",
+        "print_and_cut_summary": "Obrót {rotation}°, skala {scale}%"
       },
       "panel": {
         "positioning": "Pozycjonowanie",

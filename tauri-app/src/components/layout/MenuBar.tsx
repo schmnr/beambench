@@ -37,6 +37,7 @@ import { BarcodeDialog } from '../dialogs/BarcodeDialog';
 import { MaterialTestDialog } from '../dialogs/MaterialTestDialog';
 import { FocusTestDialog } from '../dialogs/FocusTestDialog';
 import { IntervalTestDialog } from '../dialogs/IntervalTestDialog';
+import { PrintAndCutDialog } from '../dialogs/PrintAndCutDialog';
 import { PrintDialog } from '../dialogs/PrintDialog';
 import { CopyAlongPathDialog } from '../dialogs/CopyAlongPathDialog';
 import { NestDialog } from '../dialogs/NestDialog';
@@ -156,6 +157,7 @@ export function MenuBar() {
   const [showPrintDialog, setShowPrintDialog] = useState(false);
   const [showFocusTestDialog, setShowFocusTestDialog] = useState(false);
   const [showIntervalTestDialog, setShowIntervalTestDialog] = useState(false);
+  const [showPrintAndCutDialog, setShowPrintAndCutDialog] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const startInFlightRef = useRef(false);
   const [startInFlight, setStartInFlight] = useState(false);
@@ -1187,6 +1189,19 @@ export function MenuBar() {
                 setShowIntervalTestDialog(true);
               }}
             />
+            {!galvo && (
+              <>
+                <div className="mx-1 my-1 border-t border-bb-border" />
+                <MenuItem
+                  label={ml("Print & Cut...")}
+                  disabled={!project}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setShowPrintAndCutDialog(true);
+                  }}
+                />
+              </>
+            )}
           </div>
         )}
       </div>
@@ -1488,6 +1503,9 @@ export function MenuBar() {
       )}
       {showIntervalTestDialog && (
         <IntervalTestDialog onClose={() => setShowIntervalTestDialog(false)} />
+      )}
+      {showPrintAndCutDialog && (
+        <PrintAndCutDialog onClose={() => setShowPrintAndCutDialog(false)} />
       )}
       {showPrintDialog && (
         <PrintDialog onClose={() => setShowPrintDialog(false)} />

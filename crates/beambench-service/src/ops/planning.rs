@@ -150,6 +150,12 @@ pub fn current_project(ctx: &ServiceContext) -> ServiceResult<Project> {
     project::refresh_project_text_caches(&mut project);
     let profile = active_profile(ctx)?;
     project.start_from = output::machine_start_from(project.start_from, &profile);
+    if crate::ops::print_and_cut::active_alignment(ctx)?.is_some() {
+        // Print & Cut registers design targets directly onto physical bed
+        // coordinates, so jobs/frames/previews execute in Absolute Coordinates
+        // without mutating the saved project's start_from preference.
+        project.start_from = StartFromMode::AbsoluteCoords;
+    }
     if project.start_from == StartFromMode::UserOrigin && is_ruida_active(ctx, &profile)? {
         // Ruida User Origin (0xD8 0x11) anchors to the controller's physical
         // keypad Origin rather than a host-measured work coordinate.
@@ -383,6 +389,11 @@ fn build_plan_for_snapshot(
         .with_depth_map_output(depth_map_output(profile));
     let input = if let Some(bounds) = selection_origin_bounds {
         input.with_job_origin_bounds(bounds)
+    } else {
+        input
+    };
+    let input = if let Some(alignment) = crate::ops::print_and_cut::active_alignment(ctx)? {
+        input.with_print_and_cut(alignment)
     } else {
         input
     };

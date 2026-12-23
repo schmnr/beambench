@@ -534,6 +534,7 @@ pub fn open_project_from_path(ctx: &ServiceContext, file_path: &str) -> ServiceR
             .map_err(|e| lock_err("plan_cache", e))?;
         *cache_guard = None;
     }
+    super::print_and_cut::clear_for_context_change(ctx, "project_opened");
 
     {
         let _settings_edit = ctx.lock_settings_edits();
@@ -672,6 +673,7 @@ pub fn restore_recovery_file(ctx: &ServiceContext, recovery_path: &str) -> Servi
             .map_err(|e| lock_err("plan_cache", e))?;
         *cache_guard = None;
     }
+    super::print_and_cut::clear_for_context_change(ctx, "project_recovered");
     // Keep the recovery archive: it is the only durable copy until the user
     // saves or the next autosave replaces it. Saving or a clean shutdown
     // removes it.

@@ -196,6 +196,7 @@ export const MENU_LABEL_KEYS = {
   'Material Test...': 'menus.laser_tools.material_test',
   'Focus Test...': 'menus.laser_tools.focus_test',
   'Interval Test...': 'menus.laser_tools.interval_test',
+  'Print & Cut...': 'menus.laser_tools.print_and_cut',
   Window: 'menus.window.label',
   'Reset to Default Layout': 'menus.window.reset_to_default_layout',
   'Zoom to Page': 'menus.window.zoom_to_page',

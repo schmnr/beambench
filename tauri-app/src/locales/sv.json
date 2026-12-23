@@ -308,7 +308,8 @@
       "save_ruida_rd": "Spara .rd-fil",
       "save_trocen_ud5": "Exportera Trocen (.ud5)",
       "save_topwisdom_out": "Exportera TopWisdom (.out)",
-      "save_hpgl_plt": "Exportera HPGL (.plt) — Experimentell"
+      "save_hpgl_plt": "Exportera HPGL (.plt) — Experimentell",
+      "print_and_cut": "Skriv ut och skär..."
     },
     "window": {
       "label": "Fönster",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Refererad linskorrigeringsfil: {file}",
       "cor_file_hint": "Korrigeringsfiler läses inte in automatiskt från en annan dators sökväg. Välj denna .cor-fil efter att inställningarna tillämpats.",
       "cor_file_next_step": "Nästa steg: välj {file} som linskorrigeringsfil."
+    },
+    "print_and_cut": {
+      "title": "Skriv ut och skär",
+      "step_1_tab": "1. Mål 1",
+      "step_2_tab": "2. Mål 2",
+      "step_3_tab": "3. Rikta",
+      "step_1_title": "Steg 1: Första passmärket",
+      "step_1_description": "Markera det första passmärket på arbetsytan, flytta laserhuvudet till det utskrivna märket och läs av eller ange positionen.",
+      "step_2_title": "Steg 2: Andra passmärket",
+      "step_2_description": "Markera det andra passmärket (minst 5 mm från Mål 1), flytta laserhuvudet dit och läs av eller ange positionen.",
+      "step_3_title": "Steg 3: Granska och aktivera inriktning",
+      "step_3_description": "Välj enbart rotation utan skalning eller med skalkompensation, granska förhandsvisningen och aktivera.",
+      "design_target_heading": "Designmål",
+      "use_selected_center": "Använd markerat centrum",
+      "select_object_hint": "Markera ett passmärkesobjekt på arbetsytan eller ange koordinater nedan.",
+      "machine_position_heading": "Maskinposition",
+      "capture_live_position": "Hämta aktuell position",
+      "apply_coordinates": "Ange koordinater",
+      "manual_position_hint": "Läs av X/Y från styrenhetens panel om direkt positionsavläsning saknas.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Angiven",
+      "not_set_badge": "Ej angiven",
+      "mode_heading": "Inriktningsläge",
+      "mode_no_scale": "Rikta utan skala",
+      "mode_no_scale_desc": "Endast rotation och förskjutning (behåller exakta designmått).",
+      "mode_with_scale": "Rikta med skala",
+      "mode_with_scale_desc": "Matchar båda märkena med enhetlig skalning (85%–115%).",
+      "preview_heading": "Förhandsvisning av inriktning",
+      "rotation_label": "Rotation",
+      "scale_label": "Skala",
+      "offset_label": "Förskjutning",
+      "residual_label": "Restfel",
+      "missing_points_hint": "Ange först båda designmålen och båda maskinpositionerna i steg 1 och 2.",
+      "activate": "Aktivera",
+      "reset": "Återställ",
+      "back": "Tillbaka",
+      "next": "Nästa",
+      "active_notice": "Inriktningen är aktiv för ramning, förhandsvisning och jobb. Den rensas automatiskt när projekt eller bädd ändras."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Höj Z",
         "galvo_z_down": "Sänk Z",
         "galvo_z_bsl_downward_only": "Rör sig endast nedåt (max {max} mm). Höj huvudet manuellt på pelaren.",
-        "send_to_laser": "Skicka till laser"
+        "send_to_laser": "Skicka till laser",
+        "print_and_cut_active": "Skriv ut och skär aktiv",
+        "print_and_cut_reset": "Återställ",
+        "print_and_cut_summary": "Rotation {rotation}°, skala {scale}%"
       },
       "panel": {
         "positioning": "Positionering",

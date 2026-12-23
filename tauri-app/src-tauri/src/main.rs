@@ -800,6 +800,12 @@ fn main() {
             commands::machine::delete_saved_position,
             // Preview
             commands::preview::generate_preview,
+            // Print & Cut
+            commands::print_and_cut::get_print_and_cut_state,
+            commands::print_and_cut::set_print_and_cut_target,
+            commands::print_and_cut::capture_print_and_cut_machine_position,
+            commands::print_and_cut::activate_print_and_cut,
+            commands::print_and_cut::clear_print_and_cut,
             // Quality Tests (M3)
             commands::quality_test::quality_test_preview,
             commands::quality_test::quality_test_export_gcode,

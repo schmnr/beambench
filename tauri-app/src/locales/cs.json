@@ -308,7 +308,8 @@
       "save_ruida_rd": "Uložit soubor .rd",
       "save_trocen_ud5": "Exportovat Trocen (.ud5)",
       "save_topwisdom_out": "Exportovat TopWisdom (.out)",
-      "save_hpgl_plt": "Exportovat HPGL (.plt) — Experimentální"
+      "save_hpgl_plt": "Exportovat HPGL (.plt) — Experimentální",
+      "print_and_cut": "Tisk a řez..."
     },
     "window": {
       "label": "Okno",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Odkazovaný soubor korekce čočky: {file}",
       "cor_file_hint": "Korekční soubory se z cesty jiného počítače nenačítají automaticky. Po použití těchto nastavení vyberte tento soubor .cor.",
       "cor_file_next_step": "Další krok: vyberte {file} jako soubor korekce čočky."
+    },
+    "print_and_cut": {
+      "title": "Tisk a řez",
+      "step_1_tab": "1. Cíl 1",
+      "step_2_tab": "2. Cíl 2",
+      "step_3_tab": "3. Zarovnání",
+      "step_1_title": "Krok 1: První registrační cíl",
+      "step_1_description": "Vyberte první registrační značku na plátně, poté přesuňte hlavu laseru nad vytištěnou značku a načtěte nebo zadejte její polohu.",
+      "step_2_title": "Krok 2: Druhý registrační cíl",
+      "step_2_description": "Vyberte druhou registrační značku (alespoň 5 mm od cíle 1), přesuňte hlavu laseru nad tuto značku a načtěte nebo zadejte její polohu.",
+      "step_3_title": "Krok 3: Kontrola a aktivace zarovnání",
+      "step_3_description": "Zvolte pevné otočení bez změny měřítka nebo kompenzaci měřítka tisku, zkontrolujte náhled a aktivujte zarovnání.",
+      "design_target_heading": "Cíl v návrhu",
+      "use_selected_center": "Použít střed výběru",
+      "select_object_hint": "Vyberte registrační objekt na plátně nebo zadejte souřadnice níže.",
+      "machine_position_heading": "Poloha stroje",
+      "capture_live_position": "Načíst aktuální polohu",
+      "apply_coordinates": "Nastavit souřadnice",
+      "manual_position_hint": "Pokud není dostupné čtení polohy, odečtěte X/Y z panelu řídicí jednotky.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Nastaveno",
+      "not_set_badge": "Nenastaveno",
+      "mode_heading": "Režim zarovnání",
+      "mode_no_scale": "Zarovnat bez měřítka",
+      "mode_no_scale_desc": "Pouze otočení a posun (zachová přesné rozměry návrhu).",
+      "mode_with_scale": "Zarovnat s měřítkem",
+      "mode_with_scale_desc": "Přizpůsobí obě značky rovnoměrným měřítkem (85%–115%).",
+      "preview_heading": "Náhled zarovnání",
+      "rotation_label": "Rotace",
+      "scale_label": "Měřítko",
+      "offset_label": "Posun",
+      "residual_label": "Zbytková chyba",
+      "missing_points_hint": "Nejprve nastavte oba cíle v návrhu a obě polohy stroje v krocích 1 a 2.",
+      "activate": "Aktivovat",
+      "reset": "Resetovat",
+      "back": "Zpět",
+      "next": "Další",
+      "active_notice": "Zarovnání je aktivní pro rámování, náhled i úlohy. Při změně projektu nebo pracovní plochy se automaticky zruší."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Zvednout Z",
         "galvo_z_down": "Snížit Z",
         "galvo_z_bsl_downward_only": "Pohybuje se pouze dolů (max. {max} mm). Hlavu zvedněte ručně na sloupu.",
-        "send_to_laser": "Odeslat do laseru"
+        "send_to_laser": "Odeslat do laseru",
+        "print_and_cut_active": "Tisk a řez aktivní",
+        "print_and_cut_reset": "Resetovat",
+        "print_and_cut_summary": "Rotace {rotation}°, měřítko {scale}%"
       },
       "panel": {
         "positioning": "Polohování",

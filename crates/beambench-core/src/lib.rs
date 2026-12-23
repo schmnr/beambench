@@ -33,6 +33,7 @@ pub mod object;
 pub mod operations;
 pub mod optimization;
 pub mod potrace;
+pub mod print_and_cut;
 pub mod project;
 pub mod quality_test;
 pub mod settings;
@@ -106,6 +107,10 @@ pub use optimization::{
     ProjectOptimizationPatch,
 };
 pub use potrace::types::TurnPolicy;
+pub use print_and_cut::{
+    MAX_SCALE_FACTOR, MIN_SCALE_FACTOR, MIN_TARGET_SEPARATION_MM, PrintAndCutAlignment,
+    PrintAndCutError, PrintAndCutMode,
+};
 pub use project::{Project, ProjectMetadata};
 pub use quality_test::{
     FocusTestSettings, FocusTestZMode, IntervalTestSettings, MaterialTestAxis,

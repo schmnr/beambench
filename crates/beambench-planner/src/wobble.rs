@@ -175,6 +175,64 @@ impl MotionPath {
             self.offset.y = -self.offset.y;
         }
     }
+    pub(crate) fn transform_similarity(
+        &mut self,
+        alignment: &beambench_core::PrintAndCutAlignment,
+    ) {
+        let transformed_centre: Vec<Point2D> = self
+            .geometry
+            .centre
+            .iter()
+            .map(|&p| alignment.apply_point(self.place(p)))
+            .collect();
+        let radius = self.geometry.radius * alignment.scale;
+        let length = self.geometry.length * alignment.scale;
+        let distance = self.geometry.distance * alignment.scale;
+        let per_loop = self.geometry.per_loop;
+        let count = self.geometry.count;
+        let mut geom = Geometry {
+            centre: transformed_centre,
+            length,
+            radius,
+            per_loop,
+            count,
+            distance,
+            bounds: Bounds::new(Point2D::zero(), Point2D::zero()),
+            ends: [Point2D::zero(); 4],
+        };
+        let mut min_x = f64::INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        let mut first = Point2D::zero();
+        let mut second = Point2D::zero();
+        let mut penult = Point2D::zero();
+        let mut last = Point2D::zero();
+        for (idx, pt) in geom.samples().enumerate() {
+            if idx == 0 {
+                first = pt;
+            }
+            if idx == 1 {
+                second = pt;
+            }
+            if idx + 2 == count {
+                penult = pt;
+            }
+            if idx + 1 == count {
+                last = pt;
+            }
+            min_x = min_x.min(pt.x);
+            min_y = min_y.min(pt.y);
+            max_x = max_x.max(pt.x);
+            max_y = max_y.max(pt.y);
+        }
+        geom.bounds = Bounds::new(Point2D::new(min_x, min_y), Point2D::new(max_x, max_y));
+        geom.ends = [first, second, penult, last];
+        self.geometry = Arc::new(geom);
+        self.flip_x = None;
+        self.flip_y = None;
+        self.offset = Point2D::zero();
+    }
 }
 
 #[derive(Default)]

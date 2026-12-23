@@ -39,6 +39,14 @@
   laser delays and GRBL `G4 P<secs>` dwells, inline `Min Power ≤ Max Power`
   clamping with a Start Speed tooltip on DSP layers, and `min_power` forwarding
   on TopWisdom (`.out`) and Trocen (`.ud5`) offline exports.
+- Added 2-point **Print & Cut** registration (under **Laser Tools → Print & Cut...**)
+  for pass-through oversized sheets and aligning cuts to pre-printed artwork across
+  CO₂ and GRBL gantries: fail-closed rigid (`Align No Scale`) and uniform similarity
+  (`Align With Scale`, bounded to `0.85–1.15×`) solver rejecting targets closer than
+  5 mm, non-destructive transform application to preview, framing, and job output
+  with bed-bounds validation (auto-clearing on project or bed change), live head
+  capture or manual coordinate entry, and a persistent active status pill with
+  1-click Reset in the Laser panel.
 - Rotary: artwork that wraps exactly once around the object is no longer refused
   as too large when you Frame or Start.
 

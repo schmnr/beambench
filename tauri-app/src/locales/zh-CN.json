@@ -308,7 +308,8 @@
       "save_ruida_rd": "保存 .rd 文件",
       "save_trocen_ud5": "导出 Trocen (.ud5)",
       "save_topwisdom_out": "导出 TopWisdom (.out)",
-      "save_hpgl_plt": "导出 HPGL (.plt) — 实验性"
+      "save_hpgl_plt": "导出 HPGL (.plt) — 实验性",
+      "print_and_cut": "打印与切割..."
     },
     "window": {
       "label": "窗口",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "引用的透镜校正文件：{file}",
       "cor_file_hint": "不会从其他电脑路径自动加载校正文件。应用这些设置后，请手动选择此 .cor 文件。",
       "cor_file_next_step": "下一步：请选择 {file} 作为您的透镜校正文件。"
+    },
+    "print_and_cut": {
+      "title": "打印与切割",
+      "step_1_tab": "1. 目标 1",
+      "step_2_tab": "2. 目标 2",
+      "step_3_tab": "3. 对齐",
+      "step_1_title": "步骤 1：第一个对位目标",
+      "step_1_description": "在画布上选择第一个对位标记，然后将激光头移动到打印稿上的对应标记并采集或输入其位置。",
+      "step_2_title": "步骤 2：第二个对位目标",
+      "step_2_description": "选择第二个对位标记（与目标 1 距离至少 5 mm），移动激光头到对应标记并采集或输入其位置。",
+      "step_3_title": "步骤 3：确认并启用对齐",
+      "step_3_description": "选择仅旋转平移或同时补偿打印缩放，确认预览参数后启用对齐。",
+      "design_target_heading": "设计目标",
+      "use_selected_center": "使用所选对象中心",
+      "select_object_hint": "在画布上选择对位对象，或在下方直接输入坐标。",
+      "machine_position_heading": "设备位置",
+      "capture_live_position": "采集当前坐标",
+      "apply_coordinates": "设置坐标",
+      "manual_position_hint": "若控制器不支持实时坐标回读，请从机身面板读取 X/Y 后手动输入。",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "已设置",
+      "not_set_badge": "未设置",
+      "mode_heading": "对齐模式",
+      "mode_no_scale": "无缩放对齐",
+      "mode_no_scale_desc": "仅旋转和平移（保持原始设计尺寸不变）。",
+      "mode_with_scale": "含缩放对齐",
+      "mode_with_scale_desc": "按等比例缩放（85%–115%）精确匹配两个标记。",
+      "preview_heading": "对齐预览",
+      "rotation_label": "旋转角度",
+      "scale_label": "缩放比例",
+      "offset_label": "偏移量",
+      "residual_label": "残差误差",
+      "missing_points_hint": "请先在步骤 1 和步骤 2 中设置两个设计目标和两个设备位置。",
+      "activate": "启用",
+      "reset": "重置",
+      "back": "上一步",
+      "next": "下一步",
+      "active_notice": "对齐变换对走边框、预览和加工生效。切换项目或幅面时将自动清除。"
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "升高 Z",
         "galvo_z_down": "降低 Z",
         "galvo_z_bsl_downward_only": "仅支持向下移动（上限 {max} mm）。请通过立柱手动升起激光头。",
-        "send_to_laser": "发送到激光机"
+        "send_to_laser": "发送到激光机",
+        "print_and_cut_active": "打印与切割已启用",
+        "print_and_cut_reset": "重置",
+        "print_and_cut_summary": "旋转 {rotation}°，缩放 {scale}%"
       },
       "panel": {
         "positioning": "定位",

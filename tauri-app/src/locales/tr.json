@@ -308,7 +308,8 @@
       "save_ruida_rd": ".rd Dosyasını Kaydet",
       "save_trocen_ud5": "Trocen (.ud5) Dışa Aktar",
       "save_topwisdom_out": "TopWisdom (.out) Dışa Aktar",
-      "save_hpgl_plt": "HPGL (.plt) Dışa Aktar — Deneysel"
+      "save_hpgl_plt": "HPGL (.plt) Dışa Aktar — Deneysel",
+      "print_and_cut": "Yazdır ve Kes..."
     },
     "window": {
       "label": "Pencere",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Başvurulan lens düzeltme dosyası: {file}",
       "cor_file_hint": "Düzeltme dosyaları başka bir bilgisayarın yolundan otomatik yüklenmez. Bu ayarları uyguladıktan sonra bu .cor dosyasını seçin.",
       "cor_file_next_step": "Sonraki adım: lens düzeltme dosyanız olarak {file} dosyasını seçin."
+    },
+    "print_and_cut": {
+      "title": "Yazdır ve Kes",
+      "step_1_tab": "1. Hedef 1",
+      "step_2_tab": "2. Hedef 2",
+      "step_3_tab": "3. Hizala",
+      "step_1_title": "Adım 1: İlk hizalama hedefi",
+      "step_1_description": "Tuvalde ilk hizalama işaretini seçin, ardından lazer kafasını basılı işarete götürüp konumu yakalayın veya girin.",
+      "step_2_title": "Adım 2: İkinci hizalama hedefi",
+      "step_2_description": "İkinci hizalama işaretini seçin (Hedef 1’den en az 5 mm uzak), lazer kafasını işarete götürüp konumu yakalayın veya girin.",
+      "step_3_title": "Adım 3: Hizalamayı incele ve etkinleştir",
+      "step_3_description": "Yalnızca döndürmeyle veya baskı ölçeğini de telafi ederek hizalamayı seçin, önizlemeyi doğrulayın ve etkinleştirin.",
+      "design_target_heading": "Tasarım Hedefi",
+      "use_selected_center": "Seçili Merkezi Kullan",
+      "select_object_hint": "Tuvalden bir hizalama nesnesi seçin veya aşağıya koordinatları girin.",
+      "machine_position_heading": "Makine Konumu",
+      "capture_live_position": "Canlı Konumu Yakala",
+      "apply_coordinates": "Koordinatları Ayarla",
+      "manual_position_hint": "Canlı konum okuma desteklenmiyorsa X/Y değerlerini kontrol panelinden okuyup girin.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Ayarlandı",
+      "not_set_badge": "Ayarlanmadı",
+      "mode_heading": "Hizalama Modu",
+      "mode_no_scale": "Ölçeksiz Hizala",
+      "mode_no_scale_desc": "Yalnızca döndürme ve kaydırma (tasarım boyutlarını korur).",
+      "mode_with_scale": "Ölçekli Hizala",
+      "mode_with_scale_desc": "Her iki işareti eşit ölçeklemeyle eşleştirir (%85–%115).",
+      "preview_heading": "Hizalama Önizlemesi",
+      "rotation_label": "Döndürme",
+      "scale_label": "Ölçek",
+      "offset_label": "Kaydırma",
+      "residual_label": "Artık Hata",
+      "missing_points_hint": "Önce Adım 1 ve 2’de her iki tasarım hedefini ve makine konumunu ayarlayın.",
+      "activate": "Etkinleştir",
+      "reset": "Sıfırla",
+      "back": "Geri",
+      "next": "İleri",
+      "active_notice": "Hizalama çerçeveleme, önizleme ve işler için etkindir. Proje veya çalışma alanı değiştiğinde otomatik sıfırlanır."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Z Yükselt",
         "galvo_z_down": "Z İndir",
         "galvo_z_bsl_downward_only": "Yalnızca aşağı hareket eder (maks. {max} mm). Kafayı sütundan elle kaldırın.",
-        "send_to_laser": "Lazere Gönder"
+        "send_to_laser": "Lazere Gönder",
+        "print_and_cut_active": "Yazdır ve Kes etkin",
+        "print_and_cut_reset": "Sıfırla",
+        "print_and_cut_summary": "Döndürme {rotation}°, ölçek {scale}%"
       },
       "panel": {
         "positioning": "Konumlandırma",

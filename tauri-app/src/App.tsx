@@ -33,10 +33,13 @@ import { NestDialog } from './components/dialogs/NestDialog';
 import { MaterialTestDialog } from './components/dialogs/MaterialTestDialog';
 import { FocusTestDialog } from './components/dialogs/FocusTestDialog';
 import { IntervalTestDialog } from './components/dialogs/IntervalTestDialog';
+import { PrintAndCutDialog } from './components/dialogs/PrintAndCutDialog';
 import { PrintDialog } from './components/dialogs/PrintDialog';
 import { FeedbackErrorBoundary } from './components/dialogs/FeedbackErrorBoundary';
 import { FeedbackReportDialog } from './components/dialogs/FeedbackReportDialog';
 import { useAppStore } from './stores/appStore';
+import { usePrintAndCutStore } from './stores/printAndCutStore';
+import type { PrintAndCutStateSnapshot } from './services/printAndCutService';
 import { useProjectStore } from './stores/projectStore';
 import { usePreviewStore } from './stores/previewStore';
 import { useUiStore } from './stores/uiStore';
@@ -643,6 +646,7 @@ function App() {
   const [showPrintDialog, setShowPrintDialog] = useState(false);
   const [showFocusTestDialog, setShowFocusTestDialog] = useState(false);
   const [showIntervalTestDialog, setShowIntervalTestDialog] = useState(false);
+  const [showPrintAndCutDialog, setShowPrintAndCutDialog] = useState(false);
   const deleteDuplicatesResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
 
   useAutosave();
@@ -703,6 +707,7 @@ function App() {
     openMaterialTest: () => setShowMaterialTestDialog(true),
     openFocusTest: () => setShowFocusTestDialog(true),
     openIntervalTest: () => setShowIntervalTestDialog(true),
+    openPrintAndCut: () => setShowPrintAndCutDialog(true),
     openReportBug: () => setFeedbackDialog({
       kind: 'bug',
       title: '',
@@ -1232,6 +1237,13 @@ function App() {
       // Restoring replaces the machine profiles along with the preferences.
       void useMachineStore.getState().loadProfiles();
       usePreviewStore.getState().invalidate();
+    }
+    if (event.type === 'print_and_cut.changed') {
+      const state = (event.payload as { state?: PrintAndCutStateSnapshot } | undefined)?.state;
+      if (state) {
+        usePrintAndCutStore.getState().applyState(state);
+        usePreviewStore.getState().invalidate();
+      }
     }
     if (
       event.type === 'app.settings.updated'
@@ -2196,6 +2208,9 @@ function App() {
       )}
       {showIntervalTestDialog && (
         <IntervalTestDialog onClose={() => setShowIntervalTestDialog(false)} />
+      )}
+      {showPrintAndCutDialog && (
+        <PrintAndCutDialog onClose={() => setShowPrintAndCutDialog(false)} />
       )}
       {feedbackDialog && (
         <FeedbackReportDialog

@@ -308,7 +308,8 @@
       "save_ruida_rd": "Guardar archivo .rd",
       "save_trocen_ud5": "Exportar Trocen (.ud5)",
       "save_topwisdom_out": "Exportar TopWisdom (.out)",
-      "save_hpgl_plt": "Exportar HPGL (.plt) — Experimental"
+      "save_hpgl_plt": "Exportar HPGL (.plt) — Experimental",
+      "print_and_cut": "Imprimir y cortar..."
     },
     "window": {
       "label": "Ventana",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Archivo de corrección de lente referenciado: {file}",
       "cor_file_hint": "Los archivos de corrección no se cargan automáticamente desde la ruta de otra computadora. Selecciona este archivo .cor después de aplicar la configuración.",
       "cor_file_next_step": "Siguiente paso: elige {file} como archivo de corrección de lente."
+    },
+    "print_and_cut": {
+      "title": "Imprimir y cortar",
+      "step_1_tab": "1. Marca 1",
+      "step_2_tab": "2. Marca 2",
+      "step_3_tab": "3. Alinear",
+      "step_1_title": "Paso 1: Primera marca de registro",
+      "step_1_description": "Selecciona la primera marca de registro en el lienzo, mueve el cabezal láser a esa marca impresa y captura o ingresa su posición.",
+      "step_2_title": "Paso 2: Segunda marca de registro",
+      "step_2_description": "Selecciona la segunda marca de registro (al menos a 5 mm de la Marca 1), mueve el cabezal láser y captura o ingresa su posición.",
+      "step_3_title": "Paso 3: Revisar y activar alineación",
+      "step_3_description": "Elige alinear solo con rotación o también compensar la escala de impresión, verifica la vista previa y activa.",
+      "design_target_heading": "Objetivo en el diseño",
+      "use_selected_center": "Usar centro seleccionado",
+      "select_object_hint": "Selecciona un objeto de registro en el lienzo o ingresa las coordenadas abajo.",
+      "machine_position_heading": "Posición de la máquina",
+      "capture_live_position": "Capturar posición actual",
+      "apply_coordinates": "Establecer coordenadas",
+      "manual_position_hint": "Lee X/Y en el panel del controlador si no hay lectura de posición en vivo.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Definido",
+      "not_set_badge": "Sin definir",
+      "mode_heading": "Modo de alineación",
+      "mode_no_scale": "Alinear sin escala",
+      "mode_no_scale_desc": "Solo rotar y trasladar (mantiene las dimensiones exactas del diseño).",
+      "mode_with_scale": "Alinear con escala",
+      "mode_with_scale_desc": "Ajusta ambas marcas con escala uniforme (85%–115%).",
+      "preview_heading": "Vista previa de alineación",
+      "rotation_label": "Rotación",
+      "scale_label": "Escala",
+      "offset_label": "Desplazamiento",
+      "residual_label": "Error residual",
+      "missing_points_hint": "Define primero ambos objetivos de diseño y ambas posiciones de máquina en los Pasos 1 y 2.",
+      "activate": "Activar",
+      "reset": "Restablecer",
+      "back": "Atrás",
+      "next": "Siguiente",
+      "active_notice": "La alineación está activa para encuadre, vista previa y trabajos. Se borra automáticamente al cambiar de proyecto o cama."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Subir Z",
         "galvo_z_down": "Bajar Z",
         "galvo_z_bsl_downward_only": "Solo se mueve hacia abajo (máx. {max} mm). Suba el cabezal manualmente en la columna.",
-        "send_to_laser": "Enviar al láser"
+        "send_to_laser": "Enviar al láser",
+        "print_and_cut_active": "Imprimir y cortar activo",
+        "print_and_cut_reset": "Restablecer",
+        "print_and_cut_summary": "Rotación {rotation}°, escala {scale}%"
       },
       "panel": {
         "positioning": "Posicionamiento",

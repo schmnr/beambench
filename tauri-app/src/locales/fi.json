@@ -308,7 +308,8 @@
       "save_ruida_rd": "Tallenna .rd-tiedosto",
       "save_trocen_ud5": "Vie Trocen (.ud5)",
       "save_topwisdom_out": "Vie TopWisdom (.out)",
-      "save_hpgl_plt": "Vie HPGL (.plt) — Kokeellinen"
+      "save_hpgl_plt": "Vie HPGL (.plt) — Kokeellinen",
+      "print_and_cut": "Tulosta ja leikkaa..."
     },
     "window": {
       "label": "Ikkuna",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Viitattu linssikorjaustiedosto: {file}",
       "cor_file_hint": "Korjaustiedostoja ei ladata automaattisesti toisen tietokoneen polusta. Valitse tämä .cor-tiedosto asetusten käyttöönoton jälkeen.",
       "cor_file_next_step": "Seuraava vaihe: valitse {file} linssikorjaustiedostoksi."
+    },
+    "print_and_cut": {
+      "title": "Tulosta ja leikkaa",
+      "step_1_tab": "1. Kohde 1",
+      "step_2_tab": "2. Kohde 2",
+      "step_3_tab": "3. Kohdista",
+      "step_1_title": "Vaihe 1: Ensimmäinen kohdistusmerkki",
+      "step_1_description": "Valitse ensimmäinen kohdistusmerkki piirtoalustalta, siirrä laserpää painetun merkin kohdalle ja hae tai syötä sijainti.",
+      "step_2_title": "Vaihe 2: Toinen kohdistusmerkki",
+      "step_2_description": "Valitse toinen kohdistusmerkki (vähintään 5 mm kohteesta 1), siirrä laserpää merkin kohdalle ja hae tai syötä sijainti.",
+      "step_3_title": "Vaihe 3: Tarkista ja aktivoi kohdistus",
+      "step_3_description": "Valitse pelkkä kierto ilman skaalausta tai skaalauksen kompensointi, tarkista esikatselu ja aktivoi.",
+      "design_target_heading": "Suunnitelmakohde",
+      "use_selected_center": "Käytä valinnan keskipistettä",
+      "select_object_hint": "Valitse kohdistusobjekti piirtoalustalta tai syötä koordinaatit alle.",
+      "machine_position_heading": "Koneen sijainti",
+      "capture_live_position": "Hae nykyinen sijainti",
+      "apply_coordinates": "Aseta koordinaatit",
+      "manual_position_hint": "Lue X/Y ohjainpaneelista, jos reaaliaikainen sijaintiluku ei ole käytettävissä.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Asetettu",
+      "not_set_badge": "Ei asetettu",
+      "mode_heading": "Kohdistustila",
+      "mode_no_scale": "Kohdista ilman skaalaa",
+      "mode_no_scale_desc": "Vain kierto ja siirto (säilyttää suunnitelman tarkat mitat).",
+      "mode_with_scale": "Kohdista skaalauksella",
+      "mode_with_scale_desc": "Sovittaa molemmat merkit tasaisella skaalauksella (85%–115%).",
+      "preview_heading": "Kohdistuksen esikatselu",
+      "rotation_label": "Kierto",
+      "scale_label": "Skaala",
+      "offset_label": "Siirtymä",
+      "residual_label": "Jäännösvirhe",
+      "missing_points_hint": "Aseta ensin molemmat suunnitelmakohteet ja koneen sijainnit vaiheissa 1 ja 2.",
+      "activate": "Aktivoi",
+      "reset": "Nollaa",
+      "back": "Takaisin",
+      "next": "Seuraava",
+      "active_notice": "Kohdistus on aktiivinen kehystykselle, esikatselulle ja töille. Se nollautuu automaattisesti projektin tai työalueen vaihtuessa."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Nosta Z",
         "galvo_z_down": "Laske Z",
         "galvo_z_bsl_downward_only": "Liikkuu vain alaspäin (maks. {max} mm). Nosta pää käsin pylväästä.",
-        "send_to_laser": "Lähetä laserille"
+        "send_to_laser": "Lähetä laserille",
+        "print_and_cut_active": "Tulosta ja leikkaa aktiivinen",
+        "print_and_cut_reset": "Nollaa",
+        "print_and_cut_summary": "Kierto {rotation}°, skaala {scale}%"
       },
       "panel": {
         "positioning": "Paikannus",

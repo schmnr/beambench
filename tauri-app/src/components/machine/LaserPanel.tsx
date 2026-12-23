@@ -39,6 +39,7 @@ import { focusCapabilities } from './focusCapabilities';
 import { BslFocusCard } from './BslFocusCard';
 import { BslLensField } from './BslLensField';
 import { CylinderCorrectionCard } from './CylinderCorrectionCard';
+import { PrintAndCutBanner } from './PrintAndCutBanner';
 import { GalvoRotaryQuickControl } from './GalvoRotaryQuickControl';
 import { GalvoZAxisCard } from './GalvoZAxisCard';
 import { RotaryQuickControl } from './RotaryQuickControl';
@@ -785,6 +786,8 @@ function LocalLaserPanel() {
       <section className={regionClass} data-laser-region="job">
         <PlainSection galvo={isGalvo}>
         {!galvoTall && connectionStatus}
+
+        {!isGalvo && <PrintAndCutBanner disabled={isJobActive || startInFlight} />}
 
         {activeProfile && !isGalvo && activeFeatures.rotary && (
           <RotaryQuickControl

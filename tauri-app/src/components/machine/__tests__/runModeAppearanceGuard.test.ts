@@ -13,6 +13,7 @@ import bslFocusCard from '../BslFocusCard.tsx?raw';
 import bslAutofocus from '../BslAutofocus.tsx?raw';
 import bslLensField from '../BslLensField.tsx?raw';
 import cylinderCorrectionCard from '../CylinderCorrectionCard.tsx?raw';
+import printAndCutBanner from '../PrintAndCutBanner.tsx?raw';
 import galvoRotaryQuickControl from '../GalvoRotaryQuickControl.tsx?raw';
 import galvoZAxisCard from '../GalvoZAxisCard.tsx?raw';
 import bslFramePreview from '../BslFramePreview.tsx?raw';
@@ -65,6 +66,7 @@ const FILES: Record<string, string> = {
   'BslAutofocus.tsx': bslAutofocus,
   'BslLensField.tsx': bslLensField,
   'CylinderCorrectionCard.tsx': cylinderCorrectionCard,
+  'PrintAndCutBanner.tsx': printAndCutBanner,
   'GalvoRotaryQuickControl.tsx': galvoRotaryQuickControl,
   'GalvoZAxisCard.tsx': galvoZAxisCard,
   'BslFramePreview.tsx': bslFramePreview,

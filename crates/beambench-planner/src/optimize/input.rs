@@ -22,7 +22,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use beambench_common::Bounds;
-use beambench_core::{ProjectOptimization, QualityTestOrdering};
+use beambench_core::{PrintAndCutAlignment, ProjectOptimization, QualityTestOrdering};
 
 use crate::plan::PlannerCalibration;
 
@@ -115,6 +115,9 @@ pub struct PlannerInput {
     /// without writing anything into the project file.
     pub job_origin_bounds_override: Option<Bounds>,
     pub depth_map_output: crate::DepthMapOutput,
+    /// Optional active 2-point Print & Cut alignment applied non-destructively
+    /// to canvas-space segments before the workspace origin transform.
+    pub print_and_cut: Option<PrintAndCutAlignment>,
 }
 
 impl PlannerInput {
@@ -131,6 +134,7 @@ impl PlannerInput {
             ordering: QualityTestOrdering::Normal,
             job_origin_bounds_override: None,
             depth_map_output: crate::DepthMapOutput::Unsupported,
+            print_and_cut: None,
         }
     }
 
@@ -146,6 +150,7 @@ impl PlannerInput {
             ordering: QualityTestOrdering::Normal,
             job_origin_bounds_override: None,
             depth_map_output: crate::DepthMapOutput::Unsupported,
+            print_and_cut: None,
         }
     }
 
@@ -167,6 +172,11 @@ impl PlannerInput {
 
     pub fn with_depth_map_output(mut self, output: crate::DepthMapOutput) -> Self {
         self.depth_map_output = output;
+        self
+    }
+
+    pub fn with_print_and_cut(mut self, alignment: PrintAndCutAlignment) -> Self {
+        self.print_and_cut = Some(alignment);
         self
     }
 }

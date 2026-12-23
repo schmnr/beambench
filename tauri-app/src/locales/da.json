@@ -308,7 +308,8 @@
       "save_ruida_rd": "Gem .rd-fil",
       "save_trocen_ud5": "Eksporter Trocen (.ud5)",
       "save_topwisdom_out": "Eksporter TopWisdom (.out)",
-      "save_hpgl_plt": "Eksporter HPGL (.plt) — Eksperimentel"
+      "save_hpgl_plt": "Eksporter HPGL (.plt) — Eksperimentel",
+      "print_and_cut": "Print og skær..."
     },
     "window": {
       "label": "Vindue",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Refereret linsekorrektionsfil: {file}",
       "cor_file_hint": "Korrektionsfiler indlæses ikke automatisk fra en anden computers sti. Vælg denne .cor-fil efter at have anvendt disse indstillinger.",
       "cor_file_next_step": "Næste trin: vælg {file} som din linsekorrektionsfil."
+    },
+    "print_and_cut": {
+      "title": "Print og skær",
+      "step_1_tab": "1. Mål 1",
+      "step_2_tab": "2. Mål 2",
+      "step_3_tab": "3. Juster",
+      "step_1_title": "Trin 1: Første registreringsmål",
+      "step_1_description": "Vælg det første registreringsmærke på lærredet, flyt derefter laserhovedet til det udskrevne mærke og aflæs eller indtast positionen.",
+      "step_2_title": "Trin 2: Andet registreringsmål",
+      "step_2_description": "Vælg det andet registreringsmærke (mindst 5 mm fra mål 1), flyt laserhovedet til mærket og aflæs eller indtast positionen.",
+      "step_3_title": "Trin 3: Gennemgå og aktiver justering",
+      "step_3_description": "Vælg mellem ren rotation uden skalering eller med skaleringskompensation, kontroller forhåndsvisningen og aktiver.",
+      "design_target_heading": "Designmål",
+      "use_selected_center": "Brug valgt centrum",
+      "select_object_hint": "Vælg et registreringsobjekt på lærredet eller indtast koordinater nedenfor.",
+      "machine_position_heading": "Maskinposition",
+      "capture_live_position": "Aflæs aktuel position",
+      "apply_coordinates": "Angiv koordinater",
+      "manual_position_hint": "Aflæs X/Y fra maskinens panel hvis live-positionsaflæsning ikke er tilgængelig.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Angivet",
+      "not_set_badge": "Ikke angivet",
+      "mode_heading": "Justeringstilstand",
+      "mode_no_scale": "Juster uden skala",
+      "mode_no_scale_desc": "Kun rotation og forskydning (bevarer nøjagtige designmål).",
+      "mode_with_scale": "Juster med skala",
+      "mode_with_scale_desc": "Tilpasser begge mærker med ensartet skalering (85%–115%).",
+      "preview_heading": "Forhåndsvisning af justering",
+      "rotation_label": "Rotation",
+      "scale_label": "Skala",
+      "offset_label": "Forskydning",
+      "residual_label": "Restfejl",
+      "missing_points_hint": "Angiv først begge designmål og begge maskinpositioner i trin 1 og 2.",
+      "activate": "Aktiver",
+      "reset": "Nulstil",
+      "back": "Tilbage",
+      "next": "Næste",
+      "active_notice": "Justeringen er aktiv for ramning, forhåndsvisning og jobs. Den nulstilles automatisk ved ændring af projekt eller arbejdsområde."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Hæv Z",
         "galvo_z_down": "Sænk Z",
         "galvo_z_bsl_downward_only": "Bevæger sig kun nedad (maks. {max} mm). Hæv hovedet manuelt på søjlen.",
-        "send_to_laser": "Send til laser"
+        "send_to_laser": "Send til laser",
+        "print_and_cut_active": "Print og skær aktiv",
+        "print_and_cut_reset": "Nulstil",
+        "print_and_cut_summary": "Rotation {rotation}°, skala {scale}%"
       },
       "panel": {
         "positioning": "Positionering",

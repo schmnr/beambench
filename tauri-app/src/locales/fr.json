@@ -308,7 +308,8 @@
       "save_ruida_rd": "Enregistrer le fichier .rd",
       "save_trocen_ud5": "Exporter Trocen (.ud5)",
       "save_topwisdom_out": "Exporter TopWisdom (.out)",
-      "save_hpgl_plt": "Exporter HPGL (.plt) — Expérimental"
+      "save_hpgl_plt": "Exporter HPGL (.plt) — Expérimental",
+      "print_and_cut": "Imprimer et découper..."
     },
     "window": {
       "label": "Fenêtre",
@@ -2625,6 +2626,45 @@
       "cor_file_heading": "Fichier de correction de lentille référencé : {file}",
       "cor_file_hint": "Les fichiers de correction ne sont pas chargés automatiquement depuis le chemin d’un autre ordinateur. Sélectionnez ce fichier .cor après avoir appliqué ces paramètres.",
       "cor_file_next_step": "Étape suivante : sélectionnez {file} comme fichier de correction de lentille."
+    },
+    "print_and_cut": {
+      "title": "Imprimer et découper",
+      "step_1_tab": "1. Cible 1",
+      "step_2_tab": "2. Cible 2",
+      "step_3_tab": "3. Aligner",
+      "step_1_title": "Étape 1 : Première cible de repérage",
+      "step_1_description": "Sélectionnez le premier repère sur le canevas, déplacez la tête laser sur ce repère imprimé puis capturez ou saisissez sa position.",
+      "step_2_title": "Étape 2 : Deuxième cible de repérage",
+      "step_2_description": "Sélectionnez le second repère (à au moins 5 mm de la Cible 1), déplacez la tête laser dessus puis capturez ou saisissez sa position.",
+      "step_3_title": "Étape 3 : Vérifier et activer l’alignement",
+      "step_3_description": "Choisissez un alignement rigide sans mise à l’échelle ou avec compensation d’échelle, vérifiez l’aperçu puis activez.",
+      "design_target_heading": "Cible du dessin",
+      "use_selected_center": "Utiliser le centre sélectionné",
+      "select_object_hint": "Sélectionnez un repère sur le canevas ou saisissez les coordonnées ci-dessous.",
+      "machine_position_heading": "Position machine",
+      "capture_live_position": "Capturer la position actuelle",
+      "apply_coordinates": "Définir les coordonnées",
+      "manual_position_hint": "Lisez X/Y sur le panneau du contrôleur si la lecture en direct est indisponible.",
+      "coord_x": "X",
+      "coord_y": "Y",
+      "set_badge": "Défini",
+      "not_set_badge": "Non défini",
+      "mode_heading": "Mode d’alignement",
+      "mode_no_scale": "Aligner sans échelle",
+      "mode_no_scale_desc": "Rotation et translation uniquement (conserve les dimensions exactes du dessin).",
+      "mode_with_scale": "Aligner avec échelle",
+      "mode_with_scale_desc": "Fait correspondre les deux repères avec une échelle uniforme (85%–115%).",
+      "preview_heading": "Aperçu de l’alignement",
+      "rotation_label": "Rotation",
+      "scale_label": "Échelle",
+      "offset_label": "Décalage",
+      "residual_label": "Erreur résiduelle",
+      "missing_points_hint": "Définissez d’abord les deux cibles du dessin et les deux positions machine aux étapes 1 et 2.",
+      "activate": "Activer",
+      "reset": "Réinitialiser",
+      "back": "Retour",
+      "next": "Suivant",
+      "active_notice": "L’alignement est actif pour le cadrage, l’aperçu et la gravure. Il est effacé automatiquement si le projet ou le plateau change."
     }
   },
   "toolbars": {
@@ -3644,7 +3684,10 @@
         "galvo_z_up": "Monter Z",
         "galvo_z_down": "Descendre Z",
         "galvo_z_bsl_downward_only": "Descend uniquement (max {max} mm). Remontez la tête manuellement sur la colonne.",
-        "send_to_laser": "Envoyer au laser"
+        "send_to_laser": "Envoyer au laser",
+        "print_and_cut_active": "Imprimer et découper actif",
+        "print_and_cut_reset": "Réinitialiser",
+        "print_and_cut_summary": "Rotation {rotation}°, échelle {scale}%"
       },
       "panel": {
         "positioning": "Positionnement",
