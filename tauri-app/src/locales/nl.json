@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Vezelfocus opslaan met beeldparen (experimenteel)",
         "focus_factory_result": "{source} wijkt {error} mm af van de geïmporteerde afstand.",
         "focus_rotary": "Schakel de rotatiemodus uit voor autofocus.",
+        "focus_starting": "De laser start op. Autofocus is binnenkort beschikbaar.",
         "focus_multiple": "Sluit alleen de gekozen laser aan en maak opnieuw verbinding in Beam Bench.",
         "focus_table_mismatch": "De hoogtetabel wijkt af. Controleer het laserprofiel.",
         "focus_invalid_distance": "Ongeldige focusafstand. Controleer de laserinstellingen.",

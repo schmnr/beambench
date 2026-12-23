@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Guardar el enfoque de fibra con pares de imágenes (experimental)",
         "focus_factory_result": "La desviación de {source} respecto a la distancia importada es de {error} mm.",
         "focus_rotary": "Desactiva el modo rotativo para el autoenfoque.",
+        "focus_starting": "El láser se está iniciando. El autoenfoque estará disponible en breve.",
         "focus_multiple": "Conecta solo el láser seleccionado y vuelve a conectar en Beam Bench.",
         "focus_table_mismatch": "La tabla de alturas no coincide. Comprueba el perfil del láser.",
         "focus_invalid_distance": "Distancia de enfoque no válida. Comprueba los ajustes del láser.",

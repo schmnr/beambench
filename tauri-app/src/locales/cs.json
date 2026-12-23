@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Uložit zaostření vláknového laseru pomocí dvojic snímků (experimentální)",
         "focus_factory_result": "{source} se liší od importované vzdálenosti o {error} mm.",
         "focus_rotary": "Pro automatické ostření vypněte rotační režim.",
+        "focus_starting": "Laser se spouští. Automatické ostření bude brzy k dispozici.",
         "focus_multiple": "Připojte pouze vybraný laser a obnovte spojení v Beam Bench.",
         "focus_table_mismatch": "Tabulka výšek nesouhlasí. Zkontrolujte profil laseru.",
         "focus_invalid_distance": "Neplatná zaostřovací vzdálenost. Zkontrolujte nastavení laseru.",

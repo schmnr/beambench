@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Salva la messa a fuoco della fibra con coppie di immagini (sperimentale)",
         "focus_factory_result": "Lo scarto di {source} dalla distanza importata è di {error} mm.",
         "focus_rotary": "Disattiva la modalità rotativa per la messa a fuoco automatica.",
+        "focus_starting": "Il laser si sta avviando. La messa a fuoco automatica sarà presto disponibile.",
         "focus_multiple": "Collega solo il laser selezionato e riconnettilo in Beam Bench.",
         "focus_table_mismatch": "La tabella delle altezze non corrisponde. Controlla il profilo laser.",
         "focus_invalid_distance": "Distanza di messa a fuoco non valida. Controlla le impostazioni del laser.",

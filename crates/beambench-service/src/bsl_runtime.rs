@@ -724,6 +724,8 @@ pub struct BslStatusSession {
     work_light: Option<BslWorkLight>,
     focus_read: Option<autofocus::SessionFocus>,
     focus_revision: u64,
+    /// Since when the laser has ignored requests for its settings files.
+    files_silent_since: Option<Instant>,
     /// A job needs the profile's lens maps. Set when the connection is opened
     /// for a profile that has them.
     pub(crate) lens_maps: bool,
@@ -836,6 +838,7 @@ impl BslStatusSession {
             work_light: None,
             focus_read: None,
             focus_revision: 0,
+            files_silent_since: None,
             lens_maps: false,
             marking_sources_supported: false,
             other_machine: false,

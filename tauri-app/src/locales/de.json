@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Faserfokus mit Bildpaaren speichern (experimentell)",
         "focus_factory_result": "{source} weicht um {error} mm vom importierten Abstand ab.",
         "focus_rotary": "Drehmodus für Autofokus ausschalten.",
+        "focus_starting": "Der Laser startet. Der Autofokus ist bald verfügbar.",
         "focus_multiple": "Nur den gewählten Laser anschließen und in Beam Bench neu verbinden.",
         "focus_table_mismatch": "Höhentabelle stimmt nicht überein. Laserprofil prüfen.",
         "focus_invalid_distance": "Ungültiger Fokusabstand. Lasereinstellungen prüfen.",

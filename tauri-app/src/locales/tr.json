@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Fiber odağını görüntü çiftleriyle kaydet (deneysel)",
         "focus_factory_result": "{source} için içe aktarılan mesafeden sapma {error} mm.",
         "focus_rotary": "Otomatik odak için döner modu kapatın.",
+        "focus_starting": "Lazer başlatılıyor. Otomatik odak yakında kullanılabilir olacak.",
         "focus_multiple": "Yalnızca seçili lazeri takıp Beam Bench’te yeniden bağlanın.",
         "focus_table_mismatch": "Yükseklik tablosu uyuşmuyor. Lazer profilini kontrol edin.",
         "focus_invalid_distance": "Geçersiz odak mesafesi. Lazer ayarlarını kontrol edin.",

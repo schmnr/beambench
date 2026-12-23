@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Gweike G3 no longer sits on "Validating" when you connect right after
+  switching it on. The Focus card shows that the laser is starting up and
+  turns on autofocus when it is ready.
+
 ## 0.2.63
 
 - BSL UV and CO₂ presets now show that only status and Stop are available.

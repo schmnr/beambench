@@ -1009,6 +1009,10 @@ const MULTIPLE: &str = "[focus_multiple] Connect only the selected laser to veri
 const TABLE_MISMATCH: &str = "[focus_table_mismatch] The laser's height table does not match this profile. Check the selected laser.";
 const READ_FAILED: &str =
     "Could not read focus parameters. Check the USB connection and make sure the laser is idle.";
+/// Not a failure. The card asks again by itself while it gets this answer.
+const STARTING: &str = "[focus_starting] The laser is still starting up.";
+/// After this long without an answer the laser is not just starting.
+const STARTUP_LIMIT: Duration = Duration::from_secs(180);
 const INVALID_FOCUS: &str =
     "[focus_invalid_distance] The controller has no valid focus distance for this height table.";
 
@@ -1027,7 +1031,7 @@ impl SessionFocus {
         // Defer recovery to the first card request. Only then is the session
         // registered and stoppable. Later reads cache even a terminal failure.
         match result {
-            Err(READ_FAILED) => None,
+            Err(READ_FAILED | STARTING) => None,
             result => Some(Self { profile_id, result }),
         }
     }
@@ -1069,9 +1073,34 @@ impl super::BslStatusSession {
             return;
         }
         let result = self.parameter_guard(profile).and_then(|guard| {
+            self.focus_files_ready(ctx, beambench_galvo::bsl::native::answers_file_requests)?;
             read_focus_parameters(ctx, &self.port_path, &guard, profile.id, &|| false)
         });
         self.focus_read = SessionFocus::on_connect(profile.id, result);
+    }
+
+    /// A laser that was just switched on connects well before it answers
+    /// requests for its settings files. Find that out with one quick question,
+    /// so the connection is not held through reads that cannot work yet.
+    fn focus_files_ready(
+        &mut self,
+        ctx: &ServiceContext,
+        answers: impl FnOnce(&str) -> Result<bool, String>,
+    ) -> Result<(), &'static str> {
+        // An error here is left to the full read, which retries and reports it.
+        if !matches!(answers(&self.port_path), Ok(false)) {
+            self.files_silent_since = None;
+            return Ok(());
+        }
+        let since = *self.files_silent_since.get_or_insert_with(|| {
+            focus_read_failed(ctx, "starting", "[bsl_file_timeout]");
+            Instant::now()
+        });
+        Err(if since.elapsed() < STARTUP_LIMIT {
+            STARTING
+        } else {
+            READ_FAILED
+        })
     }
 }
 
@@ -1079,6 +1108,7 @@ impl super::BslStatusSession {
 // retaining paths, controller identifiers or bytes from the settings files.
 fn focus_read_failed(ctx: &ServiceContext, stage: &str, error: &str) -> &'static str {
     let code = [
+        "bsl_file_timeout",
         "bsl_setup_send_timeout",
         "bsl_setup_receive_timeout",
         "bsl_status_timeout",
@@ -1171,7 +1201,11 @@ fn session_focus(
         ctx,
         profile,
         retry,
-        |board| board.parameter_guard(profile),
+        |board| {
+            let guard = board.parameter_guard(profile)?;
+            board.focus_files_ready(ctx, beambench_galvo::bsl::native::answers_file_requests)?;
+            Ok(guard)
+        },
         |port, guard, cancelled| {
             // A failed transfer can leave the previous idle sample stale.
             sdk::read_idle_ports_at(port).map_err(|e| focus_read_failed(ctx, "idle", &e))?;
@@ -1184,7 +1218,7 @@ fn session_focus_with<G>(
     ctx: &ServiceContext,
     profile: &MachineProfile,
     retry: bool,
-    prepare: impl FnOnce(&super::BslStatusSession) -> Result<G, &'static str>,
+    prepare: impl FnOnce(&mut super::BslStatusSession) -> Result<G, &'static str>,
     mut read: impl FnMut(&str, &G, &dyn Fn() -> bool) -> Result<LiveFocus, &'static str>,
 ) -> ServiceResult<LiveFocus> {
     let epoch = ctx.session_epoch.load(Ordering::Acquire);
@@ -2579,6 +2613,75 @@ mod tests {
         let entries = ctx.frame_diagnostics.lock().unwrap();
         let message = &entries.back().unwrap().message;
         assert!(message.contains("bsl_setup_receive_timeout"));
+        assert!(!message.contains("private data"));
+    }
+
+    #[test]
+    fn a_starting_laser_stays_ready_until_its_focus_settings_can_be_read() {
+        let (ctx, profile) = retry_context();
+        for _ in 0..2 {
+            let result = session_focus_with(
+                &ctx,
+                &profile,
+                false,
+                |board| board.focus_files_ready(&ctx, |_| Ok(false)),
+                |_, _, _| panic!("read before the laser was ready"),
+            );
+            assert_eq!(result.err().unwrap().message, STARTING);
+            let session = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Bsl(board)) = session.as_ref() else {
+                panic!()
+            };
+            assert_eq!(board.state().0, SessionState::Ready);
+            assert!(board.wait.is_none());
+            assert!(board.focus_read.is_none());
+        }
+        // Repeated checks must not push other entries out of the report.
+        let noted = ctx.frame_diagnostics.lock().unwrap().len();
+        assert_eq!(noted, 1);
+        let result = session_focus_with(
+            &ctx,
+            &profile,
+            false,
+            |board| board.focus_files_ready(&ctx, |_| Ok(true)),
+            |_, _, _| {
+                Ok(LiveFocus {
+                    distance: BslFocusDistance {
+                        mm: 96.75,
+                        table_sha256: "test".into(),
+                    },
+                    diode_supported: true,
+                })
+            },
+        );
+        assert_eq!(result.unwrap().distance.mm, 96.75);
+    }
+
+    #[test]
+    fn a_laser_that_never_starts_answering_is_reported_as_a_failed_read() {
+        let (ctx, _) = retry_context();
+        let mut session = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
+            panic!()
+        };
+        assert_eq!(board.focus_files_ready(&ctx, |_| Ok(false)), Err(STARTING));
+        board.files_silent_since = Instant::now().checked_sub(STARTUP_LIMIT);
+        assert_eq!(
+            board.focus_files_ready(&ctx, |_| Ok(false)),
+            Err(READ_FAILED)
+        );
+        // An answer starts the count again.
+        assert_eq!(board.focus_files_ready(&ctx, |_| Ok(true)), Ok(()));
+        assert_eq!(board.focus_files_ready(&ctx, |_| Ok(false)), Err(STARTING));
+    }
+
+    #[test]
+    fn an_ignored_focus_read_leaves_its_code_in_the_report() {
+        let (ctx, _) = retry_context();
+        focus_read_failed(&ctx, "files", "[bsl_file_timeout] private data");
+        let entries = ctx.frame_diagnostics.lock().unwrap();
+        let message = &entries.back().unwrap().message;
+        assert!(message.contains("bsl_file_timeout"));
         assert!(!message.contains("private data"));
     }
 

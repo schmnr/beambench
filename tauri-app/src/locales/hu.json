@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Szállézer fókuszának mentése képpárokkal (kísérleti)",
         "focus_factory_result": "A(z) {source} eltérése az importált távolságtól {error} mm.",
         "focus_rotary": "Az automatikus fókuszhoz kapcsolja ki a forgató módot.",
+        "focus_starting": "A lézer indul. Az automatikus fókusz hamarosan elérhető lesz.",
         "focus_multiple": "Csak a kiválasztott lézert csatlakoztassa, majd kapcsolódjon újra a Beam Benchben.",
         "focus_table_mismatch": "A magasságtáblázat eltér. Ellenőrizze a lézerprofilt.",
         "focus_invalid_distance": "Érvénytelen fókusztávolság. Ellenőrizze a lézer beállításait.",

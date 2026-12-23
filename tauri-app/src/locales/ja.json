@@ -4740,6 +4740,7 @@
         "focus_save_pair": "画像ペアでファイバーの焦点を保存（試験機能）",
         "focus_factory_result": "{source} と読み込んだ距離との差は {error} mm です。",
         "focus_rotary": "自動焦点合わせには回転モードをオフにしてください。",
+        "focus_starting": "レーザーを起動しています。自動焦点合わせはまもなく使用できます。",
         "focus_multiple": "選択したレーザーだけを接続し、Beam Bench で再接続してください。",
         "focus_table_mismatch": "高さテーブルが一致しません。レーザープロファイルを確認してください。",
         "focus_invalid_distance": "焦点距離が無効です。レーザーの設定を確認してください。",

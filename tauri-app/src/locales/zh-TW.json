@@ -4740,6 +4740,7 @@
         "focus_save_pair": "使用成對影像儲存光纖雷射焦點（實驗性）",
         "focus_factory_result": "{source} 與匯入距離的偏差為 {error} 毫米。",
         "focus_rotary": "請關閉旋轉模式以使用自動對焦。",
+        "focus_starting": "雷射正在啟動。自動對焦即將可用。",
         "focus_multiple": "僅接上所選雷射裝置，然後在 Beam Bench 中重新連線。",
         "focus_table_mismatch": "高度表不符。請檢查雷射設定檔。",
         "focus_invalid_distance": "對焦距離無效。請檢查雷射設定。",

@@ -54,10 +54,33 @@ const FIRST_POLL_PAUSE: Duration = Duration::from_millis(100);
 /// Further polls, while an answer is still on its way.
 const POLL_PAUSE: Duration = Duration::from_millis(10);
 const POLLS: usize = 200;
+/// Enough to tell whether the board answers at all. With the first pause this
+/// takes under a fifth of a second.
+const QUICK_POLLS: usize = 9;
+/// A Gweike G3 answers status reads within seconds of being switched on, but
+/// ignored file requests for more than 20 seconds.
+const NO_ANSWER: &str = "[bsl_file_timeout] The laser did not answer in time.";
 
 /// Every file the board holds, in the order the laser's software reads them.
 pub fn read_all(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
     read_selected(link, &NAMES, &|| false)
+}
+
+/// Whether the board answers file requests yet. Asks only to close a file, so
+/// it changes nothing and leaves nothing open.
+pub(crate) fn answers_file_requests(link: &mut dyn ControlLink) -> Result<bool, String> {
+    let mut board = Board {
+        cancelled: &|| false,
+        link,
+        sequence: 0,
+        stream: Vec::new(),
+    };
+    board.clear()?;
+    match board.call_within(CLOSE, &[], QUICK_POLLS) {
+        Ok(_) => Ok(true),
+        Err(error) if error == NO_ANSWER => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Preserve the board's original file numbers even for a subset.
@@ -93,6 +116,13 @@ fn read_selected(
         board.cancelled = &|| false;
         let _ = board.send(&inner(CLOSE, &[]));
         return Err("Focus read stopped.".into());
+    }
+    if let Err(error) = &files
+        && error.contains(NO_ANSWER.trim_end_matches('.'))
+    {
+        // It is not answering, so do not wait for this answer as well.
+        let _ = board.send(&inner(CLOSE, &[]));
+        return files;
     }
     let closed = board
         .call(CLOSE, &[])
@@ -289,14 +319,18 @@ impl Board<'_> {
     /// One request and the board's answer to it. Answers to anything else
     /// are left from before and dropped.
     fn call(&mut self, op: u8, payload: &[u8]) -> Result<Answer, String> {
+        self.call_within(op, payload, POLLS)
+    }
+
+    fn call_within(&mut self, op: u8, payload: &[u8], polls: usize) -> Result<Answer, String> {
         self.send(&inner(op, payload))?;
-        for attempt in 0..=POLLS {
+        for attempt in 0..=polls {
             while let Some(found) = self.next_answer() {
                 if found.op == op {
                     return Ok(found);
                 }
             }
-            if attempt < POLLS {
+            if attempt < polls {
                 let pause = if attempt == 0 {
                     FIRST_POLL_PAUSE
                 } else {
@@ -306,7 +340,7 @@ impl Board<'_> {
                 self.send(&[])?;
             }
         }
-        Err("The laser did not answer in time.".into())
+        Err(NO_ANSWER.into())
     }
 
     fn open(&mut self, index: usize) -> Result<bool, String> {
@@ -415,6 +449,8 @@ mod tests {
         reading: Option<(usize, usize)>,
         answers_left: Option<usize>,
         slow_polls: usize,
+        /// Still starting: replies come, but no file request is answered.
+        starting: bool,
         missing: Vec<usize>,
         sent: Vec<Vec<u8>>,
         /// Every pause, after which frame it came.
@@ -447,6 +483,7 @@ mod tests {
                 reading: None,
                 answers_left: None,
                 slow_polls: 0,
+                starting: false,
                 missing: Vec::new(),
                 sent: Vec::new(),
                 pauses: Vec::new(),
@@ -540,7 +577,7 @@ mod tests {
             let take = self.queue.len().min(self.max_reply);
             let reply = Self::frame(&self.queue.drain(..take).collect::<Vec<_>>());
             let n = request[8] as usize;
-            if n > 4 {
+            if n > 4 && !self.starting {
                 let inner = &request[10..10 + n - 4];
                 assert_eq!(
                     crc(&inner[..inner.len() - 2]).to_be_bytes(),
@@ -727,6 +764,43 @@ mod tests {
         let mut board = FakeBoard::new(&CONTENTS[..1]);
         board.slow_polls = 3;
         assert_eq!(read_all(&mut board).unwrap().len(), 1);
+    }
+
+    fn waited(board: &FakeBoard) -> Duration {
+        board.pauses.iter().map(|(_, time)| *time).sum()
+    }
+
+    #[test]
+    fn a_starting_laser_is_recognized_without_a_long_wait() {
+        let mut board = FakeBoard::new(&CONTENTS);
+        board.starting = true;
+        assert_eq!(answers_file_requests(&mut board), Ok(false));
+        assert!(waited(&board) <= Duration::from_millis(200));
+        // Only closes a file. Nothing is opened, so nothing is left open.
+        assert!(
+            board
+                .sent
+                .iter()
+                .filter(|f| f[8] > 4)
+                .all(|f| f[15] == CLOSE)
+        );
+    }
+
+    #[test]
+    fn a_laser_that_has_started_answers_the_quick_check() {
+        let mut board = FakeBoard::new(&CONTENTS);
+        assert_eq!(answers_file_requests(&mut board), Ok(true));
+        assert_eq!(read_all(&mut board).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_read_the_laser_ignores_ends_after_one_wait_with_a_code() {
+        let mut board = FakeBoard::new(&CONTENTS);
+        board.starting = true;
+        let error = read_focus_files(&mut board, &|| false).unwrap_err();
+        assert!(error.contains("[bsl_file_timeout]"), "{error}");
+        assert!(waited(&board) < Duration::from_millis(2500));
+        assert_eq!(board.sent.last().unwrap()[15], CLOSE);
     }
 
     #[test]

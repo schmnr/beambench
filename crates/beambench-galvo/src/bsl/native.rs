@@ -1069,8 +1069,8 @@ mod windows_driver {
 }
 
 pub use usb::{
-    begin_identified_session, begin_session, center_mirrors_session, end_session,
-    fiber_shutdown_pending, jog_lift_session, move_lift_session, poll_session,
+    answers_file_requests, begin_identified_session, begin_session, center_mirrors_session,
+    end_session, fiber_shutdown_pending, jog_lift_session, move_lift_session, poll_session,
     preview_live_outline_session, preview_outline_session, read_axes, read_board_files,
     read_focus_files, read_port_levels, read_session_cover, read_session_ports, read_status,
     run_job_session, run_pause_check_once, run_wait_once, run_wait_session, set_focus_pilot,
@@ -1863,6 +1863,18 @@ mod usb {
         fn pause(&mut self, time: Duration) {
             std::thread::sleep(time);
         }
+    }
+
+    /// A quick look at whether the connected board answers file requests yet.
+    /// Never opens a different device if the session has ended.
+    pub fn answers_file_requests(port: &str) -> Result<bool, String> {
+        let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
+        let mut controller = wait_lock()?;
+        let link = held(&mut controller, port)?;
+        link.session.exchange(|pipe| {
+            super::discard_old_replies(pipe)?;
+            crate::bsl::board_files::answers_file_requests(&mut FileLink(pipe))
+        })
     }
 
     /// Verify imported focus parameters using only the reserved controller.

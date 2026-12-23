@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Zapisz ostrość lasera światłowodowego za pomocą par zdjęć (eksperymentalne)",
         "focus_factory_result": "Odchylenie dla źródła {source} od zaimportowanej odległości wynosi {error} mm.",
         "focus_rotary": "Wyłącz tryb obrotowy, aby użyć autofokusu.",
+        "focus_starting": "Laser się uruchamia. Autofokus będzie wkrótce dostępny.",
         "focus_multiple": "Podłącz tylko wybrany laser i połącz się ponownie w Beam Bench.",
         "focus_table_mismatch": "Tabela wysokości nie pasuje. Sprawdź profil lasera.",
         "focus_invalid_distance": "Nieprawidłowa odległość ogniskowania. Sprawdź ustawienia lasera.",

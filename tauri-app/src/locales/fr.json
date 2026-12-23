@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Enregistrer la mise au point de la fibre avec des paires d’images (expérimental)",
         "focus_factory_result": "L’écart entre {source} et la distance importée est de {error} mm.",
         "focus_rotary": "Désactivez le mode rotatif pour l’autofocus.",
+        "focus_starting": "Le laser démarre. L’autofocus sera bientôt disponible.",
         "focus_multiple": "Branchez uniquement le laser sélectionné et reconnectez-le dans Beam Bench.",
         "focus_table_mismatch": "La table des hauteurs diffère. Vérifiez le profil du laser.",
         "focus_invalid_distance": "Distance de mise au point incorrecte. Vérifiez les paramètres du laser.",

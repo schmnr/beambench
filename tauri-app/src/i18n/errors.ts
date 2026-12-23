@@ -92,9 +92,9 @@ const UNCONFIRMED_SAFETY_TEXT =
  * message.
  */
 const BSL_HANDSHAKE_CODE =
-  /^\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout)\]/u;
+  /^\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout)\]/u;
 const EMBEDDED_BSL_CODE =
-  /\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout)\]\s*/gu;
+  /\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout)\]\s*/gu;
 /** Any leading `[code]` tag: meant for matching here, never for display. */
 const ERROR_CODE_TAG = /^\[[a-z0-9_]+\]\s*/u;
 
@@ -184,6 +184,7 @@ export function isInstructionMessage(message: string): boolean {
 }
 
 const focusProblems = {
+  focus_starting: 'panels.machine.camera.focus_starting',
   focus_table_missing: 'panels.machine.camera.focus_no_height_table',
   focus_setup_required: 'dialog.device_settings.bsl_setup',
   focus_rotary: 'panels.machine.camera.focus_rotary',
@@ -227,7 +228,9 @@ export function wrapBackendError(detail: string): string {
     if (problem) return asInstruction(i18n.t(focusProblems[problem]));
     const bslHandshake = normalized.match(BSL_HANDSHAKE_CODE);
     if (bslHandshake) {
-      return i18n.t(`errors.${bslHandshake[1]}`);
+      // Ignoring a request for a settings file is the same problem to a user.
+      const code = bslHandshake[1] === 'bsl_file_timeout' ? 'bsl_setup_receive_timeout' : bslHandshake[1];
+      return i18n.t(`errors.${code}`);
     }
   }
   const reported = localizeReportedMessage(normalized);

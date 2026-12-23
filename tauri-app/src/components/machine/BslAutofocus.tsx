@@ -33,6 +33,8 @@ function focusTarget(project: Project | null, sources: Source[]) {
   return { target: active.length === ids.size ? target : undefined, mixed };
 }
 
+const STARTING_RECHECK_MS = 3000;
+
 /** The service selects factory autofocus or the legacy saved-reference method. */
 export function BslAutofocus({ project = null, sources, ready, liftRevision = 0, onMoved, onBusy, onSetup, manualControls }: {
   project?: Project | null;
@@ -69,22 +71,31 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
     setReading(true);
     const asked = saves.current;
     void (async () => {
-      try {
-        const retry = attempt !== lastAttempt.current;
-        lastAttempt.current = attempt;
-        const found = await machineService.bslFocusReference(retry);
-        if (current && saves.current === asked) {
-          setReference(found);
-          setReferenceError('');
+      // A laser that was just switched on connects before its settings can be
+      // read. Keep asking for as long as the service says it is starting.
+      let starting: boolean;
+      do {
+        starting = false;
+        try {
+          const retry = attempt !== lastAttempt.current;
+          lastAttempt.current = attempt;
+          const found = await machineService.bslFocusReference(retry);
+          if (current && saves.current === asked) {
+            setReference(found);
+            setReferenceError('');
+          }
+        } catch (error) {
+          const message = backendErrorMessage(error);
+          starting = focusProblem(message) === 'focus_starting';
+          if (current && saves.current === asked) {
+            setReference(null);
+            setReferenceError(message);
+          }
+        } finally {
+          if (current) setReading(false);
         }
-      } catch (error) {
-        if (current && saves.current === asked) {
-          setReference(null);
-          setReferenceError(backendErrorMessage(error));
-        }
-      } finally {
-        if (current) setReading(false);
-      }
+        if (starting && current) await new Promise(resolve => setTimeout(resolve, STARTING_RECHECK_MS));
+      } while (starting && current);
     })();
     return () => { current = false; };
   }, [ready, attempt]);
@@ -215,7 +226,9 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
     {reading && ready ? <p role="status" className="text-bb-text-muted">
       {t('dialog.device_settings.bsl_setup_reading')}
     </p> : problem && <div className="flex flex-wrap items-center justify-center gap-2">
-      <p role="alert" className="text-bb-warning-fg">{problem}</p>
+      {issue === 'focus_starting'
+        ? <p role="status" className="text-bb-text-muted">{problem}</p>
+        : <p role="alert" className="text-bb-warning-fg">{problem}</p>}
       {setup && onSetup && <Button wrap disabled={!ready || !!pending} onClick={onSetup}>
         {t('dialog.device_settings.bsl_setup_this_laser')}
       </Button>}

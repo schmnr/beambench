@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Lagre fiberfokus med bildepar (eksperimentelt)",
         "focus_factory_result": "{source} avviker {error} mm fra den importerte avstanden.",
         "focus_rotary": "Slå av rotasjonsmodus for autofokus.",
+        "focus_starting": "Laseren starter opp. Autofokus er snart tilgjengelig.",
         "focus_multiple": "Koble bare til den valgte laseren, og koble til på nytt i Beam Bench.",
         "focus_table_mismatch": "Høydetabellen stemmer ikke. Sjekk laserprofilen.",
         "focus_invalid_distance": "Ugyldig fokusavstand. Sjekk laserinnstillingene.",

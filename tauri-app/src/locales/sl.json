@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Shrani ostrino vlakenskega laserja s pari slik (poskusno)",
         "focus_factory_result": "Odstopanje vira {source} od uvožene razdalje je {error} mm.",
         "focus_rotary": "Za samodejno ostrenje izklopite rotacijski način.",
+        "focus_starting": "Laser se zaganja. Samodejno ostrenje bo kmalu na voljo.",
         "focus_multiple": "Priključite le izbrani laser in se znova povežite v Beam Bench.",
         "focus_table_mismatch": "Tabela višin se ne ujema. Preverite profil laserja.",
         "focus_invalid_distance": "Neveljavna razdalja ostrenja. Preverite nastavitve laserja.",

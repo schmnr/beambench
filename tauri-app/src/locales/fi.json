@@ -4740,6 +4740,7 @@
         "focus_save_pair": "Tallenna kuitulaserin tarkennus kuvapareilla (kokeellinen)",
         "focus_factory_result": "Lähteen {source} poikkeama tuodusta etäisyydestä on {error} mm.",
         "focus_rotary": "Poista pyöritystila käytöstä automaattitarkennusta varten.",
+        "focus_starting": "Laser käynnistyy. Automaattitarkennus on pian käytettävissä.",
         "focus_multiple": "Liitä vain valittu laser ja yhdistä uudelleen Beam Benchissä.",
         "focus_table_mismatch": "Korkeustaulukko ei täsmää. Tarkista laserprofiili.",
         "focus_invalid_distance": "Virheellinen tarkennusetäisyys. Tarkista laserin asetukset.",

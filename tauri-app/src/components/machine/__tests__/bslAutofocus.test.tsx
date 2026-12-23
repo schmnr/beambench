@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import type { GalvoProfileSource } from '../../../types/machine';
@@ -317,6 +317,47 @@ it('retries only the focus read, without moving the lift or saving a position', 
   await waitFor(() => expect(read).toHaveBeenLastCalledWith(false));
   expect(machineService.autofocusBsl).not.toHaveBeenCalled();
   expect(machineService.saveBslFocus).not.toHaveBeenCalled();
+});
+
+it('checks a starting laser again by itself until autofocus is available', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const read = vi.mocked(machineService.bslFocusReference);
+    const starting = new Error('[focus_starting] The laser is still starting up.');
+    read.mockRejectedValueOnce(starting).mockRejectedValueOnce(starting).mockResolvedValue({
+      height_table: true, imported_distance_mm: 96.8, factory_sources: ['fiber', 'diode'], sources: [],
+    });
+    render(<BslAutofocus sources={both} project={fiberJob} ready />);
+    expect(await screen.findByText(/laser is starting up/i)).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Try again')).toBeNull();
+    expect(autofocusButton()).toBeDisabled();
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/laser is starting up/i)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    await waitFor(() => expect(autofocusButton()).toBeEnabled());
+    expect(screen.queryByText(/laser is starting up/i)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(read.mock.calls).toEqual([[false], [false], [false]]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('stops checking a starting laser once the connection is gone', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const read = vi.mocked(machineService.bslFocusReference);
+    read.mockRejectedValue(new Error('[focus_starting] The laser is still starting up.'));
+    const ui = render(<BslAutofocus sources={both} project={fiberJob} ready />);
+    await screen.findByText(/laser is starting up/i);
+    ui.rerender(<BslAutofocus sources={both} project={fiberJob} ready={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(read).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('leaves autofocus disabled for an ineligible source even with a valid imported height', async () => {

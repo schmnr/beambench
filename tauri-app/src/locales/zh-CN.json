@@ -4740,6 +4740,7 @@
         "focus_save_pair": "使用成对图像保存光纤激光焦点（实验性）",
         "focus_factory_result": "{source} 与导入距离的偏差为 {error} 毫米。",
         "focus_rotary": "请关闭旋转模式以使用自动对焦。",
+        "focus_starting": "激光器正在启动。自动对焦即将可用。",
         "focus_multiple": "仅接入所选激光器，然后在 Beam Bench 中重新连接。",
         "focus_table_mismatch": "高度表不匹配。请检查激光器配置。",
         "focus_invalid_distance": "对焦距离无效。请检查激光器设置。",
