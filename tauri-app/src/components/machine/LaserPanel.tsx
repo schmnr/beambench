@@ -35,6 +35,7 @@ import { CONNECTION_LABEL_KEYS } from './connectionLabels';
 import { BslInputCheck } from './BslInputCheck';
 import { BslDoorCheck } from './BslDoorCheck';
 import { jobCanResume, machineCapabilities, supportsPause } from '../../utils/machineCapabilities';
+import { useBslStatusOnly } from '../../hooks/useBslStatusOnly';
 import { machineFileExportTarget } from '../../utils/machineFileExport';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { focusCapabilities } from './focusCapabilities';
@@ -468,9 +469,9 @@ function LocalLaserPanel() {
   const canPause = jobProgress?.state === 'running';
   const showResume = pauseAvailable && jobProgress?.state === 'paused';
   // A galvo laser can still report idle while the desktop writes a list.
-  // A galvo laser frames, focuses and runs jobs once the machine's profile has its
-  // lens maps. Without them it can only be read, and Stop still works.
-  const bslControls = bslSession && capabilities?.can_run_job === true;
+  // The profile can change before the next capability refresh.
+  const unsupportedBslSource = useBslStatusOnly(bslProfile);
+  const bslControls = bslSession && !unsupportedBslSource && capabilities?.can_run_job === true;
   const bslStatusOnly = bslSession && !bslControls;
   const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
   const autoStartPart = useAutoStartStore((s) => s.countdown);
@@ -854,7 +855,7 @@ function LocalLaserPanel() {
   ) as Record<AnchorPoint, string>;
 
   // A profile without lens maps can still check a job, even when Start is unavailable.
-  const checkJobButton = bslSession && bslProfile?.galvo && project && !bslProfile.rotary_enabled &&
+  const checkJobButton = bslSession && !unsupportedBslSource && bslProfile?.galvo && project && !bslProfile.rotary_enabled &&
     effectiveSessionState === 'ready' && (
       <Button wrap disabled={loading || !isIdleState || isJobActive || startInFlight}
         className="min-h-[38px]" icon={<ShieldCheck size={16} aria-hidden />} onClick={() => void checkBslJob()}>
@@ -880,7 +881,7 @@ function LocalLaserPanel() {
           />
         )}
 
-        {activeProfile && isGalvo && activeFeatures.galvoRotary && (
+        {activeProfile && isGalvo && !unsupportedBslSource && activeFeatures.galvoRotary && (
           <GalvoRotaryQuickControl
             profile={activeProfile}
             displayUnit={displayUnit}
@@ -905,7 +906,11 @@ function LocalLaserPanel() {
         <GalvoCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
         {bslStatusOnly && isConnected && (
           <p role="note" className="rounded-bb-control bg-bb-track px-2.5 py-2 text-label text-bb-text-soft" data-testid="bsl-status-only">
-            {t('dialog.device_settings.bsl_needs_own_settings', { setup: t('dialog.device_settings.bsl_setup') })}
+            {unsupportedBslSource === 'pending'
+              ? t('dialog.device_settings.bsl_status_stop_only')
+              : unsupportedBslSource
+                ? t('dialog.device_settings.bsl_marking_unavailable')
+                : t('dialog.device_settings.bsl_needs_own_settings', { setup: t('dialog.device_settings.bsl_setup') })}
           </p>
         )}
         {bslStatusOnly && checkJobButton}
@@ -1107,7 +1112,7 @@ function LocalLaserPanel() {
         )}
 
         {/* Generic motorized Z-axis strictly for JCZ and non-G3 BSL profiles (never Gweike G3). */}
-        {activeProfile?.galvo?.z_axis?.enabled && activeFeatures.genericGalvoZ && (
+        {activeProfile?.galvo?.z_axis?.enabled && !unsupportedBslSource && activeFeatures.genericGalvoZ && (
           <GalvoZAxisCard
             key={`${activeProfile.id}-${stopCount}`}
             zAxis={activeProfile.galvo.z_axis}
@@ -1117,7 +1122,7 @@ function LocalLaserPanel() {
         )}
 
         {/* The galvo controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
-        {bslProfile?.galvo && (
+        {bslProfile?.galvo && !unsupportedBslSource && (
           <div className="flex flex-col gap-2" data-testid="bsl-console">
             {project && bslProfile.galvo.sources.length > 1 && <BslSourcePass project={project} profileId={bslProfile.id}
               sources={bslProfile.galvo.sources} disabled={isJobActive || startInFlight || loading} />}

@@ -97,6 +97,7 @@ function MotionControls({ state, dispatch }: Controls) {
             })}
           </div>)}
         </div>
+        {(target.z || target.rotary) && <p className="text-hint text-bb-text-muted">{labels.axes}</p>}
       </>}
       {jog && <>
         <div className="flex flex-wrap gap-1">

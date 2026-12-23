@@ -2,27 +2,39 @@ import { useEffect, useRef, useState } from 'react';
 import { labels, faultNames } from './labels';
 import { CircleCheck, CircleX, Download, Play } from '../../../icons';
 import { runMatrix, type MatrixReport } from '../../../services/virtualMachineMatrix';
-import { virtualMachineService, type MatrixRow, type VirtualCatalog, type VirtualTarget } from '../../../services/virtualMachineService';
-import { FAULTS } from '../../../utils/virtualMachine';
+import { virtualMachineService, type UnsupportedReason, type VirtualCatalog, type VirtualTarget } from '../../../services/virtualMachineService';
+import { FAULTS, matrixOutcome, matrixReason } from '../../../utils/virtualMachine';
 import { DialogButton, DialogNotice } from '../../shared/DialogPrimitives';
 
-const statusLabels = {
-  passed: 'Pass',
+type Result = ReturnType<typeof matrixOutcome>;
+const resultLabels = {
+  standard_passed: 'Standard pass',
+  synthetic_passed: 'Accessory pass',
   failed: 'Fail',
   unsupported: 'Unsupported',
   untested: 'Not run',
-} as const;
-const statuses = Object.keys(statusLabels) as MatrixRow['status'][];
+} satisfies Record<Result, string>;
+const reasonLabels = {
+  hardware_limit: 'Hardware limit',
+  driver_unsupported: 'Driver limitation',
+  simulator_gap: 'Simulator gap',
+  unverified: 'Unverified',
+  mode_restriction: 'Mode restriction',
+} satisfies Record<UnsupportedReason, string>;
+const outcomes = Object.keys(resultLabels) as Result[];
+const reasons = Object.keys(reasonLabels) as UnsupportedReason[];
 const pageSize = 50;
 
-function Outcome({ status }: { status: MatrixRow['status'] }) {
+function Outcome({ status }: { status: Result | 'passed' }) {
+  const passed = status === 'passed' || status === 'standard_passed' || status === 'synthetic_passed';
+  const label = status === 'passed' ? 'Pass' : resultLabels[status];
   return (
     <span className={`inline-flex items-center gap-1 font-medium ${
-      status === 'passed' ? 'text-bb-success-fg' : status === 'failed' ? 'text-bb-error-fg' : 'text-bb-text-muted'
+      passed ? 'text-bb-success-fg' : status === 'failed' ? 'text-bb-error-fg' : 'text-bb-text-muted'
     }`}>
-      {status === 'passed' && <CircleCheck size={14} aria-hidden />}
+      {passed && <CircleCheck size={14} aria-hidden />}
       {status === 'failed' && <CircleX size={14} aria-hidden />}
-      {statusLabels[status]}
+      {label}
     </span>
   );
 }
@@ -36,7 +48,8 @@ export function ReleaseMatrix({ catalog, inspect }: {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState<MatrixRow['status']>();
+  const [filter, setFilter] = useState<Result>();
+  const [reason, setReason] = useState<UnsupportedReason>();
   const [limit, setLimit] = useState(pageSize);
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => { running.current?.abort(); running.current = null; }, []);
@@ -49,6 +62,7 @@ export function ReleaseMatrix({ catalog, inspect }: {
     setError('');
     setSaved(false);
     setFilter(undefined);
+    setReason(undefined);
     setLimit(pageSize);
     try {
       const next = await runMatrix(catalog, controller.signal, (done, total) => setProgress({ done, total }));
@@ -70,7 +84,8 @@ export function ReleaseMatrix({ catalog, inspect }: {
   };
   const targets = new Map(catalog.targets.map((target) => [target.id, target]));
   const fixtures = new Map(catalog.fixtures.map((fixture) => [fixture.id, fixture.name]));
-  const matching = report?.rows.filter((row) => !filter || row.status === filter) ?? [];
+  const matching = report?.rows.filter((row) =>
+    (!filter || matrixOutcome(row) === filter) && (!reason || matrixReason(row) === reason)) ?? [];
   const faults = report?.fault_suites.flatMap((suite) => suite.scenarios) ?? [];
   return (
     <div className="space-y-3">
@@ -96,6 +111,7 @@ export function ReleaseMatrix({ catalog, inspect }: {
           )}
         </div>
       </div>
+      <p className="text-bb-text-muted">{labels.coverage}</p>
       {progress && <div className="flex items-center gap-3" role="status">
         <progress className="flex-1 accent-bb-accent" aria-label={labels.matrix} max={progress.total} value={progress.done} />
         {progress.done} / {progress.total}
@@ -141,14 +157,26 @@ export function ReleaseMatrix({ catalog, inspect }: {
           ))}
         </details>
         <div className="flex flex-wrap gap-2">
-          {statuses.map((status) => (
+          {outcomes.map((status) => (
             <DialogButton key={status} aria-pressed={filter === status}
               className={filter === status ? 'ring-2 ring-bb-accent' : ''}
-              onClick={() => { setFilter(filter === status ? undefined : status); setLimit(pageSize); }}>
-              <Outcome status={status} /> {report.rows.filter((item) => item.status === status).length}
+              disabled={!report.summary[status]}
+              onClick={() => { setFilter(filter === status ? undefined : status); setReason(undefined); setLimit(pageSize); }}>
+              <Outcome status={status} /> {report.summary[status]}
             </DialogButton>
           ))}
         </div>
+        {filter === 'unsupported' && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={labels.exclusions}>
+            {reasons.filter((key) => report.summary.by_reason[key]).map((key) => (
+              <DialogButton key={key} aria-pressed={reason === key}
+                tone={reason === key ? 'primary' : 'secondary'}
+                onClick={() => { setReason(reason === key ? undefined : key); setLimit(pageSize); }}>
+                {reasonLabels[key]} · {report.summary.by_reason[key]}
+              </DialogButton>
+            ))}
+          </div>
+        )}
         <div className="overflow-x-auto rounded-bb-panel bg-bb-panel px-3 shadow-bb-panel">
           <table className="w-full text-left text-label">
             <thead className="text-bb-text-muted"><tr>
@@ -162,10 +190,16 @@ export function ReleaseMatrix({ catalog, inspect }: {
                 const target = targets.get(row.target_id)!;
                 return (
                   <tr className="border-t border-bb-border [&>td]:py-2 [&>td]:pr-3" key={JSON.stringify([row.target_id, row.fixture_id])}>
-                    <td>{target.name}<div className="text-hint text-bb-text-muted">{target.driver}</div></td>
-                    <td>{fixtures.get(row.fixture_id)}</td>
+                    <td>{target.name}<div className="text-hint text-bb-text-muted">
+                      {target.driver}{target.preset_name && target.preset_name !== target.name && ` · ${target.preset_name}`}
+                    </div></td>
+                    <td>{fixtures.get(row.fixture_id)}
+                      {row.scope === 'synthetic_accessory' && <div className="text-hint text-bb-text-muted">{labels.accessory}</div>}
+                    </td>
                     <td className="max-w-md [overflow-wrap:anywhere]">
-                      <Outcome status={row.status} /> {row.detail}
+                      <Outcome status={matrixOutcome(row)} />
+                      {row.status === 'unsupported' && <span className="font-medium">{` · ${reasonLabels[matrixReason(row)]}`}</span>}
+                      {row.detail && <div>{row.detail}</div>}
                       <div className="text-hint text-bb-text-muted">{row.fidelity}</div>
                     </td>
                     <td><DialogButton disabled={!row.motions} onClick={() => inspect(target, row.fixture_id)}>

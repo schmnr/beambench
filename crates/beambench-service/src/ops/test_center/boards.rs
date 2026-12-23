@@ -9,6 +9,7 @@ use beambench_planner::ExecutionPlan;
 mod dsp;
 mod galvo;
 mod lihuiyu;
+mod ruida_rotary;
 
 /// These values are only applied to the fixture-owned copies. A rotary shaft
 /// and a motorized focus lift share the same auxiliary output.
@@ -62,6 +63,7 @@ pub(super) fn compile(
     profile: &MachineProfile,
     project: &Project,
     plan: &ExecutionPlan,
+    virtual_head: Option<(f64, f64)>,
 ) -> Result<Trace, String> {
     if !plan.failed_entries.is_empty() {
         return Err("The plan contains failed operations.".into());
@@ -69,7 +71,7 @@ pub(super) fn compile(
     match driver {
         "jcz" => galvo::jcz(profile, project, plan),
         "bsl" => galvo::bsl(profile, project, plan),
-        "ruida" => dsp::ruida(profile, project, plan),
+        "ruida" => dsp::ruida(profile, project, plan, virtual_head),
         "lihuiyu" => lihuiyu::compile(profile, project, plan),
         "trocen" | "topwisdom" | "hpgl" => dsp::offline(driver, profile, project, plan),
         _ => Err(format!("unsupported: No virtual board for {driver}.")),

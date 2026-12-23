@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FAULTS, faultContained, frameBounds, power, runFaultSuite, simulate, simulation, type Action } from '../virtualMachine';
-import type { Motion, VirtualTarget } from '../../services/virtualMachineService';
+import { FAULTS, faultContained, frameBounds, power, runFaultSuite, simulate, simulation, summarizeMatrix, virtualControls, type Action } from '../virtualMachine';
+import type { MatrixRow, Motion, UnsupportedReason, VirtualTarget } from '../../services/virtualMachineService';
 
 const target: VirtualTarget = {
   id: 'controller:grbl', name: 'GRBL', kind: 'controller', driver: 'grbl', width: 100, height: 80,
@@ -11,6 +11,39 @@ const trace = [move(10, 0), move(20, 45), move(20, 50), move(80, 25), move(0, 0)
 const ready = simulate(simulation(target, trace), { type: 'connect' });
 const start = { type: 'start' } as const;
 const tick = (value: number) => ({ type: 'tick', value } as const);
+
+describe('virtual coverage', () => {
+  it('does not offer frame or pedal actions for restricted BSL targets', () => {
+    const bsl = { ...target, driver: 'bsl', galvo: true, status_only: true };
+    expect(virtualControls(bsl)).toMatchObject({ frame: false, pedal: false, jog: false });
+  });
+
+  const row: MatrixRow = {
+    target_id: target.id, fixture_id: 'vector', status: 'passed', scope: 'standard',
+    detail: '', motions: 5, ms: 500, fidelity: 'test',
+  };
+
+  it('keeps standard and accessory passes separate while counting every failure and skipped reason', () => {
+    const reasons: UnsupportedReason[] = ['driver_unsupported', 'mode_restriction', 'hardware_limit', 'simulator_gap', 'unverified'];
+    const summary = summarizeMatrix([
+      row,
+      { ...row, scope: 'synthetic_accessory', fixture_id: 'focus' },
+      { ...row, scope: 'synthetic_accessory', fixture_id: 'rotary', status: 'failed' },
+      { ...row, status: 'untested' },
+      ...reasons.map((reason) => ({ ...row, status: 'unsupported' as const, reason })),
+      { ...row, status: 'unsupported' },
+    ]);
+    expect(summary).toEqual({
+      checks: 10, standard_passed: 1, synthetic_passed: 1, failed: 1, untested: 1, unsupported: 6,
+      by_reason: { hardware_limit: 1, driver_unsupported: 1, simulator_gap: 1, unverified: 2, mode_restriction: 1 },
+    });
+  });
+
+  it('never promotes a pass with missing scope into standard coverage', () => {
+    const legacy = JSON.parse(JSON.stringify({ ...row, scope: undefined }));
+    expect(summarizeMatrix([legacy])).toMatchObject({ checks: 1, standard_passed: 0, synthetic_passed: 0, untested: 1 });
+  });
+});
 
 describe('virtual motion and controls', () => {
   it('keeps interpolation, pause, overrides, dwell timing, resume, cancel and completion deterministic', () => {

@@ -109,6 +109,10 @@ struct KeptCatalog {
 /// and the reason nothing changed is noted for bug reports.
 pub fn refresh_laser_catalog(ctx: &ServiceContext) -> ServiceResult<CatalogRefresh> {
     let result = refresh_with(&HttpsFetcher, CATALOG_PUBLIC_KEY, APP_VERSION);
+    if matches!(result, CatalogRefresh::Updated { .. }) {
+        // A newly recognized model can restrict an already connected board.
+        super::machine::refresh_bsl_session(ctx);
+    }
     if let CatalogRefresh::Kept { reason } = &result {
         ctx.record_support_diagnostic(
             "beambench::laser_catalog",

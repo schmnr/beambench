@@ -23,6 +23,17 @@ export function presetSerialDriver(profile?: MachineProfile | null) {
   return undefined;
 }
 
+/** LX presets store GRBL as the firmware. A saved driver takes precedence over this default. */
+export function laserPeckerLxTransport(profile?: MachineProfile | null) {
+  const firmware = profile?.firmware_type?.trim().toLowerCase();
+  if (firmware !== 'grbl' && firmware !== 'laser_pecker') return undefined;
+  switch (profile?.preset_id) {
+    case 'laserpecker_lx1':
+    case 'laserpecker_lx1_max': return 'serial';
+    case 'laserpecker_lx2': return 'network';
+  }
+}
+
 /** Profile editors resolve the profile being edited. Connected actions also
  * need the driver's live capabilities. Never infer a controller from a beam color. */
 export function machineCapabilities(
@@ -36,7 +47,8 @@ export function machineCapabilities(
     : selection?.mode === 'generic_grbl_compatible' ? 'grbl' : undefined;
   // Generic sessions without an identified model report 'unknown'. Prefer
   // an explicit profile in that case, while keeping unidentified devices unknown.
-  const profileDriver = firmware === 'lihuiyu' ? firmware : presetSerialDriver(profile) ?? savedDriver ?? firmware;
+  const defaultDriver = laserPeckerLxTransport(profile) ? 'laser_pecker' : firmware;
+  const profileDriver = firmware === 'lihuiyu' ? firmware : presetSerialDriver(profile) ?? savedDriver ?? defaultDriver;
   const driver = model && model !== 'unknown' ? model : profileDriver ?? model ?? undefined;
   const bsl = driver === 'bsl' || firmware === 'bsl';
   const jcz = ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(driver ?? '') ||
@@ -46,6 +58,8 @@ export function machineCapabilities(
   const galvoRotary = bsl || jcz;
   const grbl = !galvo && (driver == null ||
     ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
+  // LaserPecker shares the G-code dialect but has its own accessory modes.
+  const genericAxes = grbl && driver !== 'laser_pecker';
   const acknowledgedGcode = !galvo && ['marlin', 'snapmaker', 'smoothieware'].includes(driver ?? '');
   const gcodeFlavor: CustomGcodeBaseFlavor | undefined = grbl ? 'grbl'
     : acknowledgedGcode ? (driver === 'smoothieware' ? 'smoothieware' : 'marlin') : undefined;
@@ -88,14 +102,14 @@ export function machineCapabilities(
       bsl && source(settings)?.kind !== 'fiber' ? 0.01 : 1,
     // The connected controller says whether its jobs can be paused.
     pauseResume: runtime?.can_pause_resume === true,
-    rotary: galvoRotary || (!galvo && (runtime?.supports_rotary ?? (grbl || acknowledgedGcode || ruida))),
+    rotary: galvoRotary || (!galvo && (runtime?.supports_rotary ?? (genericAxes || acknowledgedGcode || ruida))),
     overscan: !galvo,
     rasterRamp: !galvo && driver !== 'lihuiyu' && firmware !== 'lihuiyu',
     perforation: !galvo,
     cutThrough: !galvo && !xtoolV2 && stationaryPower && (grbl || acknowledgedGcode || ruida),
     dotMode: !galvo && !xtoolV2 && stationaryPower && (grbl || acknowledgedGcode || ruida),
     grayscale: !galvo || bsl || jcz,
-    depthMap: galvo || (grbl && driver != null && driver !== 'laser_pecker'),
+    depthMap: galvo || (genericAxes && driver != null),
     zOffset: bsl || (!galvo && profile?.supports_z_moves === true),
     acceptsRecipe(settings?: GalvoEntrySettings | null) {
       if (!settings || !profile) return true;

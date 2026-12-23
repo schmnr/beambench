@@ -32,6 +32,17 @@ fn line_job() -> (Project, ExecutionPlan) {
 }
 
 #[test]
+fn laserpecker_rejects_rotary_even_outside_the_fixture_matrix() {
+    let (project, plan) = line_job();
+    let profile = MachineProfile {
+        rotary_enabled: true,
+        ..Default::default()
+    };
+    let error = compile("laserpecker", &profile, &project, &plan, None).unwrap_err();
+    assert!(error.contains("own rotary mode"), "{error}");
+}
+
+#[test]
 fn replays_dispatched_power_scale_rapid_and_feed_for_each_driver() {
     let (project, plan) = line_job();
     for driver in [

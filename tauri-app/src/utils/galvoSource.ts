@@ -1,4 +1,25 @@
-import type { GalvoProfileSettings, GalvoProfileSource } from '../types/machine';
+import type { GalvoProfileSettings, GalvoProfileSource, MachineProfile, MachineProfilePreset } from '../types/machine';
+
+// A saved profile may have a restricted preset ID and an imported fiber
+// source. Match the embedded catalog before connection capabilities refresh.
+const statusOnlyIds = new Set([
+  'cloudray_tr_uv', 'commarker_cox', 'commarker_omni_x', 'commarker_omni_xe',
+  'monport_gm_pro_uv', 'monport_gm_uv', 'sculpfun_v12', 'sculpfun_v5',
+]);
+
+export function bslStatusOnlyProfile(profile: Pick<MachineProfile, 'firmware_type' | 'preset_id' | 'galvo'>) {
+  return profile.firmware_type.toLowerCase() === 'bsl' &&
+    (statusOnlyIds.has(profile.preset_id ?? '') || !!profile.galvo?.sources.some(s => bslMarkingUnavailable(s.kind)));
+}
+
+function bslMarkingUnavailable(kind?: string) {
+  return kind === 'uv' || kind === 'co2';
+}
+
+export function bslStatusOnlyPreset(preset: Partial<MachineProfilePreset>) {
+  return preset.firmware_type === 'bsl' &&
+    (statusOnlyIds.has(preset.id ?? '') || bslMarkingUnavailable(preset.source_capabilities?.source_kind));
+}
 
 /** Match GalvoSource::max_job_frequency_khz without editing the saved profile. */
 export function jobSource(source?: GalvoProfileSource): GalvoProfileSource | undefined {

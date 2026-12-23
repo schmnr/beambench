@@ -48,34 +48,68 @@ pub(super) const FIXTURES: &[Fixture] = &[
 
 // A known limitation is different from a regression in an expected compiler.
 // Keep eligibility independent of the result of the compilation itself.
-pub(super) fn unsupported(target: &Target, id: &str) -> Option<&'static str> {
-    use beambench_core::galvo::GalvoSourceKind;
+pub(super) fn unsupported(
+    target: &Target,
+    id: &str,
+) -> Option<(super::UnsupportedReason, &'static str)> {
+    use super::UnsupportedReason::*;
     let d = target.driver;
-    if d == "bsl"
-        && target.profile.galvo.as_ref().is_some_and(|g| {
-            !g.sources
-                .iter()
-                .any(|s| matches!(s.kind, GalvoSourceKind::Fiber | GalvoSourceKind::Diode))
-        })
-    {
-        return Some("BSL marking pulses require a fiber or diode source.");
+    if target.status_only {
+        return Some((
+            DriverUnsupported,
+            "BSL marking pulses require a fiber or diode source. UV and CO₂ signaling is unavailable.",
+        ));
     }
-    let gcode_axes = matches!(
-        d,
-        "grbl" | "grbl_hal" | "fluid_nc" | "generic_grbl" | "marlin" | "snapmaker" | "smoothieware"
-    );
-    let galvo = matches!(d, "jcz" | "bsl");
-    match id {
-        "rotary" if !gcode_axes && !galvo => {
-            Some("This fixture needs G-code Y substitution or a galvo rotary.")
+    let preset = target.profile.preset_id.as_deref().unwrap_or_default();
+    match (d, id) {
+        ("trocen" | "topwisdom" | "hpgl", "rotary" | "focus" | "dots" | "grayscale") => Some((
+            ModeRestriction,
+            "This offline exporter does not encode this operation.",
+        )),
+        ("xtool_d1", "focus") => Some((HardwareLimit, "Stock D1 and D1 Pro focus is manual.")),
+        ("lihuiyu", "focus") => Some((HardwareLimit, "The stock Nano has no independent Z axis.")),
+        ("lihuiyu", "grayscale") if preset == "k40_lihuiyu_m2_nano" => Some((
+            HardwareLimit,
+            "M2 Nano power is set on the panel. Binary dithering is available.",
+        )),
+        ("lihuiyu", "grayscale") => Some((
+            ModeRestriction,
+            "M2-compatible output is binary. M3 per-pixel modulation is unverified.",
+        )),
+        ("smoothieware", "dots") => Some((
+            ModeRestriction,
+            "Standard Smoothieware laser output requires movement.",
+        )),
+        ("laserpecker", "rotary") if preset.contains("_slide") => Some((
+            ModeRestriction,
+            "Slide and rotary require different LaserPecker modes.",
+        )),
+        ("xtool_d1" | "xtool_m1" | "xtool_v2" | "aliencell_wifi" | "laserpecker", "rotary") => {
+            Some((
+                DriverUnsupported,
+                "This adapter lacks verified native rotary output. Generic axis substitution is unavailable.",
+            ))
         }
-        "focus" if !galvo && !gcode_axes => Some("This fixture needs independent Z stepping."),
-        "dots" if d == "smoothieware" || (!gcode_axes && !matches!(d, "laserpecker" | "ruida")) => {
-            Some("No powered dot fixture on this adapter.")
-        }
-        "grayscale" if matches!(d, "lihuiyu" | "trocen" | "topwisdom" | "hpgl") => {
-            Some("No grayscale power modulation.")
-        }
+        ("lihuiyu", "rotary") => Some((
+            Unverified,
+            "No verified Nano rotary retrofit or calibration.",
+        )),
+        ("ruida", "focus") => Some((
+            Unverified,
+            "Manual Ruida lift jogging does not establish automated Z steps between passes.",
+        )),
+        ("xtool_m1" | "xtool_v2" | "aliencell_wifi" | "laserpecker", "focus") => Some((
+            Unverified,
+            "Per-pass Z stepping is unverified, including on machines with autofocus.",
+        )),
+        ("jcz" | "bsl", "dots") => Some((
+            DriverUnsupported,
+            "The galvo planner rejects stationary Dot Mode.",
+        )),
+        ("xtool_d1" | "xtool_m1" | "xtool_v2" | "aliencell_wifi" | "lihuiyu", "dots") => Some((
+            Unverified,
+            "No verified native 20 ms stationary marking command.",
+        )),
         _ => None,
     }
 }
@@ -89,7 +123,7 @@ pub(super) fn build(
         .iter()
         .find(|f| f.id == id)
         .ok_or("Unknown test job")?;
-    if let Some(reason) = unsupported(target, id) {
+    if let Some((_, reason)) = unsupported(target, id) {
         return Err(format!("unsupported: {reason}"));
     }
     let d = target.driver;
@@ -105,6 +139,10 @@ pub(super) fn build(
             profile.rotary_mm_per_rotation = 100.;
             profile.rotary_enabled = true;
             profile.rotary_axis = beambench_core::RotaryAxis::Y;
+            if d == "ruida" {
+                profile.ruida_rotary_steps_per_rotation = 10_000;
+                profile.ruida_rotary_axis = beambench_core::RuidaRotaryAxis::Y;
+            }
         }
         "focus" if !galvo => profile.supports_z_moves = true,
         _ => {}

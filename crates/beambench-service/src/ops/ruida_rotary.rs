@@ -556,6 +556,178 @@ mod tests {
         assert!(err.to_string().contains("allowlist"), "unexpected: {err}");
     }
 
+    fn tall_ruida_wrap() -> ServiceContext {
+        use beambench_common::{Bounds, Point2D, StartFromMode};
+        use beambench_core::{ObjectData, Project, ProjectObject, ShapeKind};
+
+        let ctx = ruida_ctx(0x88);
+        let mut project = Project::new("Tall roller wrap");
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.bed_height_mm = 300.;
+            profile.rotary_enabled = true;
+            profile.rotary_object_diameter_mm = 120.;
+            profile.rotary_roller_diameter_mm = 20.;
+            project.workspace.bed_width_mm = profile.bed_width_mm;
+            project.workspace.bed_height_mm = profile.rotary_object_circumference_mm();
+        }
+        project.start_from = StartFromMode::AbsoluteCoords;
+        let layer_id = project.ensure_default_layer();
+        project.add_object(ProjectObject::new(
+            "Wrap",
+            layer_id,
+            Bounds::new(Point2D::new(10., 10.), Point2D::new(50., 330.)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 40.,
+                height: 320.,
+                corner_radius: 0.,
+            },
+        ));
+        *ctx.project.lock().unwrap() = Some(project);
+        ctx
+    }
+
+    #[test]
+    fn tall_ruida_wrap_uses_object_circumference_for_preflight_export_and_replay() {
+        use crate::ops::{machine, planning, test_center};
+        use beambench_common::StartFromMode;
+
+        let ctx = tall_ruida_wrap();
+        let options = planning::SessionJobOptions::default();
+        let (plan, project, profile) = planning::prepare_job_snapshot(&ctx, &options).unwrap();
+        assert_eq!(project.start_from, StartFromMode::CurrentPosition);
+        let report = machine::run_preflight_check(&ctx).unwrap();
+        for category in ["bounds", "controller", "rotary"] {
+            assert!(
+                report
+                    .checks
+                    .iter()
+                    .any(|c| c.category == category && c.passed),
+                "{:?}",
+                report.checks
+            );
+        }
+        // Fitting the wrap does not authorize a start at an unframed position.
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|c| c.category == "positioning" && !c.passed)
+        );
+
+        let job = machine::compile_ruida_execution_plan(&plan, &project, &profile).unwrap();
+        assert_eq!(
+            job.bounds_micrometres[3] - job.bounds_micrometres[1],
+            320_000
+        );
+        assert_eq!(&job.clear_bytes[..2], &[0xd8, 0x12]);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("wrap.rd");
+        machine::export_ruida_rd(&ctx, &file, &options).unwrap();
+        assert_eq!(std::fs::read(file).unwrap(), job.rd_file_bytes);
+
+        let trace =
+            test_center::trace(&ctx, &format!("profile:{}", profile.id), "current").unwrap();
+        assert_eq!(trace.height, Some(profile.rotary_object_circumference_mm()));
+        assert!(
+            trace
+                .motions
+                .windows(2)
+                .any(|w| { w[1].power > 0. && ((w[1].y - w[0].y).abs() - 320.).abs() < 0.001 })
+        );
+    }
+
+    #[test]
+    fn ruida_rotary_uses_surface_y_with_a_stale_or_explicit_driver() {
+        use crate::ops::{machine, planning, test_center};
+        use beambench_common::{ControllerDriverId, ControllerSelection};
+        use beambench_core::{MachineConnectionPreference, RotaryAxis};
+        for (firmware, preference) in [
+            (
+                "ruida",
+                MachineConnectionPreference::Serial {
+                    port_name: "unused".into(),
+                    baud_rate: 115200,
+                    controller_selection: ControllerSelection::GenericGrblCompatible,
+                },
+            ),
+            (
+                "grbl",
+                MachineConnectionPreference::Network {
+                    host: "unused".into(),
+                    port: 50200,
+                    controller_selection: ControllerSelection::KnownDriver {
+                        driver: ControllerDriverId::Ruida,
+                    },
+                },
+            ),
+        ] {
+            let ctx = tall_ruida_wrap();
+            {
+                let mut settings = ctx.settings.lock().unwrap();
+                let profile = &mut settings.machine_profiles[0];
+                profile.firmware_type = firmware.into();
+                profile.connection_preference = Some(preference);
+                profile.rotary_axis = RotaryAxis::X;
+                assert_eq!(
+                    profile.workspace_dimensions_mm(),
+                    (
+                        profile.bed_width_mm,
+                        profile.rotary_object_circumference_mm()
+                    )
+                );
+            }
+            let (plan, project, mut profile) =
+                planning::prepare_job_snapshot(&ctx, &Default::default()).unwrap();
+            let trace =
+                test_center::trace(&ctx, &format!("profile:{}", profile.id), "current").unwrap();
+            assert_eq!(trace.height, Some(profile.rotary_object_circumference_mm()));
+            assert!(trace.fidelity.contains("Y rotary"));
+            machine::compile_ruida_execution_plan(&plan, &project, &profile).unwrap();
+            profile.ruida_rotary_steps_per_rotation = 0;
+            assert!(
+                machine::compile_ruida_execution_plan(&plan, &project, &profile)
+                    .unwrap_err()
+                    .contains("steps per rotation")
+            );
+        }
+    }
+
+    #[test]
+    fn ruida_wrap_keeps_linear_limits_and_requires_valid_rotary_calibration() {
+        use crate::ops::{machine, planning};
+        let (plan, project, profile) =
+            planning::prepare_job_snapshot(&tall_ruida_wrap(), &Default::default()).unwrap();
+        let rejected = |change: fn(&mut MachineProfile), reason: &str| {
+            let mut modified = profile.clone();
+            change(&mut modified);
+            let error =
+                machine::compile_ruida_execution_plan(&plan, &project, &modified).unwrap_err();
+            assert!(error.contains(reason), "{error}");
+        };
+        let outside = "outside the machine bed";
+        rejected(|p| p.rotary_enabled = false, outside);
+        rejected(|p| p.firmware_type = "grbl".into(), outside);
+        rejected(|p| p.bed_width_mm = 39., outside);
+        rejected(|p| p.bed_height_mm = f64::NAN, "bed dimensions");
+        // A larger flat bed must not allow more than one object circumference.
+        rejected(
+            |p| {
+                p.bed_height_mm = 500.;
+                p.rotary_object_diameter_mm = 100.;
+            },
+            outside,
+        );
+        rejected(
+            |p| p.ruida_rotary_steps_per_rotation = 0,
+            "steps per rotation",
+        );
+        rejected(|p| p.rotary_roller_diameter_mm = 0., "diameter");
+        rejected(|p| p.rotary_object_diameter_mm = f64::NAN, "diameter");
+    }
+
     #[test]
     fn ruida_rotary_locks_start_from_current_position_and_passes_preflight_and_frame() {
         use crate::ops::machine;

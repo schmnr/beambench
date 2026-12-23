@@ -1,6 +1,34 @@
 // Deterministic desktop simulation. No machine store, transport or clock access.
 // The UI and the automated fault checks step through the same compiled motions.
-import type { Motion, VirtualTarget } from '../services/virtualMachineService';
+import type { MatrixRow, Motion, UnsupportedReason, VirtualTarget } from '../services/virtualMachineService';
+
+/** The desktop and headless runner must count every cell in exactly one group. */
+export function matrixOutcome(row: MatrixRow) {
+  if (row.status !== 'passed') return row.status;
+  if (row.scope === 'standard') return 'standard_passed';
+  if (row.scope === 'synthetic_accessory') return 'synthetic_passed';
+  // A stale or incomplete reply cannot establish what was tested.
+  return 'untested';
+}
+
+export function matrixReason(row: MatrixRow): UnsupportedReason {
+  return row.reason ?? 'unverified';
+}
+
+export function summarizeMatrix(rows: readonly MatrixRow[]) {
+  const by_reason: Record<UnsupportedReason, number> = {
+    hardware_limit: 0, driver_unsupported: 0, simulator_gap: 0, unverified: 0, mode_restriction: 0,
+  };
+  const summary = {
+    checks: rows.length, standard_passed: 0, synthetic_passed: 0,
+    failed: 0, unsupported: 0, untested: 0, by_reason,
+  };
+  for (const row of rows) {
+    summary[matrixOutcome(row)]++;
+    if (row.status === 'unsupported') by_reason[matrixReason(row)]++;
+  }
+  return summary;
+}
 
 export const FAULTS = ['usb', 'network', 'lost_ack', 'reset', 'door', 'stuck_stop', 'corrupt', 'laser_off', 'shutdown'] as const;
 export type Fault = typeof FAULTS[number];
@@ -80,8 +108,8 @@ export function virtualControls(target: VirtualTarget) {
   return {
     exportOnly, aliencell, jog,
     home: jog && target.driver !== 'generic_grbl',
-    frame: !exportOnly && !p2 && target.driver !== 'xtool_m1',
-    pedal: !exportOnly && /^(jcz|bsl)/.test(target.driver),
+    frame: !target.status_only && !exportOnly && !p2 && target.driver !== 'xtool_m1',
+    pedal: !target.status_only && !exportOnly && /^(jcz|bsl)/.test(target.driver),
   };
 }
 

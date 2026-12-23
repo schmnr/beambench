@@ -134,17 +134,18 @@ describe('RuidaRotarySection', () => {
       axis: 'u',
       diameter_mm: 24,
       circumference_mm: Math.PI * 24,
-      reverse_direction: false,
+      reverse_direction: true,
       speed_mm_min: 1200,
     });
     const updateField = vi.fn();
 
-    render(
+    const editor = (reverse: boolean, steps = 12000) => (
       <RuidaRotarySection
         profile={makeRuidaProfile({
           rotary_enabled: true,
           ruida_rotary_axis: 'u',
-          ruida_rotary_steps_per_rotation: 12000,
+          ruida_rotary_steps_per_rotation: steps,
+          rotary_reverse_direction: reverse,
           rotary_type: 'roller',
           rotary_roller_diameter_mm: 24,
           rotary_object_diameter_mm: 80,
@@ -153,10 +154,12 @@ describe('RuidaRotarySection', () => {
         sessionState="ready"
         connectedToRuida
         updateField={updateField}
-      />,
+      />
     );
+    const { rerender } = render(editor(true));
 
     expect(screen.getByTestId('ruida-rotary-checklist-banner')).toBeTruthy();
+    expect(screen.getByText('Reverse test turn only')).toBeTruthy();
     expect(selectedOptionValue(/Rotary Axis/i)).toBe('u');
     expect(screen.getByTestId('ruida-rotary-roller-diameter')).toBeTruthy();
     expect(screen.getByTestId('ruida-rotary-object-diameter')).toBeTruthy();
@@ -185,10 +188,21 @@ describe('RuidaRotarySection', () => {
         rotary_type: 'roller',
         roller_diameter_mm: 24,
         object_diameter_mm: 80,
-        reverse_direction: false,
+        reverse_direction: true,
       });
       expect(screen.getByTestId('ruida-rotary-test-done')).toBeTruthy();
     });
+
+    rerender(editor(false));
+    expect(screen.queryByTestId('ruida-rotary-test-done')).toBeNull();
+    expect(screen.getByTestId('ruida-rotary-verified-notice')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('ruida-rotary-test-360'));
+    await screen.findByTestId('ruida-rotary-test-done');
+    expect(testSpy).toHaveBeenLastCalledWith(expect.objectContaining({ reverse_direction: false }));
+    expect(applySpy).toHaveBeenCalledTimes(1);
+    rerender(editor(false, 13000));
+    expect((screen.getByTestId('ruida-rotary-test-360') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId('ruida-rotary-verified-notice')).toBeNull();
   });
 
   it('keeps Apply available to disable rotary and blocks an unverified turn', async () => {

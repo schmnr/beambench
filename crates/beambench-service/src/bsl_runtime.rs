@@ -6,6 +6,7 @@ pub use job::BslRuntimeJob;
 pub(crate) use job::{BslEncodedWork, PreparedBslJob, PreparedBslRotaryStrip, PreparedBslZStretch};
 
 use beambench_common::machine::{MachineRunState, SessionState};
+use beambench_core::galvo::{GalvoProfileSettings, GalvoSourceKind};
 use beambench_galvo::bsl::sdk::{self, BoardStatus, ListState};
 use beambench_galvo::bsl::work_light::{self, BslWorkLight};
 use std::sync::{
@@ -44,6 +45,29 @@ struct WaitOwner {
 pub(crate) fn pause_enabled() -> bool {
     std::env::var_os("BEAMBENCH_BSL_PAUSE").is_some_and(|value| value == "1")
 }
+
+/// Lens maps can exist for sources whose BSL marking commands are unknown.
+/// A job can switch sources, so every configured source must be supported.
+pub(crate) fn marking_sources_supported(galvo: &GalvoProfileSettings) -> bool {
+    !galvo.sources.is_empty()
+        && galvo
+            .sources
+            .iter()
+            .all(|source| matches!(source.kind, GalvoSourceKind::Fiber | GalvoSourceKind::Diode))
+}
+
+pub(crate) fn marking_profile_supported(profile: &beambench_core::MachineProfile) -> bool {
+    profile
+        .galvo
+        .as_ref()
+        .is_some_and(marking_sources_supported)
+        && !profile
+            .preset_id
+            .as_deref()
+            .is_some_and(crate::ops::profiles::bsl_status_only_preset)
+}
+
+pub(crate) const UNSUPPORTED_MARKING_SOURCE: &str = "This BSL profile supports status and Stop only. Marking requires a supported fiber or diode source.";
 
 #[derive(serde::Serialize)]
 pub struct InputReading {
@@ -105,6 +129,7 @@ pub(crate) fn preview_frame(
                 "Connect the laser before framing.",
             ));
         };
+        board.require_supported_profile()?;
         board.reap_wait();
         if board.state().0 != SessionState::Ready || board.marking_started || board.wait.is_some() {
             return Err(ServiceError::invalid_state(
@@ -171,6 +196,7 @@ pub(crate) fn start_live_red_dot_frame(
                 "Connect the laser before framing.",
             ));
         };
+        board.require_supported_profile()?;
         board.reap_wait();
         if board.state().0 != SessionState::Ready || board.marking_started || board.wait.is_some() {
             return Err(ServiceError::invalid_state(
@@ -332,6 +358,7 @@ pub fn step_lift(
             "Connect to the laser to move its lift.",
         ));
     };
+    session.require_supported_profile()?;
     session.reap_wait();
     if session.wait.is_none() && session.state().0 != SessionState::Ready {
         session.poll().map_err(ServiceError::machine)?;
@@ -427,6 +454,7 @@ pub fn turn_rotary(
             "Connect to the laser to turn the rotary.",
         ));
     };
+    session.require_supported_profile()?;
     session.reap_wait();
     if session.wait.is_none() && session.state().0 != SessionState::Ready {
         session.poll().map_err(ServiceError::machine)?;
@@ -501,6 +529,7 @@ pub fn step_generic_z(
             "Connect to the laser to move its Z axis.",
         ));
     };
+    session.require_supported_profile()?;
     session.reap_wait();
     if session.wait.is_none() && session.state().0 != SessionState::Ready {
         session.poll().map_err(ServiceError::machine)?;
@@ -557,6 +586,7 @@ pub fn set_work_light(ctx: &ServiceContext, level: BslWorkLight) -> ServiceResul
             "Connect to the laser to switch its work light.",
         ));
     };
+    session.require_supported_profile()?;
     session.reap_wait();
     if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
     {
@@ -697,6 +727,7 @@ pub struct BslStatusSession {
     /// A job needs the profile's lens maps. Set when the connection is opened
     /// for a profile that has them.
     pub(crate) lens_maps: bool,
+    pub(crate) marking_sources_supported: bool,
     /// The profile says this laser is not a Gweike G3. Set when the
     /// connection is opened.
     pub(crate) other_machine: bool,
@@ -751,9 +782,30 @@ impl BslStatusSession {
         Ok(session)
     }
 
-    /// A connection can run a job with the lens maps of the machine's profile.
+    #[cfg(test)]
+    pub(crate) fn idle_for_test() -> Self {
+        Self::from_board(
+            "test".into(),
+            BoardStatus {
+                connected: true,
+                cache_ready: true,
+                free_4k_blocks: 255,
+                list_state: Some(ListState::Idle),
+            },
+        )
+        .unwrap()
+    }
+
+    pub(crate) fn require_supported_profile(&self) -> ServiceResult<()> {
+        if !self.marking_sources_supported {
+            return Err(ServiceError::invalid_state(UNSUPPORTED_MARKING_SOURCE));
+        }
+        Ok(())
+    }
+
+    /// A job needs both lens maps and support for this machine's sources.
     pub(crate) fn can_run_job(&self) -> bool {
-        self.lens_maps
+        self.lens_maps && self.marking_sources_supported
     }
 
     pub(crate) fn disconnect(&mut self) -> Result<(), String> {
@@ -785,6 +837,7 @@ impl BslStatusSession {
             focus_read: None,
             focus_revision: 0,
             lens_maps: false,
+            marking_sources_supported: false,
             other_machine: false,
             live_frame: None,
         })
@@ -1034,7 +1087,6 @@ mod tests {
 
     #[test]
     fn a_profile_chosen_while_connected_reaches_the_connection() {
-        use beambench_core::galvo::GalvoProfileSettings;
         let ctx = crate::ServiceContext::new();
         let profile = beambench_core::MachineProfile {
             firmware_type: "bsl".to_owned(),
@@ -1046,15 +1098,8 @@ mod tests {
         };
         let id = profile.id;
         ctx.settings.lock().unwrap().machine_profiles.push(profile);
-        let idle = BoardStatus {
-            connected: true,
-            cache_ready: true,
-            free_4k_blocks: 255,
-            list_state: Some(ListState::Idle),
-        };
-        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Bsl(
-            BslStatusSession::from_board("test".into(), idle).unwrap(),
-        ));
+        *ctx.session.lock().unwrap() =
+            Some(MachineSessionHandle::Bsl(BslStatusSession::idle_for_test()));
 
         crate::ops::profiles::set_active_profile(&ctx, Some(id)).unwrap();
 
@@ -1063,6 +1108,65 @@ mod tests {
             panic!("the connection is still open");
         };
         assert!(session.other_machine);
+    }
+
+    #[test]
+    fn bsl_lens_maps_alone_do_not_enable_jobs_on_unsupported_sources() {
+        use beambench_core::galvo::{GalvoSource, GalvoSourceKind::*};
+        let ctx = crate::ServiceContext::new();
+        *ctx.session.lock().unwrap() =
+            Some(MachineSessionHandle::Bsl(BslStatusSession::idle_for_test()));
+        for (kinds, allowed) in [
+            (vec![Fiber], true),
+            (vec![Uv], false),
+            (vec![Diode], true),
+            (vec![Co2], false),
+            (vec![Fiber, Diode], true),
+            (vec![Fiber, Uv], false),
+            (vec![], false),
+        ] {
+            let profile = beambench_core::MachineProfile {
+                firmware_type: "bsl".into(),
+                galvo: Some(GalvoProfileSettings {
+                    sources: kinds
+                        .iter()
+                        .map(|&kind| GalvoSource {
+                            kind,
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let id = profile.id;
+            ctx.settings.lock().unwrap().machine_profiles.push(profile);
+            crate::ops::profiles::set_active_profile(&ctx, Some(id)).unwrap();
+            let mut lock = ctx.session.lock().unwrap();
+            let handle = lock.as_mut().unwrap();
+            let MachineSessionHandle::Bsl(session) = handle else {
+                panic!("connection changed")
+            };
+            session.lens_maps = true;
+            let caps = handle.capabilities();
+            assert_eq!(caps.can_run_job, allowed, "{kinds:?}");
+            assert_eq!(caps.supports_rotary, allowed);
+            assert_eq!(handle.session_state(), SessionState::Ready);
+            assert_eq!(handle.machine_status().run_state, MachineRunState::Idle);
+            drop(lock);
+            if !allowed {
+                let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+                let epoch = ctx.session_epoch.load(Ordering::Acquire);
+                for error in [
+                    turn_rotary(&ctx, 1, 100., generation, epoch).unwrap_err(),
+                    step_generic_z(&ctx, 1., &Default::default(), generation, epoch).unwrap_err(),
+                    step_lift(&ctx, false, 1., generation, epoch).unwrap_err(),
+                    set_work_light(&ctx, BslWorkLight::On).unwrap_err(),
+                ] {
+                    assert_eq!(error.message, UNSUPPORTED_MARKING_SOURCE);
+                }
+            }
+        }
     }
 
     #[test]
@@ -1285,6 +1389,7 @@ mod tests {
         };
         let mut with_maps = BslStatusSession::from_board("test".into(), idle()).unwrap();
         with_maps.lens_maps = true;
+        with_maps.marking_sources_supported = true;
         assert!(
             MachineSessionHandle::Bsl(with_maps)
                 .capabilities()

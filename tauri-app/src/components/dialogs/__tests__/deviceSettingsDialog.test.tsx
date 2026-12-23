@@ -1526,6 +1526,67 @@ describe('DeviceSettingsDialog', () => {
     expect(selectedOptionValue('Baud Rate')).toBe('115200');
   });
 
+  it.each(['laserpecker_lx1', 'laserpecker_lx1_max'])('opens %s on the named serial adapter', (preset_id) => {
+    const profile = makeProfile({ preset_id, default_baud_rate: 460800 });
+    const connect = vi.fn();
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+      refreshPorts: vi.fn().mockResolvedValue(undefined), connect,
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    expect(selectedOptionValue('Connection')).toBe('serial');
+    expect(selectedOptionValue('Controller')).toBe('laser_pecker');
+    expect(selectedOptionValue('Baud Rate')).toBe('460800');
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('opens LX2 on the existing LaserPecker TCP endpoint without connecting', () => {
+    const profile = makeProfile({ preset_id: 'laserpecker_lx2' });
+    const connectNetwork = vi.fn();
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+      refreshPorts: vi.fn().mockResolvedValue(undefined), connectNetwork,
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    expect(selectedOptionValue('Connection')).toBe('tcp');
+    expect(selectedOptionValue('Controller')).toBe('laser_pecker');
+    expect((screen.getByLabelText('Host') as HTMLInputElement).value).toBe('192.168.253.1');
+    expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('8888');
+    expect(connectNetwork).not.toHaveBeenCalled();
+  });
+
+  it('preserves explicitly saved LX transports, endpoints and drivers', () => {
+    const serial = makeProfile({
+      preset_id: 'laserpecker_lx2',
+      connection_preference: {
+        type: 'serial', port_name: 'COM3', baud_rate: 250000,
+        controller_selection: { mode: 'known_driver', driver: 'grbl' },
+      },
+    });
+    const network = makeProfile({
+      id: 'prof-2', preset_id: 'laserpecker_lx1',
+      connection_preference: {
+        type: 'network', host: 'lx.local', port: 9000,
+        controller_selection: { mode: 'known_driver', driver: 'fluid_nc' },
+      },
+    });
+    useMachineStore.setState({
+      profiles: [serial, network], activeProfileId: serial.id, sessionState: 'disconnected',
+      availablePorts: [{ port_name: 'COM3', vid: null, pid: null, manufacturer: '', description: '' }],
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    expect(selectedOptionValue('Connection')).toBe('serial');
+    expect(selectedOptionValue('Controller')).toBe('grbl');
+    expect(selectedOptionValue('Port')).toBe('COM3');
+    expect(selectedOptionValue('Baud Rate')).toBe('250000');
+    act(() => useMachineStore.setState({ activeProfileId: network.id }));
+    expect(selectedOptionValue('Connection')).toBe('tcp');
+    expect(selectedOptionValue('Controller')).toBe('fluid_nc');
+    expect((screen.getByLabelText('Host') as HTMLInputElement).value).toBe('lx.local');
+    expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('9000');
+  });
+
   const serialPresets = [
     ['k40_omtech_plus_smoothie', 'smoothieware', 'smoothieware', 115200],
     ['laserpecker_lp2_plus_slide', 'laser_pecker', 'laser_pecker', 460800],

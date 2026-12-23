@@ -98,8 +98,12 @@ pub(super) fn saved_area(
 /// The lens settings file of the active galvo profile, when one is known.
 pub fn active_bsl_area(ctx: &crate::ServiceContext) -> ServiceResult<Option<PathBuf>> {
     let profile = crate::ops::machine::active_profile(ctx)?;
-    Ok(saved_area(profile.galvo.as_ref())
-        .or_else(|| std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE").map(PathBuf::from)))
+    Ok(bsl_area_for_profile(&profile))
+}
+
+pub(in crate::ops) fn bsl_area_for_profile(profile: &MachineProfile) -> Option<PathBuf> {
+    saved_area(profile.galvo.as_ref())
+        .or_else(|| std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE").map(PathBuf::from))
 }
 
 pub(super) fn active_artwork_profile(ctx: &crate::ServiceContext) -> ServiceResult<MachineProfile> {
@@ -118,8 +122,7 @@ pub(super) fn artwork_area(
     profile: &MachineProfile,
 ) -> ServiceResult<PathBuf> {
     area_path
-        .or_else(|| saved_area(profile.galvo.as_ref()))
-        .or_else(|| std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE").map(PathBuf::from))
+        .or_else(|| bsl_area_for_profile(profile))
         .ok_or_else(|| {
             ServiceError::invalid_input(
                 "Choose this laser's local Area profile for the artwork rehearsal.",

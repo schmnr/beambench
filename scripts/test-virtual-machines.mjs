@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { frameBounds, power, runFaultSuite, simulate, simulation, virtualControls } from '../tauri-app/src/utils/virtualMachine.ts';
+import { frameBounds, power, runFaultSuite, simulate, simulation, summarizeMatrix, virtualControls } from '../tauri-app/src/utils/virtualMachine.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const directory = fileURLToPath(new URL('../target/virtual-machines/', import.meta.url));
@@ -61,7 +61,27 @@ function checkControls(ready) {
 // A compact inspection sheet for each controller, including both endpoints
 // of powered segments. Preserve relative power without drawing the initial
 // approach across an entire machine bed at thumbnail scale.
-const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const synthetic = id => id === 'focus' || id === 'rotary';
+const reasons = summarizeMatrix([]).by_reason;
+
+// A single adapter limitation can affect many stock configurations.
+// Group identical cases while retaining each affected preset in JSON.
+function exclusions(targets, rows) {
+  const drivers = new Map(targets.map(t => [t.id, t.driver]));
+  const groups = new Map();
+  for (const row of rows) {
+    if (row.status !== 'unsupported') continue;
+    const cells = [row.reason.replaceAll('_', ' '), drivers.get(row.target_id), row.fixture_id, row.detail];
+    const key = JSON.stringify(cells);
+    if (!groups.has(key)) groups.set(key, { cells, count: 0 });
+    groups.get(key).count++;
+  }
+  const sorted = [...groups.values()].sort((a, b) => a.cells.join().localeCompare(b.cells.join(), 'en'));
+  return sorted.map(({ cells, count }) =>
+    `<tr>${cells.map(v => '<td>' + escape(v) + '</td>').join('')}<td>${count}</td></tr>`).join('');
+}
+
 function tile(target, moves) {
   const { x0, y0, x1, y1 } = frameBounds(moves);
   const span = Math.max(x1 - x0, y1 - y0, 1);
@@ -89,6 +109,9 @@ const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symb
 const header = await lines.next();
 assert.ok(!header.done, 'Virtual matrix failed to start');
 const [version, { targets, fixtures }] = JSON.parse(header.value);
+const presets = targets.flatMap(t => t.preset_id ? [t.preset_id] : []);
+assert.equal(new Set(targets.map(t => t.id)).size, targets.length, 'Duplicate target');
+assert.equal(new Set(presets).size, presets.length, 'Duplicate preset coverage');
 const rows = [], fault_suites = [], sheet = [];
 let replays = 0, controls = 0;
 for (const target of targets) {
@@ -99,6 +122,13 @@ for (const target of targets) {
     const [row, trace] = JSON.parse(result.value);
     assert.equal(row.target_id, target.id);
     assert.equal(row.fixture_id, job.id);
+    assert.equal(row.scope, synthetic(job.id) ? 'synthetic_accessory' : 'standard');
+    assert.equal(!!trace, row.status === 'passed');
+    if (row.status === 'unsupported') {
+      assert.ok(Object.hasOwn(reasons, row.reason) && row.detail.trim(), 'Missing reason');
+    } else {
+      assert.equal(row.reason, undefined);
+    }
     rows.push(row);
     if (row.status === 'passed') {
       try {
@@ -118,7 +148,8 @@ for (const target of targets) {
       }
     }
     if (target.kind !== 'preset') {
-      cells.push(`<td>${row.status === 'passed' ? tile(target, trace.motions) : row.status}</td>`);
+      const label = row.reason?.replaceAll('_', ' ') ?? row.status;
+      cells.push(`<td title="${escape(row.detail)}">${row.status === 'passed' ? tile(target, trace.motions) : escape(label)}</td>`);
     }
     if (!['passed', 'unsupported'].includes(row.status)) console.error(target.id, job.id, row.detail);
   }
@@ -126,10 +157,8 @@ for (const target of targets) {
 }
 assert.ok((await lines.next()).done, 'Unexpected matrix records');
 assert.equal((await exited)[0], 0);
-const count = status => rows.filter(r => r.status === status).length;
 const summary = {
-  checks: rows.length, passed: count('passed'), unsupported: count('unsupported'),
-  failed: count('failed'), untested: count('untested'), replays, controls,
+  ...summarizeMatrix(rows), replays, controls,
   faults: fault_suites.reduce((n, suite) => n + suite.scenarios.length, 0),
 };
 const report = { version, simulation_only: true, generated_at: new Date().toISOString(),
@@ -138,10 +167,15 @@ mkdirSync(directory, { recursive: true });
 writeFileSync(directory + '/report.json', JSON.stringify(report, null, 2));
 writeFileSync(directory + '/paths.html', `<!doctype html><meta charset="utf-8">
 <title>Virtual controller paths · ${escape(version)}</title>
-<style>body{font:14px system-ui;color:#20344b;margin:2rem}table{border-collapse:collapse;width:100%;table-layout:fixed;min-width:960px}th,td{border:1px solid #d5dfe6;padding:8px;text-align:center}th{background:#f1f6fa}thead th{position:sticky;top:0}svg{width:100%;height:120px;overflow:hidden}td{color:#667890}</style>
+<style>body{font:14px system-ui;color:#20344b;margin:2rem}table{border-collapse:collapse;width:100%;table-layout:fixed;min-width:960px}th,td{border:1px solid #d5dfe6;padding:8px;text-align:center}th{background:#f1f6fa}thead th{position:sticky;top:0}svg{width:100%;height:120px;overflow:hidden}td{color:#53677d}summary{cursor:pointer;font-weight:600}details table{margin:1rem 0;table-layout:auto}details td{text-align:left}details td:last-child{text-align:right}</style>
 <h1>Virtual controller paths · ${escape(version)}</h1>
+<p>Across ${targets.length} distinct targets covering ${presets.length} presets, <strong>${summary.standard_passed}</strong> standard checks and <strong>${summary.synthetic_passed}</strong> simulated accessory checks passed. ${summary.failed} failed and ${summary.untested} were untested.</p>
+<p>${summary.unsupported} unsupported · ${Object.entries(summary.by_reason).map(([key, n]) => n+' '+key.replaceAll('_',' ')).join(' · ')}</p>
+<details><summary>Unsupported checks by driver and job</summary>
+<table><thead><tr><th>Reason</th><th>Driver</th><th>Job</th><th>Explanation</th><th>Targets</th></tr></thead>
+<tbody>${exclusions(targets, rows)}</tbody></table></details>
 <p>Simulated XY moves, cropped around the marks. Orange shows power and dots. Blue shows travel. See the <a href="report.json">full report</a> for preset checks and faults.</p>
-<table><thead><tr><th>Controller</th>${fixtures.map(f => '<th>'+escape(f.name)+'</th>').join('')}</tr></thead>
+<table><thead><tr><th>Controller</th>${fixtures.map(f => '<th>'+escape(f.name)+(synthetic(f.id) ? '<br><small>Simulated accessory</small>' : '')+'</th>').join('')}</tr></thead>
 <tbody>${sheet.join('')}</tbody></table>`);
 console.log(summary, directory);
 assert.ok(targets.some(t => t.kind === 'controller'));
@@ -149,4 +183,6 @@ assert.equal(rows.length, targets.length * fixtures.length);
 assert.equal(fault_suites.length, targets.filter(t => t.kind === 'controller' ||
   (t.kind === 'preset' && rows.some(r => r.target_id === t.id && r.fixture_id === 'vector' && r.status === 'passed'))).length,
   'Missing controller or preset fault coverage');
-if (!summary.passed || !controls || summary.passed + summary.unsupported !== rows.length) process.exitCode = 1;
+const passed = summary.standard_passed + summary.synthetic_passed;
+if (!summary.standard_passed || !summary.synthetic_passed || !controls ||
+    replays !== passed || passed + summary.unsupported !== rows.length) process.exitCode = 1;

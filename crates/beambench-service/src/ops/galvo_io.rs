@@ -429,6 +429,9 @@ impl PedalRequest {
                 "Configure a foot pedal start input pin in Device Settings before arming.",
             ));
         }
+        // Resolve catalog metadata without holding the session lock needed by Stop.
+        let bsl_supported = profile.firmware_type.eq_ignore_ascii_case("bsl")
+            && crate::bsl_runtime::marking_profile_supported(&profile);
         {
             let session = ctx
                 .session
@@ -441,7 +444,13 @@ impl PedalRequest {
                     "Connect to a galvo laser before arming the foot pedal.",
                 ));
             };
-            if matches!(board, MachineSessionHandle::Bsl(_)) {
+            if let MachineSessionHandle::Bsl(bsl) = board {
+                bsl.require_supported_profile()?;
+                if !bsl_supported {
+                    return Err(ServiceError::invalid_state(
+                        crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE,
+                    ));
+                }
                 super::profiles::validate_bsl_inputs(&galvo.io)?;
             }
             if board.session_state() != SessionState::Ready
@@ -640,6 +649,11 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
                 (mask, state == SessionState::Ready)
             }
             Some(MachineSessionHandle::Bsl(bsl)) => {
+                if armed && bsl.require_supported_profile().is_err() {
+                    disarm(ctx, false);
+                    // BSL does not support generic stop or door monitoring.
+                    return Ok(None);
+                }
                 let Some(mask) = bsl.poll_io_inputs().map_err(ServiceError::machine)? else {
                     return Ok(None);
                 };
@@ -814,7 +828,12 @@ pub(super) fn begin_done_pulse(
 ) {
     let io = match session.as_ref() {
         Some(MachineSessionHandle::Jcz(jcz)) => jcz.settings().io,
-        Some(MachineSessionHandle::Bsl(_)) => {
+        Some(MachineSessionHandle::Bsl(bsl)) => {
+            // Only gate new pulses. Clearing a previously asserted output
+            // must remain possible after a profile change.
+            if bsl.require_supported_profile().is_err() {
+                return;
+            }
             let Some(io) = super::machine::active_profile(ctx)
                 .ok()
                 .and_then(|p| p.galvo)
@@ -1012,6 +1031,68 @@ mod tests {
             done_output_bit: Some(4),
             done_active_high: true,
             done_pulse_ms: 200,
+        }
+    }
+
+    #[test]
+    fn status_only_bsl_rejects_pedal_arming_and_drops_an_existing_arm_on_profile_change() {
+        use crate::bsl_runtime::{BslStatusSession, UNSUPPORTED_MARKING_SOURCE};
+        use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
+        for (kind, preset_id) in [
+            (GalvoSourceKind::Uv, None),
+            (GalvoSourceKind::Co2, None),
+            (GalvoSourceKind::Fiber, Some("commarker_cox")),
+        ] {
+            let profile = MachineProfile {
+                firmware_type: "bsl".into(),
+                preset_id: preset_id.map(str::to_owned),
+                galvo: Some(GalvoProfileSettings {
+                    sources: vec![GalvoSource {
+                        kind,
+                        ..Default::default()
+                    }],
+                    io: GalvoIoConfig {
+                        start_input_bit: Some(1),
+                        done_output_bit: Some(4),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let ctx = Arc::new(ServiceContext::with_settings(beambench_core::AppSettings {
+                active_profile_id: Some(profile.id),
+                machine_profiles: vec![profile],
+                ..Default::default()
+            }));
+            // A previously armed fiber session can still have old capabilities
+            // when the profile changes, before the refresh reaches the board.
+            let mut session = BslStatusSession::idle_for_test();
+            session.marking_sources_supported = true;
+            session.lens_maps = true;
+            *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Bsl(session));
+            assert_eq!(
+                set_galvo_foot_pedal_armed(&ctx, true).unwrap_err().message,
+                UNSUPPORTED_MARKING_SOURCE
+            );
+            ctx.galvo_io.lock().unwrap().armed = true;
+            crate::ops::machine::refresh_bsl_session(&ctx);
+            assert!(!ctx.galvo_io.lock().unwrap().armed);
+            assert_eq!(
+                set_galvo_foot_pedal_armed(&ctx, true).unwrap_err().message,
+                UNSUPPORTED_MARKING_SOURCE
+            );
+            assert!(!set_galvo_foot_pedal_armed(&ctx, false).unwrap());
+            begin_done_pulse(
+                &ctx,
+                &mut ctx.session.lock().unwrap(),
+                ctx.emergency_stop_generation.load(Ordering::Acquire),
+            );
+            assert!(ctx.galvo_io.lock().unwrap().pending_done_pulse.is_none());
+            // A stale arm must not cause the monitor to access the board.
+            ctx.galvo_io.lock().unwrap().armed = true;
+            assert!(poll_galvo_io_once(&ctx).unwrap().is_none());
+            assert!(!ctx.galvo_io.lock().unwrap().armed);
         }
     }
 

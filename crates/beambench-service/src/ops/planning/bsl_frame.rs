@@ -301,6 +301,7 @@ pub fn update_bsl_frame(
         let Some(crate::runtime::MachineSessionHandle::Bsl(board)) = session.as_ref() else {
             return Err(stopped());
         };
+        board.require_supported_profile()?;
         board
             .live_frame
             .clone()
@@ -458,6 +459,7 @@ pub(crate) fn start_or_update_bsl_red_dot_frame(
                 "Connect a BSL or JCZ galvo laser before framing.",
             ));
         };
+        board.require_supported_profile()?;
         board.reap_wait();
         board
             .live_frame
@@ -789,6 +791,38 @@ mod tests {
         let result =
             preview_bsl_rotary_centerline(&ctx, &profile, profile.galvo.as_ref().unwrap(), &[], 0);
         assert!(result.unwrap_err().message.contains("job-complete"));
+    }
+
+    #[test]
+    fn status_only_bsl_cannot_update_live_mirror_outlines() {
+        use crate::bsl_runtime::{BslStatusSession, UNSUPPORTED_MARKING_SOURCE};
+        let ctx = crate::ServiceContext::new();
+        *ctx.session.lock().unwrap() = Some(crate::runtime::MachineSessionHandle::Bsl(
+            BslStatusSession::idle_for_test(),
+        ));
+        let batch = MirrorList::preview_outline(
+            110.,
+            110.,
+            &[
+                Point2D::zero(),
+                Point2D::new(10., 0.),
+                Point2D::new(0., 10.),
+                Point2D::zero(),
+            ],
+        )
+        .unwrap();
+        let error = start_or_update_bsl_red_dot_frame(&ctx, &MachineProfile::default(), batch, 0)
+            .unwrap_err();
+        assert_eq!(error.message, UNSUPPORTED_MARKING_SOURCE);
+        let error = update_bsl_frame(
+            &ctx,
+            uuid::Uuid::nil(),
+            uuid::Uuid::nil(),
+            FrameShape::Box,
+            &[],
+        )
+        .unwrap_err();
+        assert_eq!(error.message, UNSUPPORTED_MARKING_SOURCE);
     }
 
     #[test]

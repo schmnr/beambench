@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- BSL UV and CO₂ presets now show that only status and Stop are available.
+  The app blocks marking and framing for these profiles even with lens maps.
+- Ruida rotary jobs use the object's circumference for the wrap height
+  when compiling, exporting and checking the job. The physical X limit still applies.
+- LaserPecker LX profiles now default to the LaserPecker adapter over serial
+  for LX1 and LX1 Max or TCP for LX2. Saved LX driver choices are preserved.
+  The named adapter no longer offers generic rotary or depth-map output.
+- Reversing a Ruida test turn keeps the verified controller settings and
+  leaves the job direction unchanged.
+
 - Material, focus and interval tests follow the same rules as normal jobs.
   They use the connected controller's dwell units, respect Export-Only custom
   G-code and stop Test Fire before they start.

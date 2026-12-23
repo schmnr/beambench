@@ -1,10 +1,11 @@
-import { FAULTS, runFaultSuite } from '../utils/virtualMachine';
+import { FAULTS, runFaultSuite, summarizeMatrix } from '../utils/virtualMachine';
 import { virtualMachineService, type MatrixRow, type VirtualCatalog } from './virtualMachineService';
 
 export interface MatrixReport extends Pick<VirtualCatalog, 'targets' | 'fixtures'> {
   simulation_only: true;
   generated_at: string;
   cancelled: boolean;
+  summary: ReturnType<typeof summarizeMatrix>;
   rows: MatrixRow[];
   fault_suites: {
     target_id: string;
@@ -39,6 +40,7 @@ export async function runMatrix(
       for (const fixture of fixtures) {
         rows.push(received.find((r) => r.target_id === target.id && r.fixture_id === fixture.id) ?? {
           target_id: target.id, fixture_id: fixture.id, status: 'untested',
+          scope: fixture.id === 'rotary' || fixture.id === 'focus' ? 'synthetic_accessory' : 'standard',
           detail: error, motions: 0, ms: 0, fidelity: '',
         });
       }
@@ -57,5 +59,5 @@ export async function runMatrix(
     if (!signal.aborted) progress(targets.length + fault_suites.length, total);
   }
   return { simulation_only: true, generated_at: new Date().toISOString(), cancelled: signal.aborted,
-    targets, fixtures, rows, fault_suites };
+    targets, fixtures, rows, summary: summarizeMatrix(rows), fault_suites };
 }

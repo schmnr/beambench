@@ -54,6 +54,30 @@ async function choose(name: string) {
   fireEvent.click(screen.getByRole('option', { name }));
 }
 
+it.each(['uv', 'co2'])('labels BSL %s in search and before applying a preset', async (source_kind) => {
+  const model = {
+    ...preset('restricted', 'Example A'),
+    firmware_type: 'bsl',
+    advisory_text: 'Check the frame before marking.',
+    source_capabilities: { source_kind },
+  };
+  const presets = [
+    model,
+    { ...model, id: 'jcz', name: 'Example B', firmware_type: 'jcz' },
+    { ...model, id: 'fiber', name: 'Example C', source_capabilities: { source_kind: 'fiber' } },
+  ];
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue(presets);
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  expect(await optionNames()).toEqual(['Example A · Status and Stop only', 'Example B', 'Example C']);
+  expect(screen.getByRole('note').textContent).toContain('cannot run marking jobs');
+  expect(screen.queryByText(model.advisory_text)).toBeNull();
+  await choose('Example B');
+  expect(screen.queryByRole('note')).toBeNull();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Example' } });
+  fireEvent.click(screen.getByRole('button', { name: /Example A.*Status and Stop only/ }));
+  expect(screen.getByRole('note').textContent).toContain('cannot run marking jobs');
+});
+
 it('lists the ACMER PM after the other ACMER machines where setup can be opened', async () => {
   show(vi.fn());
   expect(await optionNames()).toEqual(['ACMER P2 10W', 'ACMER S2 Pro 36W', 'ACMER PM', 'Ortur LM1']);

@@ -133,3 +133,76 @@ fn bsl_uv_and_co2_sources_are_explicitly_unsupported() {
         assert!(error.starts_with("unsupported: "), "{error}");
     }
 }
+
+#[test]
+fn ruida_rotary_fixture_marks_with_decoded_surface_motion() {
+    let trace = run(&target("ruida"), "rotary");
+    assert!(trace.fidelity.contains("Y rotary"));
+    assert!(trace.motions.windows(2).any(|pair| {
+        let [start, end] = pair else { unreachable!() };
+        end.command == "RD A8 CUT"
+            && end.power > 0.
+            && end.ms > 0.
+            && ((end.y - start.y).abs() - 16.).abs() < 0.001
+            && ((end.a - start.a).abs() - 57.6).abs() < 0.001
+    }));
+}
+
+#[test]
+fn ruida_rotary_current_position_uses_driven_diameter_and_reverses_only_the_test_turn() {
+    use beambench_core::{RotaryType, RuidaRotaryAxis};
+    use std::f64::consts::PI;
+    let mut target = target("ruida");
+    let mut job =
+        test_center::fixtures::build(&target, &mut target.profile.clone(), "rotary").unwrap();
+    job.start_from = beambench_common::StartFromMode::AbsoluteCoords;
+    job.job_origin = beambench_common::AnchorPoint::Center;
+    target.profile.rotary_enabled = true;
+    target.profile.ruida_magic_key = Some(0x11);
+    target.profile.rotary_object_diameter_mm = 80. / PI;
+    target.profile.rotary_roller_diameter_mm = 40. / PI;
+    target.profile.ruida_rotary_steps_per_rotation = 1_000;
+    for (axis, kind, um, degrees) in [
+        (RuidaRotaryAxis::Y, RotaryType::Chuck, 80_000, 36.),
+        (RuidaRotaryAxis::U, RotaryType::Roller, 40_000, 72.),
+    ] {
+        target.profile.ruida_rotary_axis = axis;
+        target.profile.rotary_type = kind;
+        for reverse in [false, true] {
+            target.profile.rotary_reverse_direction = reverse;
+            let trace = test_center::compile(&target, "current", Some(job.clone())).unwrap();
+            assert!(trace.fidelity.contains(&format!("{axis:?} rotary")));
+            let travel = if reverse { -um } else { um };
+            assert!(
+                trace
+                    .warnings
+                    .iter()
+                    .any(|w| w.contains(&format!("{travel:+} µm")))
+            );
+            let anchor = &trace.motions[0];
+            assert_eq!(anchor.command, "RD D8 12 Current Position");
+            assert_eq!((anchor.y, anchor.a, anchor.power), (40., 0., 0.));
+            for sign in [-1., 1.] {
+                assert!(
+                    trace.motions.iter().any(|m| {
+                        m.power > 0.
+                            && (m.y - anchor.y - sign * 8.).abs() < 0.001
+                            && (m.a - sign * degrees).abs() < 0.001
+                    }),
+                    "{:?}",
+                    trace.motions
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn ruida_replay_rejects_invalid_rotary_calibration() {
+    let mut target = target("ruida");
+    let job = test_center::fixtures::build(&target, &mut target.profile.clone(), "rotary").unwrap();
+    target.profile.rotary_enabled = true;
+    target.profile.ruida_rotary_steps_per_rotation = 0;
+    let error = test_center::compile(&target, "current", Some(job)).unwrap_err();
+    assert!(error.contains("steps per rotation"), "{error}");
+}

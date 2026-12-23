@@ -1,6 +1,6 @@
 //! Offline controller checks. Only owned snapshots enter the compilers. No
 //! session handles, transport selection, or machine dispatch on this path.
-use super::{output, planning, profiles};
+use super::{output, profiles};
 use crate::ServiceContext;
 use beambench_core::{MachineProfile, Project};
 use beambench_planner::{ExecutionPlan, PlanSegment, PlannerInput, build_plan_with_input};
@@ -96,7 +96,7 @@ pub fn trace(ctx: &ServiceContext, target_id: &str, fixture_id: &str) -> Result<
     let target = catalog(ctx)?
         .targets
         .into_iter()
-        .find(|t| t.id == target_id)
+        .find(|t| t.matches_id(target_id))
         .ok_or("Unknown virtual target")?;
     let current = if fixture_id == "current" {
         Some(
@@ -132,6 +132,12 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
         return Err("Invalid virtual workspace.".into());
     }
     let project = if let Some(mut job) = current {
+        if target.status_only {
+            return Err(format!(
+                "unsupported: {}",
+                crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE
+            ));
+        }
         job.workspace = super::project::new_project_workspace_from_machine_profile(&profile);
         job.workspace.bed_width_mm = width;
         job.workspace.bed_height_mm = height;
@@ -179,7 +185,7 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
         runtime,
         output::build_planner_calibration(&profile),
     )
-    .with_depth_map_output(planning::depth_map_output(&profile));
+    .with_depth_map_output(target.depth_map_output);
     let plan = build_plan_with_input(&project, &input).map_err(|e| e.to_string())?;
     if !plan.failed_entries.is_empty() {
         return Err("Incomplete job. Planning failed for one or more operations.".into());
@@ -189,7 +195,7 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
     let mut trace = match d {
         "aliencell_wifi" | "xtool_v2" => archive::compile(d, &profile, &project, &plan),
         "jcz" | "bsl" | "ruida" | "lihuiyu" | "trocen" | "topwisdom" | "hpgl" => {
-            boards::compile(d, &profile, &project, &plan)
+            boards::compile(d, &profile, &project, &plan, virtual_head)
         }
         _ => gcode::compile(d, &profile, &project, &plan, virtual_head),
     }?;
@@ -198,7 +204,7 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
             "Current Position uses a virtual anchor at X {x:.2}, Y {y:.2} mm."
         ));
     }
-    if matches!(id, "focus" | "rotary") {
+    if Scope::for_fixture(id) == Scope::SyntheticAccessory {
         trace.warnings.push("This job adds a virtual accessory. Physical accessory support and calibration are not verified.".into());
     }
     if id == "current" {
@@ -400,11 +406,42 @@ pub enum Status {
     Untested,
 }
 
+/// Describes what a successful simulator run exercises, never a physical
+/// capability claim. A skipped accessory fixture keeps its intended scope.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    Standard,
+    SyntheticAccessory,
+}
+
+impl Scope {
+    fn for_fixture(id: &str) -> Self {
+        match id {
+            "focus" | "rotary" => Self::SyntheticAccessory,
+            _ => Self::Standard,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UnsupportedReason {
+    HardwareLimit,
+    DriverUnsupported,
+    SimulatorGap,
+    Unverified,
+    ModeRestriction,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Row {
     pub target_id: String,
     pub fixture_id: &'static str,
     pub status: Status,
+    pub scope: Scope,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<UnsupportedReason>,
     pub detail: String,
     pub motions: usize,
     pub ms: f64,
@@ -422,6 +459,8 @@ pub fn check_with_trace(target: &Target, fixture: &Fixture) -> (Row, Option<Trac
         target_id: target.id.clone(),
         fixture_id: fixture.id,
         status: Status::Failed,
+        scope: Scope::for_fixture(fixture.id),
+        reason: None,
         detail: String::new(),
         motions: 0,
         ms: 0.,
@@ -438,7 +477,20 @@ pub fn check_with_trace(target: &Target, fixture: &Fixture) -> (Row, Option<Trac
         }
         Err(error) => {
             if let Some(reason) = error.strip_prefix("unsupported: ") {
-                if target.kind == "profile" || fixtures::unsupported(target, fixture.id).is_some() {
+                // A newly rejected bundled fixture is a failure. Do not let
+                // a compiler regression turn into a new expected omission.
+                row.reason = fixtures::unsupported(target, fixture.id)
+                    .map(|(kind, _)| kind)
+                    .or_else(|| {
+                        (target.kind == "profile").then(|| {
+                            if reason.starts_with(gcode::REPLAY_GAP) {
+                                UnsupportedReason::SimulatorGap
+                            } else {
+                                UnsupportedReason::Unverified
+                            }
+                        })
+                    });
+                if row.reason.is_some() {
                     row.status = Status::Unsupported;
                 }
                 row.detail = reason.into();
@@ -463,12 +515,15 @@ pub fn matrix(ctx: &ServiceContext, ids: &[String]) -> Result<Vec<Row>, String> 
     }
     let targets = catalog(ctx)?.targets;
     let mut report = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for id in ids {
         let target = targets
             .iter()
-            .find(|t| t.id == *id)
+            .find(|t| t.matches_id(id))
             .ok_or("Virtual target no longer exists.")?;
-        report.extend(rows(target));
+        if seen.insert(&target.id) {
+            report.extend(rows(target));
+        }
     }
     Ok(report)
 }

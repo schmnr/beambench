@@ -58,6 +58,9 @@ pub(super) fn compile(
         ControllerModel::Smoothieware => Flavor::Smoothieware,
         _ => Flavor::Grbl,
     };
+    if model == ControllerModel::LaserPecker && profile.rotary_enabled {
+        return Err("unsupported: LaserPecker requires its own rotary mode. Generic axis substitution is unavailable.".into());
+    }
     let is_xtool = matches!(model, ControllerModel::XToolD1 | ControllerModel::XToolM1);
     if is_xtool {
         output::require_planar_output(plan, &project.layers, "xTool")
@@ -492,9 +495,11 @@ impl<'a> Replay<'a> {
     }
 }
 
+pub(super) const REPLAY_GAP: &str = "Cannot replay G-code";
+
 fn unsupported(line: &str) -> String {
     format!(
-        "unsupported: Cannot replay G-code ‘{}’.",
+        "unsupported: {REPLAY_GAP} ‘{}’.",
         line.chars().take(80).collect::<String>()
     )
 }

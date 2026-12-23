@@ -128,6 +128,11 @@ impl BslStatusSession {
         generation: u64,
     ) -> ServiceResult<BslRuntimeJob> {
         self.reap_wait();
+        if !self.can_run_job() {
+            return Err(ServiceError::invalid_state(
+                "This BSL connection supports status and Stop only.",
+            ));
+        }
         if self.state().0 != SessionState::Ready || self.wait.is_some() {
             return Err(ServiceError::invalid_state(
                 "The laser must be idle before starting a job.",

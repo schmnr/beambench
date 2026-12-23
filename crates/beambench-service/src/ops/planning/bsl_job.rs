@@ -977,6 +977,28 @@ mod tests {
     }
 
     #[test]
+    fn bsl_uv_and_co2_are_rejected_before_reading_lens_maps_or_staging() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, _) = standard_fiber_bsl(temp.path());
+        let (plan, project) = standard_fiber_test(&profile);
+        for kind in [GalvoSourceKind::Uv, GalvoSourceKind::Co2] {
+            profile.galvo.as_mut().unwrap().sources[0].kind = kind;
+            let Err(error) = check_bsl_job_instructions(
+                &plan,
+                &project,
+                &profile,
+                Some(temp.path().join("missing")),
+            ) else {
+                panic!("accepted {kind:?} for BSL marking");
+            };
+            assert_eq!(
+                error.message,
+                crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE
+            );
+        }
+    }
+
+    #[test]
     fn a_standard_fiber_test_job_marks_with_power_and_frequency_only() {
         let temp = tempfile::tempdir().unwrap();
         let (profile, area) = standard_fiber_bsl(temp.path());

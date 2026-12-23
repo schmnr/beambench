@@ -79,16 +79,18 @@ export function RuidaRotarySection({
     stepsPerRotation,
     rollerDiameterMm,
     objectDiameterMm,
-    reverseDirection,
     canTalkToController,
   ]);
   const [verifiedDraft, setVerifiedDraft] = useState<string | null>(null);
   useEffect(() => {
     setVerifiedDraft(null);
     setApplyResult(null);
+  }, [draft]);
+  // The host chooses test direction. Changing it leaves EEPROM untouched.
+  useEffect(() => {
     setTestDone(false);
     setActionError(null);
-  }, [draft]);
+  }, [draft, reverseDirection]);
   const verified =
     canTalkToController &&
     verifiedDraft === draft &&
@@ -255,8 +257,9 @@ export function RuidaRotarySection({
 
           <Toggle
             testId="ruida-rotary-reverse-toggle"
-            label={t('dialog.device_settings.rotary_reverse')}
+            label={t('dialog.device_settings.ruida_reverse_test_turn')}
             checked={reverseDirection}
+            disabled={busy}
             onChange={(v) => updateField('rotary_reverse_direction', v)}
             className="w-full"
             labelFirst

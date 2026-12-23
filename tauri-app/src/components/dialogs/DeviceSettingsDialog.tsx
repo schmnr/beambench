@@ -17,7 +17,7 @@ import {
   updateProfileDraftField,
 } from '../../utils/profileDraft';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { activeCapabilities, machineCapabilities, presetSerialDriver } from '../../utils/machineCapabilities';
+import { activeCapabilities, laserPeckerLxTransport, machineCapabilities, presetSerialDriver } from '../../utils/machineCapabilities';
 import { BslImportedValues, BslSetup } from '../machine/BslSetup';
 import { LaserConnectionMode } from '../machine/LaserConnectionMode';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
@@ -85,6 +85,7 @@ import {
   ALIENCELL_WIFI_DEFAULT_PORT,
   GCODE_DEFAULT_PORT,
   GCODE_HOST_PLACEHOLDER,
+  LASERPECKER_DEFAULT_PORT,
   LASERPECKER_HOST_PLACEHOLDER,
   XTOOL_F1_GCODE_PORT,
   XTOOL_F1_HOST,
@@ -554,7 +555,16 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
       setBaudRate(activeProfile.default_baud_rate);
       setNetworkHost('');
       setNetworkPort(GCODE_DEFAULT_PORT);
-      if (firmware === 'xtool_d1') {
+      const lxTransport = laserPeckerLxTransport(activeProfile);
+      if (lxTransport) {
+        setControllerSelection({ mode: 'known_driver', driver: 'laser_pecker' });
+        if (lxTransport === 'network') {
+          previousNetworkController.current = 'laserpecker';
+          setTransportKind(NETWORK_TRANSPORT);
+          setNetworkHost(LASERPECKER_HOST_PLACEHOLDER);
+          setNetworkPort(LASERPECKER_DEFAULT_PORT);
+        }
+      } else if (firmware === 'xtool_d1') {
         setControllerSelection({ mode: 'known_driver', driver: 'xtool_d1' });
         if (activeProfile.preset_id?.endsWith('_wifi')) {
           setTransportKind(NETWORK_TRANSPORT);

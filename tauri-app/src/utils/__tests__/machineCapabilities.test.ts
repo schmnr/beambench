@@ -175,6 +175,28 @@ it.each([
   expect(machineCapabilities(profile, 'grbl').driver).toBe('grbl');
 });
 
+it.each([
+  ['laserpecker_lp5_slide_1064nm', 'laser_pecker'],
+  ['laserpecker_lp4_450nm', 'grbl'],
+  ['laserpecker_lx1', 'grbl'],
+  ['laserpecker_lx1_max', 'grbl'],
+  ['laserpecker_lx2', 'GRBL'],
+] as const)('keeps generic rotary and depth controls off for the %s adapter', (preset_id, firmware_type) => {
+  const profile = makeMachineProfile({ preset_id, firmware_type });
+  expect(machineCapabilities(profile)).toMatchObject({
+    driver: 'laser_pecker', gcodeFlavor: 'grbl', rotary: false, depthMap: false,
+  });
+  const saved = makeMachineProfile({
+    preset_id, firmware_type,
+    connection_preference: {
+      type: 'network', host: 'test', port: 23, controller_selection: { mode: 'generic_grbl_compatible' },
+    },
+  });
+  expect(machineCapabilities(saved)).toMatchObject(preset_id.startsWith('laserpecker_lx')
+    ? { driver: 'grbl', rotary: true, depthMap: true }
+    : { driver: 'laser_pecker', rotary: false, depthMap: false });
+});
+
 it('preserves a custom LaserPecker network profile without a serial preset', () => {
   const profile = makeMachineProfile({
     firmware_type: 'laser_pecker', preset_id: null,

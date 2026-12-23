@@ -536,6 +536,32 @@ fn configured_ruida_magic_key(ctx: &ServiceContext) -> ServiceResult<u8> {
     Ok(magic)
 }
 
+fn validate_ruida_rotary_calibration(profile: &MachineProfile) -> Result<(), &'static str> {
+    if ![profile.bed_width_mm, profile.bed_height_mm]
+        .iter()
+        .all(|v| v.is_finite() && *v > 0.)
+    {
+        return Err("Check Ruida machine bed dimensions");
+    }
+    if !(1..=1_000_000).contains(&profile.ruida_rotary_steps_per_rotation) {
+        return Err("Check Ruida rotary steps per rotation (1–1,000,000)");
+    }
+    let driven_diameter = match profile.rotary_type {
+        beambench_core::RotaryType::Roller => profile.rotary_roller_diameter_mm,
+        beambench_core::RotaryType::Chuck => profile.rotary_object_diameter_mm,
+    };
+    let circumference = profile.rotary_object_circumference_mm();
+    if !driven_diameter.is_finite()
+        || (driven_diameter * 1_000.).round() < 1.
+        || driven_diameter > 1_000.
+        || !circumference.is_finite()
+        || circumference <= 0.
+    {
+        return Err("Check Ruida rotary roller and object diameter settings");
+    }
+    Ok(())
+}
+
 pub(crate) fn compile_ruida_execution_plan(
     plan: &ExecutionPlan,
     project: &Project,
@@ -574,12 +600,20 @@ pub(crate) fn compile_ruida_execution_plan(
             });
         }
     }
+    // Ruida keeps Y in surface millimetres for both rotary ports. Only the
+    // wrapped dimension changes, and X must still fit the physical gantry.
+    let bed_height_mm = if profile.uses_ruida_rotary() {
+        validate_ruida_rotary_calibration(profile)?;
+        profile.workspace_dimensions_mm().1
+    } else {
+        profile.bed_height_mm
+    };
     let config = RuidaCompilationConfig {
         magic,
         reference_point,
         coordinate_transform: RuidaCoordinateTransform {
             bed_width_mm: profile.bed_width_mm,
-            bed_height_mm: profile.bed_height_mm,
+            bed_height_mm,
             ..RuidaCoordinateTransform::default()
         },
         air_assist_cut_entry_ids,
@@ -3810,7 +3844,7 @@ fn connect_from_candidate(
                     );
                     ServiceError::machine(error)
                 })?;
-            apply_active_profile(ctx, &mut session);
+            active_profile_facts(ctx).apply(&mut session);
             if let Ok(profile) = active_profile(ctx) {
                 session.read_focus_on_connect(ctx, &profile);
             }
@@ -3857,45 +3891,53 @@ fn leading_error_code(message: &str) -> Option<&str> {
     .then_some(code)
 }
 
-/// What the active profile tells a connection: whether it has lens maps
-/// for jobs, and whether its owner said it is another laser.
-fn apply_active_profile(ctx: &ServiceContext, session: &mut crate::bsl_runtime::BslStatusSession) {
-    (session.lens_maps, session.other_machine) = active_profile_facts(ctx);
+#[derive(Default)]
+struct BslProfileFacts {
+    lens_maps: bool,
+    marking_sources_supported: bool,
+    other_machine: bool,
 }
 
-fn active_profile_facts(ctx: &ServiceContext) -> (bool, bool) {
-    let lens_maps = planning::active_bsl_area(ctx)
-        .ok()
-        .flatten()
-        .is_some_and(|area| crate::ops::bsl_calibration::has_lens_maps(&area));
-    (lens_maps, active_profile_is_another_bsl_laser(ctx))
+impl BslProfileFacts {
+    fn apply(self, session: &mut crate::bsl_runtime::BslStatusSession) {
+        session.lens_maps = self.lens_maps;
+        session.marking_sources_supported = self.marking_sources_supported;
+        session.other_machine = self.other_machine;
+    }
+}
+
+fn active_profile_facts(ctx: &ServiceContext) -> BslProfileFacts {
+    // Resolve both the lens maps and the sources from the same profile snapshot.
+    let Ok(profile) = active_profile(ctx) else {
+        return BslProfileFacts::default();
+    };
+    if !profile.firmware_type.eq_ignore_ascii_case("bsl") {
+        return BslProfileFacts::default();
+    }
+    let galvo = profile.galvo.as_ref();
+    BslProfileFacts {
+        lens_maps: planning::bsl_area_for_profile(&profile)
+            .is_some_and(|area| crate::ops::bsl_calibration::has_lens_maps(&area)),
+        marking_sources_supported: crate::bsl_runtime::marking_profile_supported(&profile),
+        other_machine: galvo.is_some_and(|galvo| galvo.other_bsl_machine),
+    }
 }
 
 /// Bring an open connection up to date after the active profile changed,
 /// so a laser set up while connected can run jobs without reconnecting.
 pub(crate) fn refresh_bsl_session(ctx: &ServiceContext) {
     // Read the profile before taking the connection, never while holding it.
-    let (lens_maps, other_machine) = active_profile_facts(ctx);
+    let facts = active_profile_facts(ctx);
     let Ok(mut handle) = ctx.session.lock() else {
         return;
     };
     if let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() {
-        session.lens_maps = lens_maps;
-        session.other_machine = other_machine;
+        facts.apply(session);
+        if session.require_supported_profile().is_err() {
+            super::galvo_io::disarm_foot_pedal(ctx);
+        }
         session.invalidate_focus();
     }
-}
-
-/// The active profile's owner said its laser is not a Gweike G3.
-fn active_profile_is_another_bsl_laser(ctx: &ServiceContext) -> bool {
-    ctx.settings.lock().is_ok_and(|settings| {
-        settings
-            .machine_profiles
-            .iter()
-            .find(|profile| Some(profile.id) == settings.active_profile_id)
-            .and_then(|profile| profile.galvo.as_ref())
-            .is_some_and(|galvo| galvo.other_bsl_machine)
-    })
 }
 
 fn serial_device_identity(port_name: &str) -> DeviceIdentity {
@@ -7192,8 +7234,14 @@ fn run_preflight_for_snapshot(
                 category: "controller".to_string(),
                 description: "Controller supports job start".to_string(),
                 passed: can_run_job,
-                message: if !can_run_job && matches!(session, MachineSessionHandle::Bsl(_)) {
-                    "Jobs need this laser's own settings. Run Set up galvo laser.".into()
+                message: if let MachineSessionHandle::Bsl(board) = session
+                    && !can_run_job
+                {
+                    if profile.galvo.is_some() && !board.marking_sources_supported {
+                        crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE.into()
+                    } else {
+                        "Jobs need this laser's own settings. Run Set up galvo laser.".into()
+                    }
                 } else {
                     format!("{:?}", session.controller_family())
                 },
@@ -7352,18 +7400,8 @@ fn run_preflight_for_snapshot(
             let controller_ok = session.capabilities().supports_rotary;
             let positioning_ok =
                 project_for_controller.start_from == StartFromMode::CurrentPosition;
-            let steps_ok = profile.ruida_rotary_steps_per_rotation >= 1
-                && profile.ruida_rotary_steps_per_rotation <= 1_000_000;
-            let effective_diameter = match profile.rotary_type {
-                beambench_core::RotaryType::Roller => profile.rotary_roller_diameter_mm,
-                beambench_core::RotaryType::Chuck => profile.rotary_object_diameter_mm,
-            };
-            let diameter_ok = effective_diameter.is_finite()
-                && effective_diameter > 0.0
-                && effective_diameter <= 1_000.0
-                && profile.rotary_object_diameter_mm.is_finite()
-                && profile.rotary_object_diameter_mm > 0.0;
-            let rotary_ok = controller_ok && positioning_ok && steps_ok && diameter_ok;
+            let calibration = validate_ruida_rotary_calibration(&profile);
+            let rotary_ok = controller_ok && positioning_ok && calibration.is_ok();
             let axis_label = match profile.ruida_rotary_axis {
                 beambench_core::RuidaRotaryAxis::Y => "Y",
                 beambench_core::RuidaRotaryAxis::U => "U",
@@ -7372,10 +7410,8 @@ fn run_preflight_for_snapshot(
                 "The connected Ruida controller does not support rotary mode".to_string()
             } else if !positioning_ok {
                 "Choose Start From Current Position before running a Ruida rotary job".to_string()
-            } else if !steps_ok {
-                "Check Ruida rotary steps per rotation (1–1,000,000)".to_string()
-            } else if !diameter_ok {
-                "Check Ruida rotary roller and object diameter settings".to_string()
+            } else if let Err(message) = calibration {
+                message.to_string()
             } else {
                 format!(
                     "Ruida rotary ({axis_label} axis, {} steps/rev) is ready in Current Position mode",

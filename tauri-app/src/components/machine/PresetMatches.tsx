@@ -3,6 +3,7 @@ import { Button } from '../shared/Button';
 import { useTranslation } from 'react-i18next';
 import { LASER_CATALOG_UPDATED } from '../../services/laserCatalog';
 import { machineService } from '../../services/machineService';
+import { bslStatusOnlyPreset } from '../../utils/galvoSource';
 import { onboardingService } from '../../services/onboardingService';
 import type { MachineProfilePreset } from '../../types/machine';
 import type { CatalogPreset, ControllerSetup } from '../../types/onboarding';
@@ -16,7 +17,7 @@ export interface GalvoOption {
   description?: Record<string, string>;
 }
 
-type Model = Pick<MachineProfilePreset, 'name' | 'id'> & { firmware_type?: string };
+type Model = Pick<MachineProfilePreset, 'name' | 'id' | 'source_capabilities'> & { firmware_type?: string };
 type PresetChoice = Model & { galvo: boolean };
 
 export function useGalvoPresets(enabled: boolean, presets: Model[]): GalvoOption[] {
@@ -103,8 +104,8 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
     return 2;
   };
   return [
-    ...presets.map((p) => ({ id: p.id, name: p.name, galvo: false, galvoMotion: ['jcz', 'bsl'].includes(p.firmware_type ?? '') })),
-    ...galvos.map((p) => ({ id: p.id, name: p.name, galvo: true, galvoMotion: true })),
+    ...presets.map((p) => ({ ...p, galvo: false, galvoMotion: ['jcz', 'bsl'].includes(p.firmware_type ?? '') })),
+    ...galvos.map((p) => ({ ...p, galvo: true, galvoMotion: true })),
   ]
     .filter((p) => matchesName(p.name))
     .sort((a, b) => rank(a) - rank(b));
@@ -152,7 +153,14 @@ export function MatchList({
             {matches.map((p) => {
               const row = (
                 <>
-                  <span>{p.name}</span>
+                  <span>
+                    {p.name}
+                    {bslStatusOnlyPreset(p) && (
+                      <span className="block text-hint text-bb-warning-fg">
+                        {t('dialog.device_settings.bsl_status_stop_only')}
+                      </span>
+                    )}
+                  </span>
                   <span className="text-hint text-bb-text-muted">
                     {t(
                       p.galvoMotion

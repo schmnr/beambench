@@ -76,8 +76,10 @@ function VirtualWorkspace({ onClose }: { onClose: () => void }) {
     controller: labels.controller, profile: labels.profile,
     preset: labels.preset, export: labels.export,
   };
+  const search = query.trim().toLowerCase();
   const matches = (catalog?.targets ?? []).filter((item) =>
-    [item.name, item.driver, item.id, kinds[item.kind]].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+    [item.name, item.driver, item.id, kinds[item.kind], item.preset_id && `preset:${item.preset_id}`, item.preset_name]
+      .join(' ').toLowerCase().includes(search));
   return createPortal(
     <MovableResizableDialogFrame
       title={labels.title} testId="virtual-machine-center" titleId="virtual-machine-title"
@@ -115,7 +117,8 @@ function VirtualWorkspace({ onClose }: { onClose: () => void }) {
                         setQuery('');
                       }}
                       options={(matches.includes(target) ? matches : [target, ...matches]).map((item) => ({
-                        value: item.id, label: item.name, secondary: kinds[item.kind],
+                        value: item.id, label: item.name,
+                        secondary: item.preset_name && item.preset_name !== item.name ? item.preset_name : kinds[item.kind],
                         disabled: !!query && item === target && !matches.includes(target),
                       }))}
                     />

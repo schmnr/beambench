@@ -584,7 +584,7 @@ impl<'a> Run<'a> {
         if board.state().0 != SessionState::Ready
             || board.marking_started
             || board.wait.is_some()
-            || !board.lens_maps
+            || !board.can_run_job()
             || board.other_machine
         {
             return Err(ServiceError::invalid_state(
@@ -1052,7 +1052,7 @@ impl super::BslStatusSession {
         if profile.rotary_enabled {
             return Err(ROTARY);
         }
-        if !self.lens_maps
+        if !self.can_run_job()
             || self.other_machine
             || !matches!(
                 FocusMethod::for_profile(profile),
@@ -1880,7 +1880,7 @@ pub fn confirm_bsl_focus_controller(
         || board.wait.is_some()
         || board.marking_started
         || board.other_machine
-        || !board.lens_maps
+        || !board.can_run_job()
         || profile != active_profile(ctx)?
     {
         return Err(changed());

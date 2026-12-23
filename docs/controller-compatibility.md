@@ -422,7 +422,11 @@ Ruida controller; Beam Bench does not guess the wiring. This enables finite
 manual table steps only. It does not enable automated job Z offsets or Focus
 Test motion. Ruida supports bounded absolute moves, fresh position capture,
 Start From Current Position and User Origin, controller file management,
-rotary setup and verified writes to selected controller settings. Use Apply
+rotary setup and verified writes to selected controller settings.
+For a rotary job, the available wrap height is the object's circumference.
+The machine's width still limits X travel.
+**Reverse test turn only** changes the direction of the manual test turn.
+It leaves the uploaded RD job and controller rotary settings unchanged. Use Apply
 & Verify to turn rotary mode off at the controller. Follow the power-cycle and
 homing instructions for the machine. Continuous jog, changing the controller's
 work origin, manual fire and dual-head operation remain unavailable.
@@ -436,6 +440,11 @@ port; install FTDI's VCP serial driver or connect over Ethernet instead. Physica
 Ruida USB testing is still pending.
 
 ### LaserPecker Notes
+
+With no saved connection, LX1 and LX1 Max default to the LaserPecker
+serial adapter. LX2 defaults to LaserPecker over TCP. Saved LX controller
+choices take precedence. The named adapter does not support generic
+rotary substitution or depth maps.
 
 The built-in profiles cover LX1, LX1 Max, LX2, LP2 Plus, LP4 (including the LP4
 Safeguard base engraver), and LP5. LP4 and LP5 have separate 450 nm and 1064 nm
@@ -741,6 +750,10 @@ To report a result, use **Help > Report a Bug...** and say which laser model and
 sources you have and what each step did.
 
 ### Other lasers with a BSL board
+
+BSL presets for UV or CO₂ are limited to **Status and Stop**. Lens maps
+cannot enable marking or framing on these presets. A BSL profile must use
+only fiber or diode sources for jobs. This restriction is specific to BSL.
 
 Some other galvo lasers use the same board as the Gweike G3. Retail listings
 name the ACMER PM fiber lasers among them. The board shows in

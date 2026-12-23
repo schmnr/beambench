@@ -5,6 +5,9 @@ export interface VirtualTarget {
   name: string;
   driver: string;
   model?: string | null;
+  /** Also identifies a preset represented by the same controller target. */
+  preset_id?: string;
+  preset_name?: string;
   kind: 'controller' | 'preset' | 'profile' | 'export';
   width: number;
   height: number;
@@ -12,6 +15,7 @@ export interface VirtualTarget {
   rotary: boolean;
   z: boolean;
   galvo: boolean;
+  status_only?: boolean;
 }
 
 export interface VirtualCatalog {
@@ -39,10 +43,15 @@ export interface VirtualTrace {
   fidelity: string;
 }
 
+export type UnsupportedReason =
+  | 'hardware_limit' | 'driver_unsupported' | 'simulator_gap' | 'unverified' | 'mode_restriction';
+
 export interface MatrixRow {
   target_id: string;
   fixture_id: string;
   status: 'passed' | 'failed' | 'unsupported' | 'untested';
+  scope: 'standard' | 'synthetic_accessory';
+  reason?: UnsupportedReason;
   detail: string;
   motions: number;
   ms: number;

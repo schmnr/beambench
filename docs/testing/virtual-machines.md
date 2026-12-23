@@ -17,11 +17,17 @@ exercises applicable controls and nine fault scenarios. It uses no saved
 profiles, live transports, downloaded catalogs or local API.
 
 - `target/virtual-machines/report.json` lists the status, motion counts, duration, trace source, warnings and fault results.
-- `target/virtual-machines/paths.html` compares the controller and exporter XY paths. Use the developer window to inspect individual commands, accessories and timing.
+- `target/virtual-machines/paths.html` groups unsupported cases by driver and job and compares the controller and exporter XY paths. Use the developer window to inspect individual commands, accessories and timing.
 
 The command exits unsuccessfully for failed or untested rows, incomplete
 output or an empty run. Review unsupported rows separately. The Rust
 workspace tests also check the expected catalog coverage.
+
+A controller backed by a stock preset counts once. Its `preset_id` and
+`preset_name` identify that preset. Both the controller and preset IDs
+resolve to the same target, including the eight xTool V2 models. Saved
+profiles remain separate. Bundled LaserPecker LX, LP and Slide presets
+use the named adapter, including those stored with GRBL firmware.
 
 ## Investigate a failure
 
@@ -72,11 +78,17 @@ for live output. See [controller compatibility](../controller-compatibility.md).
 | xTool D1, D1 Pro and M1 | Native compiler G-code, including D1 coordinate resets and M1 focus moves. |
 | xTool P2, P2S, P3 and Aliencell Wi-Fi | Decoded XY motion from packed BGCode or the .al archive, verified against compiler instructions. Setup and park sequences are excluded. |
 | xTool F-series and X1 | Checks the motion in XF or ZIP files against compiler instructions. Display uses encoder coordinates before device compensation and autofocus. |
-| Ruida | Decoded RD commands, with nominal feed and channel-one power. |
+| Ruida | Decoded RD commands with nominal feed and channel-one power. Rotary replay verifies settings, a laser-off test turn and RD upload on a virtual controller. |
 | Lihuiyu M2 and M3 Nano | Virtual USB transfer and EGV replay. Enabled marking represents panel-set power. |
 | JCZ LMC | USB list commands executed by a virtual board. |
 | BSL | Logical marking lists before lens correction. No factory files or native staging. BSL marking requires fiber or diode output. |
 | TopWisdom, Trocen and HPGL | Offline file command replay. HPGL pen-down does not measure optical power. |
+
+Ruida rotary jobs use Current Position. The rotary fixture uses a virtual
+Y-axis chuck. A saved profile can also exercise the U port or a roller.
+A estimates shaft angle from decoded Y travel, steps per turn and the
+read-back chuck object or roller diameter. Reverse changes the test turn
+only. Actual gearing, wiring, slip and mark direction require physical checks.
 
 Durations use commanded speeds and modeled delays. Acceleration, controller
 scheduling and travel time can differ. Each trace is limited to 200,000 moves. The simulator also checks
@@ -95,8 +107,23 @@ raster with overscan, a grayscale ramp, powered dots, focus stepping and
 rotation. Each row identifies the target and job, with a trace source,
 motion count, duration in milliseconds and diagnostic detail where available.
 
-- **Passed** means the output satisfied the checks for that job.
+- **Standard pass** counts a successful vector, passes, raster, grayscale
+  or dot job under `standard_passed`.
+- **Accessory pass** counts a successful focus or rotary job under
+  `synthetic_passed`. These fixtures inject a virtual accessory even when
+  the stock machine has no such axis. Both kinds of pass have status
+  `passed`, with scope `standard` or `synthetic_accessory` respectively.
 - **Failed** means an expected job could not be compiled or replayed, or a
   check such as bed bounds, marking length or modulation failed.
-- **Unsupported** identifies a known limitation of the adapter or profile.
+- **Unsupported** includes a reason. Use the reason filters to separate
+  the cases below. An unexpected compiler or replay rejection of a bundled
+  job still fails the check.
 - **Untested** identifies missing results, including cancelled batches.
+
+| Reason | Meaning |
+| --- | --- |
+| `hardware_limit` | The stock hardware lacks a required capability, such as powered Z on a D1. |
+| `mode_restriction` | The selected mode or export format excludes this operation. |
+| `driver_unsupported` | The planner or adapter lacks the required output. |
+| `simulator_gap` | The simulator cannot replay an instruction, such as a saved profile's custom command. |
+| `unverified` | Evidence is missing for the exact operation, such as automatic Z steps between passes on a Ruida lift. |

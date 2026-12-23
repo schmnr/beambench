@@ -4920,6 +4920,35 @@ pub(super) fn release_presets() -> Vec<MachineProfilePreset> {
     )
 }
 
+fn restricted_bsl_ids(profiles: Vec<DeclarativeMachineProfile>) -> HashSet<String> {
+    profiles
+        .into_iter()
+        .filter(|p| {
+            p.controller_family == "bsl"
+                && p.source_capabilities
+                    .as_ref()
+                    .is_some_and(|s| matches!(s.source_kind.as_str(), "uv" | "co2"))
+        })
+        .map(|p| p.id)
+        .collect()
+}
+
+/// Source data imported from a board can differ from the model's known
+/// source. Keep the bundled restrictions even if a newer catalog drops a model.
+pub(crate) fn bundled_bsl_status_only(id: &str) -> bool {
+    static IDS: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(|| {
+        restricted_bsl_ids(super::laser_catalog::embedded_catalog().declarative_profiles)
+    });
+    IDS.contains(id)
+}
+
+pub(crate) fn bsl_status_only_preset(id: &str) -> bool {
+    bundled_bsl_status_only(id)
+        || (crate::persist::laser_catalog_cache_path().is_some_and(|path| path.is_file())
+            && restricted_bsl_ids(super::laser_catalog::catalog_declarative_profiles())
+                .contains(id))
+}
+
 pub fn profile_presets() -> Vec<MachineProfilePreset> {
     merge_profile_presets(
         builtin_profile_presets(),
@@ -5424,6 +5453,9 @@ fn apply_profile_preset_with(
     let should_invalidate = settings.active_profile_id == Some(result.id);
     drop(settings);
     drop(settings_edit);
+    if should_invalidate && result.firmware_type == "bsl" {
+        super::machine::refresh_bsl_session(ctx);
+    }
     let project_workspace_synced = if should_invalidate {
         super::machine::sync_open_project_workspace_from_profile(ctx, &result, "profile_preset")?
     } else {
@@ -5831,6 +5863,7 @@ pub fn save_profile(
     };
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let mut bsl_identity_changed = false;
     let mut camera_selection_changed = false;
     let editing_active = settings.active_profile_id == Some(profile.id);
     let mut _connection = None;
@@ -5839,6 +5872,11 @@ pub fn save_profile(
         .iter_mut()
         .find(|p| p.id == profile.id)
     {
+        bsl_identity_changed = editing_active
+            && (existing.firmware_type.eq_ignore_ascii_case("bsl")
+                || profile.firmware_type.eq_ignore_ascii_case("bsl"))
+            && (existing.firmware_type != profile.firmware_type
+                || existing.preset_id != profile.preset_id);
         if profile.firmware_type.eq_ignore_ascii_case("bsl")
             && let Some(galvo) = &existing.galvo
         {
@@ -5990,6 +6028,9 @@ pub fn save_profile(
     let result = profile;
     drop(settings);
     drop(settings_edit);
+    if bsl_identity_changed {
+        super::machine::refresh_bsl_session(ctx);
+    }
     if camera_selection_changed {
         super::camera::clear_cached_camera_state_for_profile(ctx, result.id)?;
     }
@@ -9389,6 +9430,90 @@ mod tests {
         let second_diff =
             profile_preset_diff(&ctx, created.id, "sculpfun_s30_pro_max_20w").unwrap();
         assert!(second_diff.is_empty());
+    }
+
+    #[test]
+    fn saving_a_bsl_profile_or_switching_away_refreshes_the_open_session() {
+        use crate::bsl_runtime::BslStatusSession;
+        use crate::runtime::MachineSessionHandle;
+        use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            galvo: Some(GalvoProfileSettings {
+                sources: vec![GalvoSource::default()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let id = profile.id;
+        ctx.settings.lock().unwrap().machine_profiles.push(profile);
+        *ctx.session.lock().unwrap() =
+            Some(MachineSessionHandle::Bsl(BslStatusSession::idle_for_test()));
+        let supports_source = || {
+            let lock = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Bsl(session)) = lock.as_ref() else {
+                panic!("connection closed")
+            };
+            session.marking_sources_supported
+        };
+        set_active_profile(&ctx, Some(id)).unwrap();
+        assert!(supports_source());
+        let mut edit = sample_input();
+        edit.profile_id = Some(id);
+        edit.firmware_type = "bsl".into();
+        edit.preset_id = Some("commarker_cox".into());
+        save_profile(&ctx, edit.clone()).unwrap();
+        assert!(!supports_source());
+        edit.preset_id = None;
+        save_profile(&ctx, edit.clone()).unwrap();
+        assert!(supports_source());
+        edit.firmware_type = "jcz".into();
+        save_profile(&ctx, edit).unwrap();
+        assert!(!supports_source());
+    }
+
+    #[test]
+    fn newer_catalog_models_also_restrict_an_imported_fiber_profile() {
+        let mut profiles = super::super::laser_catalog::embedded_catalog().declarative_profiles;
+        let model = profiles
+            .iter_mut()
+            .find(|p| p.id == "commarker_cox")
+            .unwrap();
+        model.id = "future_bsl_co2".into();
+        assert!(!bundled_bsl_status_only(&model.id));
+        let ids = restricted_bsl_ids(profiles);
+        assert!(ids.contains("future_bsl_co2"));
+        assert!(bundled_bsl_status_only("commarker_cox"));
+    }
+
+    #[test]
+    fn bsl_status_only_presets_stay_blocked_if_an_import_reports_fiber() {
+        use beambench_core::galvo::GalvoSourceKind;
+        let mut blocked = Vec::new();
+        for preset in release_presets()
+            .into_iter()
+            .filter(|p| p.firmware_type == "bsl")
+        {
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, &preset);
+            let supported = crate::bsl_runtime::marking_profile_supported(&profile);
+            let Some(galvo) = profile.galvo.as_mut() else {
+                continue;
+            };
+            let status_only = matches!(
+                galvo.sources[0].kind,
+                GalvoSourceKind::Uv | GalvoSourceKind::Co2
+            );
+            assert_eq!(supported, !status_only, "{}", preset.id);
+            if status_only {
+                blocked.push(preset.id.to_string());
+                galvo.sources[0].kind = GalvoSourceKind::Fiber;
+                assert!(!crate::bsl_runtime::marking_profile_supported(&profile));
+            }
+        }
+        assert_eq!(blocked.len(), 8, "{blocked:?}");
     }
 
     #[test]

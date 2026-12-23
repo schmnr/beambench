@@ -64,6 +64,7 @@ fn frame_and_photograph(
                 "Connect the laser before aligning its camera.",
             ));
         };
+        board.require_supported_profile()?;
         board.reap_wait();
         if board.wait.is_none() && board.state().0 != SessionState::Ready {
             // A run that just ended leaves the board state unread until the next poll.
@@ -190,8 +191,25 @@ fn solve(
 
 /// Align the active laser's camera by itself and save the result.
 pub fn align_bsl_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<CameraAlignment> {
+    // A calibration file does not grant permission to move the mirrors.
+    // Reject unsupported profiles before even opening the camera.
+    let initial = active_profile(ctx)?;
+    if initial.firmware_type == "bsl" && !super::marking_profile_supported(&initial) {
+        return Err(ServiceError::invalid_state(
+            super::UNSUPPORTED_MARKING_SOURCE,
+        ));
+    }
     let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
     let profile = active_profile(ctx)?;
+    if initial.id != profile.id
+        || initial.preset_id != profile.preset_id
+        || initial.firmware_type != profile.firmware_type
+        || initial.galvo != profile.galvo
+    {
+        return Err(ServiceError::invalid_state(
+            "The galvo profile changed during the camera alignment.",
+        ));
+    }
     let settings = profile
         .galvo
         .as_ref()
@@ -225,6 +243,8 @@ pub fn align_bsl_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<
     let alignment = solve(&profile, settings, &pose, &pictures).map_err(ServiceError::machine)?;
     let current = active_profile(ctx)?;
     if current.id != profile.id
+        || current.firmware_type != profile.firmware_type
+        || current.preset_id != profile.preset_id
         || current.selected_camera_id != profile.selected_camera_id
         || current.galvo != profile.galvo
         || current.rotary_enabled
@@ -259,6 +279,33 @@ mod tests {
         let (turn, shift) = camera.surface.unwrap();
         let pose = CameraPose::new(camera.lens, turn, shift).unwrap();
         (profile, settings, pose)
+    }
+
+    #[test]
+    fn status_only_bsl_alignment_is_rejected_before_camera_or_mirror_access() {
+        use beambench_core::galvo::{GalvoSource, GalvoSourceKind};
+        for (kind, preset_id) in [
+            (GalvoSourceKind::Uv, None),
+            (GalvoSourceKind::Co2, None),
+            (GalvoSourceKind::Fiber, Some("commarker_cox")),
+        ] {
+            let (mut profile, _, _) = made_up();
+            profile.galvo.as_mut().unwrap().sources = vec![GalvoSource {
+                kind,
+                ..Default::default()
+            }];
+            profile.preset_id = preset_id.map(str::to_owned);
+            let ctx = ServiceContext::with_settings(beambench_core::AppSettings {
+                active_profile_id: Some(profile.id),
+                machine_profiles: vec![profile],
+                ..Default::default()
+            });
+            let error = align_bsl_camera(&ctx, 0).unwrap_err();
+            assert_eq!(
+                error.message,
+                crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE
+            );
+        }
     }
 
     /// Where a bed position shows in the made-up camera: the field lies

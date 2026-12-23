@@ -24,6 +24,7 @@ pub(super) fn ruida(
     profile: &MachineProfile,
     project: &Project,
     plan: &ExecutionPlan,
+    virtual_head: Option<(f64, f64)>,
 ) -> Result<Trace, String> {
     let job = machine::compile_ruida_execution_plan(plan, project, profile)?;
     let bytes = RuidaCodec::new(profile.effective_ruida_magic_key()).unswizzle(&job.rd_file_bytes);
@@ -33,6 +34,18 @@ pub(super) fn ruida(
     let mut trace = Trace::new("Ruida RD file replay");
     trace.warnings.push("Uses RD reference coordinates, maximum channel-one power and nominal cut speed. Travel speed, corner modulation and the machine origin depend on the controller.".into());
     let mut head = Head::default();
+    let rotary = if profile.rotary_enabled {
+        if !bytes.starts_with(&[0xd8, 0x12]) {
+            return Err("Ruida rotary RD must use Current Position.".into());
+        }
+        let anchor = virtual_head.ok_or("Missing Ruida rotary Current Position.")?;
+        let rotary = ruida_rotary::prepare(profile, anchor, &job, &mut trace)?;
+        (head.x, head.y) = rotary.anchor;
+        head.emit(&mut trace, 0., 0., "RD D8 12 Current Position")?;
+        Some(rotary)
+    } else {
+        None
+    };
     let (mut feed, mut power, mut delay) = (0., 0., 0.);
     for command in commands(&bytes) {
         match command {
@@ -52,6 +65,9 @@ pub(super) fn ruida(
                         .map_err(|e| e.to_string())
                 };
                 let point = (mm(&data[..5])?, mm(&data[5..])?);
+                if let Some(rotary) = &rotary {
+                    head.a = rotary.shaft_degrees(point.1);
+                }
                 if *op == 0x88 {
                     head.line(&mut trace, point, 0., 0., "RD 88 MOVE")?;
                 } else if point == (head.x, head.y) && delay > 0. {

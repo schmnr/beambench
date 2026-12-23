@@ -2,11 +2,11 @@ mod bsl_artwork;
 mod bsl_frame;
 mod bsl_job;
 mod contour_frame;
-pub(super) use bsl_artwork::fiber_percent;
 pub use bsl_artwork::{
     BslArtworkSummary, BslFocusSetting, active_bsl_area, rehearse_bsl_artwork_for_profile,
     rehearse_configured_bsl_artwork, summarize_bsl_artwork_for_profile,
 };
+pub(super) use bsl_artwork::{bsl_area_for_profile, fiber_percent};
 pub use bsl_frame::{
     BslFramePlanner, BslFrameRehearsal, FrameShape, preview_bsl_frame,
     preview_bsl_rotary_centerline, rehearse_bsl_frame, update_bsl_frame,
@@ -109,6 +109,9 @@ pub fn is_cached_plan_valid(ctx: &ServiceContext, project: &Project) -> bool {
 /// or firmware type, excluding galvo profiles).
 pub(crate) fn is_ruida_profile(profile: &MachineProfile) -> bool {
     use beambench_core::MachineConnectionPreference::{Network, Serial};
+    if profile.uses_ruida_rotary() {
+        return true;
+    }
     if profile.galvo.is_some() {
         return false;
     }
@@ -331,12 +334,30 @@ pub(super) fn grbl_depth_driver(driver: ControllerDriverId) -> bool {
     )
 }
 
+pub(super) fn is_laserpecker_lx_preset(preset: &str) -> bool {
+    matches!(
+        preset,
+        "laserpecker_lx1" | "laserpecker_lx1_max" | "laserpecker_lx2"
+    )
+}
+
 /// Match the saved driver used by the layer editor, including profiles
 /// with an explicit serial or network controller override.
 pub(super) fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
     use beambench_core::MachineConnectionPreference::{Network, Serial};
     if profile.galvo.is_some() {
         return DepthMapOutput::Galvo;
+    }
+    if profile.uses_ruida_rotary() {
+        return DepthMapOutput::Unsupported;
+    }
+    let firmware = profile.firmware_type.trim().to_ascii_lowercase();
+    let preset = profile.preset_id.as_deref().unwrap_or_default();
+    // Regular and slide LP presets always select the named adapter, even
+    // over a stale GRBL choice. LX uses it only as the default.
+    if matches!(firmware.as_str(), "grbl" | "laser_pecker") && preset.starts_with("laserpecker_lp")
+    {
+        return DepthMapOutput::Unsupported;
     }
     let selection = profile
         .connection_preference
@@ -354,8 +375,9 @@ pub(super) fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
     let grbl = match selection {
         Some(ControllerSelection::GenericGrblCompatible) => true,
         Some(ControllerSelection::KnownDriver { driver }) => grbl_depth_driver(*driver),
+        _ if firmware == "grbl" && is_laserpecker_lx_preset(preset) => false,
         _ => matches!(
-            profile.firmware_type.trim().to_ascii_lowercase().as_str(),
+            firmware.as_str(),
             "grbl" | "fluid_nc" | "fluidnc" | "fluid-nc" | "grbl_hal" | "grblhal" | "grbl-hal"
         ),
     };
@@ -1387,6 +1409,53 @@ mod tests {
         translate_segments(&mut plan.segments, 100.0, 0.0);
         let bed = bsl_plan_for_bed_checks(&plan, &project, &profile);
         assert!(beambench_planner::validate::validate_bounds(&bed.segments, 170.0, 170.0).is_err());
+    }
+
+    #[test]
+    fn laserpecker_presets_reject_sliced_depth_without_overriding_saved_lx_drivers() {
+        use crate::ops::profiles::{apply_preset_fields, release_presets};
+
+        let mut checked = 0;
+        for preset in release_presets()
+            .into_iter()
+            .filter(|p| p.id.starts_with("laserpecker_"))
+        {
+            checked += 1;
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, &preset);
+            assert_eq!(
+                depth_map_output(&profile),
+                DepthMapOutput::Unsupported,
+                "{}",
+                preset.id
+            );
+            for controller_selection in [
+                ControllerSelection::AutoDetect,
+                ControllerSelection::GenericGrblCompatible,
+                ControllerSelection::KnownDriver {
+                    driver: ControllerDriverId::Grbl,
+                },
+            ] {
+                let explicit = !matches!(controller_selection, ControllerSelection::AutoDetect);
+                profile.connection_preference =
+                    Some(beambench_core::MachineConnectionPreference::Network {
+                        host: "test".into(),
+                        port: 8888,
+                        controller_selection,
+                    });
+                assert_eq!(
+                    depth_map_output(&profile),
+                    if explicit && preset.id.starts_with("laserpecker_lx") {
+                        DepthMapOutput::Grbl
+                    } else {
+                        DepthMapOutput::Unsupported
+                    },
+                    "{}",
+                    preset.id
+                );
+            }
+        }
+        assert!(checked >= 15);
     }
 
     #[test]

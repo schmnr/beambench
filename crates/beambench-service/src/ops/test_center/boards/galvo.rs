@@ -271,13 +271,11 @@ pub(super) fn bsl(
     use beambench_galvo::bsl::{native::LIFT_PULSES_PER_SECOND, z_axis};
     use planning::BslJobStep::*;
     let settings = settings(profile, project)?;
-    use beambench_core::galvo::GalvoSourceKind;
-    if !settings
-        .sources
-        .iter()
-        .any(|source| matches!(source.kind, GalvoSourceKind::Fiber | GalvoSourceKind::Diode))
-    {
-        return Err("unsupported: BSL marking pulses require a fiber or diode source.".into());
+    if !crate::bsl_runtime::marking_sources_supported(settings) {
+        return Err(format!(
+            "unsupported: {}",
+            crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE
+        ));
     }
     let mut trace = Trace::new("BSL logical list replay before lens correction");
     trace.warnings.push("Uncalibrated field positions and requested source powers. No local area files, native laser setup or board timing checks. Axis times are estimates.".into());

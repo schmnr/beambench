@@ -99,6 +99,11 @@ impl PreparedBslRun {
         area: Option<PathBuf>,
     ) -> ServiceResult<Self> {
         super::super::galvo_job_settings(project, profile)?;
+        if !crate::bsl_runtime::marking_profile_supported(profile) {
+            return Err(ServiceError::invalid_input(
+                crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE,
+            ));
+        }
         let grids = read_source_grids(&artwork_area(area, profile)?)?;
         Self::prepare(
             plan,

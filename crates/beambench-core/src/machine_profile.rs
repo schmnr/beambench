@@ -786,6 +786,37 @@ impl MachineProfile {
         Some(direction * self.rotary_mm_per_rotation / (std::f64::consts::PI * reference_diameter))
     }
 
+    /// Both Ruida rotary ports wrap surface Y. A preset can retain an old
+    /// serial preference, and a saved Ruida driver can use a generic profile.
+    pub fn uses_ruida_rotary(&self) -> bool {
+        use MachineConnectionPreference::{Network, Serial};
+        if !self.rotary_enabled || self.galvo.is_some() {
+            return false;
+        }
+        if self.firmware_type.trim().eq_ignore_ascii_case("ruida") {
+            return true;
+        }
+        let Some(
+            Serial {
+                controller_selection,
+                ..
+            }
+            | Network {
+                controller_selection,
+                ..
+            },
+        ) = self.connection_preference.as_ref()
+        else {
+            return false;
+        };
+        matches!(
+            controller_selection,
+            ControllerSelection::KnownDriver {
+                driver: beambench_common::ControllerDriverId::Ruida
+            }
+        )
+    }
+
     /// Which workspace dimension wraps around the workpiece, with its
     /// circumference, or `None` when no usable rotary is active.
     fn rotary_wrap(&self) -> Option<(WrappedDimension, f64)> {
@@ -795,7 +826,7 @@ impl MachineProfile {
         }
         let wraps_width = if self.galvo.is_some() {
             self.galvo_rotary_front_to_back_value()
-        } else if self.firmware_type.eq_ignore_ascii_case("ruida") {
+        } else if self.uses_ruida_rotary() {
             false
         } else {
             self.rotary_axis == RotaryAxis::X

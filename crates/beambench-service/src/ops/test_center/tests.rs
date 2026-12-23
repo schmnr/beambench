@@ -1,3 +1,4 @@
+mod coverage;
 use super::*;
 use beambench_core::AppSettings;
 use std::collections::HashSet;
@@ -9,7 +10,16 @@ fn every_bundled_target_runs_every_applicable_fixture() {
     let targets = catalog::targets(presets, Vec::new());
     let actual: HashSet<_> = targets.iter().map(|t| t.id.clone()).collect();
     assert_eq!(actual.len(), targets.len(), "duplicate virtual machine ID");
-    assert!(ids.is_subset(&actual));
+    let represented: Vec<_> = targets
+        .iter()
+        .filter_map(|t| t.preset_id.as_ref().map(|p| format!("preset:{p}")))
+        .collect();
+    assert_eq!(
+        represented.len(),
+        ids.len(),
+        "a stock preset was counted twice"
+    );
+    assert_eq!(ids, represented.into_iter().collect());
     for driver in [
         "grbl",
         "generic_grbl",
@@ -48,12 +58,24 @@ fn every_bundled_target_runs_every_applicable_fixture() {
     let rows: Vec<_> = release_catalog().targets.iter().flat_map(rows).collect();
     assert_eq!(rows.len(), targets.len() * FIXTURES.len());
     let mut failures = Vec::new();
-    for (target, batch) in targets.iter().zip(rows.chunks_exact(FIXTURES.len())) {
+    for (target, batch) in targets.iter().zip(rows.as_chunks::<{ FIXTURES.len() }>().0) {
         for (row, job) in batch.iter().zip(FIXTURES) {
             assert_eq!(row.target_id, target.id);
             assert_eq!(row.fixture_id, job.id);
+            let accessory = matches!(job.id, "focus" | "rotary");
+            assert_eq!(row.scope == Scope::SyntheticAccessory, accessory, "{row:?}");
+            assert_eq!(
+                row.reason.is_some(),
+                row.status == Status::Unsupported,
+                "{row:?}"
+            );
             match row.status {
                 Status::Passed => {
+                    assert_eq!(
+                        row.detail.contains("adds a virtual accessory"),
+                        accessory,
+                        "{row:?}"
+                    );
                     assert!(
                         !row.fidelity.is_empty()
                             && row.motions > 0

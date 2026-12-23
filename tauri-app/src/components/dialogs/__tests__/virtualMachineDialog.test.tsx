@@ -2,9 +2,9 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { chooseOptionByValue } from '../../../test-utils/selectHelpers';
+import { chooseOptionByValue, optionValues } from '../../../test-utils/selectHelpers';
 import { runMatrix } from '../../../services/virtualMachineMatrix';
-import { virtualMachineService, type VirtualCatalog, type VirtualTarget, type VirtualTrace } from '../../../services/virtualMachineService';
+import { virtualMachineService, type MatrixRow, type VirtualCatalog, type VirtualTarget, type VirtualTrace } from '../../../services/virtualMachineService';
 import { VirtualMachineDialog } from '../VirtualMachineDialog';
 import { makeJobProgress, makeMachineStatus } from '../../../test-utils/projectFixtures';
 import { useFootPedalStore } from '../../../stores/footPedalStore';
@@ -47,8 +47,8 @@ const trace: VirtualTrace = {
   ],
   fidelity: 'test decoding', warnings: [],
 };
-const row = {
-  target_id: grbl.id, fixture_id: 'vector', status: 'passed', motions: 3,
+const row: MatrixRow = {
+  target_id: grbl.id, fixture_id: 'vector', status: 'passed', scope: 'standard', motions: 3,
   ms: 12100, fidelity: 'test decoding', detail: 'vector OK',
 };
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -205,12 +205,71 @@ describe('isolated virtual machine', () => {
     const report = JSON.parse((payload as { contents: string }).contents);
     expect(report).toMatchObject({
       simulation_only: true, cancelled: false, rows: [{ status: 'untested' }, row],
+      summary: { checks: 2, standard_passed: 1, synthetic_passed: 0, untested: 1 },
       fault_suites: [{ target_id: grbl.id, fixture_id: 'vector' }],
     });
     expect(report.fault_suites[0].scenarios).toHaveLength(9);
     expect(report.fault_suites[0].scenarios).toContainEqual(expect.objectContaining({
       fault: 'laser_off', step: 2, status: 'passed', unconfirmed: true,
     }));
+  });
+
+  it('finds the controller by preset name and ID and checks it once', async () => {
+    const shared: VirtualTarget = {
+      ...grbl, driver: 'xtool_v2', id: 'controller:xtool_v2_p2', name: 'xTool P2',
+      preset_id: 'xtool_v2_p2', preset_name: 'P2 CO2 factory preset',
+    };
+    vi.spyOn(virtualMachineService, 'catalog').mockResolvedValue({ ...catalog, targets: [grbl, shared] });
+    const matrix = vi.spyOn(virtualMachineService, 'matrix').mockResolvedValue([row, { ...row, target_id: shared.id }]);
+    render(<VirtualMachineDialog onClose={vi.fn()} />);
+    const search = await screen.findByRole('searchbox');
+    for (const query of ['co2 factory', `preset:${shared.preset_id}`]) {
+      fireEvent.change(search, { target: { value: query } });
+      expect(optionValues('Machine').filter((id) => id === shared.id)).toHaveLength(1);
+    }
+    fireEvent.click(screen.getByRole('tab', { name: 'Release matrix' }));
+    click('Simulate checks');
+    await screen.findByRole('button', { name: 'Standard pass 2' });
+    expect(matrix).toHaveBeenCalledExactlyOnceWith([grbl.id, shared.id]);
+  });
+
+  it('separates accessory output and filters exclusions by reported reason', async () => {
+    const ruida = { ...grbl, driver: 'ruida', id: 'controller:ruida', name: 'Ruida' };
+    const catalogWithAxes: VirtualCatalog = {
+      ...catalog, targets: [grbl, ruida],
+      fixtures: [...catalog.fixtures, { id: 'rotary', name: 'Rotary' }, { id: 'focus', name: 'Focus' }],
+    };
+    vi.spyOn(virtualMachineService, 'catalog').mockResolvedValue(catalogWithAxes);
+    const warning = 'Reverse direction only affects the test turn.';
+    vi.spyOn(virtualMachineService, 'trace').mockImplementation(async (_, fixture) =>
+      fixture === 'rotary' ? { ...trace, warnings: [warning] } : trace);
+    const skip: MatrixRow = { ...row, fixture_id: 'focus', scope: 'synthetic_accessory', status: 'unsupported', ms: 0, motions: 0 };
+    vi.spyOn(virtualMachineService, 'matrix').mockResolvedValue([
+      row,
+      { ...row, target_id: ruida.id, scope: 'synthetic_accessory', fixture_id: 'rotary', detail: 'Virtual rotation' },
+      { ...skip, reason: 'hardware_limit', detail: 'Fixed head' },
+      { ...skip, target_id: ruida.id, reason: 'unverified', detail: 'Unknown lift' },
+    ]);
+    render(<VirtualMachineDialog onClose={vi.fn()} />);
+    await screen.findByText('G0 X10 Y10');
+    expect(screen.getByText(/simulate optional accessories/i)).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Release matrix' }));
+    click('Simulate checks');
+    await screen.findByRole('button', { name: 'Standard pass 1' });
+    click('Unsupported 2');
+    expect(screen.queryByText('vector OK')).toBeNull();
+    click('Hardware limit · 1');
+    expect(screen.getByText('Fixed head')).toBeVisible();
+    expect(screen.queryByText('Unknown lift')).toBeNull();
+    click('Unverified · 1');
+    expect(screen.getByText('Unknown lift')).toBeVisible();
+    expect(screen.queryByText('Fixed head')).toBeNull();
+    click('Accessory pass 1');
+    expect(screen.getByText('Virtual rotation')).toBeVisible();
+    expect(screen.getByText('Virtual accessory')).toBeVisible();
+    expect(screen.queryByText('Unknown lift')).toBeNull();
+    click('Steps · 3 · 12.10 s');
+    expect(await screen.findByText(warning)).toBeVisible();
   });
 
   it('limits batches to twelve, preserves errors and stops submitting work after cancellation', async () => {
@@ -222,6 +281,7 @@ describe('isolated virtual machine', () => {
     });
     expect(matrix).toHaveBeenCalledExactlyOnceWith(targets.slice(0, 12).map((item) => item.id));
     expect(report.cancelled).toBe(true);
+    expect(report.summary).toMatchObject({ checks: 30, standard_passed: 0, synthetic_passed: 0, untested: 30 });
     expect(report.rows).toHaveLength(30);
     expect(report.rows[0].detail).toContain('batch unavailable');
     expect(report.rows.every((item) => item.status === 'untested')).toBe(true);
