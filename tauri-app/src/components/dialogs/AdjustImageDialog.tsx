@@ -32,6 +32,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
+import { defaultRasterSettings } from '../../types/cutEntryDefaults';
 import { effectiveDpi, effectiveLineIntervalMm, imageRasterSettings } from '../../types/rasterSettings';
 import {
   displayToMm,
@@ -504,33 +505,17 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
     }
 
     const canonicalLineInterval = lineInterval > 0 ? lineInterval : 0.1;
+    // Keep settings edited elsewhere, including depth focus and cleanup passes.
     const nextRasterSettings: RasterSettings = {
+      ...(rasterSettings ?? defaultRasterSettings()),
       dpi: Math.max(1, Math.round(25.4 / canonicalLineInterval)),
       mode,
-      scan_angle: rasterSettings?.scan_angle ?? 0,
-      bidirectional: rasterSettings?.bidirectional ?? true,
-      overscan_mm: rasterSettings?.overscan_mm ?? 0,
-      passes: rasterSettings?.passes ?? 1,
       line_interval_mm: canonicalLineInterval,
-      // These are configured elsewhere. Opening Adjust Image must not silently
-      // clear layer options that this dialog does not expose.
-      crosshatch: rasterSettings?.crosshatch ?? false,
-      flood_fill: rasterSettings?.flood_fill ?? false,
-      angle_passes: rasterSettings?.angle_passes ?? 1,
-      angle_increment_deg: rasterSettings?.angle_increment_deg ?? 90,
-      pass_through: rasterSettings?.pass_through ?? false,
       halftone_cells_per_inch: halftoneCpi,
       halftone_angle_deg: halftoneAngle,
       newsprint_angle_deg: newsprintAngle,
       newsprint_frequency: newsprintFreq,
       invert: negative,
-      dot_width_correction_mm: rasterSettings?.dot_width_correction_mm ?? 0,
-      ramp_length_mm: rasterSettings?.ramp_length_mm ?? 0,
-      ...(rasterSettings?.depth_layers !== undefined && { depth_layers: rasterSettings.depth_layers }),
-      ...(rasterSettings?.depth_start_layer !== undefined && {
-        depth_start_layer: rasterSettings.depth_start_layer,
-      }),
-      ...(rasterSettings?.depth_cleanup != null && { depth_cleanup: rasterSettings.depth_cleanup }),
     };
 
     setApplying(true);

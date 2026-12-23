@@ -590,6 +590,8 @@ describe('Adjust image parity', () => {
       dpi: 847,
       depth_layers: 300,
       depth_start_layer: 5,
+      depth_focus_step_mm: 0.02,
+      round_angle_step_deg: 15,
       depth_cleanup: { every_n_passes: 2, whole_image: false, speed_mm_min: 180000, power_percent: 25, line_interval_mm: 0.03 },
     });
     const onClose = vi.fn();
@@ -620,6 +622,8 @@ describe('Adjust image parity', () => {
       line_interval_mm: 0.03,
       depth_layers: 300,
       depth_start_layer: 5,
+      depth_focus_step_mm: 0.02,
+      round_angle_step_deg: 15,
       depth_cleanup: { every_n_passes: 2, whole_image: false, speed_mm_min: 180000, power_percent: 25, line_interval_mm: 0.03 },
     });
   });

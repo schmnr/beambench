@@ -9,6 +9,7 @@ pub enum MaterialApplyWarningCode {
     MultiEntryLayerTargetedPrimary,
     MultiEntryPresetTargetedPrimary,
     InvertedImageSkippedPassThrough,
+    ImageSettingsPreserved,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,43 +28,74 @@ pub struct MaterialApplyResponse {
     pub warnings: Vec<MaterialApplyWarning>,
 }
 
-/// Carry existing image edits through a material change. Recipes may insert
-/// vector steps, so pair image sub-layers in order, independent of their IDs.
-/// Keep the preset's own Negative setting when there is no inversion to protect.
-pub(crate) fn preserve_image_inversion(
+/// A recipe can insert vector steps or generate fresh entry IDs. Match the
+/// existing Image steps in order. Empty layers and new steps can still take
+/// the recipe's image settings, subject to any existing inversion.
+pub(crate) fn preserve_image_settings(
     previous: &[CutEntry],
     updated: &mut [CutEntry],
+    has_image: bool,
     object_inverted: bool,
     warnings: &mut Vec<MaterialApplyWarning>,
 ) {
     let mut images = previous
         .iter()
         .filter(|entry| entry.operation == OperationType::Image);
+    let defaults = beambench_core::RasterSettings::default();
     let mut skipped_pass_through = false;
+    let mut kept_processing = false;
     for entry in updated
         .iter_mut()
         .filter(|entry| entry.operation == OperationType::Image)
     {
-        let old = images
-            .next()
-            .and_then(|entry| entry.raster_settings.as_ref());
-        let negative = old.is_some_and(|rs| rs.invert);
-        if !negative && !object_inverted {
+        let prior = images.next();
+        let old = prior
+            .and_then(|entry| entry.raster_settings.as_ref())
+            .unwrap_or(&defaults);
+        let keep_processing = has_image && prior.is_some();
+        if !keep_processing && !old.invert && !object_inverted {
             continue;
         }
-        // Invert on the object and Negative Image on the layer cancel each other.
+
         let settings = entry.raster_settings.get_or_insert_default();
-        settings.invert = negative;
-        // Pass-through bypasses both controls. Don't turn it on over an active edit.
-        if settings.pass_through && !old.is_some_and(|rs| rs.pass_through) {
+        // Adding a second negative cancels an object's own Invert adjustment.
+        settings.invert = old.invert;
+        if settings.pass_through && !old.pass_through && (old.invert || object_inverted) {
             settings.pass_through = false;
             skipped_pass_through = true;
+        }
+        if !keep_processing {
+            continue;
+        }
+
+        kept_processing |= settings.mode != old.mode || settings.pass_through != old.pass_through;
+        settings.mode = old.mode;
+        settings.halftone_cells_per_inch = old.halftone_cells_per_inch;
+        settings.halftone_angle_deg = old.halftone_angle_deg;
+        settings.newsprint_angle_deg = old.newsprint_angle_deg;
+        settings.newsprint_frequency = old.newsprint_frequency;
+        settings.depth_layers = old.depth_layers;
+        settings.depth_start_layer = old.depth_start_layer;
+        settings.depth_cleanup.clone_from(&old.depth_cleanup);
+        settings.depth_focus_step_mm = old.depth_focus_step_mm;
+        settings.pass_through = old.pass_through;
+        // In pass-through, spacing sets the physical size of the original
+        // pixels. Otherwise it is a material setting like scan angle or speed.
+        if old.pass_through {
+            kept_processing |= settings.effective_dpi() != old.effective_dpi();
+            settings.dpi = old.dpi;
+            settings.line_interval_mm = old.line_interval_mm;
         }
     }
     if skipped_pass_through {
         warnings.push(MaterialApplyWarning {
             code: MaterialApplyWarningCode::InvertedImageSkippedPassThrough,
             message: "Pass-through was left off to keep the image inverted.".into(),
+        });
+    } else if kept_processing {
+        warnings.push(MaterialApplyWarning {
+            code: MaterialApplyWarningCode::ImageSettingsPreserved,
+            message: "Kept the image mode and pass-through settings already on this layer.".into(),
         });
     }
 }
@@ -239,12 +271,39 @@ mod tests {
         let previous = [negative.clone(), image.clone()];
         let mut recipe = [line.clone(), image, passthrough.clone(), negative.clone()];
         let mut warnings = Vec::new();
-        preserve_image_inversion(&previous, &mut recipe, false, &mut warnings);
+        preserve_image_settings(&previous, &mut recipe, false, false, &mut warnings);
         assert!(warnings.is_empty());
         assert_eq!(recipe[0], line);
         assert!(recipe[1].raster_settings.as_ref().unwrap().invert);
         assert_eq!(recipe[2], passthrough);
         assert_eq!(recipe[3], negative);
+    }
+
+    #[test]
+    fn image_settings_follow_existing_steps_without_rewriting_added_steps() {
+        use beambench_common::RasterMode;
+
+        let image = |mode| {
+            let mut entry = CutEntry::new(OperationType::Image);
+            entry.raster_settings.as_mut().unwrap().mode = mode;
+            entry
+        };
+        let previous = [image(RasterMode::Grayscale), image(RasterMode::Jarvis)];
+        let line = CutEntry::new(OperationType::Line);
+        let extra = image(RasterMode::Stucki);
+        let mut recipe = [
+            line.clone(),
+            image(RasterMode::Threshold),
+            image(RasterMode::Newsprint),
+            extra.clone(),
+        ];
+        let mut warnings = Vec::new();
+        preserve_image_settings(&previous, &mut recipe, true, false, &mut warnings);
+        assert_eq!(recipe[0], line);
+        assert_eq!(recipe[1].raster_settings, previous[0].raster_settings);
+        assert_eq!(recipe[2].raster_settings, previous[1].raster_settings);
+        assert_eq!(recipe[3], extra);
+        assert_eq!(warnings.len(), 1);
     }
 
     #[test]

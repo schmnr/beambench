@@ -5,7 +5,8 @@ export interface MaterialApplyWarning {
   code:
     | 'multi_entry_layer_targeted_primary'
     | 'multi_entry_preset_targeted_primary'
-    | 'inverted_image_skipped_pass_through';
+    | 'inverted_image_skipped_pass_through'
+    | 'image_settings_preserved';
   message: string;
 }
 

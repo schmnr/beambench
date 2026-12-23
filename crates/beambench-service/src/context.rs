@@ -1283,9 +1283,10 @@ impl ServiceContext {
                 .map(|entry| entry.into_entry())
                 .collect();
         }
-        crate::material_apply::preserve_image_inversion(
+        crate::material_apply::preserve_image_settings(
             &layer.entries,
             &mut updated.entries,
+            has_image,
             object_inverted,
             &mut warnings,
         );
@@ -2564,13 +2565,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn apply_material_does_not_cancel_or_bypass_object_invert() {
+    fn photo_project(inverted: bool) -> (Project, LayerId) {
         use beambench_common::{Bounds, Point2D, RasterAdjustments};
-        use beambench_core::{CutEntryTemplate, ObjectData, OperationType, ProjectObject};
+        use beambench_core::{ObjectData, OperationType, ProjectObject};
 
-        let ctx = ServiceContext::with_settings(AppSettings::default());
-        let mut project = Project::new("Inverted photo");
+        let mut project = Project::new("Photo");
         let layer_id = project.ensure_default_layer();
         project.layers[0].entries = vec![CutEntry::new(OperationType::Image)];
         let photo = ProjectObject::new(
@@ -2582,13 +2581,110 @@ mod tests {
                 original_width_px: 100,
                 original_height_px: 100,
                 adjustments: Some(RasterAdjustments {
-                    invert: true,
+                    invert: inverted,
+                    brightness: 0.25,
+                    gamma: 1.2,
+                    sharpen: 0.5,
                     ..Default::default()
                 }),
                 masks: Vec::new(),
             },
         );
-        project.objects.push(photo.clone());
+        project.objects.push(photo);
+        (project, layer_id)
+    }
+
+    #[test]
+    fn apply_material_preserves_image_processing_but_updates_machine_settings() {
+        use beambench_common::RasterMode;
+        use beambench_core::{CutEntryTemplate, DepthCleanup, OperationType, RasterSettings};
+
+        for (mode, pass_through) in [
+            (RasterMode::Halftone, false),
+            (RasterMode::Newsprint, false),
+            (RasterMode::DepthMap, false),
+            (RasterMode::Threshold, true),
+        ] {
+            let ctx = ServiceContext::with_settings(AppSettings::default());
+            let (mut project, layer_id) = photo_project(false);
+            let photo = project.objects[0].clone();
+            let original = RasterSettings {
+                mode,
+                pass_through,
+                dpi: 508,
+                line_interval_mm: 0.05,
+                halftone_cells_per_inch: 23,
+                halftone_angle_deg: 15.0,
+                newsprint_angle_deg: 60.0,
+                newsprint_frequency: 12.0,
+                depth_layers: 64,
+                depth_start_layer: 5,
+                depth_focus_step_mm: 0.02,
+                depth_cleanup: Some(DepthCleanup::default()),
+                ..Default::default()
+            };
+            project.layers[0].primary_entry_mut().raster_settings = Some(original.clone());
+            for recipe in [true, false] {
+                let mut source = CutEntry::new(OperationType::Image);
+                source.power_percent = 37.0;
+                let rs = source.raster_settings.as_mut().unwrap();
+                rs.invert = true;
+                // Exercise both switching pass-through and changing only its DPI.
+                rs.pass_through = !pass_through || recipe;
+                rs.scan_angle = 45.0;
+                rs.passes = 3;
+                let preset = MaterialPreset {
+                    operation: OperationType::Image,
+                    power_percent: source.power_percent,
+                    raster_mode: Some(rs.mode),
+                    invert: Some(true),
+                    pass_through: Some(rs.pass_through),
+                    line_interval_mm: Some(0.1),
+                    scan_angle: Some(45.0),
+                    passes: 3,
+                    halftone_cells_per_inch: Some(10),
+                    newsprint_frequency: Some(10.0),
+                    entries: if recipe {
+                        vec![CutEntryTemplate::from_entry(&source)]
+                    } else {
+                        vec![]
+                    },
+                    ..Default::default()
+                };
+                let id = preset.id;
+                ctx.save_material(preset).unwrap();
+                let result = ctx.apply_material(id, layer_id, &mut project).unwrap();
+                assert_eq!(result.warnings.len(), 1);
+                assert_eq!(
+                    result.warnings[0].code,
+                    MaterialApplyWarningCode::ImageSettingsPreserved
+                );
+                let entry = project.layers[0].primary_entry();
+                let expected = RasterSettings {
+                    dpi: if pass_through { 508 } else { 254 },
+                    line_interval_mm: if pass_through { 0.05 } else { 0.1 },
+                    scan_angle: 45.0,
+                    passes: 3,
+                    ..original.clone()
+                };
+                assert_eq!(
+                    entry.raster_settings.as_ref(),
+                    Some(&expected),
+                    "recipe={recipe}"
+                );
+                assert_eq!(entry.power_percent, 37.0);
+                assert_eq!(project.objects[0], photo);
+            }
+        }
+    }
+
+    #[test]
+    fn apply_material_does_not_cancel_or_bypass_object_invert() {
+        use beambench_core::{CutEntryTemplate, OperationType};
+
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let (mut project, layer_id) = photo_project(true);
+        let photo = project.objects[0].clone();
 
         let line = MaterialPreset {
             entries: vec![CutEntryTemplate::from_entry(&CutEntry::new(

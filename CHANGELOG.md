@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Material presets now keep existing images’ processing mode, halftone,
+  newsprint, negative and 3D Sliced settings. Pass-through images keep their
+  size and resolution. Adjust Image also keeps the depth focus step and
+  per-round angle when you click OK.
+
 - Applying a material preset now keeps inverted images inverted on the canvas
   and in the engraving. Beam Bench warns if it skips pass-through and leaves
   image layers unchanged when a recipe has no Image operation.
