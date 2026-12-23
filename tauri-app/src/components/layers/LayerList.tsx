@@ -16,7 +16,10 @@ import { ColorDot } from '../shared/ColorDot';
 import { EmptyState } from '../shared/EmptyState';
 import { Tooltip } from '../shared/Tooltip';
 import { PALETTE_COLORS, paletteColorLabelKey } from '../../constants/palette';
-import { normColor } from '../../stores/layerFamilyResolver';
+import { normColor, resolveDestinationLayer, reusableImageLayer } from '../../stores/layerFamilyResolver';
+import { objectContentKind } from '../../commands/selectionContext';
+import { selectionArtwork } from '../../utils/arrangementSelection';
+import type { Layer, Project } from '../../types/project';
 import { useNotificationStore } from '../../stores/notificationStore';
 import {
   INSPECTOR_CARD_CLASS,
@@ -31,17 +34,62 @@ import { usePanelHost } from '../../panels';
 /** The layer colour is drawn as a swatch (ColorDot), never as a button fill. */
 const SWATCH_SHAPE = 'swatch' as const;
 
+function layerColorChoices(project: Project, active: Layer, objectIds: string[]) {
+  const { layers } = project;
+  if (objectIds.length === 0) {
+    // With no selection this is a whole-layer recolor, so avoid collisions.
+    const used = new Set(layers.map((layer) => normColor(layer.color_tag)));
+    return PALETTE_COLORS.flatMap((color) => {
+      const hex = normColor(color.hex);
+      const current = hex === normColor(active.color_tag);
+      if (!current && used.has(hex)) return [];
+      return [{ color, current, existing: null, destination: null, mixed: false }];
+    });
+  }
+
+  const selected = new Set(objectIds);
+  const artwork = selectionArtwork(project, project.objects.filter((object) => selected.has(object.id)));
+  const kinds = new Set(artwork.map((object) => objectContentKind(object.data, project.objects)));
+  const layerIds = new Set(artwork.map((object) => object.layer_id));
+  // Imported documents may use colors outside the standard palette.
+  const colors = new Map(PALETTE_COLORS.map((color) => [normColor(color.hex), color]));
+  for (const layer of layers) {
+    const hex = normColor(layer.color_tag);
+    if (hex && !colors.has(hex)) {
+      colors.set(hex, { hex, name: '', is_tool_layer: layer.is_tool_layer });
+    }
+  }
+  return [...colors.values()].map((color) => {
+    const mixed = kinds.size > 1 && !color.is_tool_layer;
+    const resolved = mixed ? null : resolveDestinationLayer({
+      project,
+      requestedLayerId: active.id,
+      pendingColor: color.hex,
+      contentKind: kinds.has('raster') ? 'raster' : 'non_raster',
+    });
+    const existing = resolved?.kind === 'resolved'
+      ? layers.find((layer) => layer.id === resolved.layerId)
+      : resolved && reusableImageLayer(project, resolved);
+    const current = !!existing && layerIds.size === 1 && layerIds.has(existing.id);
+    const destination = resolved?.kind === 'resolved' ? resolved.layerId : resolved;
+    return { color, current, existing, destination, mixed };
+  });
+}
+
 export function LayerList() {
   const { t } = useTranslation();
   const { orientation } = usePanelHost();
   const wide = orientation === 'wide';
-  const layers = useProjectStore((s) => s.project?.layers ?? []);
+  const project = useProjectStore((s) => s.project);
+  const layers = project?.layers ?? [];
+  const objects = project?.objects ?? [];
+  const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
+  const reassignLayer = useProjectStore((s) => s.reassignLayer);
   const selectedLayerId = useProjectStore((s) => s.selectedLayerId);
   const updateLayer = useProjectStore((s) => s.updateLayer);
   const updateCutEntry = useProjectStore((s) => s.updateCutEntry);
   const reorderLayer = useProjectStore((s) => s.reorderLayer);
   const removeLayer = useProjectStore((s) => s.removeLayer);
-  const objects = useProjectStore((s) => s.project?.objects ?? []);
   const selectObjects = useProjectStore((s) => s.selectObjects);
   const lockObjects = useProjectStore((s) => s.lockObjects);
   const unlockObjects = useProjectStore((s) => s.unlockObjects);
@@ -49,7 +97,7 @@ export function LayerList() {
   const pasteLayerSettings = useProjectStore((s) => s.pasteLayerSettings);
   const layerSettingsClipboard = useUiStore((s) => s.layerSettingsClipboard);
   const loadProject = useProjectStore((s) => s.loadProject);
-  const [colorPicker, setColorPicker] = useState<{ x: number; y: number } | null>(null);
+  const [colorPicker, setColorPicker] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const [layerNameDraft, setLayerNameDraft] = useState('');
   const [fillOpacityPercentDraft, setFillOpacityPercentDraft] = useState(100);
   const [activeCutEntryId, setActiveCutEntryId] = useState<string | null>(null);
@@ -79,6 +127,8 @@ export function LayerList() {
   }, [activeLayer?.id, activeLayerFillOpacityPercent]);
 
   const colorPickerOpen = colorPicker !== null;
+  const moving = selectedObjectIds.length > 0;
+  const colorLabel = t(moving ? 'menus.arrange.move_selected_objects' : 'panels.layers.quick_edit.color');
   // Opening the colour picker moves focus to the current colour (or the first one).
   useEffect(() => {
     if (!colorPickerOpen) return;
@@ -284,19 +334,24 @@ export function LayerList() {
                 data-testid="layer-quick-name-input"
               />
             </div>
-              <Tooltip label={t('panels.layers.quick_edit.color')}>
+              <Tooltip label={colorLabel}>
                 <button data-testid="quick-edit-color"
                   ref={colorSwatchRef}
                   type="button"
                   className="flex shrink-0 rounded-bb-control p-0 hover:ring-1 hover:ring-bb-accent"
                   onClick={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
+                    const below = window.innerHeight - rect.bottom - 12;
+                    const above = rect.top - 12;
+                    const openDown = below >= 264 || below >= above;
+                    const maxHeight = Math.min(264, openDown ? below : above);
                     setColorPicker((cur) => (cur ? null : {
-                      x: Math.max(8, Math.min(rect.right - 224, window.innerWidth - 232)),
-                      y: rect.bottom + 240 <= window.innerHeight ? rect.bottom + 4 : Math.max(8, rect.top - 240),
+                      left: Math.max(8, Math.min(rect.right - 232, window.innerWidth - 240)),
+                      ...(openDown ? { top: rect.bottom + 4 } : { bottom: window.innerHeight - rect.top + 4 }),
+                      maxHeight,
                     }));
                   }}
-                  aria-label={t('panels.layers.quick_edit.color')}
+                  aria-label={colorLabel}
                   aria-haspopup="dialog"
                   aria-expanded={colorPickerOpen}
                 >
@@ -411,35 +466,33 @@ export function LayerList() {
       )}
 
       {/* Layer color picker: fixed position so nothing clips it */}
-      {colorPicker && activeLayer && (
+      {colorPicker && activeLayer && project && (
         <>
           <div className="fixed inset-0 z-40" data-testid="layer-color-picker-backdrop" onClick={closeColorPicker} />
           <div
             role="dialog"
-            aria-label={t('panels.layers.quick_edit.color')}
-            className="fixed z-50 w-56 rounded-bb-panel bg-bb-surface-elevated p-3 shadow-bb-popover"
-            style={{ left: colorPicker.x, top: colorPicker.y }}
+            aria-label={colorLabel}
+            className="fixed z-50 w-[232px] overflow-y-auto rounded-bb-panel bg-bb-surface-elevated p-3 shadow-bb-popover"
+            style={colorPicker}
             data-testid="layer-color-picker"
             onKeyDownCapture={handleColorPickerKeyDownCapture}
             onKeyDown={handleColorPickerKeyDown}
             onBlur={handleColorPickerBlur}
           >
+            {moving && <div className="mb-2 text-label font-medium text-bb-text">{colorLabel}</div>}
             <div ref={colorGridRef} className="grid grid-cols-6 gap-2">
-              {PALETTE_COLORS.filter((c) => {
-                if (normColor(c.hex) === normColor(activeLayer.color_tag)) return true;
-                return !layers.some(
-                  (l) => l.id !== activeLayer.id && normColor(l.color_tag) === normColor(c.hex),
-                );
-              }).map((c) => {
-                const current = normColor(c.hex) === normColor(activeLayer.color_tag);
-                const name = t(paletteColorLabelKey(c), { defaultValue: c.hex });
+              {layerColorChoices(project, activeLayer, selectedObjectIds).map(({ color: c, current, existing, destination, mixed }) => {
+                const name = c.name ? t(paletteColorLabelKey(c), { defaultValue: c.hex }) : c.hex;
+                const detail = mixed ? t('errors.move_images_separately')
+                  : existing ? displayLayerName(existing) : moving ? t('panels.layers.add_layer') : '';
                 return (
-                  <Tooltip key={c.hex} label={name}>
+                  <Tooltip key={c.hex} label={detail ? `${name} · ${detail}` : name}>
                     <button type="button"
                       aria-label={name}
+                      aria-description={detail || undefined}
+                      aria-disabled={mixed || undefined}
                       aria-pressed={current}
-                      // Tool colours are dashed: picking one turns the layer into a tool layer.
-                      className={`flex h-7 w-7 items-center justify-center rounded-bb-control p-0 hover:ring-2 hover:ring-bb-accent ${
+                      className={`relative flex h-7 w-7 items-center justify-center rounded-bb-control p-0 hover:ring-2 hover:ring-bb-accent aria-disabled:opacity-40 ${
                         current
                           ? 'ring-2 ring-bb-accent'
                           : c.is_tool_layer
@@ -447,11 +500,20 @@ export function LayerList() {
                             : ''
                       }`}
                       onClick={() => {
+                        if (mixed) return;
                         closeColorPicker();
-                        void updateLayer(activeLayer.id, { color_tag: c.hex });
+                        if (current) return;
+                        if (destination) {
+                          void reassignLayer(selectedObjectIds, destination);
+                        } else if (!moving) {
+                          void updateLayer(activeLayer.id, { color_tag: c.hex });
+                        }
                       }}
                     >
                       <ColorDot color={c.hex} size={c.is_tool_layer && !current ? 24 : 28} shape={SWATCH_SHAPE} />
+                      {existing && (
+                        <span aria-hidden className="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-bb-text ring-1 ring-bb-bg" />
+                      )}
                     </button>
                   </Tooltip>
                 );

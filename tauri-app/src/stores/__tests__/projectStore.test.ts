@@ -2071,6 +2071,26 @@ describe('projectStore — new actions', () => {
     );
   });
 
+  it('imports an image into a new Line layer without requesting an extra layer', async () => {
+    const fresh = makeLayer({ id: 'fresh', operation: 'line', color_tag: '#00ff00' });
+    const project = makeProject({ layers: [fresh], objects: [] });
+    const photo = makeProjectObject({
+      layer_id: fresh.id,
+      data: { type: 'raster_image', asset_key: 'photo', original_width_px: 10, original_height_px: 10 },
+    });
+    useProjectStore.setState({ project, selectedLayerId: fresh.id, selectedObjectIds: [], pendingPaletteColor: null });
+    mockedImport.importFilePaths.mockResolvedValue([photo]);
+    mockedProject.getProject.mockResolvedValue({
+      ...project, layers: [makeLayer({ id: fresh.id, operation: 'image', color_tag: fresh.color_tag })], objects: [photo],
+    });
+    await useProjectStore.getState().importFilePaths(['/tmp/photo.png'], fresh.id);
+    expect(mockedImport.importFilePaths).toHaveBeenCalledWith(['/tmp/photo.png'], fresh.id);
+    const state = useProjectStore.getState();
+    expect(state.selectedLayerId).toBe(fresh.id);
+    expect(state.project?.layers).toHaveLength(1);
+    expect(state.project?.layers[0].entries[0].operation).toBe('image');
+  });
+
   it('importFilePaths ignores G-code paths now that only artwork import is wired', async () => {
     const project = makeProject();
     project.layers = [

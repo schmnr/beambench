@@ -1246,14 +1246,96 @@ pub fn reassign_layer(
     object_ids: Vec<String>,
     target_layer_id: String,
 ) -> Result<(), String> {
+    let id = parse_id(&target_layer_id)?;
+    reassign_objects(svc, object_ids, |_| Ok(id)).map(|_| ())
+}
+
+/// Creating the destination and moving its artwork are one undoable edit.
+pub fn reassign_layer_to_color(
+    svc: &Arc<ServiceContext>,
+    object_ids: Vec<String>,
+    color_tag: String,
+    name: String,
+    operation: OperationType,
+) -> Result<String, String> {
+    let galvo = project_ops::galvo_connected(svc);
+    reassign_objects(svc, object_ids, |project| {
+        let color = crate::validation::normalize_color_tag(&color_tag);
+        if color.len() != 7
+            || !color.starts_with('#')
+            || !color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("Invalid layer color".into());
+        }
+        let tool = beambench_common::is_tool_color(&color);
+        if tool != (operation == OperationType::Tool)
+            || !matches!(
+                operation,
+                OperationType::Line | OperationType::Image | OperationType::Tool
+            )
+        {
+            return Err("Invalid operation for layer color".into());
+        }
+        let kind = if operation == OperationType::Image {
+            crate::RoutingTarget::NeedsImage
+        } else {
+            crate::RoutingTarget::NeedsNonImage
+        };
+        // Another move may have created this sibling since the picker opened.
+        let mut family = project
+            .layers
+            .iter()
+            .filter(|layer| crate::validation::normalize_color_tag(&layer.color_tag.0) == color);
+        if let Some(layer) = family
+            .clone()
+            .find(|layer| layer.is_tool_layer == tool && kind.layer_matches(layer))
+        {
+            return Ok(layer.id);
+        }
+        let sibling_id = family.next().map(|layer| layer.id);
+        if operation == OperationType::Image
+            && let Some(id) = sibling_id
+            && crate::validation::convert_empty_line_to_image(project, id)
+        {
+            return Ok(id);
+        }
+        let mut layer =
+            project_ops::default_new_layer(project.layers.len(), name, operation, galvo);
+        if !galvo
+            && !tool
+            && let Some(sibling) = sibling_id.and_then(|id| project.find_layer(id))
+        {
+            let source = sibling.primary_entry();
+            let entry = layer.primary_entry_mut();
+            entry.speed_mm_min = source.speed_mm_min;
+            entry.power_percent = source.power_percent;
+            entry.power_min_percent = source.power_min_percent;
+        }
+        layer.color_tag = ColorTag(color);
+        Ok(project.add_layer(layer).id)
+    })
+}
+
+fn reassign_objects(
+    svc: &Arc<ServiceContext>,
+    object_ids: Vec<String>,
+    destination: impl FnOnce(&mut Project) -> Result<LayerRef, String>,
+) -> Result<String, String> {
     svc.atomic_edit(|| {
         let parsed_ids: Vec<ObjectId> = object_ids
             .iter()
             .map(|s| parse_id(s))
             .collect::<Result<Vec<_>, _>>()?;
-        let tlid = parse_id(&target_layer_id)?;
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
         let project = guard.as_mut().ok_or("No project open")?;
+        if parsed_ids.is_empty() {
+            return Err("No objects selected".into());
+        }
+        for &oid in &parsed_ids {
+            project.find_object(oid).ok_or("Object not found")?;
+        }
+        svc.push_project_undo_snapshot(project)?;
+        let tlid = destination(project)?;
 
         // Validate each object against the target layer's content-type
         // invariant before committing. This ensures reassignment goes
@@ -1265,9 +1347,6 @@ pub fn reassign_layer(
             .iter()
             .find(|l| l.id == tlid)
             .ok_or("Target layer not found")?;
-        for &oid in &parsed_ids {
-            project.find_object(oid).ok_or("Object not found")?;
-        }
         // A group's artwork moves with it, so every member has to be allowed
         // on the target layer. A group record is only a frame: it follows
         // where it may (an image layer holds a group's images, not its frame).
@@ -1287,11 +1366,11 @@ pub fn reassign_layer(
             }
         }
 
-        svc.push_project_undo_snapshot(project)?;
         crate::ops::image_layers::prepare_move(project, &target_ids, tlid)?;
         beambench_core::operations::reassign_layer(project, &target_ids, tlid);
         drop(guard);
-        planning::invalidate_plan_cache(svc).map_err(String::from)
+        planning::invalidate_plan_cache(svc).map_err(String::from)?;
+        Ok(tlid.to_string())
     })
 }
 
@@ -1738,6 +1817,7 @@ reset_parts_done { } => reset_parts_done (svc);
 set_cylinder_correction { value : Option < beambench_core :: galvo :: CylinderCorrection > } => set_cylinder_correction (svc , value);
 set_transform_locks { locks : TransformLocks } => set_transform_locks (svc , locks);
 set_objects_visible { object_ids : Vec < String > , visible : bool } => set_objects_visible (svc , object_ids , visible);
+reassign_layer_to_color { object_ids : Vec < String > , color_tag : String , name : String , operation : OperationType } => reassign_layer_to_color (svc , object_ids , color_tag , name , operation);
 reassign_layer { object_ids : Vec < String > , target_layer_id : String } => reassign_layer (svc , object_ids , target_layer_id);
 move_objects_in_outliner { object_ids : Vec < String > , target_layer_id : String , before_object_id : Option < String > } => move_objects_in_outliner (svc , object_ids , target_layer_id , before_object_id);
 select_open_shapes { } => select_open_shapes (svc);
@@ -1878,6 +1958,65 @@ mod tests {
                 },
             ))
             .clone()
+    }
+
+    #[test]
+    fn moving_to_a_new_color_only_moves_the_selection_and_undo_removes_the_layer() {
+        let svc = std::sync::Arc::new(ServiceContext::new());
+        let mut project = Project::new("Layers");
+        let source = project.ensure_default_layer();
+        let selected = add_vector_path(&mut project, source, "A", "M0 0 L1 1");
+        let other = add_vector_path(&mut project, source, "B", "M1 0 L2 1");
+        *svc.project.lock().unwrap() = Some(project);
+
+        let move_to_red = |id: beambench_core::ObjectId| {
+            super::reassign_layer_to_color(
+                &svc,
+                vec![id.to_string()],
+                "#FF0000".into(),
+                "C01".into(),
+                OperationType::Line,
+            )
+            .unwrap()
+        };
+        let red = move_to_red(selected.id);
+        let moved = super::get_project(&svc).unwrap().unwrap();
+        assert_eq!(moved.layers.len(), 2);
+        assert_eq!(moved.layers[1].color_tag.0, "#ff0000");
+        assert_eq!(
+            moved.find_object(selected.id).unwrap().layer_id.to_string(),
+            red
+        );
+        assert_eq!(moved.find_object(other.id).unwrap().layer_id, source);
+        let restored = super::undo_project(&svc).unwrap();
+        assert_eq!(restored.layers.len(), 1);
+        assert_eq!(restored.find_object(selected.id).unwrap().layer_id, source);
+        assert!(!svc.undo_state().unwrap().can_undo);
+
+        super::redo_project(&svc).unwrap();
+        assert_eq!(move_to_red(other.id), red);
+        assert_eq!(super::get_project(&svc).unwrap().unwrap().layers.len(), 2);
+    }
+
+    #[test]
+    fn failed_color_move_leaves_no_layer_or_undo_step() {
+        let svc = std::sync::Arc::new(ServiceContext::new());
+        let mut project = Project::new("Layers");
+        let source = project.ensure_default_layer();
+        let selected = add_vector_path(&mut project, source, "A", "M0 0 L1 1");
+        *svc.project.lock().unwrap() = Some(project);
+        let result = super::reassign_layer_to_color(
+            &svc,
+            vec![selected.id.to_string()],
+            "#ff0000".into(),
+            "C01".into(),
+            OperationType::Image,
+        );
+        assert!(result.is_err());
+        let unchanged = super::get_project(&svc).unwrap().unwrap();
+        assert_eq!(unchanged.layers.len(), 1);
+        assert_eq!(unchanged.find_object(selected.id).unwrap().layer_id, source);
+        assert!(!svc.undo_state().unwrap().can_undo);
     }
 
     #[test]

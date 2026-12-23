@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
-import type { Layer, Project, ProjectObject } from '../../types/project';
+import type { Layer, ProjectObject } from '../../types/project';
 import { objectContentKind } from '../../commands/selectionContext';
 import { layerMatchesKind } from '../../stores/layerFamilyResolver';
 import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
@@ -8,31 +8,12 @@ import { Select } from '../shared/Select';
 import type { SelectOption } from '../shared/Select';
 import { ColorDot } from '../shared/ColorDot';
 import { displayLayerName, layerOperation } from '../layers/layerNaming';
-import { collectGroupDescendantIds } from '../../utils/arrangementSelection';
+import { selectionArtwork } from '../../utils/arrangementSelection';
 
 const MIXED_LAYER_VALUE = '__mixed_layer__';
 /** The layer colour mark (mockup: 9 px, 3 px radius); layer colours are data, drawn only as dots. */
 const LAYER_MARK_SIZE = 9;
 const LAYER_MARK_SHAPE = 'square' as const;
-
-/**
- * What the selection puts on a layer. A group is only a frame, so it stands
- * for the artwork inside it; an empty group stands for itself.
- */
-function selectionArtwork(project: Project, objects: ProjectObject[]): ProjectObject[] {
-  const artwork = new Map<string, ProjectObject>();
-  for (const object of objects) {
-    if (object.data.type !== 'group') {
-      artwork.set(object.id, object);
-      continue;
-    }
-    for (const memberId of collectGroupDescendantIds(project, object.id)) {
-      const member = project.objects.find((candidate) => candidate.id === memberId);
-      if (member && member.data.type !== 'group') artwork.set(member.id, member);
-    }
-  }
-  return artwork.size > 0 ? [...artwork.values()] : objects;
-}
 
 interface SelectionLayerControlProps {
   objects: ProjectObject[];

@@ -167,3 +167,22 @@ export function resolveArrangementAnchorId(
   const normalized = normalizeArrangementSelection(project, objectIds, isolationRootId);
   return normalized.length > 0 ? normalized[normalized.length - 1] : null;
 }
+
+/**
+ * What the selection puts on a layer. A group is only a frame, so it stands
+ * for the artwork inside it; an empty group stands for itself.
+ */
+export function selectionArtwork(project: Project, objects: ProjectObject[]): ProjectObject[] {
+  const artwork = new Map<string, ProjectObject>();
+  for (const object of objects) {
+    if (object.data.type !== 'group') {
+      artwork.set(object.id, object);
+      continue;
+    }
+    for (const memberId of collectGroupDescendantIds(project, object.id)) {
+      const member = project.objects.find((candidate) => candidate.id === memberId);
+      if (member && member.data.type !== 'group') artwork.set(member.id, member);
+    }
+  }
+  return artwork.size > 0 ? [...artwork.values()] : objects;
+}

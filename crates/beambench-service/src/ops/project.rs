@@ -3818,9 +3818,22 @@ pub fn paste_objects(
 
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
-        for object in &mut prepared {
-            let target = paste_routing_target(&object.data, project, &pending_data, 0);
-            object.layer_id = resolve_paste_layer(project, object.layer_id, target)?;
+        // These objects are staged, so the resolver cannot see any of them
+        // on the layer yet. Resolve images before assigning vectors to a
+        // Line layer that might become Image. Keep the original draw order.
+        let targets: Vec<_> = prepared
+            .iter()
+            .map(|object| paste_routing_target(&object.data, project, &pending_data, 0))
+            .collect();
+        for target in [
+            crate::RoutingTarget::NeedsImage,
+            crate::RoutingTarget::NeedsNonImage,
+        ] {
+            for (object, kind) in prepared.iter_mut().zip(&targets) {
+                if *kind == target {
+                    object.layer_id = resolve_paste_layer(project, object.layer_id, target)?;
+                }
+            }
         }
         if !image_layers.is_empty() {
             super::image_layers::prepare_paste(project, &mut prepared, image_layers, &id_map)?;

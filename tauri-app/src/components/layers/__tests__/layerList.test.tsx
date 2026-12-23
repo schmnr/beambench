@@ -1,5 +1,6 @@
+import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { defaultVectorSettings } from '../../../types/cutEntryDefaults';
 import { LayerList } from '../LayerList';
 import { LayerTabs } from '../LayerTabs';
@@ -668,6 +669,97 @@ describe('LayerList', () => {
     fireEvent.click(colorButtons[2]);
     expect(updateLayerSpy).toHaveBeenCalledWith('l1', { color_tag: expect.stringMatching(/^#/) });
     expect(screen.queryByTestId('layer-color-picker')).toBeNull();
+  });
+
+  it('shows used colors and moves only the selection, even with the destination tab active', () => {
+    const source = makeLayer();
+    const target = makeLayer({ id: 'blue', name: 'Outline', color_tag: '#0000ffff' });
+    const objects = [makeProjectObject(), makeProjectObject({ id: 'other' })];
+    const reassignLayer = vi.fn();
+    const updateLayer = vi.fn();
+    useProjectStore.setState({
+      project: makeProject({ layers: [source, target], objects }),
+      selectedLayerId: target.id, selectedObjectIds: [objects[0].id], reassignLayer, updateLayer,
+    });
+    render(<LayerList />);
+    fireEvent.click(screen.getByTestId('quick-edit-color'));
+    const picker = within(screen.getByRole('dialog', { name: 'Move Selected Objects' }));
+    expect(picker.getByRole('button', { name: 'Red' })).toHaveAttribute('aria-pressed', 'true');
+    const blue = picker.getByRole('button', { name: 'Blue' });
+    expect(blue).toHaveAccessibleDescription('Outline');
+    fireEvent.click(blue);
+    expect(reassignLayer).toHaveBeenCalledWith([objects[0].id], target.id);
+    expect(updateLayer).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('moves just the selected object to a new color and follows it after the edit', async () => {
+    const source = makeLayer();
+    const target = makeLayer({ id: 'green', color_tag: '#00ff00' });
+    const selected = makeProjectObject();
+    const other = makeProjectObject({ id: 'other' });
+    const updateLayer = vi.fn();
+    useProjectStore.setState({
+      project: makeProject({ layers: [source], objects: [selected, other] }),
+      selectedLayerId: source.id, selectedObjectIds: [selected.id], updateLayer,
+    });
+    const move = vi.spyOn(projectService, 'reassignLayerToColor').mockResolvedValue(target.id);
+    vi.spyOn(projectService, 'getProject').mockResolvedValue(makeProject({
+      layers: [source, target], objects: [{ ...selected, layer_id: target.id }, other],
+    }));
+    vi.spyOn(projectService, 'getUndoState').mockResolvedValue({ can_undo: true, can_redo: false });
+    render(<LayerList />);
+    fireEvent.click(screen.getByTestId('quick-edit-color'));
+    const green = screen.getByRole('button', { name: 'Green' });
+    expect(green).toHaveAccessibleDescription('Add layer');
+    fireEvent.click(green);
+    await waitFor(() => expect(useProjectStore.getState().selectedLayerId).toBe(target.id));
+    expect(move).toHaveBeenCalledWith([selected.id], '#00ff00', 'C02', 'line');
+    expect(useProjectStore.getState().selectedObjectIds).toEqual([selected.id]);
+    expect(updateLayer).not.toHaveBeenCalled();
+  });
+
+  it('routes grouped images to the image sibling and recognizes an unused Line layer as reusable', () => {
+    const source = makeLayer({ operation: 'image' });
+    const blue = makeLayer({ id: 'blue', color_tag: '#0000FF' });
+    const photo = makeLayer({ id: 'photo', operation: 'image', color_tag: blue.color_tag });
+    const empty = makeLayer({ id: 'green', name: 'Spare', color_tag: '#00FF00' });
+    const image = makeProjectObject({
+      data: { type: 'raster_image', asset_key: 'a', original_width_px: 10, original_height_px: 10 },
+    });
+    const group = makeProjectObject({ id: 'group', layer_id: blue.id, data: { type: 'group', children: [image.id] } });
+    const reassignLayer = vi.fn();
+    useProjectStore.setState({
+      project: makeProject({ layers: [source, blue, photo, empty], objects: [image, group] }),
+      selectedLayerId: source.id, selectedObjectIds: [group.id], reassignLayer,
+    });
+    render(<LayerList />);
+    fireEvent.click(screen.getByTestId('quick-edit-color'));
+    expect(screen.getByRole('button', { name: 'Green' })).toHaveAccessibleDescription('Spare');
+    fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
+    expect(reassignLayer).toHaveBeenCalledWith([group.id], photo.id);
+  });
+
+  it('keeps used colors out of whole-layer edits and skips a selection already at its destination', () => {
+    const source = makeLayer();
+    const target = makeLayer({ id: 'blue', color_tag: '#0000FF' });
+    const object = makeProjectObject();
+    const reassignLayer = vi.fn();
+    const updateLayer = vi.fn();
+    useProjectStore.setState({
+      project: makeProject({ layers: [source, target], objects: [object] }),
+      selectedLayerId: source.id, selectedObjectIds: [], reassignLayer, updateLayer,
+    });
+    render(<LayerList />);
+    const swatch = screen.getByTestId('quick-edit-color');
+    fireEvent.click(swatch);
+    expect(screen.queryByRole('button', { name: 'Blue' })).toBeNull();
+    fireEvent.click(screen.getByTestId('layer-color-picker-backdrop'));
+    act(() => useProjectStore.setState({ selectedObjectIds: [object.id] }));
+    fireEvent.click(swatch);
+    fireEvent.click(screen.getByRole('button', { name: 'Red' }));
+    expect(reassignLayer).not.toHaveBeenCalled();
+    expect(updateLayer).not.toHaveBeenCalled();
   });
 
   it('the colour picker closes when focus moves outside it, and stays open while it moves between swatches', () => {

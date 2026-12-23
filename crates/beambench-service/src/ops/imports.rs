@@ -3778,7 +3778,12 @@ mod tests {
     fn multi_file_import_accepts_tif_images() {
         let ctx = ServiceContext::new();
         let mut project = beambench_core::Project::new("Import TIFF");
-        let layer_id = project.ensure_default_layer();
+        project.ensure_default_layer();
+        let mut layer = Layer::new("Photo", OperationType::Line);
+        layer.color_tag = ColorTag("#FF0000".into());
+        layer.primary_entry_mut().speed_mm_min = 1234.0;
+        let layer = project.add_layer(layer).clone();
+        let layer_id = layer.id;
         *ctx.project.lock().unwrap() = Some(project);
 
         let dir = tempdir().unwrap();
@@ -3796,6 +3801,21 @@ mod tests {
         )
         .unwrap();
 
+        let after = ctx.project.lock().unwrap().clone().unwrap();
+        assert_eq!(after.layers.len(), 2);
+        assert_eq!(objects[0].layer_id, layer_id);
+        let converted = after.find_layer(layer_id).unwrap();
+        assert_eq!(converted.name, layer.name);
+        assert_eq!(converted.color_tag, layer.color_tag);
+        let entry = converted.primary_entry();
+        assert_eq!(entry.id, layer.primary_entry().id);
+        assert_eq!(entry.operation, OperationType::Image);
+        assert!(entry.raster_settings.is_some());
+        assert!(entry.vector_settings.is_none());
+        assert_eq!(entry.speed_mm_min, 1234.0);
+        let restored = super::super::project::undo_project(&ctx).unwrap();
+        assert_eq!(restored.find_layer(layer_id), Some(&layer));
+        assert!(restored.objects.is_empty());
         assert_eq!(objects.len(), 1);
         assert!(matches!(objects[0].data, ObjectData::RasterImage { .. }));
     }

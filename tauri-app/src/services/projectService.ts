@@ -626,6 +626,10 @@ export const projectService = {
     return invoke<void>('reassign_layer', { objectIds, targetLayerId: layerId });
   },
 
+  async reassignLayerToColor(objectIds: string[], colorTag: string, name: string, operation: OperationType): Promise<string> {
+    return invoke<string>('reassign_layer_to_color', { objectIds, colorTag, name, operation });
+  },
+
   async moveObjectsInOutliner(
     objectIds: string[],
     targetLayerId: string,

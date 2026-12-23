@@ -683,6 +683,18 @@ pub fn reassign_layer(
     beambench_service::ops::workflows::project::reassign_layer(&svc, object_ids, target_layer_id)
 }
 #[tauri::command]
+pub fn reassign_layer_to_color(
+    svc: State<'_, Arc<ServiceContext>>,
+    object_ids: Vec<String>,
+    color_tag: String,
+    name: String,
+    operation: OperationType,
+) -> Result<String, String> {
+    beambench_service::ops::workflows::project::reassign_layer_to_color(
+        &svc, object_ids, color_tag, name, operation,
+    )
+}
+#[tauri::command]
 pub fn move_objects_in_outliner(
     svc: State<'_, Arc<ServiceContext>>,
     object_ids: Vec<String>,

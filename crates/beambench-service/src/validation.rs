@@ -47,8 +47,8 @@ impl RoutingTarget {
 
 /// Normalize a hex color tag for comparison: lowercase + strip 8-digit
 /// RGBA to 6-digit RGB (e.g. `#FF0000FF` → `#ff0000`).
-fn normalize_color_tag(hex: &str) -> String {
-    let h = hex.to_lowercase();
+pub(crate) fn normalize_color_tag(hex: &str) -> String {
+    let h = hex.trim().to_lowercase();
     // Cut by byte only when every character is one byte.
     if h.len() == 9 && h.starts_with('#') && h.is_ascii() {
         h[..7].to_string()
@@ -85,10 +85,34 @@ pub fn strip_mode_suffix(name: &str) -> &str {
     s
 }
 
+/// A new layer starts as a single Line pass. If its first artwork is an
+/// image, change that pass in place, preserving the layer, entry and settings.
+/// Never repurpose populated layers, tool guides or custom pass stacks.
+pub(crate) fn convert_empty_line_to_image(project: &mut Project, id: LayerId) -> bool {
+    let Some(layer) = project.find_layer(id) else {
+        return false;
+    };
+    if layer.is_tool_layer
+        || layer.entries.len() != 1
+        || layer.primary_entry().operation != OperationType::Line
+        || project.objects.iter().any(|object| object.layer_id == id)
+    {
+        return false;
+    }
+    project
+        .find_layer_mut(id)
+        .unwrap()
+        .primary_entry_mut()
+        .apply_patch(&beambench_core::CutEntryPatch {
+            operation: Some(OperationType::Image),
+            ..Default::default()
+        })
+}
+
 /// Resolve a layer id that satisfies `target`, starting from
 /// `requested`. Returns the same layer if it already matches;
 /// otherwise prefers an existing sibling with the same `color_tag`,
-/// then creates a new sibling layer next to `requested`.
+/// then reuses an empty Line layer for an image or creates a sibling.
 ///
 /// Returns `Ok((resolved_layer_id, was_rerouted))`.
 pub fn resolve_layer_for_object(
@@ -124,6 +148,10 @@ pub fn resolve_layer_for_object(
         return Ok((m.id, true));
     }
 
+    if target == RoutingTarget::NeedsImage && convert_empty_line_to_image(project, requested) {
+        return Ok((requested, false));
+    }
+
     // 2. Create a new sibling layer in the same family. Do NOT
     // reuse an arbitrary matching layer from some other color family:
     // Paired rows stay grouped by color tag.
@@ -137,7 +165,7 @@ pub fn resolve_layer_for_object(
     new_layer.primary_entry_mut().speed_mm_min = requested_speed;
     new_layer.primary_entry_mut().power_percent = requested_power;
     let new_layer_id = new_layer.id;
-    project.layers.push(new_layer);
+    project.add_layer(new_layer);
     Ok((new_layer_id, true))
 }
 

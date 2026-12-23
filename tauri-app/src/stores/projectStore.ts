@@ -76,6 +76,7 @@ import { useUiStore } from './uiStore';
 import { useUndoStore } from './undoStore';
 import {
   resolveDestinationLayer,
+  reusableImageLayer,
   AUTO_LAYER_ID,
   type ResolveOutput,
   type NeedsBackendCreate,
@@ -621,7 +622,7 @@ interface ProjectStoreState {
   resizeSlots: (objectIds: string[], options: ResizeSlotsOptions) => Promise<boolean>;
   moveObjectsTogether: (axis: MoveTogetherAxis) => Promise<void>;
   dockObjects: (objectIds: string[], direction: DockDirection, options: DockOptions) => Promise<boolean>;
-  reassignLayer: (objectIds: string[], layerId: string) => Promise<boolean>;
+  reassignLayer: (objectIds: string[], destination: string | NeedsBackendCreate) => Promise<boolean>;
   moveObjectsInOutliner: (
     objectIds: string[],
     targetLayerId: string,
@@ -3024,13 +3025,21 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     }
   },
 
-  reassignLayer: async (objectIds, layerId) => {
+  reassignLayer: async (objectIds, destination) => {
     const generation = documentGeneration;
     try {
-      requireCurrentDocument(generation, await projectService.reassignLayer(objectIds, layerId));
-      const { selectedObjectIds, selectedLayerId } = get();
+      let layerId: string;
+      if (typeof destination === 'string') {
+        layerId = destination;
+        requireCurrentDocument(generation, await projectService.reassignLayer(objectIds, layerId));
+      } else {
+        layerId = requireCurrentDocument(generation, await projectService.reassignLayerToColor(
+          objectIds, destination.colorTag, destination.suggestedName, destination.operation,
+        ));
+      }
       const project = requireCurrentDocument(generation, await getProjectForCurrentDocument(generation));
       if (project) {
+        const { selectedObjectIds, selectedLayerId } = get();
         const shouldFollowSelection = selectedObjectIds.some((id) => objectIds.includes(id));
         set({
           project: { ...project, dirty: true },
@@ -4195,7 +4204,10 @@ async function importArtworkBatch(
   });
   let layerId = requestedLayerId ?? selectedAtEntry ?? projectSnapshot.layers[0]?.id ?? NIL_UUID;
   let createLayer: ImportLayer | undefined;
-  if (destination.kind === 'needs_create') {
+  const reusable = destination.kind === 'needs_create' && reusableImageLayer(projectSnapshot, destination);
+  if (reusable) {
+    layerId = reusable.id;
+  } else if (destination.kind === 'needs_create') {
     const source = destination.copyFrom ? primaryEntryOf(destination.copyFrom) : null;
     createLayer = {
       name: destination.suggestedName,

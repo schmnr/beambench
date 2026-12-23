@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Adding an image to an empty, single-pass **Line** layer now converts that
+  layer to **Image** in place. Layers with vector artwork keep their own settings.
+- The **Layers** color picker now shows colors already in use when you select
+  artwork. Choose a used color to move the selection to that layer, or an
+  unused color to create a layer for just the selection. With nothing selected,
+  the picker still changes the whole layer’s color.
 - **Paste** and **Paste in Place** keep the copied image's inversion when
   pasting onto a different layer, including when the layer already has photos.
 - Updated the xTool D1 pointer preset buttons to match other device settings.

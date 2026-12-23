@@ -108,6 +108,92 @@ mod layer_transfer {
     }
 
     #[test]
+    fn palette_image_move_converts_a_spare_line_layer_and_undo_restores_it() {
+        let (ctx, id, _) = scene();
+        let mut spare = Layer::new("Spare", OperationType::Line);
+        spare.color_tag = beambench_common::ColorTag("#FF0000".into());
+        let target = ctx
+            .project
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .add_layer(spare)
+            .id;
+        let before = desktop::get_project(&ctx).unwrap().unwrap();
+        let moved = desktop::reassign_layer_to_color(
+            &ctx,
+            vec![id.to_string()],
+            "#ff0000".into(),
+            "C01".into(),
+            OperationType::Image,
+        )
+        .unwrap();
+        assert_eq!(moved, target.to_string());
+        let after = desktop::get_project(&ctx).unwrap().unwrap();
+        assert_eq!(after.layers.len(), before.layers.len());
+        assert_eq!(after.find_object(id).unwrap().layer_id, target);
+        let layer = after.find_layer(target).unwrap();
+        assert_eq!(layer.name, "Spare");
+        assert_eq!(layer.primary_entry().operation, OperationType::Image);
+        assert!(
+            layer
+                .primary_entry()
+                .raster_settings
+                .as_ref()
+                .unwrap()
+                .invert
+        );
+        let restored = edits::undo_project(&ctx).unwrap();
+        assert_eq!(restored.layers, before.layers);
+        assert_eq!(restored.objects, before.objects);
+    }
+
+    #[test]
+    fn mixed_paste_keeps_draw_order_and_separates_vectors_from_images() {
+        let (ctx, id) = setup_raster_project();
+        let mut image = ctx
+            .project
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .find_object(id)
+            .unwrap()
+            .clone();
+        let mut line = Layer::new("Spare", OperationType::Line);
+        line.color_tag = beambench_common::ColorTag("#FF0000".into());
+        image.layer_id = ctx
+            .project
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .add_layer(line)
+            .id;
+        let vector = ProjectObject::new(
+            "Vector",
+            image.layer_id,
+            image.bounds,
+            ObjectData::VectorPath {
+                path_data: "M0 0L1 1".into(),
+                closed: false,
+                ruler_guide_axis: None,
+            },
+        );
+        let pasted = edits::paste_objects(&ctx, &[vector, image], true, &[]).unwrap();
+        assert!(matches!(pasted[0].data, ObjectData::VectorPath { .. }));
+        assert!(matches!(pasted[1].data, ObjectData::RasterImage { .. }));
+        assert_ne!(pasted[0].layer_id, pasted[1].layer_id);
+        let guard = ctx.project.lock().unwrap();
+        let project = guard.as_ref().unwrap();
+        for object in pasted {
+            let layer = project.find_layer(object.layer_id).unwrap();
+            crate::check_layer_content_invariant(&object.data, layer, project).unwrap();
+        }
+    }
+
+    #[test]
     fn image_moves_keep_processing_and_take_destination_machine_settings() {
         for path in ["palette", "outliner", "update"] {
             let (ctx, id, target) = scene();

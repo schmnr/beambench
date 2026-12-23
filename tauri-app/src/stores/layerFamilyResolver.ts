@@ -89,6 +89,15 @@ export interface NeedsBackendCreate {
 
 export type ResolveOutput = ResolveResult | NeedsBackendCreate;
 
+/** The backend can convert a fresh Line layer in place during an import
+ * or palette move. It rechecks occupancy inside the undo transaction. */
+export function reusableImageLayer(project: Project, destination: NeedsBackendCreate): Layer | null {
+  const layer = destination.copyFrom;
+  if (destination.operation !== 'image' || !layer || layer.is_tool_layer
+      || layer.entries.length !== 1 || layer.entries[0].operation !== 'line') return null;
+  return project.objects.some((object) => object.layer_id === layer.id) ? null : layer;
+}
+
 const DEFAULT_AUTO_BASE_NAMES = new Set(['Layer', 'Line', 'Fill', 'Offset Fill', 'Image', 'Cut', 'Score']);
 
 /** Returns `true` iff the layer can host raster objects (only
