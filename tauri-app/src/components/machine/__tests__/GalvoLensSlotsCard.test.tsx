@@ -88,11 +88,18 @@ describe('GalvoLensSlotsCard', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('requires a disconnect before changing JCZ lens calibration', () => {
+    useMachineStore.setState({ sessionState: 'ready', jobProgress: null });
+    render(<GalvoLensSlotsCard profile={jczProfile()} bsl={false} jcz={true} />);
+    expect(screen.getByTestId('galvo-lens-disconnect')).toBeTruthy();
+    expect((screen.getByTestId('galvo-lens-add-btn') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('adds a lens slot with quick-fill chips and saves via machineService', async () => {
     const profile = jczProfile();
     const saveSlot = vi.spyOn(machineService, 'saveGalvoLensSlot').mockResolvedValue(profile);
     const loadProfiles = vi.fn().mockResolvedValue(undefined);
-    useMachineStore.setState({ sessionState: 'ready', jobProgress: null, loadProfiles });
+    useMachineStore.setState({ sessionState: 'disconnected', jobProgress: null, loadProfiles });
 
     render(<GalvoLensSlotsCard profile={profile} bsl={false} jcz={true} />);
 
@@ -130,7 +137,7 @@ describe('GalvoLensSlotsCard', () => {
     const saveSlot = vi.spyOn(machineService, 'saveGalvoLensSlot').mockResolvedValue(profile);
     const deleteSlot = vi.spyOn(machineService, 'deleteGalvoLensSlot').mockResolvedValue(profile);
     const loadProfiles = vi.fn().mockResolvedValue(undefined);
-    useMachineStore.setState({ sessionState: 'ready', jobProgress: null, loadProfiles });
+    useMachineStore.setState({ sessionState: 'disconnected', jobProgress: null, loadProfiles });
 
     render(<GalvoLensSlotsCard profile={profile} bsl={false} jcz={true} />);
 

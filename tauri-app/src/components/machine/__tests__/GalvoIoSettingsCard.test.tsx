@@ -137,6 +137,13 @@ describe('GalvoIoSettingsCard', () => {
     expect((screen.getByTestId('galvo-io-detect-start') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('does not offer generic stop or door detection on BSL without a factory pin', () => {
+    render(<GalvoIoSettingsCard profile={galvoProfile({ firmware_type: 'bsl' })} />);
+    expect(screen.queryByTestId('galvo-io-detect-stop')).toBeNull();
+    expect(screen.queryByTestId('galvo-io-detect-door')).toBeNull();
+    expect(screen.getByTestId('galvo-io-detect-start')).toBeTruthy();
+  });
+
   it('omits reserved JCZ output bit 0 from Job done output options', () => {
     const profile = galvoProfile({ firmware_type: 'jcz' });
     render(<GalvoIoSettingsCard profile={profile} />);

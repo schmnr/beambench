@@ -78,6 +78,18 @@ pub(crate) fn preview_frame(
             .session
             .try_lock()
             .map_err(|_| ServiceError::busy("The laser is busy."))?;
+        // A mark may have completed since the frame was prepared.
+        if ctx
+            .galvo_io
+            .lock()
+            .map_err(|_| ServiceError::busy("Galvo IO unavailable."))?
+            .pending_done_pulse
+            .is_some()
+        {
+            return Err(ServiceError::busy(
+                "Wait for the completion output to return inactive.",
+            ));
+        }
         let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
             return Err(ServiceError::invalid_state(
                 "Connect the laser before framing.",
@@ -143,6 +155,18 @@ pub(crate) fn start_live_red_dot_frame(
             .session
             .try_lock()
             .map_err(|_| ServiceError::busy("The laser is busy."))?;
+        // A mark may have completed since the frame was prepared.
+        if ctx
+            .galvo_io
+            .lock()
+            .map_err(|_| ServiceError::busy("Galvo IO unavailable."))?
+            .pending_done_pulse
+            .is_some()
+        {
+            return Err(ServiceError::busy(
+                "Wait for the completion output to return inactive.",
+            ));
+        }
         let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
             return Err(ServiceError::invalid_state(
                 "Connect the laser before framing.",

@@ -5,7 +5,8 @@ import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import type { GalvoLensSlot, GalvoProfileSettings, MachineProfile } from '../../types/machine';
-import { DIALOG_TONE, DialogButton, dialogControlClassName } from '../shared/DialogPrimitives';
+import { DIALOG_TONE, DialogButton } from '../shared/DialogPrimitives';
+import { TextInput } from '../shared/TextInput';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
 import { DeviceSection } from './DeviceSection';
@@ -176,7 +177,8 @@ export function GalvoLensSlotsCard({
   const isFraming = bslFrame !== null || jobProgress?.continuous_frame != null;
   const operationActive =
     isJobActive || isFraming || sessionState === 'running' || sessionState === 'paused';
-  const locked = operationActive || busy;
+  const needsDisconnect = jcz && sessionState !== 'disconnected';
+  const locked = operationActive || busy || needsDisconnect;
 
   const openAdd = () => {
     setStatus('');
@@ -276,7 +278,12 @@ export function GalvoLensSlotsCard({
     }
   };
 
-  const editingSlotValid = draft ? draftToSlot(draft, slots.find((s) => s.id === draft.id)) !== null : false;
+  const editingSlotValid = draft
+    ? draftToSlot(
+        draft,
+        slots.find((s) => s.id === draft.id),
+      ) !== null
+    : false;
 
   return (
     <DeviceSection
@@ -284,6 +291,11 @@ export function GalvoLensSlotsCard({
       title={t('dialog.device_settings.galvo_lens_title')}
       description={t('dialog.device_settings.galvo_lens_hint')}
     >
+      {needsDisconnect && !operationActive && (
+        <p className="text-hint text-bb-text-muted" data-testid="galvo-lens-disconnect">
+          {t('dialog.device_settings.galvo_lens_disconnect')}
+        </p>
+      )}
       {operationActive && (
         <p className="text-hint text-bb-text-muted" data-testid="galvo-lens-busy-hint">
           {t('dialog.device_settings.galvo_lens_busy_hint')}
@@ -370,11 +382,7 @@ export function GalvoLensSlotsCard({
 
       {editorMode === 'closed' ? (
         <div className="flex justify-end pt-1">
-          <DialogButton
-            data-testid="galvo-lens-add-btn"
-            disabled={locked}
-            onClick={openAdd}
-          >
+          <DialogButton data-testid="galvo-lens-add-btn" disabled={locked} onClick={openAdd}>
             {t('dialog.device_settings.galvo_lens_add')}
           </DialogButton>
         </div>
@@ -409,34 +417,26 @@ export function GalvoLensSlotsCard({
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-label">
-                <span className="text-bb-text-muted">
-                  {t('dialog.device_settings.galvo_lens_name')}
-                </span>
-                <input
-                  type="text"
-                  data-testid="galvo-lens-name-input"
-                  className={dialogControlClassName}
-                  value={draft.name}
-                  disabled={locked}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-label">
-                <span className="text-bb-text-muted">
-                  {t('dialog.device_settings.galvo_lens_focal_length')}
-                </span>
-                <input
-                  type="number"
-                  data-testid="galvo-lens-focal-input"
-                  className={dialogControlClassName}
-                  min={1}
-                  step={1}
-                  value={draft.focalLengthText}
-                  disabled={locked}
-                  onChange={(e) => setDraft({ ...draft, focalLengthText: e.target.value })}
-                />
-              </label>
+              <TextInput
+                stacked
+                label={t('dialog.device_settings.galvo_lens_name')}
+                type="text"
+                data-testid="galvo-lens-name-input"
+                value={draft.name}
+                disabled={locked}
+                onChange={(value) => setDraft({ ...draft, name: value })}
+              />
+              <TextInput
+                stacked
+                label={t('dialog.device_settings.galvo_lens_focal_length')}
+                type="number"
+                data-testid="galvo-lens-focal-input"
+                min={1}
+                step={1}
+                value={draft.focalLengthText}
+                disabled={locked}
+                onChange={(value) => setDraft({ ...draft, focalLengthText: value })}
+              />
             </div>
 
             <div className="space-y-1">
@@ -489,35 +489,27 @@ export function GalvoLensSlotsCard({
             </div>
 
             {jcz && (
-              <label className="flex flex-col gap-1 border-t border-bb-border pt-2 text-label">
-                <span className="text-bb-text-muted">
-                  {t('dialog.device_settings.galvo_lens_cor_file')}
-                </span>
-                <input
-                  type="text"
-                  data-testid="galvo-lens-cor-input"
-                  className={dialogControlClassName}
-                  value={draft.corFilePath}
-                  disabled={locked}
-                  onChange={(e) => setDraft({ ...draft, corFilePath: e.target.value })}
-                />
-              </label>
+              <TextInput
+                stacked
+                label={t('dialog.device_settings.galvo_lens_cor_file')}
+                type="text"
+                data-testid="galvo-lens-cor-input"
+                value={draft.corFilePath}
+                disabled={locked}
+                onChange={(value) => setDraft({ ...draft, corFilePath: value })}
+              />
             )}
 
             {bsl && (
-              <label className="flex flex-col gap-1 border-t border-bb-border pt-2 text-label">
-                <span className="text-bb-text-muted">
-                  {t('dialog.device_settings.galvo_lens_bsl_area_file')}
-                </span>
-                <input
-                  type="text"
-                  data-testid="galvo-lens-bsl-area-input"
-                  className={dialogControlClassName}
-                  value={draft.bslAreaProfile}
-                  disabled={locked}
-                  onChange={(e) => setDraft({ ...draft, bslAreaProfile: e.target.value })}
-                />
-              </label>
+              <TextInput
+                stacked
+                label={t('dialog.device_settings.galvo_lens_bsl_area_file')}
+                type="text"
+                data-testid="galvo-lens-bsl-area-input"
+                value={draft.bslAreaProfile}
+                disabled={locked}
+                onChange={(value) => setDraft({ ...draft, bslAreaProfile: value })}
+              />
             )}
 
             <div className="space-y-1 border-t border-bb-border pt-2">

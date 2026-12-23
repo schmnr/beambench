@@ -166,7 +166,9 @@ export function GalvoIoSettingsCard({ profile }: { profile: MachineProfile }) {
     <DeviceSection
       testId="galvo-io-settings"
       title={t('dialog.device_settings.galvo_io_title')}
-      description={t('dialog.device_settings.galvo_io_hint')}
+      description={t(
+        isBsl ? 'dialog.device_settings.galvo_io_bsl_hint' : 'dialog.device_settings.galvo_io_hint',
+      )}
     >
       {/* Foot pedal / Start input */}
       <div className="space-y-1.5 border-b border-bb-border pb-2.5">
@@ -210,86 +212,94 @@ export function GalvoIoSettingsCard({ profile }: { profile: MachineProfile }) {
         )}
       </div>
 
-      {/* Hardware Stop input */}
-      <div className="space-y-1.5 border-b border-bb-border pb-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-[12rem] flex-1">
-            <Select
-              label={t('dialog.device_settings.galvo_io_stop_pin')}
-              value={pinValue(io.stop_input_bit)}
-              options={inputOptions}
-              disabled={busy || isJobActive}
-              onChange={(v) => update({ stop_input_bit: parsePin(v) })}
-            />
-          </div>
-          <DialogButton
-            data-testid="galvo-io-detect-stop"
-            disabled={busy || !canDetect}
-            onClick={() => void detectPin(TARGET_STOP)}
-          >
-            {detecting === 'stop'
-              ? t('dialog.device_settings.galvo_io_detecting')
-              : t('dialog.device_settings.galvo_io_detect_pin')}
-          </DialogButton>
-        </div>
-        {io.stop_input_bit != null && (
-          <div className="pl-1">
-            <Select
-              label={t('dialog.device_settings.galvo_io_stop_polarity')}
-              value={io.stop_active_high ? 'high' : 'low'}
-              options={polarityOptions}
-              disabled={busy || isJobActive}
-              onChange={(v) => update({ stop_active_high: v === 'high' })}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Door interlock input (JCZ and non-G3 BSL without factory cover_input_bit) */}
-      <div className="space-y-1.5 border-b border-bb-border pb-2.5">
-        {hasFactoryCoverPin ? (
-          <p className="text-hint text-bb-text-muted" data-testid="galvo-io-bsl-cover-managed">
-            {t('dialog.device_settings.galvo_io_bsl_cover_managed', {
-              n: (profile.galvo.cover_input_bit ?? 0) + 1,
-            })}
-          </p>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-[12rem] flex-1">
-                <Select
-                  label={t('dialog.device_settings.galvo_io_door_pin')}
-                  value={pinValue(io.door_input_bit)}
-                  options={inputOptions}
-                  disabled={busy || isJobActive}
-                  onChange={(v) => update({ door_input_bit: parsePin(v) })}
-                />
-              </div>
-              <DialogButton
-                data-testid="galvo-io-detect-door"
-                disabled={busy || !canDetect}
-                onClick={() => void detectPin(TARGET_DOOR)}
-              >
-                {detecting === 'door'
-                  ? t('dialog.device_settings.galvo_io_detecting')
-                  : t('dialog.device_settings.galvo_io_detect_pin')}
-              </DialogButton>
+      {isBsl && (io.stop_input_bit != null || io.door_input_bit != null) && (
+        <DialogButton
+          disabled={busy || isJobActive}
+          onClick={() => update({ stop_input_bit: null, door_input_bit: null })}
+        >
+          {t('dialog.device_settings.galvo_io_clear_unsupported')}
+        </DialogButton>
+      )}
+      {!isBsl && (
+        <div className="space-y-1.5 border-b border-bb-border pb-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-[12rem] flex-1">
+              <Select
+                label={t('dialog.device_settings.galvo_io_stop_pin')}
+                value={pinValue(io.stop_input_bit)}
+                options={inputOptions}
+                disabled={busy || isJobActive}
+                onChange={(v) => update({ stop_input_bit: parsePin(v) })}
+              />
             </div>
-            {io.door_input_bit != null && (
-              <div className="pl-1">
-                <Select
-                  label={t('dialog.device_settings.galvo_io_door_polarity')}
-                  value={io.door_active_high ? 'high' : 'low'}
-                  options={polarityOptions}
-                  disabled={busy || isJobActive}
-                  onChange={(v) => update({ door_active_high: v === 'high' })}
-                />
+            <DialogButton
+              data-testid="galvo-io-detect-stop"
+              disabled={busy || !canDetect}
+              onClick={() => void detectPin(TARGET_STOP)}
+            >
+              {detecting === 'stop'
+                ? t('dialog.device_settings.galvo_io_detecting')
+                : t('dialog.device_settings.galvo_io_detect_pin')}
+            </DialogButton>
+          </div>
+          {io.stop_input_bit != null && (
+            <div className="pl-1">
+              <Select
+                label={t('dialog.device_settings.galvo_io_stop_polarity')}
+                value={io.stop_active_high ? 'high' : 'low'}
+                options={polarityOptions}
+                disabled={busy || isJobActive}
+                onChange={(v) => update({ stop_active_high: v === 'high' })}
+              />
+            </div>
+          )}
+        </div>
+      )}
+      {(!isBsl || hasFactoryCoverPin) && (
+        <div className="space-y-1.5 border-b border-bb-border pb-2.5">
+          {hasFactoryCoverPin ? (
+            <p className="text-hint text-bb-text-muted" data-testid="galvo-io-bsl-cover-managed">
+              {t('dialog.device_settings.galvo_io_bsl_cover_managed', {
+                n: (profile.galvo.cover_input_bit ?? 0) + 1,
+              })}
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-[12rem] flex-1">
+                  <Select
+                    label={t('dialog.device_settings.galvo_io_door_pin')}
+                    value={pinValue(io.door_input_bit)}
+                    options={inputOptions}
+                    disabled={busy || isJobActive}
+                    onChange={(v) => update({ door_input_bit: parsePin(v) })}
+                  />
+                </div>
+                <DialogButton
+                  data-testid="galvo-io-detect-door"
+                  disabled={busy || !canDetect}
+                  onClick={() => void detectPin(TARGET_DOOR)}
+                >
+                  {detecting === 'door'
+                    ? t('dialog.device_settings.galvo_io_detecting')
+                    : t('dialog.device_settings.galvo_io_detect_pin')}
+                </DialogButton>
               </div>
-            )}
-          </>
-        )}
-      </div>
-
+              {io.door_input_bit != null && (
+                <div className="pl-1">
+                  <Select
+                    label={t('dialog.device_settings.galvo_io_door_polarity')}
+                    value={io.door_active_high ? 'high' : 'low'}
+                    options={polarityOptions}
+                    disabled={busy || isJobActive}
+                    onChange={(v) => update({ door_active_high: v === 'high' })}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {/* Job Done output pulse */}
       <div className="space-y-1.5 pb-1">
         <Select
@@ -329,7 +339,11 @@ export function GalvoIoSettingsCard({ profile }: { profile: MachineProfile }) {
         </p>
       )}
       {detectNotice && (
-        <p role="status" className="text-label text-bb-text-muted" data-testid="galvo-io-detect-status">
+        <p
+          role="status"
+          className="text-label text-bb-text-muted"
+          data-testid="galvo-io-detect-status"
+        >
           {detectNotice}
         </p>
       )}

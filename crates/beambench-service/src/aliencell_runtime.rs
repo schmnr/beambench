@@ -70,6 +70,15 @@ pub fn compile_aliencell_job(
     profile: &MachineProfile,
     laser_model: &str,
 ) -> Result<AliencellCompiledJob, String> {
+    if plan.segments.iter().any(|seg| {
+        matches!(seg, beambench_planner::PlanSegment::Dot { .. })
+            || seg.wait().start_pause_ms > 0
+            || seg.wait().end_pause_ms > 0
+    }) {
+        return Err(
+            "Aliencell archives cannot represent Dot Mode or powered pierce pauses.".into(),
+        );
+    }
     // `.al` `work.gcode` appends its own park-and-home footer (`G0Z0 / G0X0Y0 / G28 / M2`),
     // so suppress GRBL's trailing return-to-origin move before computing job bounds.
     let mut al_gcode_config = gcode_config.clone();
@@ -760,6 +769,28 @@ mod tests {
             warnings: Vec::new(),
             failed_entries: Vec::new(),
         };
+        let mut unsupported = plan.clone();
+        unsupported.segments[0].wait_mut().unwrap().start_pause_ms = 20;
+        assert!(
+            compile_aliencell_job(&unsupported, &GcodeConfig::default(), &profile, laser_model)
+                .is_err()
+        );
+        unsupported.segments.push(PlanSegment::Dot {
+            points: vec![Point2D::new(10., 20.)],
+            dot_time_ms: 10.,
+            speed_mm_min: 1000.,
+            power_percent: 50.,
+            layer_id: "l".into(),
+            cut_entry_id: "e".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        });
+        unsupported.segments.remove(0);
+        assert!(
+            compile_aliencell_job(&unsupported, &GcodeConfig::default(), &profile, laser_model)
+                .is_err()
+        );
         compile_aliencell_job(&plan, &GcodeConfig::default(), &profile, laser_model)
             .expect("compile .al job")
     }

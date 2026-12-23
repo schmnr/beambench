@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HardDrive, Play, RefreshCw, Trash2, TriangleAlert, Upload } from '../../icons';
 import { Button } from '../shared/Button';
@@ -48,6 +48,7 @@ export function RuidaControllerFilesPanel({
 }: RuidaControllerFilesPanelProps) {
   const { t } = useTranslation();
   const [files, setFiles] = useState<RuidaStoredFileInfo[]>([]);
+  const [directoryId, setDirectoryId] = useState('');
   const [maxFiles, setMaxFiles] = useState<number>(RUIDA_MAX_CONTROLLER_FILES);
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
@@ -56,26 +57,39 @@ export function RuidaControllerFilesPanel({
   const [confirmation, setConfirmation] = useState<PendingConfirmation | null>(null);
   const [pendingUpload, setPendingUpload] = useState<PendingRdUpload | null>(null);
 
+  const directoryRevision = useRef(0);
   const refreshFiles = useCallback(async () => {
+    const revision = ++directoryRevision.current;
+    setDirectoryId('');
+    setConfirmation(null);
+    setSelectedIndices([]);
+    setFiles([]);
     setLoading(true);
     setError(null);
     try {
       const result = await machineService.ruidaListFiles();
+      if (revision !== directoryRevision.current) return;
+      setDirectoryId(result.directory_id);
       setFiles(result.files);
       setMaxFiles(result.max_files || RUIDA_MAX_CONTROLLER_FILES);
-      setSelectedIndices((current) =>
-        current.filter((index) => result.files.some((file) => file.index === index)),
-      );
     } catch (err) {
-      setError(wrapBackendError(String(err)));
+      if (revision === directoryRevision.current) setError(wrapBackendError(String(err)));
     } finally {
-      setLoading(false);
+      if (revision === directoryRevision.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     if (!disabled) {
       void refreshFiles();
+    } else {
+      directoryRevision.current++;
+      setSelectedIndices([]);
+      setConfirmation(null);
+      setPendingUpload(null);
+      setDirectoryId('');
+      setFiles([]);
+      setLoading(false);
     }
   }, [disabled, refreshSignal, refreshFiles]);
 
@@ -99,13 +113,14 @@ export function RuidaControllerFilesPanel({
     setBusy(true);
     setError(null);
     try {
-      const progress = await machineService.ruidaRunFile(file.index);
+      const progress = await machineService.ruidaRunFile(file.index, directoryId);
       setConfirmation(null);
       useNotificationStore
         .getState()
         .push(t('panels.machine.ruida_files.started_notification', { name: file.name }), 'info');
       onJobStarted(progress);
     } catch (err) {
+      await refreshFiles();
       setError(wrapBackendError(String(err)));
     } finally {
       setBusy(false);
@@ -116,7 +131,10 @@ export function RuidaControllerFilesPanel({
     setBusy(true);
     setError(null);
     try {
-      const result = await machineService.ruidaDeleteFiles(indices);
+      const revision = ++directoryRevision.current;
+      const result = await machineService.ruidaDeleteFiles(indices, directoryId);
+      if (revision !== directoryRevision.current) return;
+      setDirectoryId(result.directory_id);
       setFiles(result.files);
       setMaxFiles(result.max_files || RUIDA_MAX_CONTROLLER_FILES);
       setSelectedIndices([]);
@@ -128,6 +146,7 @@ export function RuidaControllerFilesPanel({
         'info',
       );
     } catch (err) {
+      await refreshFiles();
       setError(wrapBackendError(String(err)));
     } finally {
       setBusy(false);

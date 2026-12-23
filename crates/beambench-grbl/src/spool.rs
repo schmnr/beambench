@@ -189,6 +189,31 @@ impl GcodeSpool {
         Self::generate_checked(plan, config, false)
     }
 
+    /// File-only output already formatted by an acknowledged controller adapter.
+    pub fn from_file_commands(commands: Vec<String>) -> Result<Self, GrblError> {
+        let mut writer = BufWriter::new(create_spool_file()?);
+        let line_count = commands.len();
+        let mut bytes = 0;
+        for (index, line) in commands.into_iter().enumerate() {
+            if index != 0 {
+                writer.write_all(b"\n").map_err(spool_error)?;
+                bytes += 1;
+            }
+            writer.write_all(line.as_bytes()).map_err(spool_error)?;
+            bytes += line.len() as u64;
+        }
+        let mut file = writer
+            .into_inner()
+            .map_err(|e| spool_error(e.into_error()))?;
+        file.rewind().map_err(spool_error)?;
+        Ok(Self {
+            reader: BufReader::new(file),
+            line_count,
+            bytes,
+            depth_passes: Vec::new(),
+        })
+    }
+
     fn generate_checked(
         plan: &ExecutionPlan,
         config: &GcodeConfig,

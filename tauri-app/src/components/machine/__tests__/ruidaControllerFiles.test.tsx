@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LaserPanel } from '../LaserPanel';
 import { RuidaControllerFilesPanel } from '../RuidaControllerFilesPanel';
 import { RuidaSendJobDialog } from '../RuidaSendJobDialog';
@@ -32,7 +32,7 @@ vi.mock('../../../services/machineService', () => ({
   machineService: {
     bslStatusAvailable: vi.fn().mockResolvedValue(false),
     bslWorkLightConfigured: vi.fn().mockResolvedValue(false),
-    ruidaListFiles: vi.fn().mockResolvedValue({ files: [], count: 0, max_files: 99 }),
+    ruidaListFiles: vi.fn().mockResolvedValue({ files: [], count: 0, directory_id: 'listed', max_files: 99 }),
     ruidaSendJob: vi.fn(),
     ruidaRunFile: vi.fn(),
     ruidaDeleteFiles: vi.fn(),
@@ -106,7 +106,7 @@ beforeEach(() => {
       { index: 2, name: 'LOGO_2' },
     ],
     count: 2,
-    max_files: 99,
+    directory_id: 'listed', max_files: 99,
   });
 });
 
@@ -185,6 +185,30 @@ describe('RuidaSendJobDialog', () => {
 });
 
 describe('RuidaControllerFilesPanel', () => {
+  it('ignores a late older listing and invalidates confirmation on disconnect', async () => {
+    let finish!: () => void;
+    vi.mocked(machineService.ruidaListFiles).mockImplementationOnce(
+      () => new Promise((resolve) => {
+        finish = () => resolve({
+          files: [{ index: 1, name: 'OLD' }],
+          count: 1,
+          directory_id: 'old',
+          max_files: 99,
+        });
+      }),
+    );
+    const onJobStarted = vi.fn();
+    const { rerender } = render(<RuidaControllerFilesPanel onJobStarted={onJobStarted} />);
+    rerender(<RuidaControllerFilesPanel refreshSignal={1} onJobStarted={onJobStarted} />);
+    fireEvent.click(await screen.findByLabelText('SIGN1'));
+    fireEvent.click(screen.getByTestId('ruida-files-run'));
+    await act(async () => finish());
+    expect(screen.queryByLabelText('OLD')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ruida-files-confirmation')).toHaveTextContent('SIGN1');
+    rerender(<RuidaControllerFilesPanel disabled onJobStarted={onJobStarted} />);
+    expect(screen.queryByTestId('ruida-files-confirmation')).not.toBeInTheDocument();
+  });
+
   it('renders N/99 storage bar, amber warning at >= 80 files, Run confirm, bottom-up Delete, Clear All, and .rd Upload', async () => {
     const eightyFiles = Array.from({ length: 80 }, (_, idx) => ({
       index: idx + 1,
@@ -193,7 +217,7 @@ describe('RuidaControllerFilesPanel', () => {
     vi.mocked(machineService.ruidaListFiles).mockResolvedValueOnce({
       files: eightyFiles,
       count: 80,
-      max_files: 99,
+      directory_id: 'listed', max_files: 99,
     });
     const onJobStarted = vi.fn();
     render(<RuidaControllerFilesPanel onJobStarted={onJobStarted} />);
@@ -209,7 +233,7 @@ describe('RuidaControllerFilesPanel', () => {
     fireEvent.click(screen.getByTestId('ruida-files-run'));
     await screen.findByTestId('ruida-files-confirmation');
     fireEvent.click(screen.getByTestId('ruida-files-confirm-run'));
-    await waitFor(() => expect(machineService.ruidaRunFile).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(machineService.ruidaRunFile).toHaveBeenCalledWith(1, 'listed'));
     expect(onJobStarted).toHaveBeenCalledTimes(1);
 
     // Select a second file and confirm Delete Selected.
@@ -217,12 +241,12 @@ describe('RuidaControllerFilesPanel', () => {
       deleted_indices: [2, 1],
       files: eightyFiles.slice(2).map((f, i) => ({ index: i + 1, name: f.name })),
       count: 78,
-      max_files: 99,
+      directory_id: 'listed', max_files: 99,
     });
     fireEvent.click(screen.getByLabelText('FILE_2'));
     fireEvent.click(screen.getByTestId('ruida-files-delete-selected'));
     fireEvent.click(screen.getByTestId('ruida-files-confirm-delete'));
-    await waitFor(() => expect(machineService.ruidaDeleteFiles).toHaveBeenCalledWith([1, 2]));
+    await waitFor(() => expect(machineService.ruidaDeleteFiles).toHaveBeenCalledWith([1, 2], 'listed'));
     // After dropping below 80 files, the amber warning disappears.
     await waitFor(() =>
       expect(screen.queryByTestId('ruida-storage-warning')).not.toBeInTheDocument(),
@@ -233,7 +257,7 @@ describe('RuidaControllerFilesPanel', () => {
       deleted_indices: [],
       files: [],
       count: 0,
-      max_files: 99,
+      directory_id: 'listed', max_files: 99,
     });
     fireEvent.click(screen.getByTestId('ruida-files-clear-all'));
     fireEvent.click(screen.getByTestId('ruida-files-confirm-delete'));
@@ -248,7 +272,7 @@ describe('RuidaControllerFilesPanel', () => {
     vi.mocked(machineService.ruidaListFiles).mockResolvedValueOnce({
       files: [{ index: 1, name: 'COASTER' }],
       count: 1,
-      max_files: 99,
+      directory_id: 'listed', max_files: 99,
     });
     fireEvent.click(screen.getByTestId('ruida-files-upload-rd'));
     await screen.findByTestId('ruida-upload-rd-form');

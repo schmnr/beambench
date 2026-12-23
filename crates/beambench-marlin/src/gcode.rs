@@ -45,10 +45,18 @@ pub fn generate_marlin_gcode(
     config: &MarlinGcodeConfig,
 ) -> Result<Vec<String>, MarlinGcodeError> {
     let laser = MarlinLaserCommands::new(config.laser_mode, config.power_scale)?;
+    if matches!(
+        config.laser_mode,
+        MarlinLaserMode::ContinuousInline | MarlinLaserMode::DynamicInline
+    ) && beambench_grbl::gcode::has_stationary_pulses(plan)
+    {
+        return Err(GrblError::GcodeError("Motion-only power cannot produce stationary pulses. Disable Dot Mode and Cut Through pauses.".into()).into());
+    }
     let mut base = config.gcode.clone();
     let prefix = std::mem::take(&mut base.gcode_prefix);
     let suffix = std::mem::take(&mut base.gcode_suffix);
 
+    base.dwell_milliseconds = true;
     base.s_value_max = laser.power_scale().maximum();
     base.use_constant_power = !matches!(config.laser_mode, MarlinLaserMode::DynamicInline);
     if matches!(
@@ -237,11 +245,48 @@ mod tests {
         config.gcode.gcode_suffix = "M3 S12".to_string();
 
         let lines = generate_marlin_gcode(&plan(vec![]), &config).unwrap();
+        assert!(lines.iter().any(|line| line == "G4 P0.1"));
         assert!(lines.iter().any(|line| line == "M4 S77"));
         assert!(lines.iter().any(|line| line == "M3 S12"));
         assert!(!lines.iter().any(|line| line == "M4 I S77"));
     }
 
+    #[test]
+    fn dot_duration_is_in_whole_milliseconds() {
+        let dot = |ms| PlanSegment::Dot {
+            points: vec![Point2D::new(10., 20.)],
+            dot_time_ms: ms,
+            speed_mm_min: 1000.,
+            power_percent: 50.,
+            layer_id: "l".into(),
+            cut_entry_id: "e".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        };
+        let config = MarlinGcodeConfig::default();
+        let output = plan(vec![dot(250.)]);
+        for mode in [
+            MarlinLaserMode::ContinuousInline,
+            MarlinLaserMode::DynamicInline,
+        ] {
+            assert!(
+                generate_marlin_gcode(
+                    &output,
+                    &MarlinGcodeConfig {
+                        laser_mode: mode,
+                        ..Default::default()
+                    }
+                )
+                .is_err()
+            );
+        }
+        let snap = crate::generate_snapmaker_gcode(&output, &Default::default()).unwrap();
+        assert!(snap.iter().any(|l| l == "G4 P250"));
+        let lines = generate_marlin_gcode(&output, &config).unwrap();
+        assert!(lines.iter().any(|l| l == "G4 P250"));
+        assert!(generate_marlin_gcode(&plan(vec![dot(0.1)]), &config).is_err());
+    }
     #[test]
     fn invalid_power_scale_fails_before_plan_emission() {
         let config = MarlinGcodeConfig {
@@ -291,7 +336,7 @@ mod tests {
         let lines = generate_marlin_gcode(&plan(vec![segment]), &config).unwrap();
         for expected in [
             "M8",
-            "G4 P0.250",
+            "G4 P250",
             "G1 Z3.000 F300",
             "M3 I S128",
             "M9",

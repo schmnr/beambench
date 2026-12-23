@@ -19,6 +19,7 @@ use beambench_ruida::{
 };
 
 pub struct RuidaRuntimeSession {
+    directory: Option<(String, Vec<RuidaStoredFile>)>,
     runtime: RuidaRuntime<Box<dyn RuidaTransport + Send>>,
     stop_requested: Option<Arc<AtomicBool>>,
     target: RuidaCompatibilityTarget,
@@ -75,6 +76,7 @@ impl RuidaRuntimeSession {
         };
         let machine_status = machine_status_from_snapshot(&snapshot);
         Ok(Self {
+            directory: None,
             runtime,
             stop_requested,
             target,
@@ -167,6 +169,18 @@ impl RuidaRuntimeSession {
             | RuidaRuntimePhase::ManualMotion
             | RuidaRuntimePhase::Stopping => SessionState::Running,
         }
+    }
+
+    pub fn fresh_position(&mut self) -> Result<MachinePosition, String> {
+        if self.session_state() != SessionState::Ready {
+            return Err(
+                "Wait for the Ruida controller to be idle before capturing its position.".into(),
+            );
+        }
+        let position = self.runtime.read_position();
+        self.machine_status = machine_status_from_snapshot(&self.runtime.snapshot());
+        position.map_err(|e| format!("Ruida position unavailable: {e}"))?;
+        Ok(self.machine_status.work_position)
     }
 
     pub fn machine_status(&self) -> &MachineStatus {
@@ -335,7 +349,25 @@ impl RuidaRuntimeSession {
     }
 
     pub fn list_files(&mut self) -> Result<Vec<RuidaStoredFile>, RuidaRuntimeError> {
-        self.runtime.list_files()
+        self.directory = None;
+        let files = self.runtime.list_files()?;
+        self.directory = Some((uuid::Uuid::new_v4().to_string(), files.clone()));
+        Ok(files)
+    }
+
+    pub fn directory_id(&self) -> String {
+        self.directory
+            .as_ref()
+            .map(|(id, _)| id.clone())
+            .unwrap_or_default()
+    }
+
+    fn confirmed_directory(&self, id: &str) -> Result<&[RuidaStoredFile], RuidaRuntimeError> {
+        self.directory
+            .as_ref()
+            .filter(|(expected, _)| expected == id)
+            .map(|(_, files)| files.as_slice())
+            .ok_or_else(|| beambench_ruida::RuidaTransferError::DirectoryChanged.into())
     }
 
     /// Send a compiled job to controller flash memory under a persistent 1–8
@@ -346,6 +378,7 @@ impl RuidaRuntimeSession {
         name: &str,
         overwrite: bool,
     ) -> Result<RuidaUploadReceipt, RuidaRuntimeError> {
+        self.directory = None;
         let receipt = self.runtime.send_job(compiled, name, overwrite)?;
         let snapshot = self.runtime.snapshot();
         self.machine_status = machine_status_from_snapshot(&snapshot);
@@ -361,6 +394,7 @@ impl RuidaRuntimeSession {
         overwrite: bool,
         bed_bounds_mm: Option<(f64, f64)>,
     ) -> Result<RuidaUploadReceipt, RuidaRuntimeError> {
+        self.directory = None;
         let receipt = self
             .runtime
             .upload_rd_file(rd_bytes, name, overwrite, bed_bounds_mm)?;
@@ -371,8 +405,14 @@ impl RuidaRuntimeSession {
 
     /// Select and start an existing persistent controller file by 1-based
     /// index. Tracks completion or cancellation without deleting the file.
-    pub fn run_stored_file(&mut self, index: u16) -> Result<RuidaRuntimeJob, RuidaRuntimeError> {
-        let snapshot = self.runtime.run_stored_file(index)?;
+    pub fn run_stored_file(
+        &mut self,
+        index: u16,
+        id: &str,
+    ) -> Result<RuidaRuntimeJob, RuidaRuntimeError> {
+        let confirmed = self.confirmed_directory(id)?.to_vec();
+        self.directory = None;
+        let snapshot = self.runtime.run_stored_file(&confirmed, index)?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(RuidaRuntimeJob {
             state: JobState::Running,
@@ -389,14 +429,19 @@ impl RuidaRuntimeSession {
     }
 
     pub fn delete_stored_file(&mut self, index: u16) -> Result<(), RuidaRuntimeError> {
+        self.directory = None;
         self.runtime.delete_stored_file(index)
     }
 
     pub fn delete_stored_files_bottom_up(
         &mut self,
         indices: &[u16],
+        id: &str,
     ) -> Result<Vec<u16>, RuidaRuntimeError> {
-        self.runtime.delete_stored_files_bottom_up(indices)
+        let confirmed = self.confirmed_directory(id)?.to_vec();
+        self.directory = None;
+        self.runtime
+            .delete_stored_files_bottom_up(&confirmed, indices)
     }
 
     pub fn is_uploading(&self) -> bool {
@@ -755,6 +800,7 @@ fn machine_status_from_snapshot(snapshot: &RuidaRuntimeSnapshot) -> MachineStatu
         rapid_override: 100,
         pin_states: String::new(),
         run_substate: None,
+        position_unavailable: snapshot.position_micrometres.is_none(),
     }
 }
 
@@ -772,6 +818,12 @@ mod tests {
         let transport = RuidaUsbTransport::new(port).with_write_timeout(Duration::from_secs(5));
         let mut session = RuidaRuntimeSession::connect_usb(transport, "/dev/ttyUSB0".to_string())
             .expect("connect virtual USB Ruida session");
+
+        let mut no_position = session.runtime.snapshot();
+        no_position.position_micrometres = None;
+        let status = machine_status_from_snapshot(&no_position);
+        assert_eq!(status.run_state, MachineRunState::Idle);
+        assert!(status.position_unavailable);
 
         let sentinel = compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
         let mut job = session.start_job(&sentinel, false).expect("stage upload");

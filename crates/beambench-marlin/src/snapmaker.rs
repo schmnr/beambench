@@ -50,6 +50,7 @@ pub fn generate_snapmaker_gcode(
     let prefix = std::mem::take(&mut base.gcode_prefix);
     let suffix = std::mem::take(&mut base.gcode_suffix);
 
+    base.dwell_milliseconds = true;
     base.s_value_max = 255;
     base.use_constant_power = config.laser_mode == SnapmakerLaserMode::Constant;
     base.emit_s_every_g1 = config.laser_mode == SnapmakerLaserMode::Dynamic;

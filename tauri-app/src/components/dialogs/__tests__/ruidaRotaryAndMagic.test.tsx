@@ -180,6 +180,7 @@ describe('RuidaRotarySection', () => {
     fireEvent.click(screen.getByTestId('ruida-rotary-test-360'));
     await waitFor(() => {
       expect(testSpy).toHaveBeenCalledWith({
+        steps_per_rotation: 12000,
         axis: 'u',
         rotary_type: 'roller',
         roller_diameter_mm: 24,
@@ -188,6 +189,25 @@ describe('RuidaRotarySection', () => {
       });
       expect(screen.getByTestId('ruida-rotary-test-done')).toBeTruthy();
     });
+  });
+
+  it('keeps Apply available to disable rotary and blocks an unverified turn', async () => {
+    const apply = vi
+      .spyOn(machineService, 'ruidaApplyRotarySettings')
+      .mockRejectedValueOnce(new Error('controller offline'));
+    render(
+      <RuidaRotarySection
+        profile={makeRuidaProfile({ rotary_enabled: false })}
+        displayUnit="mm"
+        sessionState="ready"
+        connectedToRuida
+        updateField={vi.fn()}
+      />,
+    );
+    expect((screen.getByTestId('ruida-rotary-test-360') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('ruida-rotary-apply-verify'));
+    await screen.findByTestId('ruida-rotary-error');
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
   });
 
   it('disables live EEPROM/test actions when not connected to an idle Ruida controller', () => {
@@ -219,9 +239,7 @@ describe('RuidaRotarySection', () => {
       'current_position',
     );
 
-    render(
-      <RotaryQuickControl profile={ruidaRotaryProfile} displayUnit="mm" onToggle={vi.fn()} />,
-    );
+    render(<RotaryQuickControl profile={ruidaRotaryProfile} displayUnit="mm" onToggle={vi.fn()} />);
     expect(screen.getByTestId('rotary-active-pill').textContent).toContain('Axis U');
   });
 });

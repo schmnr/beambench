@@ -10,7 +10,7 @@ export function reportedPosition(
   },
   coordinate: 'work_position' | 'machine_position',
 ) {
-  if (!state.capabilities?.reports_absolute_position ||
+  if (state.machineStatus?.position_unavailable || !state.capabilities?.reports_absolute_position ||
       !['ready', 'running', 'paused', 'alarm'].includes(state.sessionState)) {
     return null;
   }

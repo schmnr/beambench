@@ -366,8 +366,9 @@ export function MovePanel(): React.ReactElement {
     }
     fireTokenRef.current = null;
     if (!token) {
-      if (fireStartPendingRef.current) {
+      if (fireStartPendingRef.current && !fireReleasePendingRef.current) {
         fireReleasePendingRef.current = true;
+        await machineService.laserFireStop(null).catch(notifyError);
       }
       return;
     }
@@ -631,7 +632,7 @@ export function MovePanel(): React.ReactElement {
   };
 
   const handleFireStart = async (event: PointerEvent<HTMLButtonElement>) => {
-    if (!fireEnabled || !readyIdle || fireTokenRef.current) return;
+    if (!fireEnabled || !readyIdle || fireTokenRef.current || fireStartPendingRef.current) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     fireStartPendingRef.current = true;
     fireReleasePendingRef.current = false;

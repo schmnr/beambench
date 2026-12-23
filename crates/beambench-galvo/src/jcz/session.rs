@@ -85,6 +85,7 @@ impl JczInitParams {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JczSessionConfig {
+    inactive_port: u16,
     pub source: JczSourceMode,
     pub command_timeout: Duration,
     pub packet_timeout: Duration,
@@ -103,6 +104,7 @@ pub struct JczSessionConfig {
 impl JczSessionConfig {
     pub fn new(source: JczSourceMode) -> Self {
         Self {
+            inactive_port: 0,
             source,
             command_timeout: Duration::from_millis(500),
             packet_timeout: Duration::from_secs(2),
@@ -118,6 +120,7 @@ impl JczSessionConfig {
     ) -> Result<Self, JczListError> {
         let list = JczListConfig::from_profile(settings, FieldPoint::CENTRE)?;
         Ok(Self {
+            inactive_port: list.inactive_port,
             init: JczInitParams::from_profile(settings),
             mo_only_when_running: settings.mo_only_when_running,
             ..Self::new(list.source)
@@ -348,6 +351,10 @@ impl<Io: JczUsbIo> JczSession<Io> {
         self.axis_turn.is_some()
     }
 
+    pub fn inactive_port(&self) -> u16 {
+        self.config.inactive_port
+    }
+
     pub fn config(&self) -> &JczSessionConfig {
         &self.config
     }
@@ -419,10 +426,10 @@ impl<Io: JczUsbIo> JczSession<Io> {
         }
         self.single(SingleCommand::SetFpkParam2, &init.first_pulse_killer_2)?;
         self.single(SingleCommand::SetFlyRes, &init.fly_resolution)?;
-        if self.config.source == JczSourceMode::Uv {
+        if self.config.source == JczSourceMode::Uv || self.config.inactive_port != 0 {
             // UV boards never use FiberSetMo (0x0033); ensure the output/pointer
             // port starts dark during initialization.
-            self.single(SingleCommand::WritePort, &[0])?;
+            self.single(SingleCommand::WritePort, &[self.config.inactive_port])?;
         }
         self.single(SingleCommand::EnableZ, &[])?;
         self.single(SingleCommand::WriteAnalogPort1, &[init.analog_port_1])?;
@@ -551,6 +558,11 @@ impl<Io: JczUsbIo> JczSession<Io> {
         };
         match step {
             Step::Single(command, argument) => {
+                let argument = if command == SingleCommand::WritePort {
+                    argument | self.config.inactive_port
+                } else {
+                    argument
+                };
                 exchange(&mut self.io, command, &[argument], timeout)?;
                 if command == SingleCommand::ExecuteList {
                     self.executing = true;
@@ -781,7 +793,9 @@ impl<Io: JczUsbIo> JczSession<Io> {
         if fiber {
             clean &= self.single(SingleCommand::FiberSetMo, &[0]).is_ok();
         }
-        clean &= self.single(SingleCommand::WritePort, &[0]).is_ok();
+        clean &= self
+            .single(SingleCommand::WritePort, &[self.config.inactive_port])
+            .is_ok();
         if clean && verify {
             clean = self.wait_idle_until(deadline);
         }
@@ -1145,6 +1159,7 @@ mod tests {
 
     fn list_config(source: JczSourceMode) -> JczListConfig {
         JczListConfig {
+            inactive_port: 0,
             units: JczUnits {
                 units_per_mm: 65_534.0 / 100.0,
             },

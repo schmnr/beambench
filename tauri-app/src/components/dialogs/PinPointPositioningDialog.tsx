@@ -44,6 +44,7 @@ import {
   DialogSection,
 } from '../shared/DialogPrimitives';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { IconButton } from '../shared/IconButton';
 import { NumberInput } from '../shared/NumberInput';
 
 interface PinPointPositioningDialogProps {
@@ -489,21 +490,19 @@ export function PinPointPositioningDialog({ onClose }: PinPointPositioningDialog
                         <span className="truncate text-bb-text">
                           {disp.x}, {disp.y} {unit}
                         </span>
-                        <span className="rounded px-1.5 py-0.5 text-[10px] bg-bb-surface text-bb-text-muted">
+                        <span className="rounded-bb-control px-1.5 py-0.5 text-hint bg-bb-surface text-bb-text-muted">
                           {pt.source === 'live'
                             ? t('dialog.pin_point.source_live')
                             : t('dialog.pin_point.source_manual')}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        data-testid={`pin-point-remove-${idx}`}
-                        aria-label={t('dialog.pin_point.remove_point', { index: idx + 1 })}
-                        className="rounded p-1 text-bb-text-muted hover:bg-bb-surface hover:text-bb-text"
+                      <IconButton
+                        size="xs"
+                        icon={<Trash2 size={12} aria-hidden />}
+                        testId={`pin-point-remove-${idx}`}
+                        label={t('dialog.pin_point.remove_point', { index: idx + 1 })}
                         onClick={() => handleRemovePoint(idx)}
-                      >
-                        <Trash2 size={12} aria-hidden />
-                      </button>
+                      />
                     </li>
                   );
                 })}
@@ -615,8 +614,7 @@ export function PinPointPositioningDialog({ onClose }: PinPointPositioningDialog
         </div>
 
         <label className="flex items-center gap-2 rounded-bb-card border border-bb-border bg-bb-surface-2 px-3 py-2 text-label text-bb-text cursor-pointer select-none">
-          <input
-            type="checkbox"
+          <input type="checkbox"
             data-testid="pin-point-lock-checkbox"
             checked={lockObject}
             onChange={(e) => setLockObject(e.target.checked)}

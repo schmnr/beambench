@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- Limited acknowledgement waits during Marlin, Snapmaker and Smoothieware
+  test fire. A late keepalive can no longer renew an expired hold.
+- Blocked unmonitored BSL stop and door inputs. Galvo completion outputs
+  must return inactive before the next job, including after a stop.
+  Disconnect before changing active-low JCZ completion pins.
+- Checked JCZ focus travel against earlier manual moves. Interrupted moves
+  require position recovery. Disconnect before switching JCZ lens slots
+  so the next connection loads the correct calibration.
+- Blocked rotary and multi-source jobs with custom XY templates. Restored
+  final motion barriers on Marlin and Smoothieware presets and cleared
+  live streaming permission on imported profiles.
+- Corrected GRBL stationary pulses and Marlin dwell units. Rejected
+  unsupported stationary pulses on Aliencell, Smoothieware, inline-only
+  Marlin and custom GRBL templates. Fixed Snapmaker dwell units and
+  rejected unavailable xTool sources and out-of-range pulse settings.
+- Checked Ruida file selections again before running or deleting. Exposed
+  controller rotary disable without overwriting calibration and required
+  matching readback before test turns. Use Device Settings to change
+  Ruida rotary mode.
+  Position capture now requests a fresh reading for both registration tools.
+- Prevented partial Ruida exports and refused unsupported per-pass Z
+  movement and powered pauses in offline machine files.
+- Fixed clearing tabs from a selected group. GRBL and Ruida settings
+  editors stop before writing if the automatic backup cannot be verified.
+- Applied source limits and field dimensions from JCZ and BSL catalog
+  presets. Updated controller guidance and aligned positioning, lens and
+  custom G-code controls with the rest of the interface.
+
 - Updated the embedded laser catalog (`serial: 4`): corrected `ComMarker Omni X`
   UV frequency range to `20–200 kHz` with swapped-mirror (`galvo 2 on X`) and
   honest BSL UV pulse-width guidance, and added `ComMarker Omni XE UV (250 mm
@@ -320,8 +348,8 @@
   the Aliencell wire codec and virtual controller. Aliencell Wi-Fi remains
   Experimental because the controller lacks software Stop while a job is
   running or paused.
-- Populated the embedded signed laser catalog (`schema: 1`, serial `2`) with
-  156 documentation-based declarative machine profiles across GRBL, rear-left
+- Populated the embedded signed laser catalog (`schema: 1`, serial `4`) with
+  208 documentation-based declarative machine profiles across GRBL, rear-left
   Ruida CO2 (Thunder Laser and generic), JCZ LMC galvo, and BSL galvo machines,
   including laser source capabilities and pulse frequency ranges.
 - Added rear-right (`TopRight`) workspace origin support end-to-end across the
@@ -329,8 +357,7 @@
   anchors), GRBL and Ruida emitters, `.lbdev` device import (importing
   rear-right origins without fallback warnings), canvas rulers, origin marker,
   preview viewport, camera alignment, and profile dialogs.
-- Expanded the embedded signed laser catalog (`schema: 1`, serial `3`, 207
-  profiles) with 51 documentation-based rear-right machine profiles across
+- Included 51 documentation-based rear-right machine profiles across
   OMTech, Monport, Aeon Laser, and generic rear-right Ruida CO2 machines plus
   Monport Reno45/Reno65 GRBL CO2 machines.
 - Fixed quick canvas drags that could leave objects behind or discard a new
@@ -348,7 +375,7 @@
 - Unblocked Start From User Origin (`0xD8 0x11`) and Current Position (`0xD8 0x12`)
   for Ruida controllers, using controller-local relative coordinates with
   frame-before-start safety confirmation and honest status guidance.
-- Replaced Save GCode with Save .rd on Ruida profiles, and wired experimental
+- Replaced Save GCode with Save .rd on Ruida profiles, and added
   offline machine-file export (Trocen `.ud5`, TopWisdom `.out`, and HPGL `.plt`)
   into the Laser panel, File menu, and Laser Tools menu for matching profiles.
 - Improved Ruida and offline DSP UI accuracy: enforced laser-off framing in the
@@ -375,7 +402,7 @@
   per-board safety notice), Smoothieware (Serial and K40 presets), Standard
   Marlin, Snapmaker 2.0, Original xTool M1, xTool D1 / D1 Pro (Wi-Fi and USB),
   Longer Nano 6W / Nano Pro 12W, and Creality Falcon T1C. Non-G3 BSL galvo
-  boards, Aliencell Wi-Fi, offline machine-file exporters, and
+  boards, Aliencell Wi-Fi, HPGL export, and
   presets with unconfirmed protocol assumptions (Longer Nano Duo, WeCreat
   Lumos, xTool S1 USB, and legacy port 8780 xTool F1/F1 Ultra) remain labelled
   Experimental.

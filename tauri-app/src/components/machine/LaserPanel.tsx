@@ -871,7 +871,7 @@ function LocalLaserPanel() {
 
         {!isGalvo && <PrintAndCutBanner disabled={isJobActive || startInFlight} />}
 
-        {activeProfile && !isGalvo && activeFeatures.rotary && (
+        {activeProfile && !isGalvo && !activeFeatures.ruida && activeFeatures.rotary && (
           <RotaryQuickControl
             profile={activeProfile}
             displayUnit={displayUnit}

@@ -323,6 +323,9 @@ fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
 }
 
 fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
+    if let Some(dialect) = &mut profile.custom_gcode_dialect {
+        dialect.allow_live_streaming = false;
+    }
     profile.connection_preference = None;
     profile.home_on_connect = false;
     profile.selected_camera_id = None;
@@ -344,7 +347,21 @@ fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
     profile
 }
 
+pub(super) fn validate_bsl_inputs(io: &beambench_core::galvo::GalvoIoConfig) -> ServiceResult<()> {
+    if io.stop_input_bit.is_some() || io.door_input_bit.is_some() {
+        return Err(ServiceError::invalid_input(
+            "BSL cannot monitor generic stop or door inputs during marking. Clear these inputs in Galvo IO before running a job. The factory cover input is separate.",
+        ));
+    }
+    Ok(())
+}
+
 fn validate_profile(profile: &MachineProfile) -> ServiceResult<()> {
+    if profile.firmware_type.eq_ignore_ascii_case("bsl")
+        && let Some(galvo) = &profile.galvo
+    {
+        validate_bsl_inputs(&galvo.io)?;
+    }
     if profile.name.trim().is_empty() {
         return Err(ServiceError::invalid_input(
             "Machine profile name cannot be blank",
@@ -4939,11 +4956,74 @@ fn resets_accessories(preset: &MachineProfilePreset) -> bool {
     )
 }
 
+/// Catalog limits are independent of machine-specific calibration and wiring.
+fn catalog_galvo(
+    preset: &MachineProfilePreset,
+) -> Option<beambench_core::galvo::GalvoProfileSettings> {
+    use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
+    if !matches!(preset.firmware_type.as_ref(), "jcz" | "bsl") {
+        return None;
+    }
+    let caps = preset.source_capabilities.as_ref()?;
+    let kind = match caps.source_kind.as_str() {
+        "mopa" | "fiber" => GalvoSourceKind::Fiber,
+        "uv" => GalvoSourceKind::Uv,
+        "co2" => GalvoSourceKind::Co2,
+        _ => return None,
+    };
+    let min = caps.frequency_min_khz?;
+    let max = caps.frequency_max_khz?;
+    if !(min > 0. && min <= max && max.is_finite()) {
+        return None;
+    }
+    let source = GalvoSource {
+        id: caps.source_kind.clone(),
+        name: caps.source_kind.to_uppercase(),
+        kind,
+        frequency_khz_min: min,
+        frequency_khz_max: max,
+        default_frequency_khz: 30_f64.clamp(min, max),
+        max_power_percent: preset.max_power_percent,
+        adjustable_pulse_width: caps.source_kind == "mopa",
+        ..Default::default()
+    };
+    Some(GalvoProfileSettings {
+        field_width_mm: preset.bed_width_mm,
+        field_height_mm: preset.bed_height_mm,
+        other_bsl_machine: preset.firmware_type == "bsl",
+        swap_xy: matches!(
+            preset.id.as_ref(),
+            "bwm_60f"
+                | "commarker_b4"
+                | "commarker_b4_mopa"
+                | "commarker_b6"
+                | "commarker_b6_mopa"
+                | "commarker_omni_1"
+                | "commarker_omni_x"
+                | "commarker_omni_xe"
+                | "commarker_titan_1"
+                | "sculpfun_v12"
+                | "sculpfun_v5"
+        ),
+        sources: vec![source],
+        ..Default::default()
+    })
+}
+
 fn diff_for_profile(
     profile: &MachineProfile,
     preset: &MachineProfilePreset,
 ) -> Vec<ProfileFieldDiff> {
     let mut diff = Vec::new();
+    if let Some(galvo) = catalog_galvo(preset) {
+        push_diff(
+            &mut diff,
+            "galvo_sources",
+            &profile.galvo.as_ref().map(|g| &g.sources),
+            &Some(&galvo.sources),
+        );
+        push_diff(&mut diff, "swap_xy", &profile.swap_xy, &galvo.swap_xy);
+    }
     push_diff(
         &mut diff,
         "preset_id",
@@ -5113,6 +5193,12 @@ fn diff_for_profile(
 }
 
 fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePreset) {
+    if let Some(galvo) = catalog_galvo(preset)
+        && profile.galvo.is_none()
+    {
+        profile.swap_xy = galvo.swap_xy;
+        profile.galvo = Some(galvo);
+    }
     if resets_accessories(preset) {
         profile.enable_laser_offset = false;
         profile.enable_scanning_offset = false;
@@ -5185,6 +5271,34 @@ pub fn profile_preset_diff(
     profile_preset_diff_with(ctx, profile_id, preset_id, profile_presets())
 }
 
+fn check_galvo_preset(
+    profile: &MachineProfile,
+    preset: &MachineProfilePreset,
+) -> ServiceResult<()> {
+    if matches!(preset.firmware_type.as_ref(), "bsl" | "jcz") {
+        let candidate = catalog_galvo(preset).ok_or_else(|| {
+            ServiceError::invalid_input(
+                "This preset needs galvo setup to define the laser source and operating range.",
+            )
+        })?;
+        candidate
+            .validate()
+            .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+        if let Some(existing) = &profile.galvo
+            && (profile.preset_id.as_deref() != Some(preset.id.as_ref())
+                || existing.sources != candidate.sources
+                || existing.field_width_mm != candidate.field_width_mm
+                || existing.field_height_mm != candidate.field_height_mm
+                || existing.swap_xy != candidate.swap_xy)
+        {
+            return Err(ServiceError::invalid_state(
+                "Use a new profile for this galvo preset to preserve the existing source, lens and calibration.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn profile_preset_diff_with(
     ctx: &ServiceContext,
     profile_id: MachineProfileId,
@@ -5193,6 +5307,7 @@ fn profile_preset_diff_with(
 ) -> ServiceResult<Vec<ProfileFieldDiff>> {
     let profile = get_profile(ctx, ProfileLookup::Id(profile_id))?;
     let preset = preset_for_profile_with(ctx, profile_id, preset_id, presets)?;
+    check_galvo_preset(&profile, &preset)?;
     Ok(diff_for_profile(&profile, &preset))
 }
 
@@ -5249,6 +5364,7 @@ fn apply_profile_preset_with(
         .iter_mut()
         .find(|p| p.id == profile_id)
         .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
+    check_galvo_preset(profile, &preset)?;
     let diff = diff_for_profile(profile, &preset);
     apply_preset_fields(profile, &preset);
     let result = profile.clone();
@@ -5663,11 +5779,40 @@ pub fn save_profile(
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     let mut camera_selection_changed = false;
+    let editing_active = settings.active_profile_id == Some(profile.id);
+    let mut _connection = None;
     if let Some(existing) = settings
         .machine_profiles
         .iter_mut()
         .find(|p| p.id == profile.id)
     {
+        if profile.firmware_type.eq_ignore_ascii_case("bsl")
+            && let Some(galvo) = &existing.galvo
+        {
+            validate_bsl_inputs(&galvo.io)?;
+        }
+        if editing_active
+            && existing.galvo.is_some()
+            && (profile.bed_width_mm != existing.bed_width_mm
+                || profile.bed_height_mm != existing.bed_height_mm
+                || profile.swap_xy != existing.swap_xy)
+        {
+            _connection =
+                Some(ctx.controller_connection_gate.try_lock().map_err(|_| {
+                    ServiceError::busy("Wait for the connection change to finish.")
+                })?);
+            if matches!(
+                ctx.session
+                    .try_lock()
+                    .map_err(|_| ServiceError::busy("Wait for the controller to become idle."))?
+                    .as_ref(),
+                Some(crate::runtime::MachineSessionHandle::Jcz(_))
+            ) {
+                return Err(ServiceError::invalid_state(
+                    "Disconnect before changing JCZ field dimensions or orientation.",
+                ));
+            }
+        }
         profile.galvo = existing.galvo.take();
         if let Some(z_axis) = input.galvo_z_axis
             && profile.is_generic_galvo_z_profile()
@@ -6247,6 +6392,17 @@ pub fn set_galvo_io_config(
     io.validate()
         .map_err(|error| ServiceError::invalid_input(error.to_string()))?;
 
+    super::galvo_io::require_done_inactive(ctx)?;
+    let _gate = ctx.controller_connection_gate.try_lock().map_err(|_| {
+        ServiceError::busy("Wait for the connection change before editing galvo IO.")
+    })?;
+    let connected_jcz = matches!(
+        ctx.session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .as_ref(),
+        Some(crate::runtime::MachineSessionHandle::Jcz(_))
+    );
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     let is_active = settings.active_profile_id == Some(profile_id);
@@ -6256,7 +6412,9 @@ pub fn set_galvo_io_config(
         .find(|profile| profile.id == profile_id)
         .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
     let is_bsl = profile.firmware_type.eq_ignore_ascii_case("bsl");
-    if !is_bsl {
+    if is_bsl {
+        validate_bsl_inputs(&io)?;
+    } else {
         for bit in [
             io.start_input_bit,
             io.stop_input_bit,
@@ -6283,6 +6441,27 @@ pub fn set_galvo_io_config(
             "This machine profile has no galvo settings yet.",
         ));
     };
+    if !is_bsl {
+        if io.done_output_bit
+            == Some(
+                galvo
+                    .pointer_port_bit
+                    .unwrap_or(beambench_galvo::jcz::protocol::DEFAULT_POINTER_PORT_BIT),
+            )
+        {
+            return Err(ServiceError::invalid_input(
+                "The JCZ pointer and completion output must use separate pins.",
+            ));
+        }
+        let active_low = |io: beambench_core::galvo::GalvoIoConfig| {
+            io.done_output_bit.filter(|_| !io.done_active_high)
+        };
+        if is_active && connected_jcz && active_low(io) != active_low(galvo.io) {
+            return Err(ServiceError::invalid_state(
+                "Disconnect before changing an active-low JCZ completion output.",
+            ));
+        }
+    }
     galvo.io = io;
     let door_disabled = galvo.cover_check_disabled;
     let result = profile.clone();
@@ -7692,6 +7871,21 @@ mod tests {
     }
 
     #[test]
+    fn portable_profiles_never_inherit_live_custom_streaming() {
+        let mut dialect = beambench_core::CustomGcodeDialect::default();
+        dialect.enabled = true;
+        dialect.allow_live_streaming = true;
+        let profile = MachineProfile {
+            custom_gcode_dialect: Some(dialect.clone()),
+            ..Default::default()
+        };
+        dialect.allow_live_streaming = false;
+        assert_eq!(
+            portable_profile(profile).custom_gcode_dialect,
+            Some(dialect)
+        );
+    }
+    #[test]
     fn exported_profile_leaves_out_bsl_paths() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("bsl.bbprofile");
@@ -8282,6 +8476,49 @@ mod tests {
         );
     }
 
+    #[test]
+    fn bsl_rejects_unmonitored_inputs_but_keeps_pedal_and_factory_cover() {
+        let mut profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            galvo: Some(Default::default()),
+            ..Default::default()
+        };
+        let galvo = profile.galvo.as_mut().unwrap();
+        galvo.cover_input_bit = Some(7);
+        galvo.io.start_input_bit = Some(3);
+        validate_bsl_inputs(&galvo.io).unwrap();
+        galvo.io.stop_input_bit = Some(4);
+        assert!(
+            validate_profile(&profile)
+                .unwrap_err()
+                .message
+                .contains("BSL cannot monitor")
+        );
+        let ctx = ServiceContext::with_settings(AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile.clone()],
+            ..Default::default()
+        });
+        let mut input = sample_input();
+        input.profile_id = Some(profile.id);
+        input.firmware_type = "bsl".into();
+        assert!(
+            save_profile(&ctx, input)
+                .unwrap_err()
+                .message
+                .contains("BSL cannot monitor")
+        );
+        assert!(set_galvo_io_config(&ctx, profile.id, profile.galvo.as_ref().unwrap().io).is_err());
+        let io = &mut profile.galvo.as_mut().unwrap().io;
+        io.stop_input_bit = None;
+        io.door_input_bit = Some(5);
+        assert!(
+            validate_profile(&profile)
+                .unwrap_err()
+                .message
+                .contains("BSL cannot monitor")
+        );
+    }
     #[test]
     fn the_bsl_door_check_switch_is_saved_and_works_while_connected() {
         let _guard = PersistTestGuard::new();
@@ -11169,6 +11406,11 @@ mod tests {
                 .unwrap();
         assert_eq!(applied_galvo.profile.firmware_type, "bsl");
         assert_eq!(applied_galvo.profile.bed_width_mm, 150.0);
+        let reloaded = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
+        let settings = reloaded.galvo.as_ref().unwrap();
+        assert_eq!(settings.field_width_mm, 150.);
+        assert!(settings.other_bsl_machine && settings.sources[0].adjustable_pulse_width);
+        assert_eq!(settings.sources[0].frequency_khz_max, 4000.);
         assert_eq!(applied_galvo.profile.origin, WorkspaceOrigin::TopLeft);
         // Zero baud / S-value normalized so MachineProfile validation passes cleanly.
         validate_profile(&applied_galvo.profile).unwrap();
@@ -11283,6 +11525,26 @@ mod tests {
             validate_profile(&profile)
                 .unwrap_or_else(|e| panic!("invalid MachineProfile for '{id}': {}", e.message));
 
+            if matches!(preset.firmware_type.as_ref(), "bsl" | "jcz") {
+                let galvo = profile.galvo.as_ref().expect("catalog galvo settings");
+                let caps = preset.source_capabilities.as_ref().unwrap();
+                assert_eq!(
+                    (galvo.field_width_mm, galvo.field_height_mm),
+                    (preset.bed_width_mm, preset.bed_height_mm)
+                );
+                let source = &galvo.sources[0];
+                assert_eq!(Some(source.frequency_khz_min), caps.frequency_min_khz);
+                assert_eq!(Some(source.frequency_khz_max), caps.frequency_max_khz);
+                assert_eq!(source.id, caps.source_kind);
+                if preset
+                    .advisory_text
+                    .as_deref()
+                    .is_some_and(|a| a.contains("galvo 2 on X"))
+                {
+                    assert!(galvo.swap_xy && profile.swap_xy);
+                }
+                galvo.validate().unwrap();
+            }
             let mut project = Project::new("Embedded catalog smoke plan");
             project.machine_profile_id = Some(profile.id);
             project.machine_profile_snapshot = Some(profile.snapshot());

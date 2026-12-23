@@ -16,7 +16,7 @@ export interface GalvoOption {
   description?: Record<string, string>;
 }
 
-type Model = Pick<MachineProfilePreset, 'name' | 'id'>;
+type Model = Pick<MachineProfilePreset, 'name' | 'id'> & { firmware_type?: string };
 type PresetChoice = Model & { galvo: boolean };
 
 export function useGalvoPresets(enabled: boolean, presets: Model[]): GalvoOption[] {
@@ -103,8 +103,8 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
     return 2;
   };
   return [
-    ...presets.map((p) => ({ id: p.id, name: p.name, galvo: false })),
-    ...galvos.map((p) => ({ id: p.id, name: p.name, galvo: true })),
+    ...presets.map((p) => ({ id: p.id, name: p.name, galvo: false, galvoMotion: ['jcz', 'bsl'].includes(p.firmware_type ?? '') })),
+    ...galvos.map((p) => ({ id: p.id, name: p.name, galvo: true, galvoMotion: true })),
   ]
     .filter((p) => matchesName(p.name))
     .sort((a, b) => rank(a) - rank(b));
@@ -145,7 +145,7 @@ export function MatchList({
       {matches.length > 0 && (
         <>
           <p className="text-hint text-bb-text-soft">{t('panels.machine.preset.title')}</p>
-          {galvo && matches.every((p) => !p.galvo) && (
+          {galvo && matches.every((p) => !p.galvoMotion) && (
             <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.check_motion')}</p>
           )}
           <div className="max-h-48 divide-y divide-bb-border overflow-y-auto rounded-bb-control bg-bb-bg">
@@ -155,7 +155,7 @@ export function MatchList({
                   <span>{p.name}</span>
                   <span className="text-hint text-bb-text-muted">
                     {t(
-                      p.galvo
+                      p.galvoMotion
                         ? 'dialog.onboarding.motion_galvo'
                         : 'dialog.onboarding.motion_gantry',
                     )}
@@ -168,7 +168,7 @@ export function MatchList({
                   type="button"
                   className="w-full"
                   disabled={disabled}
-                  onClick={() => onChoose(p)}
+                  onClick={() => onChoose({ id: p.id, name: p.name, galvo: p.galvo })}
                 >
                   <span className="flex w-full items-center justify-between gap-2 text-left text-bb-accent">{row}</span>
                 </Button>

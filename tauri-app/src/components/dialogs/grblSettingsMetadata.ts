@@ -303,13 +303,13 @@ export function buildGrblExportDocument(
   };
 }
 
-export function loadGrblBackups(): GrblBackupSnapshot[] {
+export function loadGrblBackups(strict = false): GrblBackupSnapshot[] {
   try {
     const raw = window.localStorage.getItem(GRBL_BACKUP_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    if (!Array.isArray(parsed)) throw new Error('Invalid backup history');
+    const backups = parsed.filter(
       (item): item is GrblBackupSnapshot =>
         Boolean(item) &&
         typeof item === 'object' &&
@@ -318,7 +318,10 @@ export function loadGrblBackups(): GrblBackupSnapshot[] {
         Boolean(item.settings) &&
         typeof item.settings === 'object',
     );
-  } catch {
+    if (strict && backups.length !== parsed.length) throw new Error('Invalid backup history');
+    return backups;
+  } catch (err) {
+    if (strict) throw err;
     return [];
   }
 }
@@ -335,11 +338,11 @@ export function saveGrblAutoBackup(
     profile_name: profileName,
     settings: { ...settings },
   };
-  const next = [snapshot, ...loadGrblBackups()].slice(0, MAX_GRBL_BACKUPS);
-  try {
-    window.localStorage.setItem(GRBL_BACKUP_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Storage quota or private browsing should never block writing settings.
+  const next = [snapshot, ...loadGrblBackups(true)].slice(0, MAX_GRBL_BACKUPS);
+  const encoded = JSON.stringify(next);
+  window.localStorage.setItem(GRBL_BACKUP_STORAGE_KEY, encoded);
+  if (window.localStorage.getItem(GRBL_BACKUP_STORAGE_KEY) !== encoded) {
+    throw new Error('Backup could not be verified');
   }
   return next;
 }

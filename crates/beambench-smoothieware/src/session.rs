@@ -265,6 +265,8 @@ pub struct SmoothiewareSerialSession {
     job_modal: SmoothiewareModalState,
     pause_phase: Option<PausePhase>,
     manual_fire_active: bool,
+    // An unnumbered ok belongs to the oldest outstanding fire command.
+    fire_replies_due: usize,
     job_outcome: Option<SmoothiewareJobOutcome>,
 }
 
@@ -284,6 +286,7 @@ impl SmoothiewareSerialSession {
             job_modal: SmoothiewareModalState::default(),
             pause_phase: None,
             manual_fire_active: false,
+            fire_replies_due: 0,
             job_outcome: None,
         }
     }
@@ -340,6 +343,7 @@ impl SmoothiewareSerialSession {
         self.job_modal = SmoothiewareModalState::default();
         self.pause_phase = None;
         self.manual_fire_active = false;
+        self.fire_replies_due = 0;
         self.job_outcome = None;
         self.state = SmoothiewareSessionState::Validating;
         Ok(())
@@ -572,6 +576,14 @@ impl SmoothiewareSerialSession {
     /// Start stationary low-power manual test fire via Smoothieware's `fire <percent>`
     /// console command (only allowed after `laser_module_enable` was verified).
     pub fn manual_fire_on(&mut self, power_percent: f64) -> Result<(), SmoothiewareSessionError> {
+        self.manual_fire_on_until(power_percent, &|| false)
+    }
+
+    pub fn manual_fire_on_until(
+        &mut self,
+        power_percent: f64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(), SmoothiewareSessionError> {
         self.require_idle_without_fire("start manual fire")?;
         if !power_percent.is_finite() || power_percent <= 0.0 || power_percent > 100.0 {
             return Err(SmoothiewareSessionError::InvalidFirePower);
@@ -579,7 +591,7 @@ impl SmoothiewareSerialSession {
         let command = format!("fire {}", format_fire_percent(power_percent));
         let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
         self.manual_fire_active = true;
-        if let Err(error) = self.send_acknowledged_command(&command, timeout) {
+        if let Err(error) = self.send_until(&command, timeout, cancelled) {
             let _ = self.manual_fire_off();
             return Err(error);
         }
@@ -594,6 +606,8 @@ impl SmoothiewareSerialSession {
                 state: self.state,
             });
         }
+        // Defensive off requests must also use a bounded absolute wait.
+        self.manual_fire_active = true;
         let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
         let fire_off_result = self
             .send_acknowledged_command(SMOOTHIEWARE_FIRE_OFF_COMMAND, timeout)
@@ -603,6 +617,7 @@ impl SmoothiewareSerialSession {
             .map(|_| ());
         if fire_off_result.is_ok() && m5_result.is_ok() {
             self.manual_fire_active = false;
+            self.fire_replies_due = 0;
         }
         fire_off_result?;
         m5_result?;
@@ -874,15 +889,69 @@ impl SmoothiewareSerialSession {
         command: &str,
         timeout: Duration,
     ) -> Result<Vec<String>, SmoothiewareSessionError> {
+        self.send_until(command, timeout, &|| false)
+    }
+
+    fn send_until(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<String>, SmoothiewareSessionError> {
+        // Fire has a wall-clock budget from before the write. A continuous
+        // stream of busy or informational lines must never extend it.
+        let started = Instant::now();
+        let timeout = if self.manual_fire_active {
+            timeout.min(Duration::from_millis(150))
+        } else {
+            timeout
+        };
+        if cancelled() {
+            return Err(SmoothiewareSessionError::CommandTimedOut {
+                command: command.to_owned(),
+            });
+        }
+        if self.manual_fire_active {
+            // A failed flush can still leave a command on the wire.
+            self.fire_replies_due = self.fire_replies_due.saturating_add(1);
+        }
         self.transport.write_line(command)?;
-        let mut last_activity = Instant::now();
+        let mut last_activity = started;
         let mut lines = Vec::new();
         loop {
+            if cancelled() {
+                return Err(SmoothiewareSessionError::CommandTimedOut {
+                    command: command.to_owned(),
+                });
+            }
             let mut received_line = false;
             while let Some(line) = self.transport.read_line()? {
                 received_line = true;
-                last_activity = Instant::now();
                 let event = classify_smoothieware_response(&line);
+                let mut earlier_reply = false;
+                if self.manual_fire_active
+                    && matches!(
+                        event,
+                        LineProtocolEvent::Acknowledged { .. }
+                            | LineProtocolEvent::CommandError { .. }
+                            | LineProtocolEvent::RetryRequested { .. }
+                    )
+                {
+                    self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
+                    earlier_reply = self.fire_replies_due != 0;
+                }
+                if self.manual_fire_active {
+                    if cancelled() || started.elapsed() >= timeout {
+                        return Err(SmoothiewareSessionError::CommandTimedOut {
+                            command: command.to_string(),
+                        });
+                    }
+                } else {
+                    last_activity = Instant::now();
+                }
+                if earlier_reply {
+                    continue;
+                }
                 lines.push(line);
                 match event {
                     LineProtocolEvent::Acknowledged { .. } => return Ok(lines),
@@ -901,7 +970,13 @@ impl SmoothiewareSerialSession {
                     command: command.to_string(),
                 });
             }
-            self.pause_if_idle(received_line);
+            if !received_line {
+                std::thread::sleep(
+                    self.config
+                        .poll_interval
+                        .min(timeout.saturating_sub(last_activity.elapsed())),
+                );
+            }
         }
     }
 
@@ -941,6 +1016,7 @@ impl SmoothiewareSerialSession {
         }
         self.pause_phase = None;
         self.manual_fire_active = false;
+        self.fire_replies_due = 0;
         self.state = SmoothiewareSessionState::RecoveryRequired;
 
         match self.transport.write_line(SMOOTHIEWARE_CANCEL_COMMAND) {
@@ -983,6 +1059,7 @@ impl SmoothiewareSerialSession {
         self.job_flow = None;
         self.pause_phase = None;
         self.manual_fire_active = false;
+        self.fire_replies_due = 0;
         self.state = SmoothiewareSessionState::Disconnected;
         fire_stop_result?;
         close_result?;
@@ -1659,5 +1736,34 @@ mod tests {
         session.disconnect().unwrap();
         let tx = state.lock().unwrap().tx.clone();
         assert_eq!(&tx[tx.len() - 3..], ["fire 1", "fire off", "M5"]);
+    }
+    #[test]
+    fn manual_fire_missing_ack_sends_both_off_commands_within_grace() {
+        let (mut session, state) = session(false, true);
+        connect_and_activate(&mut session);
+        let now = Instant::now();
+        assert!(session.manual_fire_on(2.0).is_err());
+        assert!(now.elapsed() < Duration::from_millis(900));
+        let tx = state.lock().unwrap().tx.clone();
+        assert_eq!(&tx[tx.len() - 2..], ["fire off", "M5"]);
+        assert!(session.is_manual_fire_active());
+    }
+    #[test]
+    fn release_during_the_fire_write_interrupts_the_ack_wait() {
+        let (mut session, state) = session(false, true);
+        connect_and_activate(&mut session);
+        // Only fire-on is acknowledged. Its queued ok cannot prove off.
+        state.lock().unwrap().rx.push_back("ok".to_string());
+        let polls = std::cell::Cell::new(0);
+        let release = || {
+            polls.set(polls.get() + 1);
+            polls.get() >= 2
+        };
+        assert!(session.manual_fire_on_until(2., &release).is_err());
+        assert_eq!(polls.get(), 2);
+        assert!(session.is_manual_fire_active());
+        assert_eq!(session.fire_replies_due, 2);
+        let tx = state.lock().unwrap().tx.clone();
+        assert_eq!(tx.last().unwrap(), "M5");
     }
 }

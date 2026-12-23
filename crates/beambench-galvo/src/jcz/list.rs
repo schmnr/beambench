@@ -48,6 +48,8 @@ pub enum JczJobKind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct JczListConfig {
+    /// Inactive level of an active-low completion line, never the marking gate.
+    pub inactive_port: u16,
     pub units: JczUnits,
     pub source: JczSourceMode,
     /// Output port bit of the framing pointer.
@@ -86,7 +88,26 @@ impl JczListConfig {
         // The board has one scale for both axes. A lens field is square; if
         // a profile is not, the longer side keeps every point inside range.
         let field_mm = settings.field_width_mm.max(settings.field_height_mm);
+        let mut inactive_port = 0;
+        if let Some(bit) = settings.io.done_output_bit {
+            if bit >= 16
+                || bit == PORT_BIT_MARKING
+                || bit
+                    == settings
+                        .pointer_port_bit
+                        .unwrap_or(DEFAULT_POINTER_PORT_BIT)
+            {
+                return Err(JczListError::InvalidProfile(
+                    "Choose a JCZ completion output distinct from the marking gate and pointer."
+                        .into(),
+                ));
+            }
+            if !settings.io.done_active_high {
+                inactive_port = 1 << bit;
+            }
+        }
         Ok(Self {
+            inactive_port,
             units: JczUnits {
                 units_per_mm: 65_534.0 / field_mm,
             },
@@ -381,7 +402,7 @@ impl<'a> Builder<'a> {
             closed: false,
             stroke_marked: false,
             position: config.start,
-            port_bits: 0,
+            port_bits: config.inactive_port & !(1 << PORT_BIT_MARKING),
             timing: None,
             jump_speed: None,
             mark_speed: None,
@@ -760,6 +781,7 @@ mod tests {
 
     fn config(source: JczSourceMode) -> JczListConfig {
         JczListConfig {
+            inactive_port: 0,
             units: JczUnits {
                 units_per_mm: 65_534.0 / 100.0,
             },

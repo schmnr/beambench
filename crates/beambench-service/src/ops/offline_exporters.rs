@@ -131,6 +131,7 @@ pub struct OfflineExportMetadata {
     pub layer_colors_rgb: HashMap<String, [u8; 3]>,
     /// Cut entry IDs that specify a non-zero Z offset (in mm).
     pub z_offset_cut_entry_ids: HashMap<String, f64>,
+    pub z_step_cut_entry_ids: HashSet<String>,
     /// Layer IDs that specify a non-zero focus/Z step (in mm).
     pub focus_step_layer_ids: HashSet<String>,
     /// Non-zero project-level material height (Z base), if configured.
@@ -165,6 +166,9 @@ impl OfflineExportMetadata {
                     metadata
                         .min_power_cut_entry_ids
                         .insert(entry_id.clone(), entry.power_min_percent);
+                }
+                if entry.passes_for_operation() > 1 && entry.z_step_per_pass_mm != 0. {
+                    metadata.z_step_cut_entry_ids.insert(entry_id.clone());
                 }
                 if entry.z_offset_mm.is_finite() && entry.z_offset_mm.abs() > 1e-9 {
                     metadata
@@ -502,6 +506,11 @@ pub(crate) fn extract_offline_parts(
     let mut warned_hpgl_grayscale = false;
 
     let check_z_metadata = |layer_id: &str, cut_entry_id: &str| -> ServiceResult<()> {
+        if metadata.z_step_cut_entry_ids.contains(cut_entry_id) {
+            return Err(ServiceError::invalid_state(format!(
+                "{format_name} offline export cannot encode per-pass Z movement."
+            )));
+        }
         if !strict_dsp {
             return Ok(());
         }
@@ -570,6 +579,11 @@ pub(crate) fn extract_offline_parts(
     };
 
     for segment in &plan.segments {
+        if segment.wait().start_pause_ms != 0 || segment.wait().end_pause_ms != 0 {
+            return Err(ServiceError::invalid_state(format!(
+                "{format_name} offline export cannot encode powered pierce pauses."
+            )));
+        }
         match segment {
             PlanSegment::Travel { start, end } => {
                 check_finite_point(*start)?;
@@ -2188,6 +2202,60 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.message.contains("minimum power"), "{}", err.message);
+    }
+
+    #[test]
+    fn refused_partial_plans_and_unsupported_pass_metadata() {
+        let profile = test_profile(300., 300.);
+        let mut project = Project::new("Job");
+        let mut layer = Layer::new("two passes", OperationType::Line);
+        let entry = layer.primary_entry_mut();
+        entry.vector_settings.as_mut().unwrap().passes = 2;
+        entry.z_step_per_pass_mm = 1.;
+        let mut plan = plan_with_segments(vec![rect_vector(
+            1.,
+            2.,
+            10.,
+            12.,
+            50.,
+            600.,
+            "l",
+            &entry.id.to_string(),
+        )]);
+        project.layers.push(layer);
+        let meta = OfflineExportMetadata::from_project(&project);
+        for format in [
+            OfflineMachineFileFormat::TopwisdomOut,
+            OfflineMachineFileFormat::TrocenUd5,
+            OfflineMachineFileFormat::HpglPlt,
+        ] {
+            assert!(extract_offline_parts(&plan, &profile, format, &meta).is_err());
+            for (start, end) in [(10, 0), (0, 10)] {
+                let wait = plan.segments[0].wait_mut().unwrap();
+                wait.start_pause_ms = start;
+                wait.end_pause_ms = end;
+                assert!(
+                    extract_offline_parts(&plan, &profile, format, &Default::default()).is_err()
+                );
+            }
+            *plan.segments[0].wait_mut().unwrap() = Default::default();
+        }
+        plan.failed_entries
+            .push(beambench_planner::PlanEntryFailure {
+                layer_id: "other".into(),
+                cut_entry_id: None,
+                operation: OperationType::Image,
+                reason: beambench_planner::PlanEntryFailureReason::ImageMaskSkipped {
+                    object_id: "image".into(),
+                    message: "failed".into(),
+                },
+            });
+        assert!(
+            crate::ops::machine::compile_ruida_execution_plan(&plan, &project, &profile)
+                .err()
+                .unwrap()
+                .contains("failed planning")
+        );
     }
 
     #[test]

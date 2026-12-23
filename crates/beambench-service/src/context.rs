@@ -201,6 +201,7 @@ pub struct ServiceContext {
     pub pending_relative_frame_confirmation: Mutex<Option<String>>,
     /// Active manual fire session. Fire is backend-deadman protected and must
     /// be explicitly stopped or renewed before this state expires.
+    pub fire_stop_generation: std::sync::atomic::AtomicU64,
     pub active_laser_fire: Mutex<Option<LaserFireState>>,
     pub discovery_state: Mutex<DiscoveryScanState>,
     pub camera_devices_override: Mutex<Option<Vec<CameraDeviceInfo>>>,
@@ -356,6 +357,7 @@ impl ServiceContext {
             machine_coordinates_valid: AtomicBool::new(false),
             relative_frame_confirmation: Mutex::new(None),
             pending_relative_frame_confirmation: Mutex::new(None),
+            fire_stop_generation: std::sync::atomic::AtomicU64::new(0),
             active_laser_fire: Mutex::new(None),
             discovery_state: Mutex::new(DiscoveryScanState::default()),
             camera_devices_override: Mutex::new(None),
@@ -442,6 +444,7 @@ impl ServiceContext {
             machine_coordinates_valid: AtomicBool::new(false),
             relative_frame_confirmation: Mutex::new(None),
             pending_relative_frame_confirmation: Mutex::new(None),
+            fire_stop_generation: std::sync::atomic::AtomicU64::new(0),
             active_laser_fire: Mutex::new(None),
             discovery_state: Mutex::new(DiscoveryScanState::default()),
             camera_devices_override: Mutex::new(None),

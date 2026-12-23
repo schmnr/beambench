@@ -270,12 +270,18 @@ export function GrblMachineSettingsEditor() {
     setStatusNotice(null);
 
     // Always capture a timestamped pre-write backup before mutating controller EEPROM.
-    const updatedBackups = saveGrblAutoBackup(
-      settings,
-      activeProfile?.id ?? null,
-      activeProfile?.name ?? null,
-    );
-    setBackups(updatedBackups);
+    try {
+      const updatedBackups = saveGrblAutoBackup(
+        settings,
+        activeProfile?.id ?? null,
+        activeProfile?.name ?? null,
+      );
+      setBackups(updatedBackups);
+    } catch {
+      setSaveError(t('dialog.device_settings.settings_backup_failed'));
+      setWriting(false);
+      return;
+    }
 
     const nextLive = { ...settings };
     const remainingStaged = { ...staged };

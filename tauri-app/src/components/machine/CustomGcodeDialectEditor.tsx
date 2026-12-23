@@ -294,7 +294,10 @@ export function buildLocalCustomGcodePreview(
     lines.push(...renderTemplateLocally(dialect.air_off, { s: '0', s_max: sMaxStr }));
   }
   lines.push(...renderTemplateLocally(dialect.job_footer, { s: '0', s_max: sMaxStr }));
+  const finish = lines[lines.length - 1]?.trim().toUpperCase() === 'M400';
+  if (finish) lines.pop();
   pushDedupOff();
+  if (finish) lines.push('M400');
 
   return { valid: true, lines, errors: [] };
 }
@@ -386,7 +389,7 @@ export function CustomGcodeDialectEditor({
     const preset = presetCustomGcodeDialect(flavor, true);
     updateField('custom_gcode_dialect', {
       ...preset,
-      allow_live_streaming: effectiveDialect.allow_live_streaming,
+      allow_live_streaming: false,
     });
   };
 
@@ -415,7 +418,7 @@ export function CustomGcodeDialectEditor({
         </span>
         {enabled && (
           <span
-            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+            className={`rounded-bb-control px-1.5 py-0.5 text-hint font-medium ${
               effectiveDialect.allow_live_streaming
                 ? 'bg-bb-warning-bg text-bb-warning-fg'
                 : 'bg-bb-accent/15 text-bb-accent'
@@ -470,7 +473,7 @@ export function CustomGcodeDialectEditor({
 
               <div className="text-hint text-bb-text-muted">
                 <span>{t('dialog.device_settings.custom_gcode.placeholders_hint')} </span>
-                <code className="font-mono text-[11px] text-bb-text">
+                <code className="font-mono text-hint text-bb-text">
                   {CUSTOM_GCODE_PLACEHOLDERS.join(' ')}
                 </code>
               </div>
@@ -572,7 +575,7 @@ export function CustomGcodeDialectEditor({
                 </div>
                 <pre
                   data-testid="custom-gcode-preview"
-                  className="max-h-40 overflow-auto rounded-bb-control border border-bb-border/70 bg-bb-input px-2 py-1.5 font-mono text-[11px] leading-relaxed text-bb-text"
+                  className="max-h-40 overflow-auto rounded-bb-control border border-bb-border/70 bg-bb-input px-2 py-1.5 font-mono text-hint leading-relaxed text-bb-text"
                 >
                   {preview.valid && preview.lines.length > 0
                     ? preview.lines.join('\n')
@@ -582,7 +585,7 @@ export function CustomGcodeDialectEditor({
 
               <div className="rounded-bb-control border border-bb-warning-fg/30 bg-bb-warning-bg/30 px-2 py-1.5">
                 <div className="mb-1 flex items-center gap-1.5">
-                  <span className="rounded bg-bb-warning-bg px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-bb-warning-fg">
+                  <span className="rounded-bb-control bg-bb-warning-bg px-1.5 py-0.5 text-hint font-semibold text-bb-warning-fg">
                     {t('dialog.device_settings.custom_gcode.caution_badge')}
                   </span>
                 </div>

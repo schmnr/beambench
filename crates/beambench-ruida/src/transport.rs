@@ -1409,6 +1409,8 @@ pub enum RuidaTransferError {
     DuplicateFilename(String),
     #[error("Ruida controller file at index {index} was not found")]
     FileNotFound { index: u16 },
+    #[error("Ruida directory changed. Refresh the list and confirm the files again.")]
+    DirectoryChanged,
     #[error("Ruida .rd file is invalid: {reason}")]
     InvalidRdFile { reason: String },
     #[error(
@@ -1606,8 +1608,19 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     /// its removal from controller storage.
     pub fn delete_file(&mut self, index: u16) -> Result<(), RuidaTransferError> {
         self.ensure_connected()?;
+        self.delete_file_checked(index, None)
+    }
+
+    fn delete_file_checked(
+        &mut self,
+        index: u16,
+        expected: Option<&[RuidaStoredFile]>,
+    ) -> Result<(), RuidaTransferError> {
         let command = delete_document_command(index)?;
         let before = self.list_files_verified()?;
+        if expected.is_some_and(|files| files != before) {
+            return Err(RuidaTransferError::DirectoryChanged);
+        }
         let Some(target) = before.iter().find(|file| file.index == index).cloned() else {
             return Err(RuidaTransferError::FileNotFound { index });
         };
@@ -1640,6 +1653,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     pub fn delete_files_bottom_up(
         &mut self,
         indices: &[u16],
+        expected: &[RuidaStoredFile],
     ) -> Result<Vec<u16>, RuidaTransferError> {
         self.ensure_connected()?;
         let mut sorted: Vec<u16> = indices.to_vec();
@@ -1651,14 +1665,23 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         for &index in &sorted {
             delete_document_command(index)?;
         }
-        let existing = self.list_files_verified()?;
+        let mut existing = self.list_files_verified()?;
+        if existing != expected {
+            return Err(RuidaTransferError::DirectoryChanged);
+        }
         for &index in &sorted {
             if !existing.iter().any(|file| file.index == index) {
                 return Err(RuidaTransferError::FileNotFound { index });
             }
         }
         for &index in &sorted {
-            self.delete_file(index)?;
+            self.delete_file_checked(index, Some(&existing))?;
+            existing.retain(|item| item.index != index);
+            for item in &mut existing {
+                if item.index > index {
+                    item.index -= 1;
+                }
+            }
         }
         Ok(sorted)
     }
@@ -1681,7 +1704,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             if !overwrite {
                 return Err(RuidaTransferError::DuplicateFilename(filename));
             }
-            self.delete_files_bottom_up(&matching_indices)?;
+            self.delete_files_bottom_up(&matching_indices, &existing_files)?;
         } else if existing_files.len() >= usize::from(MAX_CONTROLLER_FILES) {
             return Err(RuidaTransferError::StorageFull);
         }

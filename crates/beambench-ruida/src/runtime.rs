@@ -504,10 +504,14 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
     /// deleting the file afterwards.
     pub fn run_stored_file(
         &mut self,
+        expected: &[RuidaStoredFile],
         index: u16,
     ) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         self.require_phase("run stored file", &[RuidaRuntimePhase::Ready])?;
         let files = self.storage.list_files()?;
+        if files != expected {
+            return Err(RuidaTransferError::DirectoryChanged.into());
+        }
         let Some(file) = files.into_iter().find(|entry| entry.index == index) else {
             return Err(RuidaRuntimeError::FileNotFound { index });
         };
@@ -576,10 +580,11 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
     /// controller directory compaction cannot shift remaining target indices.
     pub fn delete_stored_files_bottom_up(
         &mut self,
+        expected: &[RuidaStoredFile],
         indices: &[u16],
     ) -> Result<Vec<u16>, RuidaRuntimeError> {
         self.require_phase("delete stored files", &[RuidaRuntimePhase::Ready])?;
-        match self.storage.delete_files_bottom_up(indices) {
+        match self.storage.delete_files_bottom_up(indices, expected) {
             Ok(deleted) => Ok(deleted),
             Err(RuidaTransferError::FileNotFound { index }) => {
                 Err(RuidaRuntimeError::FileNotFound { index })
@@ -780,6 +785,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
                 RuidaRuntimePhase::Stopped,
             ],
         )?;
+        self.position_micrometres = None;
         let position = self.storage.read_position_micrometres()?;
         self.position_micrometres = Some(position);
         Ok(position)
@@ -810,11 +816,8 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         let system_settings = self.storage.read_memory_register(MEMORY_SYSTEM_SETTINGS)?;
         let steps_raw = self.storage.read_memory_register(MEMORY_ROTATE_PULSE)?;
         let diameter_um = self.storage.read_memory_register(MEMORY_ROTATE_DIAMETER)?;
-        let u_axis_control = self
-            .storage
-            .read_memory_register(MEMORY_U_AXIS_CONTROL)
-            .ok();
-        let axis = if u_axis_control.is_some_and(|bits| bits & U_AXIS_CONTROL_ENABLE_BIT != 0) {
+        let u_axis_control = self.storage.read_memory_register(MEMORY_U_AXIS_CONTROL)?;
+        let axis = if u_axis_control & U_AXIS_CONTROL_ENABLE_BIT != 0 {
             RuidaRotaryAxisChannel::U
         } else {
             RuidaRotaryAxisChannel::Y
@@ -825,18 +828,28 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             steps_per_rotation: u32::try_from(steps_raw).unwrap_or(u32::MAX),
             diameter_mm: diameter_um as f64 / 1_000.0,
             system_settings_raw: system_settings,
-            u_axis_control_raw: u_axis_control,
+            u_axis_control_raw: Some(u_axis_control),
         })
     }
 
     /// Write Ruida rotary EEPROM registers (`0x021F` Rotate Pulse, `0x0221` Rotate D,
     /// `0x0200` System Settings via read-modify-write, plus `0x0050` U-axis control
-    /// when `axis == U`) and read every written register back to verify persistence.
+    /// when switching axes) and read every written register back to verify persistence.
     pub fn apply_rotary_settings(
         &mut self,
         settings: RuidaRotarySettings,
     ) -> Result<RuidaRotaryReadback, RuidaRuntimeError> {
         self.require_phase("apply rotary settings", &[RuidaRuntimePhase::Ready])?;
+        // A flat-bed setup must not overwrite the controller's rotary
+        // calibration with hidden (possibly uninitialized) draft fields.
+        if !settings.enabled {
+            let current = self.storage.read_memory_register(MEMORY_SYSTEM_SETTINGS)?;
+            self.storage.write_rotary_register_verified(
+                MEMORY_SYSTEM_SETTINGS,
+                current & !SYSTEM_SETTINGS_ROTARY_ENABLE_BIT,
+            )?;
+            return self.read_rotary_settings();
+        }
         if settings.steps_per_rotation == 0 || settings.steps_per_rotation > 1_000_000 {
             return Err(RuidaRuntimeError::InvalidRotarySettings {
                 reason: "steps per rotation must be between 1 and 1,000,000",
@@ -861,12 +874,18 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         // Read-modify-write System Settings (0x0200) so unrelated bits (such as
         // Return Position 0x4000/0x8000) are preserved intact.
         let current_system_settings = self.storage.read_memory_register(MEMORY_SYSTEM_SETTINGS)?;
-        let updated_system_settings = if settings.enabled {
-            current_system_settings | SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
-        } else {
-            current_system_settings & !SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
+        let current_u = self.storage.read_memory_register(MEMORY_U_AXIS_CONTROL)?;
+        let updated_u = match settings.axis {
+            RuidaRotaryAxisChannel::U => current_u | U_AXIS_CONTROL_ENABLE_BIT,
+            RuidaRotaryAxisChannel::Y => current_u & !U_AXIS_CONTROL_ENABLE_BIT,
         };
-
+        // Leave rotary off on a partial calibration or axis write.
+        if current_system_settings & SYSTEM_SETTINGS_ROTARY_ENABLE_BIT != 0 {
+            self.storage.write_rotary_register_verified(
+                MEMORY_SYSTEM_SETTINGS,
+                current_system_settings & !SYSTEM_SETTINGS_ROTARY_ENABLE_BIT,
+            )?;
+        }
         let verified_steps = self.storage.write_rotary_register_verified(
             MEMORY_ROTATE_PULSE,
             u64::from(settings.steps_per_rotation),
@@ -874,32 +893,23 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         let verified_diameter_um = self
             .storage
             .write_rotary_register_verified(MEMORY_ROTATE_DIAMETER, diameter_um)?;
-        let verified_system_settings = self
-            .storage
-            .write_rotary_register_verified(MEMORY_SYSTEM_SETTINGS, updated_system_settings)?;
-
-        let verified_u_axis = if settings.axis == RuidaRotaryAxisChannel::U {
-            let current_u = self.storage.read_memory_register(MEMORY_U_AXIS_CONTROL)?;
-            let updated_u = if settings.enabled {
-                current_u | U_AXIS_CONTROL_ENABLE_BIT
-            } else {
-                current_u
-            };
-            Some(
-                self.storage
-                    .write_rotary_register_verified(MEMORY_U_AXIS_CONTROL, updated_u)?,
-            )
+        let verified_u_axis = if updated_u != current_u {
+            self.storage
+                .write_rotary_register_verified(MEMORY_U_AXIS_CONTROL, updated_u)?
         } else {
-            None
+            current_u
         };
-
+        let verified_system_settings = self.storage.write_rotary_register_verified(
+            MEMORY_SYSTEM_SETTINGS,
+            current_system_settings | SYSTEM_SETTINGS_ROTARY_ENABLE_BIT,
+        )?;
         Ok(RuidaRotaryReadback {
             enabled: verified_system_settings & SYSTEM_SETTINGS_ROTARY_ENABLE_BIT != 0,
             axis: settings.axis,
             steps_per_rotation: verified_steps as u32,
             diameter_mm: verified_diameter_um as f64 / 1_000.0,
             system_settings_raw: verified_system_settings,
-            u_axis_control_raw: verified_u_axis,
+            u_axis_control_raw: Some(verified_u_axis),
         })
     }
 
@@ -981,6 +991,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
     }
 
     fn refresh_position_nonfatal(&mut self) -> Result<(), RuidaRuntimeError> {
+        self.position_micrometres = None;
         match self.storage.read_position_micrometres() {
             Ok(position) => {
                 self.position_micrometres = Some(position);
@@ -1764,7 +1775,17 @@ mod tests {
         assert_eq!(runtime.list_files().unwrap().len(), 4);
 
         // 4. Running a stored file tracks completion and NEVER deletes it.
-        let running = runtime.run_stored_file(1).unwrap();
+        let directory = runtime.list_files().unwrap();
+        let mut stale = directory.clone();
+        stale[0].name = "OTHER".into();
+        assert!(runtime.run_stored_file(&stale, 1).is_err());
+        assert!(
+            runtime
+                .delete_stored_files_bottom_up(&stale, &[1, 2])
+                .is_err()
+        );
+        assert_eq!(runtime.list_files().unwrap(), directory);
+        let running = runtime.run_stored_file(&directory, 1).unwrap();
         assert_eq!(running.phase, RuidaRuntimePhase::Running);
         assert!(!runtime.is_active_job_ephemeral());
         assert!(runtime.io_mut().controller_mut().complete_execution());
@@ -1807,7 +1828,9 @@ mod tests {
         );
 
         // 6. Bottom-up multi-delete sorts descending so indices do not shift.
-        let deleted = runtime.delete_stored_files_bottom_up(&[1, 3, 1]).unwrap();
+        let deleted = runtime
+            .delete_stored_files_bottom_up(&directory, &[1, 3, 1])
+            .unwrap();
         assert_eq!(deleted, vec![3, 1]);
         let remaining: Vec<String> = runtime
             .list_files()
@@ -1875,6 +1898,20 @@ mod tests {
                 RuidaTransferError::InvalidRdFile { .. }
             ))
         ));
+    }
+
+    #[test]
+    fn failed_ruida_position_read_invalidates_the_last_sample() {
+        let mut rt = runtime();
+        rt.io_mut()
+            .controller_mut()
+            .set_position_micrometres(12345, 4321);
+        assert!(rt.connect().unwrap().position_micrometres.is_some());
+        rt.io_mut().drop_next_sends(50);
+        rt.refresh_position_nonfatal().unwrap();
+        assert_eq!(rt.snapshot().position_micrometres, None);
+        assert!(rt.read_position().is_err());
+        assert_eq!(rt.snapshot().position_micrometres, None);
     }
 
     #[test]

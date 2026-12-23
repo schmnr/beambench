@@ -71,6 +71,7 @@ pub struct RuidaRotaryApplyResult {
 /// Optional overrides for a laser-off 360° Ruida rotary test turn (+360° and return).
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct RuidaRotaryTestTurnInput {
+    pub steps_per_rotation: Option<u32>,
     pub axis: Option<RuidaRotaryAxis>,
     pub rotary_type: Option<RotaryType>,
     pub roller_diameter_mm: Option<f64>,
@@ -118,7 +119,7 @@ pub fn ruida_apply_rotary_settings(
     let steps_per_rotation = input
         .steps_per_rotation
         .unwrap_or(profile.ruida_rotary_steps_per_rotation);
-    if steps_per_rotation == 0 || steps_per_rotation > 1_000_000 {
+    if enabled && (steps_per_rotation == 0 || steps_per_rotation > 1_000_000) {
         return Err(ServiceError::invalid_input(
             "Ruida rotary steps per rotation must be between 1 and 1,000,000.",
         ));
@@ -129,8 +130,11 @@ pub fn ruida_apply_rotary_settings(
     let object_diameter_mm = input
         .object_diameter_mm
         .unwrap_or(profile.rotary_object_diameter_mm);
-    let diameter_mm =
-        resolve_effective_diameter_mm(rotary_type, roller_diameter_mm, object_diameter_mm)?;
+    let diameter_mm = if enabled {
+        resolve_effective_diameter_mm(rotary_type, roller_diameter_mm, object_diameter_mm)?
+    } else {
+        0.0
+    };
 
     let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
     if job_lock.is_some() {
@@ -237,6 +241,21 @@ pub fn ruida_rotary_test_turn(
         ));
     }
 
+    let live = ruida
+        .read_rotary_settings()
+        .map_err(ServiceError::machine)?;
+    if !live.enabled
+        || live.axis != to_ruida_axis(axis)
+        || live.steps_per_rotation
+            != input
+                .steps_per_rotation
+                .unwrap_or(profile.ruida_rotary_steps_per_rotation)
+        || (live.diameter_mm - diameter_mm).abs() > 0.000501
+    {
+        return Err(ServiceError::invalid_state(
+            "Apply and verify the current rotary settings before testing a turn.",
+        ));
+    }
     ruida
         .rotary_test_turn_360(
             to_ruida_axis(axis),
@@ -336,7 +355,7 @@ mod tests {
             y_result.system_settings_raw,
             0x8000 | SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
         );
-        assert_eq!(y_result.u_axis_control_raw, None);
+        assert_eq!(y_result.u_axis_control_raw, Some(0));
         assert!(y_result.requires_power_cycle);
         assert!(y_result.requires_esc_homing_skip);
 
@@ -417,6 +436,49 @@ mod tests {
     #[test]
     fn rotary_test_turn_sends_laser_off_360_forward_and_return_on_y_or_u() {
         let ctx = ruida_ctx(0x88);
+        assert!(ruida_rotary_test_turn(&ctx, Default::default()).is_err());
+        let input = RuidaRotaryApplyInput {
+            enabled: Some(true),
+            axis: Some(RuidaRotaryAxis::U),
+            rotary_type: Some(RotaryType::Chuck),
+            object_diameter_mm: Some(50.),
+            ..Default::default()
+        };
+        ruida_apply_rotary_settings(&ctx, input.clone()).unwrap();
+        assert!(
+            ruida_rotary_test_turn(
+                &ctx,
+                RuidaRotaryTestTurnInput {
+                    axis: Some(RuidaRotaryAxis::Y),
+                    ..Default::default()
+                }
+            )
+            .is_err()
+        );
+        let disabled = ruida_apply_rotary_settings(
+            &ctx,
+            RuidaRotaryApplyInput {
+                enabled: Some(false),
+                steps_per_rotation: Some(0),
+                object_diameter_mm: Some(0.),
+                ..input.clone()
+            },
+        )
+        .unwrap();
+        assert!(!disabled.enabled && disabled.verified);
+        assert_eq!(disabled.diameter_mm, 50.);
+        assert!(disabled.steps_per_rotation > 0);
+        let switched = ruida_apply_rotary_settings(
+            &ctx,
+            RuidaRotaryApplyInput {
+                axis: Some(RuidaRotaryAxis::Y),
+                ..input.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!(switched.u_axis_control_raw, Some(0));
+        assert_eq!(switched.axis, RuidaRotaryAxis::Y);
+        ruida_apply_rotary_settings(&ctx, input).unwrap();
         let result = ruida_rotary_test_turn(
             &ctx,
             RuidaRotaryTestTurnInput {

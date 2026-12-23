@@ -711,6 +711,27 @@ describe('MovePanel', () => {
     });
   });
 
+  it('interrupts a pending fire start on release and stops a late token', async () => {
+    connectMachine();
+    useMachineStore.setState({
+      profiles: [makeMachineProfile({ enable_laser_fire_button: true, default_fire_power_percent: 1 })],
+      activeProfileId: 'profile-1',
+    });
+    let finish!: () => void;
+    vi.mocked(machineService.laserFireStart).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({
+        token: 'late', power_percent: 1, s_value: 10, keepalive_interval_ms: 250, max_duration_ms: 10000,
+      });
+    }));
+    render(<MovePanel />);
+    const button = screen.getByRole('button', { name: 'Hold to Fire' });
+    fireEvent.pointerDown(button, { pointerId: 1 });
+    fireEvent.pointerUp(button, { pointerId: 1 });
+    expect(machineService.laserFireStop).toHaveBeenCalledWith(null);
+    await act(async () => finish());
+    expect(machineService.laserFireStop).toHaveBeenCalledWith('late');
+  });
+
   it('shows Fire only when the active profile opts in and stops on release', async () => {
     connectMachine();
     useMachineStore.setState({
@@ -738,6 +759,20 @@ describe('MovePanel', () => {
     await waitFor(() => {
       expect(machineService.laserFireStop).toHaveBeenCalledWith('fire-token');
     });
+  });
+
+  it('keeps Ruida status visible without treating a missing position as zero', async () => {
+    connectMachine();
+    useMachineStore.setState({
+      runtimeControllerModel: 'ruida',
+      capabilities: { ...useMachineStore.getState().capabilities!, reports_absolute_position: true },
+      machineStatus: makeMachineStatus({ run_state: 'idle', position_unavailable: true }),
+    });
+    render(<MovePanel />);
+    await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+    expect(screen.getByTestId('move-machine-state').textContent).toBe('Idle');
+    expect(screen.getByRole('group', { name: 'Current: --' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Get Position' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('shows the laser run state without treating default numbers as measurements', async () => {

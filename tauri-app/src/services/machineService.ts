@@ -851,7 +851,7 @@ export const machineService = {
     return invoke<void>('laser_fire_keepalive', { token });
   },
 
-  async laserFireStop(token: string): Promise<void> {
+  async laserFireStop(token: string | null): Promise<void> {
     return invoke<void>('laser_fire_stop', { token });
   },
 
@@ -897,12 +897,12 @@ export const machineService = {
     });
   },
 
-  async ruidaRunFile(index: number): Promise<JobProgress> {
-    return invoke<JobProgress>('ruida_run_file', { index });
+  async ruidaRunFile(index: number, directoryId: string): Promise<JobProgress> {
+    return invoke<JobProgress>('ruida_run_file', { index, directoryId });
   },
 
-  async ruidaDeleteFiles(indices: number[]): Promise<RuidaDeleteFilesResult> {
-    return invoke<RuidaDeleteFilesResult>('ruida_delete_files', { indices });
+  async ruidaDeleteFiles(indices: number[], directoryId: string): Promise<RuidaDeleteFilesResult> {
+    return invoke<RuidaDeleteFilesResult>('ruida_delete_files', { indices, directoryId });
   },
 
   async pickRuidaRdFilePath(): Promise<string | null> {

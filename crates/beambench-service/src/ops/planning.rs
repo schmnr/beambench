@@ -764,6 +764,16 @@ pub fn generate_preview_with_options(
     let offset = trusted_grbl_work_to_machine_offset(ctx)?;
     let display_plan = plan_in_machine_coordinates(&plan, &project, offset);
     let profile = active_profile(ctx)?;
+    if profile
+        .custom_gcode_dialect
+        .as_ref()
+        .is_some_and(|d| d.enabled)
+    {
+        let mut config = output::build_gcode_config(&project.optimization, &profile);
+        output::apply_project_gcode_metadata(&mut config, &project);
+        beambench_grbl::custom_dialect::validate_custom_mapping(&config, profile.rotary_enabled)
+            .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+    }
     // The preview is drawn from the flat plan, so artwork that is too wide
     // for the object is refused here the way the job would refuse it. A
     // project saved with the correction on is left alone on any other laser.
@@ -1096,6 +1106,34 @@ pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceR
     })
 }
 
+fn export_driver(profile: &MachineProfile) -> ControllerDriverId {
+    use beambench_core::MachineConnectionPreference::{Network, Serial};
+    if let Some(
+        Serial {
+            controller_selection,
+            ..
+        }
+        | Network {
+            controller_selection,
+            ..
+        },
+    ) = &profile.connection_preference
+    {
+        match controller_selection {
+            ControllerSelection::KnownDriver { driver } => return *driver,
+            ControllerSelection::GenericGrblCompatible => return ControllerDriverId::Grbl,
+            _ => {}
+        }
+    }
+    match profile.firmware_type.trim().to_ascii_lowercase().as_str() {
+        "marlin" => ControllerDriverId::Marlin,
+        "snapmaker" => ControllerDriverId::Snapmaker,
+        "smoothieware" => ControllerDriverId::Smoothieware,
+        "aliencell_wifi" => ControllerDriverId::AliencellWifi,
+        _ => ControllerDriverId::Unknown,
+    }
+}
+
 /// Generate checked output for the desktop and standalone CLI. No file is
 /// written until the complete plan, machine bounds and runtime requirements pass.
 pub fn prepare_gcode_export(
@@ -1177,8 +1215,38 @@ pub fn prepare_gcode_export(
     }
     output::validate_rotary_feed_limit(&plan, &profile).map_err(ServiceError::invalid_state)?;
     let output_plan = plan_in_grbl_coordinates(&plan, &project, offset);
-    let gcode_lines = GcodeSpool::generate_for_file(&output_plan, &gcode_config)
-        .map_err(|e| ServiceError::invalid_state(format!("G-code generation failed: {e}")))?;
+    let driver = export_driver(&profile);
+    let pulses = beambench_grbl::gcode::has_stationary_pulses(&output_plan);
+    if pulses
+        && matches!(
+            driver,
+            ControllerDriverId::Smoothieware | ControllerDriverId::AliencellWifi
+        )
+    {
+        return Err(ServiceError::invalid_input(
+            "This controller cannot export powered stationary pulses. Disable Dot Mode and Cut Through pauses.",
+        ));
+    }
+    let marlin = matches!(
+        driver,
+        ControllerDriverId::Marlin | ControllerDriverId::Snapmaker
+    );
+    gcode_config.dwell_milliseconds = marlin;
+    // Reuse the live adapter for stationary power, including fan PWM and
+    // Snapmaker's 255-unit scale. Keep large ordinary jobs streamed to disk.
+    let gcode_lines = if marlin && pulses {
+        let commands = super::machine::acknowledged_gcode_commands_for_profile(
+            driver,
+            &output_plan,
+            gcode_config,
+            &profile,
+        )
+        .map_err(ServiceError::invalid_state)?;
+        GcodeSpool::from_file_commands(commands)
+    } else {
+        GcodeSpool::generate_for_file(&output_plan, &gcode_config)
+    }
+    .map_err(|e| ServiceError::invalid_state(format!("G-code generation failed: {e}")))?;
     Ok((plan, gcode_lines))
 }
 
@@ -1443,6 +1511,41 @@ mod tests {
 
         *ctx.project.lock().unwrap() = Some(project);
         ctx
+    }
+
+    #[test]
+    fn export_honors_stationary_power_and_saved_driver_override() {
+        let ctx = create_test_ctx_with_project();
+        ctx.project.lock().unwrap().as_mut().unwrap().layers[0]
+            .primary_entry_mut()
+            .vector_settings
+            .as_mut()
+            .unwrap()
+            .start_pause_ms = 250;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stationary.gcode");
+        ctx.settings.lock().unwrap().machine_profiles[0].firmware_type = "smoothieware".into();
+        assert!(export_gcode_to_path(&ctx, &path).is_err());
+        assert!(!path.exists());
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.connection_preference =
+                Some(beambench_core::MachineConnectionPreference::Serial {
+                    port_name: "test".into(),
+                    baud_rate: 115200,
+                    controller_selection: ControllerSelection::KnownDriver {
+                        driver: ControllerDriverId::Marlin,
+                    },
+                });
+            profile.marlin_laser_command_mode = beambench_core::MarlinLaserCommandMode::FanPwm;
+        }
+        export_gcode_to_path(&ctx, &path).unwrap();
+        let output = std::fs::read_to_string(path).unwrap();
+        assert!(
+            output.contains("M106 S") && output.contains("G4 P250\n"),
+            "{output}"
+        );
     }
 
     #[test]

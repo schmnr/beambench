@@ -16,6 +16,10 @@ use std::collections::{HashMap, HashSet};
 /// Configuration for G-code generation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GcodeConfig {
+    /// Only the Marlin adapter requests millisecond P words. Keep raw
+    /// user commands and templates in their own dialect.
+    #[serde(skip)]
+    pub dwell_milliseconds: bool,
     pub laser_mode: bool,
     pub use_relative_coords: bool,
     /// Custom G-code lines injected after the preamble (before any segments).
@@ -147,6 +151,7 @@ fn default_optimize_z_moves() -> bool {
 impl Default for GcodeConfig {
     fn default() -> Self {
         Self {
+            dwell_milliseconds: false,
             laser_mode: true,
             use_relative_coords: false,
             gcode_prefix: String::new(),
@@ -689,6 +694,7 @@ pub fn generate_gcode_indexed_to(
                 &mut lines,
                 &config.air_assist_on_gcode,
                 config.air_assist_on_delay_ms,
+                config.dwell_milliseconds,
             );
             air_assist_active = true;
         } else if !wants_air_assist && air_assist_active {
@@ -775,12 +781,20 @@ pub fn generate_gcode_indexed_to(
     })
 }
 
+fn dwell_command(ms: u32, milliseconds: bool) -> String {
+    if milliseconds {
+        format!("G4 P{ms}")
+    } else {
+        format!("G4 P{:.3}", f64::from(ms) / 1000.)
+    }
+}
+
 /// The air-assist-on block with its mode restore and optional dwell.
-fn emit_air_assist_on(lines: &mut LineSink<'_>, gcode: &str, delay_ms: u32) {
+fn emit_air_assist_on(lines: &mut LineSink<'_>, gcode: &str, delay_ms: u32, milliseconds: bool) {
     push_custom_gcode(lines, gcode);
     restore_generated_modes_after(lines, gcode);
     if delay_ms > 0 {
-        lines.push(format!("G4 P{:.3}", delay_ms as f64 / 1000.0));
+        lines.push(dwell_command(delay_ms, milliseconds));
     }
 }
 
@@ -804,7 +818,7 @@ pub(crate) fn air_assist_on_lines(gcode: &str, delay_ms: u32) -> Vec<String> {
         last_line_is_m5: false,
         frame_travel_feed: None,
     };
-    emit_air_assist_on(&mut lines, gcode, delay_ms);
+    emit_air_assist_on(&mut lines, gcode, delay_ms, false);
     drop(lines);
     out
 }
@@ -1440,6 +1454,23 @@ fn emit_frame_approach(lines: &mut LineSink<'_>, end: Point2D, feed: f64, config
     lines.push(mapped_motion("G1", end, Some(feed), " S0", config));
 }
 
+pub fn has_stationary_pulses(plan: &ExecutionPlan) -> bool {
+    plan.segments.iter().any(|segment| {
+        matches!(segment, PlanSegment::Dot { .. })
+            || segment.wait().start_pause_ms > 0
+            || segment.wait().end_pause_ms > 0
+    })
+}
+
+fn stationary_feed(speed: f64) -> Result<String, GrblError> {
+    if !speed.is_finite() || speed < 0.001 {
+        return Err(GrblError::GcodeError(
+            "Stationary pulses require a positive, representable feed.".into(),
+        ));
+    }
+    Ok(format!("G1 F{} S0", fmt_feed(speed)))
+}
+
 fn generate_segment(
     lines: &mut LineSink<'_>,
     segment: &PlanSegment,
@@ -1503,9 +1534,12 @@ fn generate_segment(
 
                 let mut laser_on = false;
                 if start_pause_ms > 0 {
-                    // Stationary pierce dwell requires constant-power M3 on GRBL ($32=1).
+                    // Leave G0 with a defined feed and zero power before M3.
+                    if !config.dwell_milliseconds {
+                        lines.push(stationary_feed(*speed_mm_min)?);
+                    }
                     lines.push(format!("M3 S{s_value}"));
-                    lines.push(format!("G4 P{:.3}", f64::from(start_pause_ms) / 1000.0));
+                    lines.push(dwell_command(start_pause_ms, config.dwell_milliseconds));
                     if use_constant_power {
                         laser_on = true;
                     }
@@ -1594,10 +1628,13 @@ fn generate_segment(
                 }
 
                 if end_pause_ms > 0 {
+                    if !laser_on && !config.dwell_milliseconds {
+                        lines.push(stationary_feed(*speed_mm_min)?);
+                    }
                     if !laser_on || !use_constant_power {
                         lines.push(format!("M3 S{s_value}"));
                     }
-                    lines.push(format!("G4 P{:.3}", f64::from(end_pause_ms) / 1000.0));
+                    lines.push(dwell_command(end_pause_ms, config.dwell_milliseconds));
                     laser_on = true;
                 }
                 if laser_on {
@@ -1606,9 +1643,12 @@ fn generate_segment(
             } else {
                 // Continuous cutting mode
                 if start_pause_ms > 0 {
-                    // Stationary pierce dwell requires constant-power M3 on GRBL ($32=1).
+                    // Leave G0 with a defined feed and zero power before M3.
+                    if !config.dwell_milliseconds {
+                        lines.push(stationary_feed(*speed_mm_min)?);
+                    }
                     lines.push(format!("M3 S{s_value}"));
-                    lines.push(format!("G4 P{:.3}", f64::from(start_pause_ms) / 1000.0));
+                    lines.push(dwell_command(start_pause_ms, config.dwell_milliseconds));
                     if !use_constant_power {
                         lines.push(laser_on_command(false, s_value));
                     }
@@ -1629,10 +1669,13 @@ fn generate_segment(
                 }
 
                 if end_pause_ms > 0 {
-                    if !use_constant_power {
+                    if emission_polyline.len() == 1 && !config.dwell_milliseconds {
+                        lines.push(stationary_feed(*speed_mm_min)?);
+                        lines.push(format!("M3 S{s_value}"));
+                    } else if !use_constant_power {
                         lines.push(format!("M3 S{s_value}"));
                     }
-                    lines.push(format!("G4 P{:.3}", f64::from(end_pause_ms) / 1000.0));
+                    lines.push(dwell_command(end_pause_ms, config.dwell_milliseconds));
                 }
                 lines.push("M5".to_string());
             }
@@ -1640,6 +1683,7 @@ fn generate_segment(
         PlanSegment::Dot {
             points,
             dot_time_ms,
+            speed_mm_min,
             power_percent,
             ..
         } => {
@@ -1652,7 +1696,16 @@ fn generate_segment(
                 ));
             }
             let s_value = percent_to_s_value(*power_percent, s_value_max);
-            let dwell = fmt_dot_dwell_secs(*dot_time_ms);
+            let dwell = if config.dwell_milliseconds {
+                if dot_time_ms.fract() != 0.0 {
+                    return Err(GrblError::GcodeError(
+                        "Marlin requires a whole number of milliseconds per dot.".into(),
+                    ));
+                }
+                format!("{dot_time_ms:.0}")
+            } else {
+                fmt_dot_dwell_secs(*dot_time_ms)
+            };
 
             for (idx, point) in points.iter().enumerate() {
                 lines.push_rapid(mapped_motion("G0", *point, None, "", config));
@@ -1660,7 +1713,10 @@ fn generate_segment(
                     lines.mark_restart(RestartKind::VectorPath);
                 }
                 if s_value > 0 {
-                    // Stationary pulses require constant-power M3 on GRBL ($32=1).
+                    // In GRBL laser mode G0 suppresses stationary M3 output.
+                    if !config.dwell_milliseconds {
+                        lines.push(stationary_feed(*speed_mm_min)?);
+                    }
                     lines.push(format!("M3 S{s_value}"));
                     lines.push(format!("G4 P{dwell}"));
                     lines.push("M5".to_string());
@@ -6132,9 +6188,25 @@ mod tests {
             &GcodeConfig::default(),
         )
         .unwrap();
+        let mut perforated = paused_seg.clone();
+        if let PlanSegment::Vector {
+            perforation_enabled,
+            perforation_on_ms,
+            perforation_off_ms,
+            ..
+        } = &mut perforated
+        {
+            *perforation_enabled = true;
+            *perforation_on_ms = 200.;
+            *perforation_off_ms = 1000.;
+        }
+        let lines = generate_gcode(&make_plan(vec![perforated]), &GcodeConfig::default()).unwrap();
+        let end = lines.iter().position(|l| l == "G4 P0.100").unwrap();
+        assert_eq!(&lines[end - 2..end], ["G1 F600 S0", "M3 S800"]);
         let g4_start = m4_lines.iter().position(|l| l == "G4 P0.250").unwrap();
         let g4_end = m4_lines.iter().position(|l| l == "G4 P0.100").unwrap();
-        let g1_idx = m4_lines.iter().position(|l| l.starts_with("G1 ")).unwrap();
+        let g1_idx = m4_lines.iter().position(|l| l.starts_with("G1 X")).unwrap();
+        assert!(m4_lines[g4_start - 2].starts_with("G1 F"));
         assert_eq!(m4_lines[g4_start - 1], "M3 S800");
         assert_eq!(m4_lines[g4_start + 1], "M4 S800");
         assert!(g4_start < g1_idx && g1_idx < g4_end);
@@ -6167,6 +6239,11 @@ mod tests {
             wait: PlanWait::default(),
         };
 
+        let mut invalid = dot_seg.clone();
+        if let PlanSegment::Dot { speed_mm_min, .. } = &mut invalid {
+            *speed_mm_min = 0.;
+        }
+        assert!(generate_gcode(&make_plan(vec![invalid]), &GcodeConfig::default()).is_err());
         // Dynamic M4 mode: switches to M3 for each stationary dot pulse and restores M4 afterward.
         let m4_lines = generate_gcode(&make_plan(vec![dot_seg.clone()]), &GcodeConfig::default())
             .expect("dynamic M4 dot gcode");
@@ -6174,14 +6251,16 @@ mod tests {
             .iter()
             .position(|l| l == "G0 X10.000 Y20.000")
             .unwrap();
-        assert_eq!(m4_lines[first_dot + 1], "M3 S500");
-        assert_eq!(m4_lines[first_dot + 2], "G4 P0.002");
-        assert_eq!(m4_lines[first_dot + 3], "M5");
-        assert_eq!(m4_lines[first_dot + 4], "G0 X10.500 Y20.000");
-        assert_eq!(m4_lines[first_dot + 5], "M3 S500");
-        assert_eq!(m4_lines[first_dot + 6], "G4 P0.002");
-        assert_eq!(m4_lines[first_dot + 7], "M5");
-        assert_eq!(m4_lines[first_dot + 8], "M4 S0");
+        assert_eq!(m4_lines[first_dot + 1], "G1 F1000 S0");
+        assert_eq!(m4_lines[first_dot + 6], "G1 F1000 S0");
+        assert_eq!(m4_lines[first_dot + 2], "M3 S500");
+        assert_eq!(m4_lines[first_dot + 3], "G4 P0.002");
+        assert_eq!(m4_lines[first_dot + 4], "M5");
+        assert_eq!(m4_lines[first_dot + 5], "G0 X10.500 Y20.000");
+        assert_eq!(m4_lines[first_dot + 7], "M3 S500");
+        assert_eq!(m4_lines[first_dot + 8], "G4 P0.002");
+        assert_eq!(m4_lines[first_dot + 9], "M5");
+        assert_eq!(m4_lines[first_dot + 10], "M4 S0");
 
         // Constant M3 mode does not emit M4 S0.
         let m3_config = GcodeConfig {

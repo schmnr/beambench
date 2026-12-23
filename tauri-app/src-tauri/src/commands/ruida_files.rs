@@ -46,9 +46,10 @@ pub async fn ruida_send_job(
 pub async fn ruida_run_file(
     svc: State<'_, Arc<ServiceContext>>,
     index: u16,
+    directory_id: String,
 ) -> Result<JobProgress, String> {
     let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || ruida_files::run_file(&svc, index))
+    tauri::async_runtime::spawn_blocking(move || ruida_files::run_file(&svc, index, &directory_id))
         .await
         .map_err(|e| format!("Ruida run stored file failed: {e}"))?
         .map_err(String::from)
@@ -60,12 +61,15 @@ pub async fn ruida_run_file(
 pub async fn ruida_delete_files(
     svc: State<'_, Arc<ServiceContext>>,
     indices: Vec<u16>,
+    directory_id: String,
 ) -> Result<RuidaDeleteFilesResult, String> {
     let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || ruida_files::delete_files(&svc, &indices))
-        .await
-        .map_err(|e| format!("Ruida delete stored files failed: {e}"))?
-        .map_err(String::from)
+    tauri::async_runtime::spawn_blocking(move || {
+        ruida_files::delete_files(&svc, &indices, &directory_id)
+    })
+    .await
+    .map_err(|e| format!("Ruida delete stored files failed: {e}"))?
+    .map_err(String::from)
 }
 
 /// Validate a swizzled `.rd` file from disk and upload it to Ruida controller

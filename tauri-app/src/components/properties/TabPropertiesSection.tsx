@@ -50,7 +50,20 @@ export function TabPropertiesSection({ className }: { className?: string }) {
     || entry.operation === 'offset_fill'
   )) ?? null;
   const vectorSettings = vectorEntry?.vector_settings ?? defaultVectorSettings();
-  const tabCount = selectedObjects.reduce((sum, object) => sum + (object.tabs?.length ?? 0), 0);
+  // Match the service's recursive leaf selection, including a group
+  // selected together with one of its descendants.
+  const byId = new Map(project?.objects.map(object => [object.id, object]));
+  const pending = [...selectedObjectIds];
+  const visited = new Set<string>();
+  let tabCount = 0;
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const object = byId.get(id);
+    if (object?.data.type === 'group') pending.push(...object.data.children);
+    else tabCount += object?.tabs?.length ?? 0;
+  }
   const displayUnit = settings?.display_unit === 'inches' ? 'inches' : 'mm';
   const widthMm = vectorSettings.tab_width_mm ?? 3;
   const clearLabel = t('dialog.hotkey_editor.clear');
@@ -83,7 +96,7 @@ export function TabPropertiesSection({ className }: { className?: string }) {
     if (!hasSelection || tabCount === 0 || clearing) return;
     setClearing(true);
     try {
-      if (selectedObject) {
+      if (selectedObject && selectedObject.data.type !== 'group') {
         await clearTabs(selectedObject.id);
       } else {
         await clearObjectTabs(selectedObjectIds);

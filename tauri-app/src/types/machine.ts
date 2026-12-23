@@ -37,6 +37,7 @@ export interface MachinePosition {
 export interface MachineStatus {
   run_state: MachineRunState;
   run_substate?: number;
+  position_unavailable?: boolean;
   machine_position: MachinePosition;
   work_position: MachinePosition;
   feed_rate: number;
@@ -748,6 +749,7 @@ export interface RuidaFileListResult {
   files: RuidaStoredFileInfo[];
   count: number;
   max_files: number;
+  directory_id: string;
 }
 
 export interface RuidaSendJobResult {
@@ -761,6 +763,7 @@ export interface RuidaDeleteFilesResult {
   files: RuidaStoredFileInfo[];
   count: number;
   max_files: number;
+  directory_id: string;
 }
 
 export interface RuidaUploadRdResult {
@@ -967,6 +970,7 @@ export interface RuidaRotaryApplyResult {
 }
 
 export interface RuidaRotaryTestTurnInput {
+  steps_per_rotation?: number;
   axis?: RuidaRotaryAxis;
   rotary_type?: 'roller' | 'chuck';
   roller_diameter_mm?: number;

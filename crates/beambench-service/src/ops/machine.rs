@@ -448,6 +448,9 @@ pub(crate) fn smoothieware_gcode_commands_for_scale(
     plan: &beambench_planner::ExecutionPlan,
     gcode: beambench_grbl::GcodeConfig,
 ) -> Result<Vec<String>, String> {
+    if beambench_grbl::gcode::has_stationary_pulses(plan) {
+        return Err("Smoothieware cannot produce stationary pulses.".into());
+    }
     if gcode.custom_dialect.as_ref().is_some_and(|d| d.enabled) {
         return beambench_grbl::generate_gcode(plan, &gcode)
             .map_err(|error| format!("Custom dialect G-code generation failed: {error}"));
@@ -498,6 +501,11 @@ pub(crate) fn compile_ruida_execution_plan(
     project: &Project,
     profile: &MachineProfile,
 ) -> Result<RuidaCompiledJob, String> {
+    if !plan.failed_entries.is_empty() {
+        return Err(
+            "Cannot compile Ruida output because one or more operations failed planning.".into(),
+        );
+    }
     let magic = profile.effective_ruida_magic_key();
     if !is_valid_ruida_magic_key(magic) {
         return Err(format!(
@@ -3722,6 +3730,11 @@ fn connect_from_candidate(
         candidate.transport_kind,
     ) {
         (ControllerFamily::Galvo, ControllerModel::Bsl, TransportKind::UsbPacket) => {
+            if let Ok(profile) = active_profile(ctx)
+                && let Some(galvo) = &profile.galvo
+            {
+                super::profiles::validate_bsl_inputs(&galvo.io)?;
+            }
             let path = candidate
                 .identity
                 .usb_path
@@ -5759,6 +5772,12 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     let job_active = job_lock.is_some();
     {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        if let Err(error) = super::galvo_io::clear_done_locked(ctx, &mut session_lock, true) {
+            disconnect_warning = Some(format!(
+                "Could not confirm completion output reset. Check the external equipment. {}",
+                error.message
+            ));
+        }
         // Closing the port does not stop a streaming controller: commands it
         // already buffered keep running, possibly with the laser on. Stop it
         // first. An unconfirmed stop still releases the session, with the same
@@ -5835,6 +5854,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
                 });
             }
         }
+        super::galvo_io::finish_done_tracking(ctx, false);
         *session_lock = None;
     }
     if let Ok(mut endpoint) = ctx.xtool_stop_endpoint.lock() {
@@ -7670,6 +7690,7 @@ pub(crate) fn begin_job_launch(
             "A job is already active. Cancel or wait for it to finish.",
         ));
     }
+    super::galvo_io::require_done_inactive(ctx)?;
     // Test fire starts under the job lock, so this is settled now. A fire
     // that began after the stop above must not run into the job, where its
     // deadman would later send M5 mid-stream.
@@ -8326,6 +8347,7 @@ fn stop_stale_session_locked(
     {
         stop_error.get_or_insert(error);
     }
+    super::galvo_io::finish_done_tracking(ctx, false);
     *session_lock = None;
     if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
         *stop = None;
@@ -8895,6 +8917,9 @@ fn tick_job_step(
         _ => None,
     });
 
+    if completed_galvo_mark_job {
+        super::galvo_io::begin_done_pulse(ctx, &mut session_lock, generation);
+    }
     // The terminal job and resources have been removed. Keep exclusive
     // ownership of the port, but release the job lock before waiting for USB.
     drop(job_lock);
@@ -8929,9 +8954,6 @@ fn tick_job_step(
                 "message": progress.as_ref().and_then(|p| p.error_message.clone()),
             }),
         );
-    }
-    if completed_galvo_mark_job {
-        super::galvo_io::begin_done_pulse_if_configured(ctx, true);
     }
     if let Some((message, warning)) = failed_disconnect {
         report_failed_active_job(ctx, message, warning);
@@ -10154,6 +10176,7 @@ fn start_frame_with_policy(
         ));
     }
 
+    super::galvo_io::require_done_inactive(ctx)?;
     // Check Export-Only Custom G-Code Dialect policy before touching the controller.
     enforce_custom_gcode_dialect_live_policy(&active_profile(ctx)?)?;
 
@@ -10227,6 +10250,14 @@ fn start_frame_with_policy(
     // need M3 (M4 dims toward zero at framing speeds) and the profile's
     // s_value_max caps laser-on framing power.
     let mut frame_gcode_config = super::output::build_gcode_config(&project.optimization, &profile);
+    if frame_gcode_config.custom_dialect.is_some() {
+        super::output::apply_project_gcode_metadata(&mut frame_gcode_config, &project);
+        beambench_grbl::custom_dialect::validate_custom_mapping(
+            &frame_gcode_config,
+            profile.rotary_enabled,
+        )
+        .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+    }
     if laser_off_once {
         frame_gcode_config.gcode_prefix.clear();
         frame_gcode_config.gcode_suffix.clear();
@@ -10656,6 +10687,7 @@ pub(super) fn start_or_update_jcz_red_dot_frame(
             "A job is already active. Cancel or wait for it to finish.",
         ));
     }
+    super::galvo_io::require_done_inactive(ctx)?;
     let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
     let Some(MachineSessionHandle::Jcz(session)) = session_lock.as_ref() else {
@@ -10710,6 +10742,7 @@ pub(super) fn start_jcz_static_frame(
             "A job or framing loop is already active. Stop it before starting a new frame.",
         ));
     }
+    super::galvo_io::require_done_inactive(ctx)?;
     let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
     let Some(MachineSessionHandle::Jcz(session)) = session_lock.as_ref() else {
@@ -11159,6 +11192,7 @@ fn refuse_motion_during_test_fire(
 }
 
 fn force_laser_fire_stop(ctx: &ServiceContext, reason: &str) -> ServiceResult<()> {
+    ctx.fire_stop_generation.fetch_add(1, Ordering::AcqRel);
     // A crash elsewhere must not leave the laser firing.
     ctx.recover_machine_locks();
     let stop_needed = {
@@ -11246,6 +11280,17 @@ pub fn laser_fire_start(
     ctx: Arc<ServiceContext>,
     power_percent: Option<f64>,
 ) -> ServiceResult<LaserFireStartResult> {
+    let generation = ctx.fire_stop_generation.load(Ordering::Acquire);
+    laser_fire_start_if_current(ctx, power_percent, generation)
+}
+
+/// Capture the stop generation before queueing work on a blocking worker.
+pub fn laser_fire_start_if_current(
+    ctx: Arc<ServiceContext>,
+    power_percent: Option<f64>,
+    generation: u64,
+) -> ServiceResult<LaserFireStartResult> {
+    let cancelled = || ctx.fire_stop_generation.load(Ordering::Acquire) != generation;
     // Keep job eligibility stable through fire dispatch, using job -> fire -> session.
     let job_lock = lock_job_unless_macro(&ctx)?;
     if job_lock.is_some() {
@@ -11292,6 +11337,11 @@ pub fn laser_fire_start(
             ));
         }
         require_idle_ready_for_motion(session, "Manual fire")?;
+        if cancelled() || now.elapsed() >= FIRE_KEEPALIVE_GRACE {
+            return Err(ServiceError::invalid_state(
+                "Manual fire request expired before dispatch.",
+            ));
+        }
         *active_guard = Some(LaserFireState {
             token: token.clone(),
             expires_at: now + FIRE_KEEPALIVE_GRACE,
@@ -11322,17 +11372,17 @@ pub fn laser_fire_start(
                         },
                     )
                 };
-                match session.manual_fire_on(mode, scale, effective_percent) {
+                match session.manual_fire_on(mode, scale, effective_percent, &cancelled) {
                     Ok(actual_s) => {
                         s_value = actual_s;
                         Ok(())
                     }
-                    Err(error) => Err((error, session.manual_fire_off())),
+                    Err(error) => Err((error, session.fire_stop_result())),
                 }
             }
             MachineSessionHandle::Smoothieware(session) => session
-                .manual_fire_on(effective_percent)
-                .map_err(|error| (error, session.manual_fire_off())),
+                .manual_fire_on(effective_percent, &cancelled)
+                .map_err(|error| (error, session.fire_stop_result())),
             _ => {
                 *active_guard = None;
                 return Err(ServiceError::invalid_state(
@@ -11400,11 +11450,16 @@ pub fn laser_fire_keepalive(ctx: &ServiceContext, token: &str) -> ServiceResult<
     if active.stop_requested {
         return Err(ServiceError::invalid_state("Manual fire is stopping"));
     }
-    if now >= active.max_expires_at {
+    if now >= active.expires_at || now >= active.max_expires_at {
+        let reason = if now >= active.max_expires_at {
+            "max_duration"
+        } else {
+            "deadman_timeout"
+        };
         drop(active_guard);
-        force_laser_fire_stop(ctx, "max_duration")?;
+        force_laser_fire_stop(ctx, reason)?;
         return Err(ServiceError::invalid_state(
-            "Manual fire maximum duration elapsed",
+            "Manual fire keepalive or maximum duration elapsed",
         ));
     }
     active.expires_at = (now + FIRE_KEEPALIVE_GRACE).min(active.max_expires_at);
@@ -11412,6 +11467,7 @@ pub fn laser_fire_keepalive(ctx: &ServiceContext, token: &str) -> ServiceResult<
 }
 
 pub fn laser_fire_stop(ctx: &ServiceContext, token: &str) -> ServiceResult<()> {
+    ctx.fire_stop_generation.fetch_add(1, Ordering::AcqRel);
     let should_stop = {
         let guard = ctx
             .active_laser_fire
@@ -11810,17 +11866,34 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
         let mut progress = job.take().map(|job| job.progress());
         clear_job_resources(ctx);
         let mut session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-        let stop_result = if let Some(session) = session.as_mut() {
-            if matches!(session, MachineSessionHandle::Bsl(_)) {
-                // Release a local wait check, or just close an external status monitor.
-                session.disconnect()
-            } else {
-                stop_session_output(session).and_then(|()| session.disconnect())
+        let stop_result = if let Some(handle) = session.as_mut() {
+            let is_jcz = matches!(handle, MachineSessionHandle::Jcz(_));
+            // A BSL connection can be a read-only monitor of an external job.
+            // Only stop local work before trying to restore an idle output.
+            let stopped = match handle {
+                MachineSessionHandle::Bsl(board) => {
+                    if board.has_active_operation() {
+                        board.stop_now()
+                    } else {
+                        Ok(())
+                    }
+                }
+                _ => stop_session_output(handle),
+            };
+            if is_jcz && stopped.is_ok() {
+                super::galvo_io::finish_done_tracking(ctx, true);
             }
+            let reset = super::galvo_io::clear_done_locked(ctx, &mut session, true)
+                .map(|_| ())
+                .map_err(|e| e.message);
+            stopped
+                .and(reset)
+                .and_then(|()| session.as_mut().unwrap().disconnect())
         } else {
             Ok(())
         };
         if stop_result.is_ok() {
+            super::galvo_io::finish_done_tracking(ctx, false);
             *session = None;
             if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
                 *stop = None;
@@ -11878,12 +11951,12 @@ fn interrupt_xtool_v2(ctx: &ServiceContext) -> bool {
 pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
-    super::galvo_io::disarm_foot_pedal(ctx);
     // Signal cancellation before any helper can wait for a controller lock.
     let request = ctx
         .emergency_stop_generation
         .fetch_add(1, Ordering::AcqRel)
         .wrapping_add(1);
+    super::galvo_io::disarm_foot_pedal(ctx);
     let d1_serial_connected = interrupt_d1_serial(ctx);
     let _ = interrupt_xtool_v2(ctx);
     let _ = force_laser_fire_stop(ctx, "emergency_stop");
@@ -11943,6 +12016,13 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
         },
         _ => stop_session_output(session),
     };
+    if stop_result.is_ok() && matches!(session_lock.as_ref(), Some(MachineSessionHandle::Jcz(_))) {
+        super::galvo_io::finish_done_tracking(ctx, true);
+    }
+    let reset = super::galvo_io::clear_done_locked(ctx, &mut session_lock, true)
+        .map(|_| ())
+        .map_err(|e| e.message);
+    let stop_result = stop_result.and(reset);
     let stop_result = stop_result.map_err(|error| {
         if error.contains("[emergency_stop_unconfirmed]")
             || error.contains(ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG)
@@ -11963,6 +12043,7 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
         if let Some(session) = session_lock.as_mut() {
             let _ = session.disconnect();
         }
+        super::galvo_io::finish_done_tracking(ctx, false);
         *session_lock = None;
         if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
             *stop = None;
@@ -15744,6 +15825,22 @@ pub(crate) mod tests {
         assert!((status_after_go.machine_position.x - 42.5).abs() < 1e-6);
         assert!((status_after_go.machine_position.y - 18.25).abs() < 1e-6);
 
+        let mut registration = Project::new("Registration");
+        registration.workspace.bed_width_mm = 500.;
+        registration.workspace.bed_height_mm = 500.;
+        registration.workspace.origin = beambench_core::WorkspaceOrigin::TopRight;
+        *ctx.project.lock().unwrap() = Some(registration);
+        let pin = crate::ops::pin_point::capture_pin_point_position(&ctx, None, None).unwrap();
+        assert_eq!(pin.x_mm, 457.5);
+        fixture
+            .controller
+            .lock()
+            .unwrap()
+            .set_position_micrometres(61_000, 22_000);
+        let captured =
+            crate::ops::print_and_cut::capture_print_and_cut_machine_position(&ctx, 1, None, None)
+                .unwrap();
+        assert_eq!(captured.machine_position_1.unwrap().x, 439.);
         let mut project = Project::new("Ruida zero-output frame");
         let layer_id = project.ensure_default_layer();
         let bounds = Bounds::new(Point2D::new(5.0, 5.0), Point2D::new(15.0, 15.0));
@@ -21673,6 +21770,34 @@ pub(crate) mod tests {
             Some("M5")
         );
         assert!(ctx.active_laser_fire.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn expired_manual_fire_cannot_be_renewed_before_the_deadman_tick() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile {
+            enable_laser_fire_button: true,
+            default_fire_power_percent: 1.,
+            ..Default::default()
+        });
+        let previous = ctx.fire_stop_generation.fetch_add(1, Ordering::AcqRel);
+        assert!(laser_fire_start_if_current(Arc::clone(&ctx), None, previous).is_err());
+        assert!(
+            !sent_lines(&transport)
+                .iter()
+                .any(|line| line.starts_with("M3"))
+        );
+        let fire = laser_fire_start(Arc::clone(&ctx), None).unwrap();
+        ctx.active_laser_fire
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .expires_at = Instant::now();
+        assert!(laser_fire_keepalive(&ctx, &fire.token).is_err());
+        assert_eq!(
+            sent_lines(&transport).last().map(String::as_str),
+            Some("M5")
+        );
     }
 
     #[test]

@@ -74,6 +74,7 @@ fn assert_transcript(name: &str, actual: &[String], expected: &[String]) {
 
 fn list_config(source: JczSourceMode) -> JczListConfig {
     JczListConfig {
+        inactive_port: 0,
         units: JczUnits {
             units_per_mm: 65_534.0 / 100.0,
         },

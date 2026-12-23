@@ -188,6 +188,7 @@ pub(crate) fn validate_burn_params(
 fn require_flat_galvo_profile(
     ctx: &ServiceContext,
 ) -> ServiceResult<(MachineProfile, GalvoProfileSettings)> {
+    super::galvo_io::require_done_inactive(ctx)?;
     let profile = machine::active_profile(ctx)?;
     if profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
@@ -200,6 +201,9 @@ fn require_flat_galvo_profile(
     settings
         .validate()
         .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+    if profile.firmware_type.eq_ignore_ascii_case("bsl") {
+        super::profiles::validate_bsl_inputs(&settings.io)?;
+    }
     Ok((profile, settings))
 }
 

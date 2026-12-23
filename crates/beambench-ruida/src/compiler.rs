@@ -231,6 +231,8 @@ pub fn compile_ruida_storage_sentinel(
 
 #[derive(Debug, Error)]
 pub enum RuidaCompilationError {
+    #[error("Ruida export refused because one or more operations failed planning")]
+    IncompletePlan,
     #[error(transparent)]
     Protocol(#[from] RuidaProtocolError),
     #[error("Ruida job contains no supported geometry")]
@@ -393,6 +395,9 @@ pub fn compile_ruida_job(
     plan: &ExecutionPlan,
     config: &RuidaCompilationConfig,
 ) -> Result<RuidaCompiledJob, RuidaCompilationError> {
+    if !plan.failed_entries.is_empty() {
+        return Err(RuidaCompilationError::IncompletePlan);
+    }
     validate_transform(&config.coordinate_transform)?;
     let air_assist: HashSet<&str> = config
         .air_assist_cut_entry_ids

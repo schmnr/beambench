@@ -144,6 +144,7 @@ impl JczIdentifiedBoard {
         self.session
             .initialize(correction)
             .map_err(|error| format!("{OUTPUT_MAY_BE_ACTIVE} Setting up the board failed: {error}. If the laser is active, use the machine's own stop."))?;
+        let output_port_mask = self.session.inactive_port();
         Ok(JczRuntimeSession {
             session: self.session,
             device: self.device,
@@ -151,10 +152,11 @@ impl JczIdentifiedBoard {
             board_key: self.board_key,
             board_key_source: self.board_key_source,
             active: None,
-            output_port_mask: 0,
+            output_port_mask,
             correction_loaded: correction.is_some(),
             connected: true,
             z_offset_mm: 0.0,
+            pending_z_mm: None,
         })
     }
 }
@@ -545,6 +547,9 @@ pub struct JczRuntimeSession {
     /// Cumulative manual Z-axis offset from session start, in millimetres
     /// (`+` = up / away from material, `-` = down / closer to material).
     z_offset_mm: f64,
+    // Retain a pending target on interruption. A new connection and
+    // physically re-established reference are then required.
+    pending_z_mm: Option<f64>,
 }
 
 impl JczRuntimeSession {
@@ -601,25 +606,6 @@ impl JczRuntimeSession {
             self.settings.pointer_scale_x_pct = scale[0];
             self.settings.pointer_scale_y_pct = scale[1];
         }
-    }
-
-    /// Keep the live idle session's lens field, orientation, mirror distance,
-    /// correction path, and framing pointer calibration in sync after a lens
-    /// slot update or switch.
-    pub fn update_lens_settings(&mut self, galvo: &GalvoProfileSettings) {
-        self.settings.field_width_mm = galvo.field_width_mm;
-        self.settings.field_height_mm = galvo.field_height_mm;
-        self.settings.swap_xy = galvo.swap_xy;
-        self.settings.flip_x = galvo.flip_x;
-        self.settings.flip_y = galvo.flip_y;
-        self.settings.correction_file = galvo.correction_file.clone();
-        self.settings.mirror_distance_mm = galvo.mirror_distance_mm;
-        self.settings.pointer_offset_x_mm = galvo.pointer_offset_x_mm;
-        self.settings.pointer_offset_y_mm = galvo.pointer_offset_y_mm;
-        self.settings.pointer_scale_x_pct = galvo.pointer_scale_x_pct;
-        self.settings.pointer_scale_y_pct = galvo.pointer_scale_y_pct;
-        self.settings.lens_slots = galvo.lens_slots.clone();
-        self.settings.active_lens_slot_id = galvo.active_lens_slot_id.clone();
     }
 
     /// Read the board's 16-bit digital input port mask (`ReadPort` `0x0025`).
@@ -784,6 +770,21 @@ impl JczRuntimeSession {
     /// Accept a built job. Nothing is sent here: the job tick loop sends one
     /// small piece per tick, so Stop stays reachable between pieces.
     pub fn start_job(&mut self, built: JczBuiltJob) -> Result<JczRuntimeJob, String> {
+        self.require_known_z()?;
+        if let Some(plan) = &built.z_plan {
+            if plan.z_axis != self.settings.z_axis || !plan.z_axis.enabled {
+                return Err("Z-axis settings changed. Rebuild the job.".into());
+            }
+            let mut target = self.z_offset_mm;
+            let mut total = 0i64;
+            for delta in std::iter::once(plan.first_z_delta_steps)
+                .chain(plan.remaining.iter().map(|step| step.z_delta_steps))
+            {
+                target = self.checked_z_target(target, delta)?;
+                total = total.checked_add(delta).ok_or("Z travel overflow")?;
+            }
+            self.checked_z_target(target, total.checked_neg().ok_or("Z return overflow")?)?;
+        }
         let kind = built.job.kind;
         let rotary = built.rotary.map(|plan| JczRotaryState {
             remaining: VecDeque::from(plan.remaining),
@@ -800,9 +801,7 @@ impl JczRuntimeSession {
                     z_delta_steps: plan.first_z_delta_steps,
                     pass_starts: built.pass_starts,
                 });
-                self.session
-                    .start_z_move(plan.first_z_delta_steps, plan.z_axis.steps_per_mm)
-                    .map_err(|e| e.to_string())?;
+                self.start_z_step(plan.first_z_delta_steps)?;
                 self.active = Some(kind);
                 return Ok(JczRuntimeJob {
                     state: JobState::Running,
@@ -820,7 +819,6 @@ impl JczRuntimeSession {
                     rotary: None,
                     z_state: Some(JczZState {
                         remaining,
-                        z_axis: plan.z_axis,
                         total_moved_steps: plan.first_z_delta_steps,
                         phase: JczZPhase::SteppingBeforeStretch,
                         paused_during_move: false,
@@ -829,7 +827,6 @@ impl JczRuntimeSession {
             }
             Some(JczZState {
                 remaining,
-                z_axis: plan.z_axis,
                 total_moved_steps: 0,
                 phase: JczZPhase::MarkingStretch,
                 paused_during_move: false,
@@ -859,6 +856,55 @@ impl JczRuntimeSession {
         })
     }
 
+    fn require_known_z(&self) -> Result<(), String> {
+        if self.pending_z_mm.is_some() {
+            return Err("Z position is uncertain. Re-establish the physical reference and reconnect before moving or marking.".into());
+        }
+        Ok(())
+    }
+
+    fn checked_z_target(&self, origin: f64, steps: i64) -> Result<f64, String> {
+        let axis = self.settings.z_axis;
+        axis.validate().map_err(|e| e.to_string())?;
+        let delta = steps as f64 / axis.steps_per_mm * if axis.reverse { -1. } else { 1. };
+        let target = origin + delta;
+        if !target.is_finite() || target.abs().max(delta.abs()) > axis.max_travel_mm + 1e-9 {
+            return Err(format!(
+                "Z move {delta:+.3} mm to {target:.3} mm exceeds the maximum travel limit of {:.3} mm.",
+                axis.max_travel_mm
+            ));
+        }
+        Ok(target)
+    }
+
+    fn start_z_step(&mut self, steps: i64) -> Result<bool, String> {
+        self.require_known_z()?;
+        let target = self.checked_z_target(self.z_offset_mm, steps)?;
+        if !self
+            .session
+            .start_z_move(steps, self.settings.z_axis.steps_per_mm)
+            .map_err(|e| e.to_string())?
+        {
+            return Ok(false);
+        }
+        self.pending_z_mm = Some(target);
+        Ok(true)
+    }
+
+    fn advance_z_step(&mut self) -> Result<bool, String> {
+        if !self
+            .session
+            .advance_axis_move()
+            .map_err(|e| e.to_string())?
+        {
+            return Ok(false);
+        }
+        if let Some(target) = self.pending_z_mm.take() {
+            self.z_offset_mm = target;
+        }
+        Ok(true)
+    }
+
     /// Manually jog the JCZ motorized Z-axis by `delta_mm` millimetres
     /// (`+` = up/away from material, `-` = down/closer) while idle, with a
     /// fail-closed `max_travel_mm` clamp. Interruptible by `cancelled`.
@@ -881,6 +927,7 @@ impl JczRuntimeSession {
         if !delta_mm.is_finite() || delta_mm == 0.0 {
             return Err("Z-axis move distance must be a non-zero finite number.".into());
         }
+        self.require_known_z()?;
         let next_offset = self.z_offset_mm + delta_mm;
         if delta_mm.abs() > z_axis.max_travel_mm + 1e-9
             || next_offset.abs() > z_axis.max_travel_mm + 1e-9
@@ -895,11 +942,7 @@ impl JczRuntimeSession {
         }
         let sign = if z_axis.reverse { -1.0 } else { 1.0 };
         let steps = (delta_mm * z_axis.steps_per_mm * sign).round() as i64;
-        if !self
-            .session
-            .start_z_move(steps, z_axis.steps_per_mm)
-            .map_err(|e| e.to_string())?
-        {
+        if !self.start_z_step(steps)? {
             return Ok(self.z_offset_mm);
         }
         loop {
@@ -907,12 +950,7 @@ impl JczRuntimeSession {
                 self.stop_outputs()?;
                 return Err("Z-axis move was interrupted by Stop.".into());
             }
-            if self
-                .session
-                .advance_axis_move()
-                .map_err(|e| e.to_string())?
-            {
-                self.z_offset_mm = next_offset;
+            if self.advance_z_step()? {
                 return Ok(self.z_offset_mm);
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -963,7 +1001,7 @@ impl JczRuntimeSession {
     fn stop_outputs(&mut self) -> Result<(), String> {
         let outcome = self.session.stop();
         self.active = None;
-        self.output_port_mask = 0;
+        self.output_port_mask = self.session.inactive_port();
         match outcome {
             JczStopOutcome::Stopped | JczStopOutcome::NothingToStop => Ok(()),
             JczStopOutcome::OutputMayBeActive => Err(format!(
@@ -1019,7 +1057,6 @@ enum JczZPhase {
 
 struct JczZState {
     remaining: VecDeque<JczBuiltZStretch>,
-    z_axis: GalvoZAxisConfig,
     total_moved_steps: i64,
     phase: JczZPhase,
     paused_during_move: bool,
@@ -1059,7 +1096,7 @@ impl JczRuntimeJob {
         if let Some(phase) = self.z_state.as_ref().map(|z| z.phase)
             && phase != JczZPhase::MarkingStretch
         {
-            match session.session.advance_axis_move() {
+            match session.advance_z_step() {
                 Ok(false) => return self.progress(),
                 Ok(true) => {
                     let Some(z_state) = self.z_state.as_mut() else {
@@ -1193,9 +1230,8 @@ impl JczRuntimeJob {
                     } else if let Some(z_state) = self.z_state.as_mut() {
                         if let Some(next) = z_state.remaining.front() {
                             let delta = next.z_delta_steps;
-                            let spm = z_state.z_axis.steps_per_mm;
                             if delta != 0 {
-                                match session.session.start_z_move(delta, spm) {
+                                match session.start_z_step(delta) {
                                     Ok(_) => {
                                         z_state.total_moved_steps =
                                             z_state.total_moved_steps.saturating_add(delta);
@@ -1216,8 +1252,7 @@ impl JczRuntimeJob {
                             }
                         } else if z_state.total_moved_steps != 0 {
                             let back = -z_state.total_moved_steps;
-                            let spm = z_state.z_axis.steps_per_mm;
-                            match session.session.start_z_move(back, spm) {
+                            match session.start_z_step(back) {
                                 Ok(_) => {
                                     z_state.total_moved_steps = 0;
                                     z_state.phase = JczZPhase::ReturningToOrigin;
@@ -2286,6 +2321,24 @@ mod tests {
         )
         .unwrap();
         assert!(built.z_plan.is_some());
+        // Each drop fits, but returning in a single 12 mm move does not.
+        session.z_offset_mm = 6.;
+        let mut long_return = built.clone();
+        for step in &mut long_return.z_plan.as_mut().unwrap().remaining {
+            step.z_delta_steps = -6000;
+        }
+        assert!(session.start_job(long_return).is_err());
+        session.z_offset_mm = -9.5;
+        assert!(
+            session
+                .start_job(built.clone())
+                .err()
+                .unwrap()
+                .contains("travel limit")
+        );
+        assert!(board.with(|b| b.axis_moves().is_empty()));
+        session.z_offset_mm = 0.;
+        let retry = built.clone();
         let mut job = session.start_job(built).unwrap();
         let done = run_to_end(&mut session, &mut job);
         assert_eq!(done.state, JobState::Completed);
@@ -2295,6 +2348,18 @@ mod tests {
             vec![-500, -1000, 0]
         );
         assert!(board.with(|b| b.is_dark()));
+        assert_eq!(session.z_offset_mm(), 0.);
+        let mut job = session.start_job(retry.clone()).unwrap();
+        for _ in 0..1000 {
+            job.tick(&mut session);
+            if session.pending_z_mm.is_some() {
+                break;
+            }
+        }
+        assert!(session.pending_z_mm.is_some());
+        job.cancel(&mut session).unwrap();
+        assert!(session.start_job(retry).is_err());
+        assert!(session.move_z_axis(0.1, &|| false).is_err());
     }
 
     #[test]

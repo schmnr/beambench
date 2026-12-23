@@ -66,13 +66,13 @@ support; these entries do not establish brand-wide compatibility.
 | Standard Marlin | Serial | Beta | Requires a standard Marlin `M115` identity with `Cap:EMERGENCY_PARSER:1`. Supports vector, raster, perforation, frame, custom G-code, air-assist, Z-offset, finish-position, optional profile-selected `M106`/`M107` fan-PWM laser mode, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` / `G28 X Y` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. |
 | Snapmaker 2.0 | Serial | Beta | Requires an exact Snapmaker 2.0 firmware identity and uses its documented 0–255 PWM laser-power commands. Supports jobs, framing, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. Artisan is not included in this row. |
 | Smoothieware | Serial | Beta | Requires an exact Smoothieware identity and an enabled laser configuration. Supports jobs, framing, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (laser-off `G0`, no continuous hold-to-jog), profile-gated `G28` / `G28 X Y` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400` with `M221` restoration), deadman manual fire (`fire` / `fire off` + `M5`), and emission-time rotary mode. Cancel (`M112`) requires reconnecting. |
-| Ruida RDC6442S and compatible variants | Network (UDP port 50200) or Serial USB (FTDI VCP, 115200 baud) | Beta | Native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, configurable Z- or U-channel lift-table jogging, pause/resume, cancel, completion confirmation, and controller-file cleanup over Ethernet UDP or FTDI VCP USB serial (`0403:6001` with hardware RTS/CTS flow control). Connection requires working Ruida identity and machine-status replies. Physical testing pending. |
+| Ruida RDC6442S and compatible variants | Network (UDP port 50200) or Serial USB (FTDI VCP, 115200 baud) | Beta | Native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, configurable Z- or U-channel lift-table jogging, pause/resume, cancel, completion confirmation, fresh position capture, stored file management, rotary setup, verified settings writes and controller-file cleanup over Ethernet UDP or FTDI VCP USB serial (`0403:6001` with hardware RTS/CTS flow control). Connection requires working Ruida identity and machine-status replies. Physical testing pending. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Beta | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. Physical testing pending. |
-| JCZ LMC galvo board | USB (`9588:9899`) | Beta | **Never run on a physical machine by the project. Byte-for-byte golden transcript parity against MeerK40t `balormk` and virtual-board tested; physical testing is pending.** Fiber, CO2, or UV source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop, completion status, experimental split-by-width rotary marking, and DIY field calibration exporting `.cor` lens correction tables. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing. One safety notice is shown before the first connection to each board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
+| JCZ LMC galvo board | USB (`9588:9899`) | Beta | **Never run on a physical machine by the project. Byte-for-byte golden transcript parity against MeerK40t `balormk` and virtual-board tested; physical testing is pending.** Fiber, CO2, or UV source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop, completion status, experimental split-by-width rotary marking, and DIY field calibration exporting `.cor` lens correction tables. Height pictures as 3D Sliced (Experimental). Grayscale image marking and optional motorized Z focus steps are available. XY jogging and homing are unavailable. Disconnect before changing a lens slot and reconnect to load its correction table. One safety notice is shown before the first connection to each board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on Windows, macOS and Linux (not yet run from Linux) | Supported | Run on one Gweike G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. Experimental split-by-width galvo rotary and DIY lens-map field calibration are software-tested, with physical testing pending. **Setup can import a galvo laser's own factory values on 64-bit Windows and on macOS through the software that came with the laser, and on Windows, macOS and Linux from the laser itself. On Windows it goes directly over USB, which needs a USB driver for the board (see [Windows USB driver for the laser](#windows-usb-driver-for-the-laser)). On macOS and Linux jobs, framing, the lift and the work light go directly over USB, and so does autofocus on macOS.** See [Gweike G3 Notes](#gweike-g3-notes). |
 | Other lasers with a BSL galvo board, such as the ACMER PM | USB (`04b4:1004`, under any board name) | Experimental | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the BSL board driver: **Set up galvo laser** reads the laser and saves one that is not a Gweike G3 as Experimental. Connecting, status and Stop may work. Framing and jobs need the laser's own settings, which setup reads for a laser with one or two sources (fiber or diode). A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
-| TopWisdom (`.out`), Trocen (`.ud5`) | **Offline file export only** (no live controller connection) | Beta Offline Export | **Never run on physical hardware by the project. Byte-for-byte golden parity against open-source reference encoders matching AutoLaser V3.5.4 and LaserCAD V8.29.6; physical validation is pending.** Exposed strictly as offline machine-file exporters (`beambench export machine-file --format topwisdom\|trocen`, Laser panel **Save .out** / **Save .ud5**, and File / Laser Tools menus), not as live controllers. Refuses rotary, Z moves/offsets, and grayscale modulation; older Trocen AWC608/AWC708 compatibility is unconfirmed on hardware. |
-| HPGL (`.plt`) | **Offline file export only** (no live controller connection) | Experimental Offline Export | **Never run on physical hardware by the project.** Exposed strictly as an offline machine-file exporter (`beambench export machine-file --format hpgl`, Laser panel **Save .plt (Experimental)**, and File / Laser Tools menus), not as a live controller. Vector-only (40 plotter units/mm) and ignores laser power modulation. |
+| TopWisdom (`.out`), Trocen (`.ud5`) | **Offline file export only** (no live controller connection) | Beta Offline Export | **Never run on physical hardware by the project. Byte-for-byte golden parity against open-source reference encoders matching AutoLaser V3.5.4 and LaserCAD V8.29.6; physical validation is pending.** Exposed strictly as offline machine-file exporters (`beambench export machine-file --format topwisdom\|trocen`, Laser panel **Save .out** / **Save .ud5**, and File / Laser Tools menus), not as live controllers. Refuses rotary, Z moves/offsets, and grayscale modulation; older Trocen AWC608/AWC708 compatibility is unconfirmed on hardware. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
+| HPGL (`.plt`) | **Offline file export only** (no live controller connection) | Experimental Offline Export | **Never run on physical hardware by the project.** Exposed strictly as an offline machine-file exporter (`beambench export machine-file --format hpgl`, Laser panel **Save .plt (Experimental)**, and File / Laser Tools menus), not as a live controller. Vector-only (40 plotter units/mm) and ignores laser power modulation. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -299,6 +299,14 @@ automatically.
 
 If the controller is listed but cannot be opened on Linux, see [USB access on Linux](#usb-access-on-linux).
 
+### Galvo presets and inputs
+
+Galvo catalog presets supply field dimensions and nominal source limits.
+Check source type, frequency, mirror orientation and lens calibration against
+the actual machine before use. Use a separate profile to preserve an existing
+calibration. On BSL, generic stop and door pins cannot be monitored during
+marking. The G3 factory cover check is separate.
+
 ### JCZ Galvo Notes
 
 **This driver has never been run on a physical machine by the project.** It
@@ -308,7 +316,7 @@ jobs. Physical testing is pending. Treat every first step as a test, wear
 eyewear rated for your source, and keep the machine's own stop in reach.
 
 It is for machines whose controller is a JCZ LMC board (`9588:9899`) with a
-fiber or CO2 source. Boards that enumerate as `9588:9980` are waiting for
+fiber, CO2 or UV source. Boards that enumerate as `9588:9980` are waiting for
 firmware to be loaded into them. Beam Bench does not load firmware onto
 controller boards, so it refuses them with an explanation.
 
@@ -318,7 +326,7 @@ than with the manufacturer's software until this is tested on real hardware.
 
 Connecting needs three choices. None of them is guessed:
 
-- the laser source, fiber or CO2;
+- the laser source, fiber, CO2 or UV,
 - the field size, taken from the active machine profile's work area, so set
   that to the field of your lens;
 - optionally your own lens correction file (`.cor`) for the machine. Without
@@ -363,7 +371,7 @@ message keeps the pass it stopped in, for **Start at pass**.
 **Material Test** and **Interval Test** can frame and run on a flat bed.
 **Focus Test** is unavailable on galvo controllers. The tests have been
 checked with simulated controllers only. Jobs require Absolute Coordinates.
-Grayscale images, perforation and offset fills are unavailable. Layers
+Grayscale image marking is available. Perforation and offset fills are unavailable. Layers
 added while the board is connected start at 10% power and 500 mm/s.
 Existing layers keep their settings.
 Stop sends the full stop sequence and ends with the source closed. It waits up
@@ -412,9 +420,12 @@ For a motorized bed, set **Ruida lift table axis** to Z
 or U in the active machine profile, matching the channel shown by the machine's
 Ruida controller; Beam Bench does not guess the wiring. This enables finite
 manual table steps only. It does not enable automated job Z offsets or Focus
-Test motion. Absolute positioning, Start From Current Position, continuous
-jog, work-origin changes, manual fire, rotary, dual-head, and
-controller-parameter writes are not part of this row.
+Test motion. Ruida supports bounded absolute moves, fresh position capture,
+Start From Current Position and User Origin, controller file management,
+rotary setup and verified writes to selected controller settings. Use Apply
+& Verify to turn rotary mode off at the controller. Follow the power-cycle and
+homing instructions for the machine. Continuous jog, changing the controller's
+work origin, manual fire and dual-head operation remain unavailable.
 
 For Ruida USB connections, select **Serial (USB / COM port)** with **Ruida**
 at 115200 baud (FTDI VCP `0403:6001` with hardware RTS/CTS

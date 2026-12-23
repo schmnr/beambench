@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../shared/Button';
 import { DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
@@ -71,6 +71,30 @@ export function RuidaRotarySection({
   const canTalkToController = connectedToRuida && sessionState === 'ready';
   const busy = applying || testing;
 
+  const draft = JSON.stringify([
+    profile.id,
+    enabled,
+    axis,
+    rotaryType,
+    stepsPerRotation,
+    rollerDiameterMm,
+    objectDiameterMm,
+    reverseDirection,
+    canTalkToController,
+  ]);
+  const [verifiedDraft, setVerifiedDraft] = useState<string | null>(null);
+  useEffect(() => {
+    setVerifiedDraft(null);
+    setApplyResult(null);
+    setTestDone(false);
+    setActionError(null);
+  }, [draft]);
+  const verified =
+    canTalkToController &&
+    verifiedDraft === draft &&
+    applyResult?.verified &&
+    applyResult.enabled === enabled;
+
   const handleApplyAndVerify = async () => {
     if (!canTalkToController || busy) return;
     setApplying(true);
@@ -85,6 +109,7 @@ export function RuidaRotarySection({
         roller_diameter_mm: rollerDiameterMm,
         object_diameter_mm: objectDiameterMm,
       });
+      setVerifiedDraft(draft);
       setApplyResult(result);
     } catch (error) {
       setActionError(backendErrorMessage(error));
@@ -94,12 +119,13 @@ export function RuidaRotarySection({
   };
 
   const handleTest360 = async () => {
-    if (!canTalkToController || busy) return;
+    if (!enabled || !verified || busy) return;
     setTesting(true);
     setActionError(null);
     setTestDone(false);
     try {
       await machineService.ruidaRotaryTestTurn({
+        steps_per_rotation: Math.max(1, Math.round(stepsPerRotation)),
         axis,
         rotary_type: rotaryType,
         roller_diameter_mm: rollerDiameterMm,
@@ -200,7 +226,9 @@ export function RuidaRotarySection({
               testId="ruida-rotary-roller-diameter"
               label={labelWithUnit(t('dialog.device_settings.rotary_roller_diameter'), unit)}
               value={roundDisplayLength(mmToDisplay(rollerDiameterMm, displayUnit), displayUnit)}
-              onChange={(v) => updateField('rotary_roller_diameter_mm', displayToMm(v, displayUnit))}
+              onChange={(v) =>
+                updateField('rotary_roller_diameter_mm', displayToMm(v, displayUnit))
+              }
               min={mmToDisplay(0.001, displayUnit)}
               step={lengthStep(displayUnit, 0.1, 0.005)}
             />
@@ -233,45 +261,48 @@ export function RuidaRotarySection({
             className="w-full"
             labelFirst
           />
+        </>
+      )}
+      <div className="space-y-1.5 pt-1" data-testid="ruida-rotary-actions">
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            size="compact"
+            tone="primary"
+            data-testid="ruida-rotary-apply-verify"
+            disabled={!canTalkToController || busy}
+            onClick={() => void handleApplyAndVerify()}
+          >
+            {applying
+              ? t('dialog.device_settings.ruida_rotary_applying')
+              : t('dialog.device_settings.ruida_rotary_apply_verify')}
+          </Button>
+          <Button
+            size="compact"
+            data-testid="ruida-rotary-test-360"
+            disabled={!enabled || !verified || busy}
+            onClick={() => void handleTest360()}
+          >
+            {testing
+              ? t('dialog.device_settings.ruida_rotary_testing')
+              : t('dialog.device_settings.ruida_rotary_test_360')}
+          </Button>
+        </div>
 
-          <div className="space-y-1.5 pt-1" data-testid="ruida-rotary-actions">
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                size="compact"
-                tone="primary"
-                data-testid="ruida-rotary-apply-verify"
-                disabled={!canTalkToController || busy}
-                onClick={() => void handleApplyAndVerify()}
-              >
-                {applying
-                  ? t('dialog.device_settings.ruida_rotary_applying')
-                  : t('dialog.device_settings.ruida_rotary_apply_verify')}
-              </Button>
-              <Button
-                size="compact"
-                data-testid="ruida-rotary-test-360"
-                disabled={!canTalkToController || busy}
-                onClick={() => void handleTest360()}
-              >
-                {testing
-                  ? t('dialog.device_settings.ruida_rotary_testing')
-                  : t('dialog.device_settings.ruida_rotary_test_360')}
-              </Button>
-            </div>
+        {!canTalkToController && (
+          <div className="text-hint text-bb-text-muted" data-testid="ruida-rotary-connect-hint">
+            {t('dialog.device_settings.ruida_rotary_connect_hint')}
+          </div>
+        )}
 
-            {!canTalkToController && (
-              <div className="text-hint text-bb-text-muted" data-testid="ruida-rotary-connect-hint">
-                {t('dialog.device_settings.ruida_rotary_connect_hint')}
-              </div>
-            )}
-
-            {applyResult && (
-              <DialogNotice
-                tone={DIALOG_TONE.success}
-                role="status"
-                testId="ruida-rotary-verified-notice"
-              >
-                {t('dialog.device_settings.ruida_rotary_verified_summary', {
+        {verified && applyResult && (
+          <DialogNotice
+            tone={DIALOG_TONE.success}
+            role="status"
+            testId="ruida-rotary-verified-notice"
+          >
+            {!enabled
+              ? t('dialog.device_settings.ruida_rotary_disabled_verified')
+              : t('dialog.device_settings.ruida_rotary_verified_summary', {
                   axis: applyResult.axis.toUpperCase(),
                   steps: applyResult.steps_per_rotation,
                   diameter: roundDisplayLength(
@@ -280,25 +311,23 @@ export function RuidaRotarySection({
                   ),
                   unit,
                 })}
-              </DialogNotice>
-            )}
+          </DialogNotice>
+        )}
 
-            {testDone && (
-              <div className="text-hint text-bb-success-fg" data-testid="ruida-rotary-test-done">
-                {t('dialog.device_settings.ruida_rotary_test_done', {
-                  axis: axis.toUpperCase(),
-                })}
-              </div>
-            )}
-
-            {actionError && (
-              <div className="text-hint text-bb-error" role="alert" data-testid="ruida-rotary-error">
-                {actionError}
-              </div>
-            )}
+        {testDone && (
+          <div className="text-hint text-bb-success-fg" data-testid="ruida-rotary-test-done">
+            {t('dialog.device_settings.ruida_rotary_test_done', {
+              axis: axis.toUpperCase(),
+            })}
           </div>
-        </>
-      )}
+        )}
+
+        {actionError && (
+          <div className="text-hint text-bb-error" role="alert" data-testid="ruida-rotary-error">
+            {actionError}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

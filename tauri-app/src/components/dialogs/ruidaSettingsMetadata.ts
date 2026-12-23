@@ -248,13 +248,13 @@ export function buildRuidaExportDocument(
   };
 }
 
-export function loadRuidaBackups(): RuidaBackupSnapshot[] {
+export function loadRuidaBackups(strict = false): RuidaBackupSnapshot[] {
   try {
     const raw = window.localStorage.getItem(RUIDA_BACKUP_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    if (!Array.isArray(parsed)) throw new Error('Invalid backup history');
+    const backups = parsed.filter(
       (item): item is RuidaBackupSnapshot =>
         Boolean(item) &&
         typeof item === 'object' &&
@@ -262,7 +262,10 @@ export function loadRuidaBackups(): RuidaBackupSnapshot[] {
         typeof item.created_at === 'string' &&
         Array.isArray(item.settings),
     );
-  } catch {
+    if (strict && backups.length !== parsed.length) throw new Error('Invalid backup history');
+    return backups;
+  } catch (err) {
+    if (strict) throw err;
     return [];
   }
 }
@@ -285,11 +288,11 @@ export function saveRuidaAutoBackup(
       display_value: item.display_value,
     })),
   };
-  const next = [snapshot, ...loadRuidaBackups()].slice(0, MAX_RUIDA_BACKUPS);
-  try {
-    window.localStorage.setItem(RUIDA_BACKUP_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Storage quota or private mode should not block writing verified settings.
+  const next = [snapshot, ...loadRuidaBackups(true)].slice(0, MAX_RUIDA_BACKUPS);
+  const encoded = JSON.stringify(next);
+  window.localStorage.setItem(RUIDA_BACKUP_STORAGE_KEY, encoded);
+  if (window.localStorage.getItem(RUIDA_BACKUP_STORAGE_KEY) !== encoded) {
+    throw new Error('Backup could not be verified');
   }
   return next;
 }

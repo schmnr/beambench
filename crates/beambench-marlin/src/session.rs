@@ -305,6 +305,8 @@ pub struct MarlinSerialSession {
     job_modal: MarlinModalState,
     pause_phase: Option<PausePhase>,
     manual_fire_active: bool,
+    // An unnumbered ok belongs to the oldest outstanding fire command.
+    fire_replies_due: usize,
     manual_fire_fan_pwm: bool,
     job_outcome: Option<MarlinJobOutcome>,
 }
@@ -322,6 +324,7 @@ impl MarlinSerialSession {
             job_modal: MarlinModalState::default(),
             pause_phase: None,
             manual_fire_active: false,
+            fire_replies_due: 0,
             manual_fire_fan_pwm: false,
             job_outcome: None,
         }
@@ -379,6 +382,7 @@ impl MarlinSerialSession {
         self.job_modal = MarlinModalState::default();
         self.pause_phase = None;
         self.manual_fire_active = false;
+        self.fire_replies_due = 0;
         self.manual_fire_fan_pwm = false;
         self.job_outcome = None;
         self.state = MarlinSessionState::Validating;
@@ -590,6 +594,16 @@ impl MarlinSerialSession {
         power_scale: MarlinPowerScale,
         power_percent: f64,
     ) -> Result<u32, MarlinSessionError> {
+        self.manual_fire_on_until(mode, power_scale, power_percent, &|| false)
+    }
+
+    pub fn manual_fire_on_until(
+        &mut self,
+        mode: MarlinLaserMode,
+        power_scale: MarlinPowerScale,
+        power_percent: f64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<u32, MarlinSessionError> {
         self.require_idle_without_fire("start manual fire")?;
         if !power_percent.is_finite() || power_percent <= 0.0 || power_percent > 100.0 {
             return Err(MarlinSessionError::InvalidFirePower);
@@ -611,7 +625,7 @@ impl MarlinSerialSession {
         let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
         self.manual_fire_active = true;
         self.manual_fire_fan_pwm = stationary_mode == MarlinLaserMode::FanPwm;
-        if let Err(error) = self.send_acknowledged_command(&fire_command, timeout) {
+        if let Err(error) = self.send_until(&fire_command, timeout, cancelled) {
             let _ = self.manual_fire_off();
             return Err(error);
         }
@@ -627,6 +641,8 @@ impl MarlinSerialSession {
                 state: self.state,
             });
         }
+        // Defensive off requests must also use a bounded absolute wait.
+        self.manual_fire_active = true;
         let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
         let fan_result = if self.manual_fire_fan_pwm {
             self.send_acknowledged_command(MARLIN_FAN_LASER_OFF_COMMAND, timeout)
@@ -639,6 +655,7 @@ impl MarlinSerialSession {
             .map(|_| ());
         if fan_result.is_ok() && m5_result.is_ok() {
             self.manual_fire_active = false;
+            self.fire_replies_due = 0;
             self.manual_fire_fan_pwm = false;
         }
         fan_result?;
@@ -904,15 +921,69 @@ impl MarlinSerialSession {
         command: &str,
         timeout: Duration,
     ) -> Result<Vec<String>, MarlinSessionError> {
+        self.send_until(command, timeout, &|| false)
+    }
+
+    fn send_until(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<String>, MarlinSessionError> {
+        // Fire has a wall-clock budget from before the write. A continuous
+        // stream of busy or informational lines must never extend it.
+        let started = Instant::now();
+        let timeout = if self.manual_fire_active {
+            timeout.min(Duration::from_millis(150))
+        } else {
+            timeout
+        };
+        if cancelled() {
+            return Err(MarlinSessionError::CommandTimedOut {
+                command: command.to_owned(),
+            });
+        }
+        if self.manual_fire_active {
+            // A failed flush can still leave a command on the wire.
+            self.fire_replies_due = self.fire_replies_due.saturating_add(1);
+        }
         self.transport.write_line(command)?;
-        let mut last_activity = Instant::now();
+        let mut last_activity = started;
         let mut lines = Vec::new();
         loop {
+            if cancelled() {
+                return Err(MarlinSessionError::CommandTimedOut {
+                    command: command.to_owned(),
+                });
+            }
             let mut received_line = false;
             while let Some(line) = self.transport.read_line()? {
                 received_line = true;
-                last_activity = Instant::now();
                 let event = classify_marlin_response(&line);
+                let mut earlier_reply = false;
+                if self.manual_fire_active
+                    && matches!(
+                        event,
+                        LineProtocolEvent::Acknowledged { .. }
+                            | LineProtocolEvent::CommandError { .. }
+                            | LineProtocolEvent::RetryRequested { .. }
+                    )
+                {
+                    self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
+                    earlier_reply = self.fire_replies_due != 0;
+                }
+                if self.manual_fire_active {
+                    if cancelled() || started.elapsed() >= timeout {
+                        return Err(MarlinSessionError::CommandTimedOut {
+                            command: command.to_string(),
+                        });
+                    }
+                } else {
+                    last_activity = Instant::now();
+                }
+                if earlier_reply {
+                    continue;
+                }
                 lines.push(line);
                 match event {
                     LineProtocolEvent::Acknowledged { .. } => return Ok(lines),
@@ -932,7 +1003,11 @@ impl MarlinSerialSession {
                 });
             }
             if !received_line && !self.config.poll_interval.is_zero() {
-                std::thread::sleep(self.config.poll_interval);
+                std::thread::sleep(
+                    self.config
+                        .poll_interval
+                        .min(timeout.saturating_sub(last_activity.elapsed())),
+                );
             }
         }
     }
@@ -975,6 +1050,7 @@ impl MarlinSerialSession {
         }
         self.pause_phase = None;
         self.manual_fire_active = false;
+        self.fire_replies_due = 0;
         self.manual_fire_fan_pwm = false;
         self.state = MarlinSessionState::RecoveryRequired;
 
@@ -1020,6 +1096,7 @@ impl MarlinSerialSession {
         self.job_flow = None;
         self.pause_phase = None;
         self.manual_fire_active = false;
+        self.fire_replies_due = 0;
         self.manual_fire_fan_pwm = false;
         self.state = MarlinSessionState::Disconnected;
         fire_stop_result?;
@@ -1098,6 +1175,7 @@ mod tests {
 
     #[derive(Debug, Default)]
     struct ScriptState {
+        busy_forever: bool,
         rx: VecDeque<String>,
         tx: Vec<String>,
         auto_ack_jobs: bool,
@@ -1193,7 +1271,11 @@ mod tests {
             if !self.open {
                 return Err(SerialError::NotOpen);
             }
-            Ok(self.state.lock().unwrap().rx.pop_front())
+            let mut state = self.state.lock().unwrap();
+            if state.busy_forever {
+                return Ok(Some("busy: processing".into()));
+            }
+            Ok(state.rx.pop_front())
         }
 
         fn flush(&mut self) -> Result<(), SerialError> {
@@ -1849,5 +1931,53 @@ mod tests {
         session.disconnect().unwrap();
         let tx = state.lock().unwrap().tx.clone();
         assert_eq!(&tx[tx.len() - 3..], ["M106 S13", "M107", "M5"]);
+    }
+    #[test]
+    fn manual_fire_deadline_survives_missing_ack_and_busy_traffic() {
+        for mode in [MarlinLaserMode::Standard, MarlinLaserMode::FanPwm] {
+            let (mut session, handle) = session(&standard_identity(true), false);
+            connect_and_activate(&mut session);
+            handle.state.lock().unwrap().busy_forever = mode == MarlinLaserMode::FanPwm;
+            let now = Instant::now();
+            assert!(
+                session
+                    .manual_fire_on(mode, MarlinPowerScale::Pwm255, 2.0)
+                    .is_err()
+            );
+            assert!(now.elapsed() < Duration::from_millis(900));
+            let tx = handle.sent_lines();
+            assert_eq!(tx.last().unwrap(), "M5");
+            if mode == MarlinLaserMode::FanPwm {
+                assert_eq!(tx[tx.len() - 2], "M107");
+            }
+            assert!(session.is_manual_fire_active());
+        }
+    }
+    #[test]
+    fn release_during_the_fire_write_interrupts_the_ack_wait() {
+        let (mut session, state) = session(&standard_identity(true), false);
+        connect_and_activate(&mut session);
+        // Only fire-on is acknowledged. Its queued ok cannot prove off.
+        state.state.lock().unwrap().rx.push_back("ok".to_string());
+        let polls = std::cell::Cell::new(0);
+        let release = || {
+            polls.set(polls.get() + 1);
+            polls.get() >= 2
+        };
+        assert!(
+            session
+                .manual_fire_on_until(
+                    MarlinLaserMode::Standard,
+                    MarlinPowerScale::Pwm255,
+                    2.,
+                    &release
+                )
+                .is_err()
+        );
+        assert_eq!(polls.get(), 2);
+        assert!(session.is_manual_fire_active());
+        assert_eq!(session.fire_replies_due, 1);
+        let tx = state.sent_lines();
+        assert_eq!(tx.last().unwrap(), "M5");
     }
 }

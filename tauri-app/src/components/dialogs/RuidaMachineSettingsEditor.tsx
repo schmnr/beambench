@@ -236,12 +236,18 @@ export function RuidaMachineSettingsEditor() {
     setStatusNotice(null);
 
     // Always capture an automatic rolling pre-write JSON backup before mutating EEPROM.
-    const updatedBackups = saveRuidaAutoBackup(
-      settings,
-      activeProfile?.id ?? null,
-      activeProfile?.name ?? null,
-    );
-    setBackups(updatedBackups);
+    try {
+      const updatedBackups = saveRuidaAutoBackup(
+        settings,
+        activeProfile?.id ?? null,
+        activeProfile?.name ?? null,
+      );
+      setBackups(updatedBackups);
+    } catch {
+      setSaveError(t('dialog.device_settings.settings_backup_failed'));
+      setWriting(false);
+      return;
+    }
 
     try {
       const result = await machineService.writeRuidaSettings(

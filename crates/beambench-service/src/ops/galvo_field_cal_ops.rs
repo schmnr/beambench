@@ -516,6 +516,10 @@ fn check_connected_idle_galvo(
     settings: &GalvoProfileSettings,
     action_label: &str,
 ) -> ServiceResult<ConnectedGalvoKind> {
+    super::galvo_io::require_done_inactive(ctx)?;
+    if profile.firmware_type.eq_ignore_ascii_case("bsl") {
+        super::profiles::validate_bsl_inputs(&settings.io)?;
+    }
     if ctx.job.try_lock().map(|job| job.is_some()).unwrap_or(true) {
         return Err(ServiceError::conflict(format!(
             "A job or framing loop is already active. Stop it before {action_label}."

@@ -577,6 +577,9 @@ pub(in crate::ops) fn check_bsl_job_instructions(
     profile: &MachineProfile,
     area: Option<PathBuf>,
 ) -> ServiceResult<(BslJobPreflight, PreparedBslRun)> {
+    if let Some(galvo) = &profile.galvo {
+        crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
+    }
     let prepared = PreparedBslRun::from_execution_plan(plan, project, profile, area)?;
     let job = &prepared.job;
     let groups = job.groups.len();

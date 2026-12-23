@@ -245,35 +245,33 @@ pub fn default_v2_galvo_profile(model: XToolV2Model) -> Option<GalvoProfileSetti
 
 fn resolve_v2_galvo_source_id<'a>(
     source_id: Option<&str>,
-    profile_galvo: Option<&'a GalvoProfileSettings>,
-    model: XToolV2Model,
-) -> (XToolV2LaserSource, Option<&'a GalvoSource>) {
-    let profile_source = profile_galvo.and_then(|galvo| match source_id {
-        Some(id) => galvo.source(id).map(|(_, src)| src),
-        None => galvo.sources.first(),
-    });
-    if model.is_uv() {
-        return (XToolV2LaserSource::Uv, profile_source);
-    }
-    if let Some(src) = profile_source {
-        let mapped = match src.kind {
-            GalvoSourceKind::Diode => XToolV2LaserSource::Diode,
-            GalvoSourceKind::Uv => XToolV2LaserSource::Uv,
-            GalvoSourceKind::Fiber => XToolV2LaserSource::Mopa,
-            GalvoSourceKind::Co2 => XToolV2LayerSettings::default_for_model(model).laser_source,
-        };
-        return (mapped, Some(src));
-    }
-    let fallback = source_id
-        .map(|raw| raw.trim().to_ascii_lowercase())
-        .and_then(|id| match id.as_str() {
-            "diode" | "blue" | "blue_diode" => Some(XToolV2LaserSource::Diode),
-            "uv" => Some(XToolV2LaserSource::Uv),
-            "fiber" | "mopa" | "ir" | "red" | "infrared" => Some(XToolV2LaserSource::Mopa),
-            _ => None,
-        })
-        .unwrap_or_else(|| XToolV2LayerSettings::default_for_model(model).laser_source);
-    (fallback, None)
+    profile: &'a GalvoProfileSettings,
+    hardware: &'a GalvoProfileSettings,
+) -> Result<(XToolV2LaserSource, &'a GalvoSource, &'a GalvoSource), String> {
+    let source = match source_id {
+        Some(id) => profile.source(id).map(|(_, s)| s).ok_or_else(|| {
+            format!(
+                "The selected xTool source '{id}' is unavailable. Choose a source for this machine."
+            )
+        })?,
+        None => profile
+            .sources
+            .first()
+            .ok_or("No xTool laser source configured.")?,
+    };
+    let Some(device_source) = hardware.sources.iter().find(|s| s.kind == source.kind) else {
+        return Err(format!(
+            "Source '{}' is incompatible with the selected xTool model.",
+            source.id
+        ));
+    };
+    let kind = match source.kind {
+        GalvoSourceKind::Diode => XToolV2LaserSource::Diode,
+        GalvoSourceKind::Fiber => XToolV2LaserSource::Mopa,
+        GalvoSourceKind::Uv => XToolV2LaserSource::Uv,
+        GalvoSourceKind::Co2 => return Err("Unsupported xTool galvo source".into()),
+    };
+    Ok((kind, source, device_source))
 }
 
 /// Build an [`XToolV2CompileConfig`] from the active profile, resolved model, and optional layers.
@@ -282,7 +280,8 @@ pub fn build_v2_compile_config(
     model: XToolV2Model,
     material_thickness_mm: f64,
     layers: Option<&[Layer]>,
-) -> XToolV2CompileConfig {
+) -> Result<XToolV2CompileConfig, String> {
+    let hardware = default_v2_galvo_profile(model);
     let mut config = XToolV2CompileConfig::for_model(model);
     config.bed_width_mm = profile.bed_width_mm;
     config.bed_height_mm = profile.bed_height_mm;
@@ -298,40 +297,47 @@ pub fn build_v2_compile_config(
     config.allow_experimental_galvo_z = false;
 
     if let Some(layers) = layers {
-        for layer in layers {
-            for entry in &layer.entries {
+        for layer in layers
+            .iter()
+            .filter(|layer| layer.enabled && !layer.is_tool_layer)
+        {
+            for entry in layer.entries.iter().filter(|entry| entry.output_enabled) {
                 let mut settings = XToolV2LayerSettings::default_for_model(model);
-                if model.is_galvo() {
+                if let Some(hardware) = hardware.as_ref() {
                     let entry_galvo = entry.galvo.as_ref();
-                    let (laser_source, profile_source) = resolve_v2_galvo_source_id(
+                    let (laser_source, profile_source, device_source) = resolve_v2_galvo_source_id(
                         entry_galvo.and_then(|g| g.source_id.as_deref()),
-                        profile.galvo.as_ref(),
-                        model,
-                    );
+                        profile.galvo.as_ref().unwrap_or(hardware),
+                        hardware,
+                    )?;
                     settings.laser_source = laser_source;
-                    if let Some(khz) = entry_galvo
+                    let khz = entry_galvo
                         .and_then(|g| g.frequency_khz)
-                        .filter(|v| v.is_finite() && *v > 0.0)
-                    {
-                        settings.frequency_khz = khz;
-                    } else if let Some(src) = profile_source
-                        && src.default_frequency_khz.is_finite()
-                        && src.default_frequency_khz > 0.0
-                    {
-                        settings.frequency_khz = src.default_frequency_khz;
+                        .unwrap_or(profile_source.default_frequency_khz);
+                    if [profile_source, device_source].iter().any(|source| {
+                        !(source.frequency_khz_min..=source.frequency_khz_max).contains(&khz)
+                    }) {
+                        return Err(format!(
+                            "Frequency outside the range for xTool source '{}'.",
+                            profile_source.id
+                        ));
                     }
-                    if laser_source == XToolV2LaserSource::Mopa {
-                        if let Some(ns) = entry_galvo
+                    settings.frequency_khz = khz;
+                    if laser_source == XToolV2LaserSource::Mopa
+                        && let Some(ns) = entry_galvo
                             .and_then(|g| g.pulse_width_ns)
-                            .filter(|&v| v > 0)
+                            .or_else(|| profile_source.pulse_widths_ns.first().copied())
+                    {
+                        if f64::from(ns) * khz > 1_000_000.
+                            || !profile_source.pulse_widths_ns.contains(&ns)
+                            || !device_source.pulse_widths_ns.contains(&ns)
                         {
-                            settings.pulse_width_ns = f64::from(ns);
-                        } else if let Some(&default_ns) = profile_source
-                            .and_then(|src| src.pulse_widths_ns.first())
-                            .filter(|&&v| v > 0)
-                        {
-                            settings.pulse_width_ns = f64::from(default_ns);
+                            return Err(format!(
+                                "Unsupported pulse width for xTool source '{}'.",
+                                profile_source.id
+                            ));
                         }
+                        settings.pulse_width_ns = f64::from(ns);
                     }
                     // Beam Bench's planner already expands per-entry passes and layer global_passes
                     // into ExecutionPlan segments. Keep `.xf` description.json `repeat = 1` (matching
@@ -351,7 +357,7 @@ pub fn build_v2_compile_config(
             }
         }
     }
-    config
+    Ok(config)
 }
 
 /// Prepared frame trace ready for `V2Client::upload_and_frame`.
@@ -400,7 +406,7 @@ pub fn compile_v2_job_for_profile(
     material_thickness_mm: f64,
     layers: Option<&[Layer]>,
 ) -> Result<(XToolV2CompiledJob, bool), String> {
-    let config = build_v2_compile_config(profile, model, material_thickness_mm, layers);
+    let config = build_v2_compile_config(profile, model, material_thickness_mm, layers)?;
     let compiled = compile_v2_job(plan, &config)
         .map_err(|error| format!("xTool V2 job compile failed: {error}"))?;
     let is_engraving = plan
@@ -460,7 +466,7 @@ pub fn compile_v2_frame_for_profile(
     if !v2_model_can_frame(model) {
         return Err(XTOOL_V2_P2_NO_FRAME_MESSAGE.to_string());
     }
-    let config = build_v2_compile_config(profile, model, material_thickness_mm, None);
+    let config = build_v2_compile_config(profile, model, material_thickness_mm, None)?;
     match model.job_format() {
         XToolV2JobFormat::X1Zip => {
             let outline = extract_frame_outline(plan)?;

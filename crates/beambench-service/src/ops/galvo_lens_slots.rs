@@ -11,7 +11,9 @@
 //! - any slot parameter falls outside validated finite bounds.
 
 use beambench_common::machine::SessionState;
-use beambench_core::galvo::{GalvoLensSlot, GalvoProfileSettings};
+use beambench_core::galvo::GalvoLensSlot;
+#[cfg(test)]
+use beambench_core::galvo::GalvoProfileSettings;
 use beambench_core::{MachineProfile, MachineProfileId};
 use serde_json::json;
 
@@ -56,13 +58,10 @@ fn ensure_not_busy_or_framing(ctx: &ServiceContext) -> ServiceResult<()> {
             }
         }
         Some(MachineSessionHandle::Jcz(jcz))
-            if !matches!(
-                jcz.session_state(),
-                SessionState::Ready | SessionState::Disconnected
-            ) =>
+            if jcz.session_state() != SessionState::Disconnected =>
         {
             return Err(ServiceError::invalid_state(
-                "Stop framing or wait for the active job to finish before changing lens slots.",
+                "Disconnect the JCZ board before changing lens slots. Reconnect to validate and load the lens correction table.",
             ));
         }
         _ => {}
@@ -94,16 +93,7 @@ fn apply_slot_to_profile(profile: &mut MachineProfile, slot: &GalvoLensSlot) {
     profile.swap_xy = slot.swap_xy;
 }
 
-fn sync_active_galvo_runtime(
-    ctx: &ServiceContext,
-    profile: &MachineProfile,
-    galvo: &GalvoProfileSettings,
-) -> ServiceResult<()> {
-    if let Ok(mut session) = ctx.session.lock()
-        && let Some(MachineSessionHandle::Jcz(jcz)) = session.as_mut()
-    {
-        jcz.update_lens_settings(galvo);
-    }
+fn sync_active_galvo_runtime(ctx: &ServiceContext, profile: &MachineProfile) -> ServiceResult<()> {
     super::machine::refresh_bsl_session(ctx);
     let _ =
         super::machine::sync_open_project_workspace_from_profile(ctx, profile, "galvo_lens_slot")?;
@@ -116,12 +106,16 @@ fn sync_active_galvo_runtime(
 /// If this is the first slot on the profile, it is activated automatically and
 /// synced onto the live galvo settings and bed dimensions. If updating the
 /// currently active slot, its values are synced onto the live galvo settings,
-/// bed dimensions, connected idle runtime session, and plan cache.
+/// bed dimensions, idle BSL runtime and plan cache. JCZ requires disconnect.
 pub fn save_galvo_lens_slot(
     ctx: &ServiceContext,
     profile_id: MachineProfileId,
     slot: GalvoLensSlot,
 ) -> ServiceResult<MachineProfile> {
+    let _connection = ctx
+        .controller_connection_gate
+        .try_lock()
+        .map_err(|_| ServiceError::busy("Wait for the connection change to finish."))?;
     ensure_not_busy_or_framing(ctx)?;
     let slot = normalize_slot(slot);
     slot.validate()
@@ -173,14 +167,13 @@ pub fn save_galvo_lens_slot(
         .validate()
         .map_err(|error| ServiceError::invalid_input(error.to_string()))?;
 
-    let updated_galvo = profile.galvo.clone().unwrap();
     let result = profile.clone();
     *settings = next;
     drop(settings);
     drop(settings_edit);
 
     if is_active_profile && slot_is_active {
-        sync_active_galvo_runtime(ctx, &result, &updated_galvo)?;
+        sync_active_galvo_runtime(ctx, &result)?;
     }
     persist_settings_to_disk(ctx);
     ctx.emit_event(
@@ -203,6 +196,10 @@ pub fn select_galvo_lens_slot(
     profile_id: MachineProfileId,
     slot_id: &str,
 ) -> ServiceResult<MachineProfile> {
+    let _connection = ctx
+        .controller_connection_gate
+        .try_lock()
+        .map_err(|_| ServiceError::busy("Wait for the connection change to finish."))?;
     ensure_not_busy_or_framing(ctx)?;
     let target_id = slot_id.trim();
     if target_id.is_empty() {
@@ -259,14 +256,13 @@ pub fn select_galvo_lens_slot(
         .validate()
         .map_err(|error| ServiceError::invalid_input(error.to_string()))?;
 
-    let updated_galvo = profile.galvo.clone().unwrap();
     let result = profile.clone();
     *settings = next;
     drop(settings);
     drop(settings_edit);
 
     if is_active_profile {
-        sync_active_galvo_runtime(ctx, &result, &updated_galvo)?;
+        sync_active_galvo_runtime(ctx, &result)?;
     }
     persist_settings_to_disk(ctx);
     ctx.emit_event(
@@ -289,6 +285,10 @@ pub fn delete_galvo_lens_slot(
     profile_id: MachineProfileId,
     slot_id: &str,
 ) -> ServiceResult<MachineProfile> {
+    let _connection = ctx
+        .controller_connection_gate
+        .try_lock()
+        .map_err(|_| ServiceError::busy("Wait for the connection change to finish."))?;
     ensure_not_busy_or_framing(ctx)?;
     let target_id = slot_id.trim();
     if target_id.is_empty() {
@@ -346,14 +346,13 @@ pub fn delete_galvo_lens_slot(
         .validate()
         .map_err(|error| ServiceError::invalid_input(error.to_string()))?;
 
-    let updated_galvo = profile.galvo.clone().unwrap();
     let result = profile.clone();
     *settings = next;
     drop(settings);
     drop(settings_edit);
 
     if is_active_profile && live_changed {
-        sync_active_galvo_runtime(ctx, &result, &updated_galvo)?;
+        sync_active_galvo_runtime(ctx, &result)?;
     }
     persist_settings_to_disk(ctx);
     ctx.emit_event(
@@ -562,37 +561,29 @@ mod tests {
     }
 
     #[test]
-    fn updates_connected_idle_jcz_runtime_session_on_lens_switch() {
+    fn connected_jcz_lens_mutations_require_reconnect_before_changing_calibration() {
         let profile = jcz_profile();
         let pid = profile.id;
-        let galvo_settings = profile.galvo.clone().unwrap();
         let ctx = ctx_with_active_profile(profile);
-
-        let jcz =
-            JczIdentifiedBoard::identify(SharedBoard::new(), virtual_device(), galvo_settings)
-                .unwrap()
-                .into_session(true, None)
-                .unwrap();
-        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Jcz(jcz));
-
         save_galvo_lens_slot(&ctx, pid, slot_110()).unwrap();
-        save_galvo_lens_slot(&ctx, pid, slot_300()).unwrap();
-        select_galvo_lens_slot(&ctx, pid, "slot-300").unwrap();
-
-        let guard = ctx.session.lock().unwrap();
-        let Some(MachineSessionHandle::Jcz(jcz)) = guard.as_ref() else {
-            panic!("expected connected JCZ runtime session");
-        };
-        assert_eq!(jcz.settings().field_width_mm, 300.0);
-        assert_eq!(jcz.settings().field_height_mm, 300.0);
-        assert!(jcz.settings().swap_xy);
-        assert_eq!(jcz.settings().pointer_offset_x_mm, -2.5);
-        assert_eq!(jcz.settings().pointer_offset_y_mm, 3.25);
-        assert_eq!(jcz.settings().pointer_scale_x_pct, 97.5);
-        assert_eq!(jcz.settings().pointer_scale_y_pct, 103.5);
+        let before = save_galvo_lens_slot(&ctx, pid, slot_300()).unwrap();
+        let jcz = JczIdentifiedBoard::identify(
+            SharedBoard::new(),
+            virtual_device(),
+            before.galvo.clone().unwrap(),
+        )
+        .unwrap()
+        .into_session(true, None)
+        .unwrap();
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Jcz(jcz));
+        let mut changed = slot_110();
+        changed.cor_file_path = None;
+        assert!(save_galvo_lens_slot(&ctx, pid, changed).is_err());
+        assert!(select_galvo_lens_slot(&ctx, pid, "slot-300").is_err());
+        assert!(delete_galvo_lens_slot(&ctx, pid, "slot-110").is_err());
         assert_eq!(
-            jcz.settings().correction_file.as_deref(),
-            Some("/cal/300.cor")
+            ctx.settings.lock().unwrap().machine_profiles[0].galvo,
+            before.galvo
         );
     }
 

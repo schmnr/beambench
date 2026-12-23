@@ -214,6 +214,7 @@ fn read_live_machine_position(ctx: &ServiceContext) -> ServiceResult<(f64, f64)>
     let machine_xy = match session {
         MachineSessionHandle::Grbl(_)
         | MachineSessionHandle::Marlin(_)
+        | MachineSessionHandle::Ruida(_)
         | MachineSessionHandle::Smoothieware(_) => {
             let work = session
                 .fresh_work_position(Duration::from_secs(1))

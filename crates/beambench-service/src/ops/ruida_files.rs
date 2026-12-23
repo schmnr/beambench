@@ -46,6 +46,7 @@ pub struct RuidaFileListResult {
     pub files: Vec<RuidaStoredFileInfo>,
     pub count: usize,
     pub max_files: u16,
+    pub directory_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +62,7 @@ pub struct RuidaDeleteFilesResult {
     pub files: Vec<RuidaStoredFileInfo>,
     pub count: usize,
     pub max_files: u16,
+    pub directory_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +146,7 @@ pub fn list_files(ctx: &ServiceContext) -> ServiceResult<RuidaFileListResult> {
         files,
         count,
         max_files: MAX_CONTROLLER_FILES,
+        directory_id: ruida.directory_id(),
     })
 }
 
@@ -230,7 +233,11 @@ pub fn send_job(
 /// Select and start an existing persistent Ruida controller file by 1-based
 /// index, tracking its lifecycle through the standard job runner without
 /// deleting the file on completion or cancellation.
-pub fn run_file(ctx: &ServiceContext, index: u16) -> ServiceResult<JobProgress> {
+pub fn run_file(
+    ctx: &ServiceContext,
+    index: u16,
+    directory_id: &str,
+) -> ServiceResult<JobProgress> {
     let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let gate = begin_job_launch(ctx, estop_generation)?;
     let JobLaunchGate {
@@ -252,7 +259,7 @@ pub fn run_file(ctx: &ServiceContext, index: u16) -> ServiceResult<JobProgress> 
                 ))
             } else {
                 ruida
-                    .run_stored_file(index)
+                    .run_stored_file(index, directory_id)
                     .map(ActiveJobHandle::Ruida)
                     .map_err(|err| map_ruida_file_error("run stored file", err))
             }
@@ -284,6 +291,7 @@ pub fn run_file(ctx: &ServiceContext, index: u16) -> ServiceResult<JobProgress> 
 pub fn delete_files(
     ctx: &ServiceContext,
     indices: &[u16],
+    directory_id: &str,
 ) -> ServiceResult<RuidaDeleteFilesResult> {
     if indices.is_empty() {
         return Err(ServiceError::invalid_input(
@@ -306,8 +314,16 @@ pub fn delete_files(
         ));
     }
     let deleted_indices = ruida
-        .delete_stored_files_bottom_up(indices)
-        .map_err(|err| map_ruida_file_error("delete stored files", err))?;
+        .delete_stored_files_bottom_up(indices, directory_id)
+        .map_err(|err| {
+            let mut error = map_ruida_file_error("delete stored files", err);
+            if indices.len() > 1 {
+                error.message.push_str(
+                    " Some files may already have been deleted. Check the refreshed directory.",
+                );
+            }
+            error
+        })?;
     let files: Vec<RuidaStoredFileInfo> = ruida
         .list_files()
         .map_err(|err| map_ruida_file_error("refresh file list", err))?
@@ -327,6 +343,7 @@ pub fn delete_files(
         files,
         count,
         max_files: MAX_CONTROLLER_FILES,
+        directory_id: ruida.directory_id(),
     })
 }
 
@@ -501,7 +518,7 @@ mod tests {
 
         // Delete indices 1 ("CUT_2") and 3 ("SIGN1") in ascending input order:
         // backend must sort descending (3, then 1) so "LOGO-3" survives untouched!
-        let deleted = delete_files(&ctx, &[1, 3]).unwrap();
+        let deleted = delete_files(&ctx, &[1, 3], &listed.directory_id).unwrap();
         assert_eq!(deleted.deleted_indices, vec![3, 1]);
         assert_eq!(deleted.count, 1);
         assert_eq!(deleted.files[0].name, "LOGO-3");
@@ -539,12 +556,17 @@ mod tests {
         let opts = planning::SessionJobOptions::default();
 
         let sent = send_job(&ctx, "KEEPME", false, &opts).unwrap();
-        let progress = run_file(&ctx, sent.file.index).unwrap();
+        let stale = list_files(&ctx).unwrap().directory_id;
+        send_job(&ctx, "KEEPME", true, &opts).unwrap();
+        assert!(run_file(&ctx, sent.file.index, &stale).is_err());
+        assert!(delete_files(&ctx, &[1], &stale).is_err());
+        let id = list_files(&ctx).unwrap().directory_id;
+        let progress = run_file(&ctx, sent.file.index, &id).unwrap();
         assert_eq!(progress.state, JobState::Running);
 
         // Listing/deleting while a job is active is rejected.
         assert!(list_files(&ctx).is_err());
-        assert!(delete_files(&ctx, &[sent.file.index]).is_err());
+        assert!(delete_files(&ctx, &[sent.file.index], &id).is_err());
 
         // Cancel the running stored file; it must stay in controller flash!
         cancel_job(&ctx).unwrap();
@@ -593,8 +615,8 @@ mod tests {
         let ctx = ServiceContext::default();
         assert!(list_files(&ctx).is_err());
         assert!(send_job(&ctx, "TEST", false, &planning::SessionJobOptions::default()).is_err());
-        assert!(run_file(&ctx, 1).is_err());
-        assert!(delete_files(&ctx, &[1]).is_err());
+        assert!(run_file(&ctx, 1, "").is_err());
+        assert!(delete_files(&ctx, &[1], "").is_err());
         assert!(upload_rd_bytes(&ctx, b"0123456789abcdef", "TEST", false).is_err());
     }
 }

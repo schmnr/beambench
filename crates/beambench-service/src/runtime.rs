@@ -506,10 +506,22 @@ impl SmoothiewareRuntimeSession {
         Ok(())
     }
 
-    pub fn manual_fire_on(&mut self, power_percent: f64) -> Result<(), String> {
+    pub fn manual_fire_on(
+        &mut self,
+        power_percent: f64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(), String> {
         self.session
-            .manual_fire_on(power_percent)
+            .manual_fire_on_until(power_percent, cancelled)
             .map_err(|error| error.to_string())
+    }
+
+    pub fn fire_stop_result(&self) -> Result<(), String> {
+        if self.session.is_manual_fire_active() {
+            Err("Controller did not confirm the laser-off command".into())
+        } else {
+            Ok(())
+        }
     }
 
     pub fn manual_fire_off(&mut self) -> Result<(), String> {
@@ -954,10 +966,19 @@ impl MarlinRuntimeSession {
         mode: MarlinLaserMode,
         power_scale: MarlinPowerScale,
         power_percent: f64,
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<u32, String> {
         self.session
-            .manual_fire_on(mode, power_scale, power_percent)
+            .manual_fire_on_until(mode, power_scale, power_percent, cancelled)
             .map_err(|error| error.to_string())
+    }
+
+    pub fn fire_stop_result(&self) -> Result<(), String> {
+        if self.session.is_manual_fire_active() {
+            Err("Controller did not confirm the laser-off command".into())
+        } else {
+            Ok(())
+        }
     }
 
     pub fn manual_fire_off(&mut self) -> Result<(), String> {
@@ -1625,6 +1646,7 @@ impl MachineSessionHandle {
             }
             Self::Marlin(session) => session.refresh_position_with_timeout(timeout).map(Some),
             Self::Smoothieware(session) => session.refresh_position_with_timeout(timeout).map(Some),
+            Self::Ruida(session) => session.fresh_position().map(Some),
             Self::Dsp(session) => Ok(Some(session.machine_status.work_position)),
             _ => Ok(None),
         }

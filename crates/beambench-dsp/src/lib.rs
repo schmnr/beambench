@@ -40,6 +40,7 @@ impl DspSession {
                 rapid_override: 100,
                 pin_states: String::new(),
                 run_substate: None,
+                position_unavailable: false,
             },
         }
     }

@@ -193,7 +193,8 @@ fn build_v2_compile_config_forwards_per_layer_galvo_settings_and_keeps_repeat_on
     let diode_id = diode_entry.id.to_string();
     layer.entries = vec![mopa_entry, diode_entry];
 
-    let config = build_v2_compile_config(&profile, XToolV2Model::F2Ultra, 0.0, Some(&[layer]));
+    let config =
+        build_v2_compile_config(&profile, XToolV2Model::F2Ultra, 0.0, Some(&[layer])).unwrap();
 
     let mopa = config.resolve_layer(&mopa_id, "");
     assert_eq!(mopa.laser_source, XToolV2LaserSource::Mopa);
@@ -206,6 +207,58 @@ fn build_v2_compile_config_forwards_per_layer_galvo_settings_and_keeps_repeat_on
     assert_eq!(diode.laser_source, XToolV2LaserSource::Diode);
     assert_eq!(diode.frequency_khz, 45.0);
     assert_eq!(diode.repeat, 1);
+}
+
+#[test]
+fn x_tool_rejects_stale_explicit_sources_in_both_directions() {
+    for (model, id) in [
+        (XToolV2Model::F2Ultra, "uv"),
+        (XToolV2Model::F2UltraUv, "fiber"),
+        (XToolV2Model::F2Ultra, "missing"),
+    ] {
+        let mut layer = Layer::new("source", OperationType::Line);
+        layer.primary_entry_mut().galvo = Some(GalvoEntrySettings {
+            source_id: Some(id.into()),
+            ..Default::default()
+        });
+        let profile = MachineProfile {
+            galvo: default_v2_galvo_profile(model),
+            ..Default::default()
+        };
+        assert!(
+            build_v2_compile_config(&profile, model, 0., Some(std::slice::from_ref(&layer)))
+                .is_err()
+        );
+        layer.enabled = false;
+        assert!(
+            build_v2_compile_config(&profile, model, 0., Some(std::slice::from_ref(&layer)))
+                .is_ok()
+        );
+        layer.enabled = true;
+        layer.is_tool_layer = true;
+        assert!(build_v2_compile_config(&profile, model, 0., Some(&[layer])).is_ok());
+    }
+}
+#[test]
+fn profile_cannot_expand_xtool_source_limits() {
+    let model = XToolV2Model::F2Ultra;
+    let mut galvo = default_v2_galvo_profile(model).unwrap();
+    galvo.sources[0].frequency_khz_max = 5000.;
+    galvo.sources[0].pulse_widths_ns.push(999);
+    let profile = MachineProfile {
+        galvo: Some(galvo),
+        ..Default::default()
+    };
+    for (frequency, width) in [(4500., 200), (80., 999), (4000., 500)] {
+        let mut layer = Layer::new("source", OperationType::Line);
+        layer.primary_entry_mut().galvo = Some(GalvoEntrySettings {
+            source_id: Some("fiber".into()),
+            frequency_khz: Some(frequency),
+            pulse_width_ns: Some(width),
+            ..Default::default()
+        });
+        assert!(build_v2_compile_config(&profile, model, 0., Some(&[layer])).is_err());
+    }
 }
 
 #[test]

@@ -363,7 +363,9 @@ pub fn disarm_foot_pedal(ctx: &ServiceContext) {
         };
         let prev = rt.armed;
         rt.armed = false;
-        rt.pending_done_pulse = None;
+        if let Some(pending) = rt.pending_done_pulse.as_mut() {
+            pending.ends_at = Instant::now();
+        }
         rt.state_machine.reset();
         prev
     };
@@ -394,6 +396,9 @@ pub fn set_galvo_foot_pedal_armed(ctx: &Arc<ServiceContext>, armed: bool) -> Ser
             .session
             .lock()
             .map_err(|e| ServiceError::internal(format!("Failed to lock session: {e}")))?;
+        if matches!(session.as_ref(), Some(MachineSessionHandle::Bsl(_))) {
+            super::profiles::validate_bsl_inputs(&galvo.io)?;
+        }
         let is_galvo = matches!(
             session.as_ref(),
             Some(MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_))
@@ -517,6 +522,9 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
         return Ok(None);
     };
     let io = galvo.io;
+    if profile.firmware_type.eq_ignore_ascii_case("bsl") {
+        super::profiles::validate_bsl_inputs(&io)?;
+    }
     let door_disabled = galvo.cover_check_disabled;
     let (armed, detecting) = {
         let mut rt = ctx
@@ -533,7 +541,7 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
     if detecting {
         return Ok(None);
     }
-    if !armed && io.stop_input_bit.is_none() {
+    if !armed && io.stop_input_bit.is_none() && io.door_input_bit.is_none() {
         return Ok(None);
     }
 
@@ -629,7 +637,7 @@ pub fn ensure_monitor_if_stop_configured(ctx: &Arc<ServiceContext>) {
     if super::machine::active_profile(ctx)
         .ok()
         .and_then(|profile| profile.galvo)
-        .is_some_and(|galvo| galvo.io.stop_input_bit.is_some())
+        .is_some_and(|galvo| galvo.io.stop_input_bit.is_some() || galvo.io.door_input_bit.is_some())
     {
         ensure_galvo_io_monitor(ctx);
     }
@@ -667,7 +675,12 @@ pub fn ensure_galvo_io_monitor(ctx: &Arc<ServiceContext>) {
                     let needs_poll = worker_ctx
                         .galvo_io
                         .lock()
-                        .map(|rt| rt.armed || rt.state_machine.config().stop_input_bit.is_some())
+                        .map(|rt| {
+                            let config = rt.state_machine.config();
+                            rt.armed
+                                || config.stop_input_bit.is_some()
+                                || config.door_input_bit.is_some()
+                        })
                         .unwrap_or(false);
                     has_galvo_session && needs_poll
                 };
@@ -688,11 +701,11 @@ pub fn ensure_galvo_io_monitor(ctx: &Arc<ServiceContext>) {
     }
 }
 
-fn write_galvo_output_bit(ctx: &ServiceContext, bit: u8, high: bool) -> ServiceResult<bool> {
-    let mut session = ctx
-        .session
-        .lock()
-        .map_err(|e| ServiceError::internal(format!("Failed to lock session: {e}")))?;
+fn write_galvo_output_bit(
+    session: &mut Option<MachineSessionHandle>,
+    bit: u8,
+    high: bool,
+) -> ServiceResult<bool> {
     match session.as_mut() {
         Some(MachineSessionHandle::Jcz(jcz)) => {
             if jcz.session_state() != SessionState::Ready {
@@ -714,155 +727,195 @@ fn write_galvo_output_bit(ctx: &ServiceContext, bit: u8, high: bool) -> ServiceR
     }
 }
 
-/// Synchronously pulse `done_output_bit` on the connected galvo board (for tests
-/// or direct callers). Asserts `active_high`, waits `pulse_duration`, then
-/// de-asserts to `!active_high`.
-pub fn pulse_done_output_blocking(
+/// Called under job and session locks before a new launch can be admitted.
+/// Always acquire the IO state after the session, including in the timer.
+pub(super) fn begin_done_pulse(
     ctx: &ServiceContext,
-    bit: u8,
-    active_high: bool,
-    pulse_duration: Duration,
+    session: &mut Option<MachineSessionHandle>,
+    generation: u64,
+) {
+    let io = match session.as_ref() {
+        Some(MachineSessionHandle::Jcz(jcz)) => jcz.settings().io,
+        Some(MachineSessionHandle::Bsl(_)) => {
+            let Some(io) = super::machine::active_profile(ctx)
+                .ok()
+                .and_then(|p| p.galvo)
+                .map(|g| g.io)
+            else {
+                return;
+            };
+            io
+        }
+        _ => return,
+    };
+    let Some(bit) = io.done_output_bit else {
+        return;
+    };
+    let Ok(mut rt) = ctx.galvo_io.lock() else {
+        return;
+    };
+    if ctx.shutting_down.load(Ordering::Acquire)
+        || generation != ctx.emergency_stop_generation.load(Ordering::Acquire)
+        || rt.pending_done_pulse.is_some()
+    {
+        return;
+    }
+    // An ambiguous write can still have reached the device. Retain the
+    // obligation to restore inactive even on transport error.
+    let result = write_galvo_output_bit(session, bit, io.done_active_high);
+    if matches!(result, Ok(false)) {
+        return;
+    }
+    rt.pending_done_pulse = Some(PendingDonePulse {
+        bit,
+        active_high: io.done_active_high,
+        ends_at: Instant::now() + Duration::from_millis(u64::from(io.done_pulse_ms)),
+        session_epoch: ctx.session_epoch.load(Ordering::Acquire),
+        estop_gen: generation,
+    });
+    drop(rt);
+    match result {
+        Ok(_) => ctx.emit_event(
+            "galvo.io.done_pulse",
+            json!({"output_bit":bit,"active_high":io.done_active_high,"pulse_ms":io.done_pulse_ms}),
+        ),
+        Err(e) => tracing::warn!(error=%e,"Galvo done output assertion unconfirmed"),
+    }
+}
+
+/// Stop writes the complete inactive mask on JCZ, including in Recovery.
+/// A dropped transport also ends its timer, but cannot confirm a reset.
+pub(super) fn finish_done_tracking(ctx: &ServiceContext, confirmed: bool) {
+    let mut rt = ctx
+        .galvo_io
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if rt.pending_done_pulse.take().is_some() && !confirmed {
+        tracing::warn!("Connection dropped before the completion output reset was confirmed");
+    }
+}
+
+/// Keep the pending state across busy responses or failed writes. Never
+/// send an old session's bit number to its replacement.
+pub(super) fn clear_done_locked(
+    ctx: &ServiceContext,
+    session: &mut Option<MachineSessionHandle>,
+    force: bool,
 ) -> ServiceResult<bool> {
-    let estop_gen = ctx.emergency_stop_generation.load(Ordering::Acquire);
-    let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
-    if !write_galvo_output_bit(ctx, bit, active_high)? {
+    let mut rt = ctx
+        .galvo_io
+        .lock()
+        .map_err(|_| ServiceError::internal("Galvo IO state unavailable"))?;
+    let Some(p) = rt.pending_done_pulse else {
+        return Ok(false);
+    };
+    if p.session_epoch != ctx.session_epoch.load(Ordering::Acquire) {
+        rt.pending_done_pulse = None;
+        tracing::warn!("Galvo connection changed before completion output reset could be verified");
         return Ok(false);
     }
-    ctx.emit_event(
-        "galvo.io.done_pulse",
-        json!({
-            "output_bit": bit,
-            "active_high": active_high,
-            "pulse_ms": pulse_duration.as_millis() as u64,
-        }),
-    );
-    let started = Instant::now();
-    while started.elapsed() < pulse_duration {
-        if ctx.shutting_down.load(Ordering::Acquire)
-            || ctx.emergency_stop_generation.load(Ordering::Acquire) != estop_gen
-            || ctx.session_epoch.load(Ordering::Acquire) != session_epoch
-        {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10).min(pulse_duration - started.elapsed()));
-    }
-    if ctx.session_epoch.load(Ordering::Acquire) == session_epoch
+    if !force
         && !ctx.shutting_down.load(Ordering::Acquire)
+        && p.estop_gen == ctx.emergency_stop_generation.load(Ordering::Acquire)
+        && Instant::now() < p.ends_at
     {
-        let _ = write_galvo_output_bit(ctx, bit, !active_high);
+        return Ok(false);
     }
+    if !write_galvo_output_bit(session, p.bit, !p.active_high)? {
+        return Err(ServiceError::busy(
+            "Galvo completion output reset is still pending.",
+        ));
+    }
+    rt.pending_done_pulse = None;
     Ok(true)
 }
 
-/// Assert the configured `done_output_bit` immediately when a galvo marking job
-/// completes, recording a pending clear deadline. Never runs for frame jobs.
-pub fn begin_done_pulse_if_configured(ctx: &ServiceContext, is_mark_job: bool) {
-    if !is_mark_job {
-        return;
-    }
-    let Ok(profile) = super::machine::active_profile(ctx) else {
-        return;
-    };
-    let Some(galvo) = profile.galvo.as_ref() else {
-        return;
-    };
-    let Some(bit) = galvo.io.done_output_bit else {
-        return;
-    };
-    let active_high = galvo.io.done_active_high;
-    let pulse_ms = galvo.io.done_pulse_ms;
-    let estop_gen = ctx.emergency_stop_generation.load(Ordering::Acquire);
-    let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
-    match write_galvo_output_bit(ctx, bit, active_high) {
-        Ok(true) => {
-            if let Ok(mut rt) = ctx.galvo_io.lock() {
-                rt.pending_done_pulse = Some(PendingDonePulse {
-                    bit,
-                    active_high,
-                    ends_at: Instant::now() + Duration::from_millis(u64::from(pulse_ms)),
-                    session_epoch,
-                    estop_gen,
-                });
-            }
-            ctx.emit_event(
-                "galvo.io.done_pulse",
-                json!({
-                    "output_bit": bit,
-                    "active_high": active_high,
-                    "pulse_ms": pulse_ms,
-                }),
-            );
-        }
-        Ok(false) => {}
-        Err(error) => {
-            tracing::warn!(error = %error, "Galvo done output pulse assert failed");
-        }
-    }
-}
-
-/// De-assert a pending `done_output_bit` pulse once its deadline has elapsed
-/// (or immediately if interrupted by Emergency Stop).
 pub fn clear_done_pulse_if_due(ctx: &ServiceContext) -> bool {
-    let due = {
-        let Ok(mut rt) = ctx.galvo_io.lock() else {
-            return false;
-        };
-        let Some(pending) = rt.pending_done_pulse else {
-            return false;
-        };
-        let interrupted = ctx.shutting_down.load(Ordering::Acquire)
-            || ctx.emergency_stop_generation.load(Ordering::Acquire) != pending.estop_gen
-            || ctx.session_epoch.load(Ordering::Acquire) != pending.session_epoch;
-        if interrupted {
-            rt.pending_done_pulse = None;
-            return false;
-        }
-        if Instant::now() < pending.ends_at {
-            return false;
-        }
-        rt.pending_done_pulse = None;
-        pending
-    };
-    if ctx.session_epoch.load(Ordering::Acquire) == due.session_epoch
-        && !ctx.shutting_down.load(Ordering::Acquire)
+    if ctx
+        .galvo_io
+        .lock()
+        .is_ok_and(|rt| rt.pending_done_pulse.is_none())
     {
-        let _ = write_galvo_output_bit(ctx, due.bit, !due.active_high);
-        return true;
+        return false;
     }
-    false
+    let Ok(mut session) = ctx.session.lock() else {
+        return false;
+    };
+    match clear_done_locked(ctx, &mut session, false) {
+        Ok(cleared) => cleared,
+        Err(e) => {
+            tracing::warn!(error=%e,"Galvo completion output reset failed");
+            false
+        }
+    }
 }
 
-/// Spawn a short-lived timer to clear any pending `done_output_bit` pulse
-/// recorded by `begin_done_pulse_if_configured`.
+pub(super) fn require_done_inactive(ctx: &ServiceContext) -> ServiceResult<()> {
+    if ctx
+        .galvo_io
+        .lock()
+        .map_err(|_| ServiceError::internal("Galvo IO state unavailable"))?
+        .pending_done_pulse
+        .is_some()
+    {
+        clear_done_pulse_if_due(ctx);
+        if ctx
+            .galvo_io
+            .lock()
+            .map_err(|_| ServiceError::internal("Galvo IO state unavailable"))?
+            .pending_done_pulse
+            .is_some()
+        {
+            return Err(ServiceError::busy(
+                "Wait for the galvo job-complete output to return to its inactive level.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn spawn_done_pulse_clear_if_pending(ctx: &Arc<ServiceContext>) {
-    let pending = ctx
+    let Some(pending) = ctx
         .galvo_io
         .lock()
         .ok()
-        .and_then(|rt| rt.pending_done_pulse);
-    let Some(pending) = pending else {
+        .and_then(|rt| rt.pending_done_pulse)
+    else {
         return;
     };
-    let ctx = Arc::clone(ctx);
-    let _ = std::thread::Builder::new()
+    let weak = Arc::downgrade(ctx);
+    let result = std::thread::Builder::new()
         .name("galvo-done-pulse-clear".into())
         .spawn(move || {
-            loop {
-                if ctx.shutting_down.load(Ordering::Acquire)
-                    || ctx.emergency_stop_generation.load(Ordering::Acquire) != pending.estop_gen
-                    || ctx.session_epoch.load(Ordering::Acquire) != pending.session_epoch
+            while let Some(ctx) = weak.upgrade() {
+                let Some(p) = ctx
+                    .galvo_io
+                    .lock()
+                    .ok()
+                    .and_then(|rt| rt.pending_done_pulse)
+                else {
+                    return;
+                };
+                if p.session_epoch != pending.session_epoch {
+                    return;
+                }
+                if p.ends_at <= Instant::now()
+                    || ctx.shutting_down.load(Ordering::Acquire)
+                    || ctx.emergency_stop_generation.load(Ordering::Acquire) != p.estop_gen
                 {
-                    let _ = clear_done_pulse_if_due(&ctx);
-                    break;
+                    if clear_done_pulse_if_due(&ctx) {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                } else {
+                    std::thread::sleep(Duration::from_millis(10));
                 }
-                let now = Instant::now();
-                if now >= pending.ends_at {
-                    let _ = clear_done_pulse_if_due(&ctx);
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(10).min(pending.ends_at - now));
             }
         });
+    if result.is_err() {
+        disarm_foot_pedal(ctx);
+        clear_done_pulse_if_due(ctx);
+    }
 }
 
 #[cfg(test)]

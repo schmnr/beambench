@@ -51,6 +51,9 @@ pub fn generate_smoothieware_gcode(
     config: &SmoothiewareGcodeConfig,
 ) -> Result<Vec<String>, SmoothiewareGcodeError> {
     let laser = SmoothiewareLaserCommands::new(config.power_mode, config.power_scale)?;
+    if beambench_grbl::gcode::has_stationary_pulses(plan) {
+        return Err(GrblError::GcodeError("Motion-only power cannot produce stationary pulses. Disable Dot Mode and Cut Through pauses.".into()).into());
+    }
     let mut base = config.gcode.clone();
     let prefix = std::mem::take(&mut base.gcode_prefix);
     let suffix = std::mem::take(&mut base.gcode_suffix);
@@ -314,6 +317,9 @@ mod tests {
             source_object_id: None,
             source_subpath_index: None,
         };
+        let mut pierce = segment.clone();
+        pierce.wait_mut().unwrap().start_pause_ms = 25;
+        assert!(generate_smoothieware_gcode(&plan(vec![pierce]), &Default::default()).is_err());
         let lines =
             generate_smoothieware_gcode(&plan(vec![segment]), &SmoothiewareGcodeConfig::default())
                 .unwrap();

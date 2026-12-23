@@ -417,6 +417,9 @@ pub struct MachineStatus {
     /// Numeric suffix of a GRBL status such as Hold:0, Door:1 or Alarm:2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_substate: Option<u8>,
+    /// Ignore both coordinate fields when the controller failed to return a sample.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub position_unavailable: bool,
     pub machine_position: MachinePosition,
     pub work_position: MachinePosition,
     pub feed_rate: f64,
@@ -918,6 +921,7 @@ mod tests {
             rapid_override: 100,
             pin_states: String::new(),
             run_substate: None,
+            position_unavailable: false,
         };
         let json = serde_json::to_string(&status).unwrap();
         let restored: MachineStatus = serde_json::from_str(&json).unwrap();

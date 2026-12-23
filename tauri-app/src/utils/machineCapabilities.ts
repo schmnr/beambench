@@ -47,6 +47,8 @@ export function machineCapabilities(
   const grbl = !galvo && (driver == null ||
     ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
   const acknowledgedGcode = !galvo && ['marlin', 'snapmaker', 'smoothieware'].includes(driver ?? '');
+  const stationaryPower = driver !== 'smoothieware' &&
+    (!profile?.custom_gcode_dialect?.enabled || profile.custom_gcode_dialect.base_flavor === 'marlin');
   const lihuiyu = !galvo && (driver === 'lihuiyu' || driver === 'lihuiyu_m2_nano' || firmware === 'lihuiyu');
   const ruida = !galvo && (driver === 'ruida' || firmware === 'ruida');
   const rotaryAxisA = !galvo && [driver, firmware].some((value) =>
@@ -88,8 +90,8 @@ export function machineCapabilities(
     overscan: !galvo,
     rasterRamp: !galvo && driver !== 'lihuiyu' && firmware !== 'lihuiyu',
     perforation: !galvo,
-    cutThrough: !galvo && !lihuiyu && !xtoolV2,
-    dotMode: !galvo && !lihuiyu && !xtoolV2,
+    cutThrough: !galvo && !xtoolV2 && stationaryPower && (grbl || acknowledgedGcode || ruida),
+    dotMode: !galvo && !xtoolV2 && stationaryPower && (grbl || acknowledgedGcode || ruida),
     grayscale: !galvo || bsl || jcz,
     depthMap: galvo || (grbl && driver != null && driver !== 'laser_pecker'),
     zOffset: bsl || (!galvo && profile?.supports_z_moves === true),

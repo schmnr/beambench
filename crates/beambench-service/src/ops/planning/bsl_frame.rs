@@ -232,6 +232,10 @@ pub(crate) fn preview_bsl_frame_of(
         .galvo
         .as_ref()
         .ok_or_else(|| ServiceError::invalid_state("Missing scanner settings."))?;
+    crate::ops::galvo_io::require_done_inactive(ctx)?;
+    if let Some(galvo) = &profile.galvo {
+        crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
+    }
     let area = super::bsl_artwork::artwork_area(None, &profile)?;
     let grids = read_source_grids(&area)?;
     let project_id = *project.metadata.project_id.as_uuid();
@@ -411,6 +415,10 @@ pub fn preview_bsl_rotary_centerline(
     workspace_points: &[Point2D],
     generation: u64,
 ) -> ServiceResult<()> {
+    crate::ops::galvo_io::require_done_inactive(ctx)?;
+    if let Some(galvo) = &profile.galvo {
+        crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
+    }
     let area = super::bsl_artwork::artwork_area(None, profile)?;
     let grids = read_source_grids(&area)?;
     let outline: Vec<Point2D> = workspace_points
@@ -438,6 +446,10 @@ pub(crate) fn start_or_update_bsl_red_dot_frame(
     batch: MirrorList,
     generation: u64,
 ) -> ServiceResult<()> {
+    crate::ops::galvo_io::require_done_inactive(ctx)?;
+    if let Some(galvo) = &profile.galvo {
+        crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
+    }
     let active_red_dot = {
         let mut session = ctx
             .session
@@ -502,6 +514,10 @@ pub(crate) fn start_bsl_static_frame(
     batch: MirrorList,
     generation: u64,
 ) -> ServiceResult<()> {
+    crate::ops::galvo_io::require_done_inactive(ctx)?;
+    if let Some(galvo) = &profile.galvo {
+        crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
+    }
     let area = super::bsl_artwork::artwork_area(None, profile)?;
     let grids = read_source_grids(&area)?;
     let _ = grids.framing()?;
@@ -738,6 +754,43 @@ mod tests {
             },
         ));
         project
+    }
+
+    #[test]
+    fn legacy_bsl_controls_and_pending_output_block_framing_before_usb() {
+        use crate::ops::galvo_io::{PendingDonePulse, poll_galvo_io_once};
+        let mut profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            galvo: Some(Default::default()),
+            ..Default::default()
+        };
+        profile.galvo.as_mut().unwrap().io.stop_input_bit = Some(4);
+        let ctx = crate::ServiceContext::with_settings(beambench_core::AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile.clone()],
+            ..Default::default()
+        });
+        assert!(
+            poll_galvo_io_once(&ctx)
+                .unwrap_err()
+                .message
+                .contains("BSL cannot monitor")
+        );
+        let result =
+            preview_bsl_frame_of(&ctx, ellipse_project(), FrameShape::Box, 0, None, None, &[]);
+        assert!(result.unwrap_err().message.contains("BSL cannot monitor"));
+        let settings = profile.galvo.as_mut().unwrap();
+        settings.io.stop_input_bit = None;
+        ctx.galvo_io.lock().unwrap().pending_done_pulse = Some(PendingDonePulse {
+            bit: 1,
+            active_high: true,
+            ends_at: std::time::Instant::now() + std::time::Duration::from_secs(1),
+            session_epoch: ctx.session_epoch.load(std::sync::atomic::Ordering::Acquire),
+            estop_gen: 0,
+        });
+        let result =
+            preview_bsl_rotary_centerline(&ctx, &profile, profile.galvo.as_ref().unwrap(), &[], 0);
+        assert!(result.unwrap_err().message.contains("job-complete"));
     }
 
     #[test]

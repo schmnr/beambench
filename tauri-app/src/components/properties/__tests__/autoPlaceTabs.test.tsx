@@ -12,7 +12,9 @@ import {
 } from '../../../test-utils/projectFixtures';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn().mockReturnValue(new Promise(() => {})),
+}));
 
 const initialProjectState = useProjectStore.getState();
 const initialAppState = useAppStore.getState();
@@ -82,6 +84,26 @@ describe('TabPropertiesSection Auto-Place Tabs', () => {
     });
   });
 
+  it('counts nested leaves once and clears a single group recursively', async () => {
+    const clearObjectTabs = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({
+      project: makeProject({
+        layers: [makeLayer()],
+        objects: [
+          makeProjectObject({ id: 'outer', data: { type: 'group', children: ['inner', 'leaf'] } }),
+          makeProjectObject({ id: 'inner', data: { type: 'group', children: ['leaf'] } }),
+          makeProjectObject({ id: 'leaf', tabs: [{ subpath_index: 0, position: 0.5 }] }),
+        ],
+      }),
+      selectedObjectIds: ['outer'],
+      clearObjectTabs,
+    });
+    render(<TabPropertiesSection />);
+    expect(screen.getByText('Tabs: 1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(clearObjectTabs).toHaveBeenCalledWith(['outer']));
+  });
+
   it('clears tabs across multi-selection via clearObjectTabs and disables Apply when nothing is selected', async () => {
     const clearObjectTabs = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm' }) });
@@ -90,7 +112,13 @@ describe('TabPropertiesSection Auto-Place Tabs', () => {
         layers: [makeLayer()],
         objects: [
           makeProjectObject({ id: 'obj-1', tabs: [{ subpath_index: 0, position: 0.25 }] }),
-          makeProjectObject({ id: 'obj-2', tabs: [{ subpath_index: 0, position: 0.5 }, { subpath_index: 0, position: 0.75 }] }),
+          makeProjectObject({
+            id: 'obj-2',
+            tabs: [
+              { subpath_index: 0, position: 0.5 },
+              { subpath_index: 0, position: 0.75 },
+            ],
+          }),
         ],
       }),
       selectedObjectIds: ['obj-1', 'obj-2'],
@@ -107,7 +135,10 @@ describe('TabPropertiesSection Auto-Place Tabs', () => {
 
     cleanup();
     useProjectStore.setState({
-      project: makeProject({ layers: [makeLayer()], objects: [makeProjectObject({ id: 'obj-1' })] }),
+      project: makeProject({
+        layers: [makeLayer()],
+        objects: [makeProjectObject({ id: 'obj-1' })],
+      }),
       selectedObjectIds: [],
     });
     render(<TabPropertiesSection />);

@@ -61,6 +61,10 @@ pub fn build_gcode_config(_opt: &ProjectOptimization, profile: &MachineProfile) 
             .collect(),
         enable_scanning_offset: profile.enable_scanning_offset,
         gcode_sources: profile.gcode_sources.clone(),
+        dwell_milliseconds: matches!(
+            profile.firmware_type.to_ascii_lowercase().as_str(),
+            "marlin" | "snapmaker"
+        ),
         custom_dialect: active_custom_dialect,
         ..GcodeConfig::default()
     }
@@ -109,7 +113,9 @@ pub fn apply_project_gcode_metadata(config: &mut GcodeConfig, project: &Project)
     config.gcode_source_cut_entry_ids = project
         .layers
         .iter()
+        .filter(|layer| layer.enabled && !layer.is_tool_layer)
         .flat_map(|layer| layer.entries.iter())
+        .filter(|entry| entry.output_enabled)
         .filter_map(|entry| {
             entry
                 .gcode_source_id

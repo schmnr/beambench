@@ -2042,11 +2042,19 @@ pub fn move_laser_to_machine(
 }
 
 #[tauri::command]
-pub fn laser_fire_start(
+pub async fn laser_fire_start(
     svc: State<'_, Arc<ServiceContext>>,
     power_percent: Option<f64>,
 ) -> Result<machine::LaserFireStartResult, String> {
-    machine::laser_fire_start(svc.inner().clone(), power_percent).map_err(Into::into)
+    let ctx = svc.inner().clone();
+    let generation = ctx
+        .fire_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::laser_fire_start_if_current(ctx, power_percent, generation).map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("Manual fire task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -2058,8 +2066,18 @@ pub fn laser_fire_keepalive(
 }
 
 #[tauri::command]
-pub fn laser_fire_stop(svc: State<'_, Arc<ServiceContext>>, token: String) -> Result<(), String> {
-    machine::laser_fire_stop(&svc, &token).map_err(Into::into)
+pub fn laser_fire_stop(
+    svc: State<'_, Arc<ServiceContext>>,
+    token: Option<String>,
+) -> Result<(), String> {
+    if let Some(token) = token {
+        return machine::laser_fire_stop(&svc, &token).map_err(Into::into);
+    }
+    // Pointer release while fire-on still owns the transport. The UI also
+    // sends a tokened stop if acknowledgement won the race.
+    svc.fire_stop_generation
+        .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    Ok(())
 }
 
 #[tauri::command]

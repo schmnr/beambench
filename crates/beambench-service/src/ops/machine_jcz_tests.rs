@@ -1175,12 +1175,94 @@ fn jcz_done_output_pulses_on_mark_completion_and_not_on_frame() {
     assert_eq!(run_to_end(&ctx), JobState::Completed);
     assert_eq!(board.with(|b| b.port_bits()), 1 << 4);
 
+    assert!(start_job(&ctx).is_err());
     // Wait for pulse duration and clear via clear_done_pulse_if_due.
     std::thread::sleep(Duration::from_millis(60));
     assert!(crate::ops::galvo_io::clear_done_pulse_if_due(&ctx));
     assert_eq!(board.with(|b| b.port_bits()), 0);
 }
 
+#[test]
+fn jcz_active_low_completion_stays_inactive_through_frame_stop_and_disconnect() {
+    let _guard = PersistTestGuard::new();
+    let mut settings = settings_with_galvo_profile();
+    let io = &mut settings.machine_profiles[0]
+        .galvo
+        .get_or_insert_default()
+        .io;
+    io.done_output_bit = Some(4);
+    io.done_active_high = false;
+    io.done_pulse_ms = 1000;
+    let ctx = ServiceContext::with_settings(settings);
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+    assert_eq!(board.with(|b| b.port_bits()), 16);
+    frame(&ctx);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert_eq!(board.with(|b| b.port_bits()), 16);
+    start_job(&ctx).unwrap();
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert_eq!(board.with(|b| b.port_bits()), 0);
+    assert!(frame_job(&ctx, "rectangular", &[], false, None).is_err());
+    emergency_stop(&ctx).unwrap();
+    assert_eq!(board.with(|b| b.port_bits()), 16);
+    disconnect_machine(&ctx).unwrap();
+    assert_eq!(board.with(|b| b.port_bits()), 16);
+}
+
+#[test]
+fn recovery_pulse_cannot_trap_shutdown_or_leave_a_disconnected_timer() {
+    use crate::ops::galvo_io::*;
+    let _guard = PersistTestGuard::new();
+    for shutdown in [true, false] {
+        let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+        let board = SharedBoard::new();
+        connect(&ctx, &board, true).unwrap();
+        ctx.galvo_io.lock().unwrap().pending_done_pulse = Some(PendingDonePulse {
+            bit: 4,
+            active_high: true,
+            ends_at: Instant::now(),
+            session_epoch: ctx.session_epoch.load(Ordering::Acquire),
+            estop_gen: ctx.emergency_stop_generation.load(Ordering::Acquire),
+        });
+        board.with(|b| b.lose_reply_after(0));
+        assert!(!clear_done_pulse_if_due(&ctx));
+        assert!(ctx.galvo_io.lock().unwrap().pending_done_pulse.is_some());
+        if shutdown {
+            prepare_shutdown(&ctx).unwrap();
+        } else {
+            let _ = disconnect_machine(&ctx);
+        }
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert!(ctx.galvo_io.lock().unwrap().pending_done_pulse.is_none());
+        require_done_inactive(&ctx).unwrap();
+        assert!(board.with(|b| b.is_dark()));
+    }
+}
+
+#[test]
+fn jcz_pending_pulse_survives_a_failed_clear_and_disarm_for_both_polarities() {
+    use crate::ops::galvo_io::*;
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    for high in [true, false] {
+        ctx.galvo_io.lock().unwrap().pending_done_pulse = Some(PendingDonePulse {
+            bit: 4,
+            active_high: high,
+            ends_at: std::time::Instant::now() + Duration::from_secs(10),
+            session_epoch: ctx.session_epoch.load(Ordering::Acquire),
+            estop_gen: ctx.emergency_stop_generation.load(Ordering::Acquire),
+        });
+        disarm_foot_pedal(&ctx);
+        assert!(clear_done_locked(&ctx, &mut None, false).is_err());
+        assert!(ctx.galvo_io.lock().unwrap().pending_done_pulse.is_some());
+        assert!(clear_done_pulse_if_due(&ctx));
+        assert_eq!(board.with(|b| b.port_bits() & (1 << 4) != 0), !high);
+    }
+}
 #[test]
 fn jcz_detect_input_pin_identifies_live_toggled_bit_and_polarity() {
     let _guard = PersistTestGuard::new();

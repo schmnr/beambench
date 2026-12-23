@@ -1185,6 +1185,20 @@ fn emit_segment(
     Ok(())
 }
 
+pub fn validate_custom_mapping(config: &GcodeConfig, rotary: bool) -> Result<(), GrblError> {
+    // XY-only templates cannot safely represent rotary mapping, source
+    // selection or a source-specific power scale. Reject before any output.
+    if rotary
+        || config.rotary.is_some()
+        || !config.gcode_sources.is_empty()
+        || !config.gcode_source_cut_entry_ids.is_empty()
+        || config.frame_gcode_source_id.is_some()
+    {
+        return Err(GrblError::GcodeError("Custom G-code templates cannot use rotary or laser source selection. Disable the custom dialect for this job.".into()));
+    }
+    Ok(())
+}
+
 /// Emit an [`ExecutionPlan`] using a validated [`CustomGcodeDialect`], writing
 /// each line to `write` and returning its [`GcodeIndex`].
 pub fn generate_custom_dialect_indexed_to(
@@ -1193,6 +1207,24 @@ pub fn generate_custom_dialect_indexed_to(
     dialect: &CustomGcodeDialect,
     write: &mut dyn FnMut(String) -> Result<(), GrblError>,
 ) -> Result<GcodeIndex, GrblError> {
+    validate_custom_mapping(config, false)?;
+    if crate::gcode::has_stationary_pulses(plan) {
+        // A Marlin flavor label alone does not rule out inline power.
+        let stationary = match (dialect.laser_on.trim(), dialect.laser_off.trim()) {
+            ("M3 S{s}", "M5") => true,
+            ("M106 S{s}", "M107") => config.s_value_max <= 255,
+            _ => false,
+        };
+        if dialect.base_flavor != beambench_core::CustomGcodeBaseFlavor::Marlin
+            || !stationary
+            || dialect.dwell.trim() != "G4 P{p_ms}"
+        {
+            return Err(GrblError::GcodeError("This custom dialect cannot guarantee powered stationary dwells. Use the standard emitter or disable Dot Mode and Cut Through pauses.".into()));
+        }
+        if plan.segments.iter().any(|seg| matches!(seg, PlanSegment::Dot { dot_time_ms, .. } if !dot_time_ms.is_finite() || *dot_time_ms <= 0. || dot_time_ms.fract() != 0.)) {
+            return Err(GrblError::GcodeError("Marlin requires positive whole milliseconds per dot.".into()));
+        }
+    }
     if let Err(errors) = dialect.validate() {
         return Err(GrblError::GcodeError(format!(
             "Invalid Custom G-Code Dialect: {}",
@@ -1350,7 +1382,7 @@ pub fn generate_custom_dialect_indexed_to(
         &mut current_z,
     );
 
-    let footer_lines = render_template_lines(
+    let mut footer_lines = render_template_lines(
         &dialect.job_footer,
         &TemplateValues {
             z: Some(current_z),
@@ -1359,12 +1391,22 @@ pub fn generate_custom_dialect_indexed_to(
             ..TemplateValues::default()
         },
     );
+    // The acknowledgement-based drivers require M400 after the final
+    // laser-off. Preserve arbitrary suffixes for the driver to validate.
+    let finish = footer_lines
+        .last()
+        .is_some_and(|line| line.trim().eq_ignore_ascii_case("M400"));
+    if finish {
+        footer_lines.pop();
+    }
     sink.push_block(footer_lines);
 
     // Final safety guarantee: job shutdown always ends with laser_off unless
     // the footer already ended with the exact laser_off command.
     sink.emit_laser_off(dialect, s_max, current_z, false);
-
+    if finish {
+        sink.push_block(vec!["M400".into()]);
+    }
     sink.check()?;
     Ok(GcodeIndex {
         segment_first_line,
@@ -1507,6 +1549,53 @@ mod tests {
     }
 
     #[test]
+    fn acknowledged_presets_finish_after_laser_off() {
+        for flavor in [
+            CustomGcodeBaseFlavor::Marlin,
+            CustomGcodeBaseFlavor::Smoothieware,
+        ] {
+            let preview = preview_custom_gcode_dialect(&enabled_dialect(flavor), 1000);
+            assert_eq!(&preview.lines[preview.lines.len() - 2..], ["M5", "M400"]);
+        }
+    }
+    #[test]
+    fn custom_templates_refuse_unsupported_mapping_before_writing() {
+        let dialect = enabled_dialect(CustomGcodeBaseFlavor::Grbl);
+        let mut config = GcodeConfig {
+            custom_dialect: Some(dialect.clone()),
+            ..Default::default()
+        };
+        let plan = make_plan(vec![]);
+        let check = |cfg: &GcodeConfig| {
+            assert!(
+                generate_custom_dialect_indexed_to(&plan, cfg, &dialect, &mut |_| panic!(
+                    "partial output"
+                ))
+                .is_err()
+            );
+            assert!(generate_gcode(&plan, cfg).is_err());
+        };
+        for axis in [beambench_core::RotaryAxis::A, beambench_core::RotaryAxis::Y] {
+            config.rotary = Some(crate::RotaryGcodeConfig {
+                axis,
+                command_scale: 2.,
+                surface_origin_x_mm: 10.,
+                surface_origin_y_mm: 10.,
+                axis_origin_mm: 0.,
+            });
+            check(&config);
+        }
+        config.rotary = None;
+        config.frame_gcode_source_id = Some("visible".into());
+        check(&config);
+        config.frame_gcode_source_id = None;
+        config
+            .gcode_source_cut_entry_ids
+            .push(("layer".into(), "ir".into()));
+        check(&config);
+    }
+
+    #[test]
     fn routes_through_generate_gcode_and_guarantees_laser_off_boundaries() {
         let mut dialect = enabled_dialect(CustomGcodeBaseFlavor::Marlin);
         dialect.laser_on = "M106 S{s}".to_string();
@@ -1593,7 +1682,7 @@ mod tests {
     #[test]
     fn emits_dot_and_modulated_raster_lines_safely() {
         let dialect = enabled_dialect(CustomGcodeBaseFlavor::Grbl);
-        let plan = make_plan(vec![
+        let mut plan = make_plan(vec![
             PlanSegment::Dot {
                 wait: Default::default(),
                 points: vec![Point2D::new(2.0, 3.0), Point2D::new(4.0, 3.0)],
@@ -1643,8 +1732,25 @@ mod tests {
             ..GcodeConfig::default()
         };
 
+        assert!(generate_gcode(&plan, &config).is_err());
+        let marlin = GcodeConfig {
+            custom_dialect: Some(enabled_dialect(CustomGcodeBaseFlavor::Marlin)),
+            ..config.clone()
+        };
+        assert!(
+            generate_gcode(&plan, &marlin)
+                .unwrap()
+                .contains(&"G4 P15".to_string())
+        );
+        let mut inline = marlin.clone();
+        inline.custom_dialect.as_mut().unwrap().laser_on = "M3 I S{s}".into();
+        assert!(generate_gcode(&plan, &inline).is_err());
+        if let PlanSegment::Dot { dot_time_ms, .. } = &mut plan.segments[0] {
+            *dot_time_ms = 0.5;
+        }
+        assert!(generate_gcode(&plan, &marlin).is_err());
+        plan.segments.remove(0);
         let lines = generate_gcode(&plan, &config).unwrap();
-        assert!(lines.contains(&"G4 P0.015".to_string()));
         assert!(lines.contains(&"G0 X4.000 Y10.000".to_string()));
         assert!(
             lines
