@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Consolidated machine profile settings forms across Device Settings (`Machine`
+  and `Profiles` tabs) and the Machine Profiles dialog into shared
+  capability-gated components backed by `profileDraft.ts`, keeping workspace
+  origin (including Top Right), serial DTR / GRBL jog mode, laser pointer
+  offset, Z-axis, Ruida lift-table axis and protocol key, camera metadata, and
+  calibration fields in sync without exposing controller-irrelevant options on
+  galvo, Ruida, or Lihuiyu profiles.
 - On layers with multiple images, **Invert** can now override **Negative Image**
   for one image. Adjust Image warns when the two cancel. Moving or deleting
   another image keeps that choice intact.

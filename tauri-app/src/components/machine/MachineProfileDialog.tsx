@@ -1,39 +1,39 @@
 import type { ControllerSetup } from '../../types/onboarding';
-import { cloneProfile, sameProfileSnapshot } from '../../utils/profileDraft';
-import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
+import {
+  createNewProfileDraft,
+  draftToProfileInput,
+  isProfileDraftDirty,
+  patchProfileDraft,
+  profileToDraft,
+  sameProfileSnapshot,
+  updateProfileDraftField,
+} from '../../utils/profileDraft';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { machineCapabilities } from '../../utils/machineCapabilities';
-import { airAssistMode } from '../../utils/airAssist';
-import { HomeOnConnectSetting } from './HomeOnConnectSetting';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { machineService } from '../../services/machineService';
-import { BED_DIMENSION_MAX_MM, DEFAULT_QUALITY_TEST_SETTINGS } from '../../types/machine';
-import type { DeviceFileImportReport, MachineProfile, ScanningOffsetEntry } from '../../types/machine';
+import type { DeviceFileImportReport, MachineProfile } from '../../types/machine';
 import { DeviceFileImportReview } from './DeviceFileImportReview';
-import { TextInput } from '../shared/TextInput';
-import { TextArea } from '../shared/TextArea';
-import { NumberInput } from '../shared/NumberInput';
-import { Toggle } from '../shared/Toggle';
-import { Select } from '../shared/Select';
-import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
 import { MachinePresetPanel } from './MachinePresetPanel';
-import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
-import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
 import { useAppStore } from '../../stores/appStore';
-import { SERIAL_BAUD_RATE_OPTIONS } from '../../constants/serial';
-import { LaserOffsetFields } from './LaserOffsetFields';
-import { ZAxisFields } from './ZAxisFields';
-import { Download, Plus, Save, Trash2, Upload, X } from '../../icons';
-import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, dialogControlClassName } from '../shared/DialogPrimitives';
+import { Download, Plus, Save, Trash2, Upload } from '../../icons';
+import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
 import { Section } from '../shared/Panel';
-import { IconButton } from '../shared/IconButton';
 import { Button } from '../shared/Button';
+import { ProfileIdentityAndBedFields } from './ProfileIdentityAndBedFields';
+import {
+  ProfileCapabilitiesFields,
+  shouldShowProfileCapabilities,
+} from './ProfileMotionAndSafetyFields';
+import { ProfileOutputPolicyFields, shouldShowOutputPolicy } from './ProfileOutputPolicyFields';
+import { ProfileCameraMetadataFields } from './ProfileCameraMetadataFields';
+import { ProfileCalibrationFields } from './ProfileCalibrationFields';
 
 interface MachineProfileDialogProps {
   onClose: () => void;
@@ -45,6 +45,7 @@ type PendingProfileAction =
   | { type: 'import'; path: string };
 
 const START_END_GCODE_HELP_ID = 'machine-profile-start-end-gcode-help';
+const SCANNING_OFFSET_TABLE_TEST_ID = 'machine-profile-scanning-offset-table';
 
 function formatErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -87,63 +88,12 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
       return;
     }
     if (!isDirty && !sameProfileSnapshot(editingProfile, refreshed)) {
-      setEditingProfile(cloneProfile(refreshed));
+      setEditingProfile(profileToDraft(refreshed));
     }
   }, [profiles, editingProfile, isDirty]);
 
   const createNewProfile = () => {
-    const newProfile: MachineProfile = {
-      id: crypto.randomUUID(),
-      name: t('dialog.machine_profile.new_profile'),
-      preset_id: null,
-      preset_version: null,
-      bed_width_mm: 400,
-      bed_height_mm: 400,
-      max_speed_mm_min: 3000,
-      max_power_percent: 100,
-      s_value_max: 1000,
-      homing_enabled: true,
-      default_baud_rate: 115200,
-      firmware_type: 'GRBL',
-      notes: '',
-      origin: 'bottom_left',
-      laser_offset_x: 0,
-      laser_offset_y: 0,
-      enable_laser_offset: false,
-      swap_xy: false,
-      selected_camera_id: null,
-      camera_calibration: null,
-      camera_alignment: null,
-      job_checklist: false,
-      frame_continuously: false,
-      laser_on_when_framing: false,
-      tab_pulse_width_ms: 0,
-      cnc_machine: false,
-      use_constant_power: false,
-      emit_s_every_g1: false,
-      use_g0_for_overscan: true,
-      air_assist_on_gcode: 'M7',
-      air_assist_off_gcode: 'M9',
-      air_assist_on_delay_ms: 0,
-      job_header_gcode: '',
-      job_footer_gcode: '',
-      transfer_mode: 'buffered',
-      preferred_default_origin: null,
-      enable_dot_width: false,
-      dot_width_mm: 0,
-      enable_scanning_offset: false,
-      scanning_offsets: [],
-      supports_z_moves: false,
-      z_move_feed_mm_min: 300,
-      z_mode: 'relative_temporary',
-      z_reverse_direction: false,
-      optimize_z_moves: false,
-      ruida_table_axis: 'disabled',
-      enable_laser_fire_button: false,
-      default_fire_power_percent: 1,
-      quality_test_settings: DEFAULT_QUALITY_TEST_SETTINGS,
-    };
-    setEditingProfile(newProfile);
+    setEditingProfile(createNewProfileDraft(t('dialog.machine_profile.new_profile')));
     setIsDirty(true);
   };
 
@@ -151,7 +101,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
     try {
       const importedProfile = await machineService.importMachineProfile(path);
       await loadProfiles();
-      setEditingProfile(cloneProfile(importedProfile));
+      setEditingProfile(profileToDraft(importedProfile));
       setIsDirty(false);
       useNotificationStore.getState().push(
         `${t('menus.file.import')} ${t('dialog.device_settings.profile')}: ${importedProfile.name}`,
@@ -175,13 +125,13 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
         const savedProfile = editingProfile
           ? profiles.find((profile) => profile.id === editingProfile.id)
           : null;
-        setEditingProfile(savedProfile ? cloneProfile(savedProfile) : null);
+        setEditingProfile(savedProfile ? profileToDraft(savedProfile) : null);
         setIsDirty(false);
       }
       void importProfileFromPath(action.path);
       return;
     }
-    setEditingProfile(cloneProfile(action.profile));
+    setEditingProfile(profileToDraft(action.profile));
     setIsDirty(false);
   };
 
@@ -231,7 +181,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
       const imported = await machineService.applyDeviceFileImport(selectedProfiles);
       await loadProfiles();
       if (!isDirty && imported[0]) {
-        setEditingProfile(cloneProfile(imported[0]));
+        setEditingProfile(profileToDraft(imported[0]));
         setIsDirty(false);
       }
       setDeviceFileReview(null);
@@ -280,7 +230,9 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
   const handleSave = useCallback(async (): Promise<boolean> => {
     if (!editingProfile) return true;
     try {
-      await saveProfile(editingProfile);
+      const payload = draftToProfileInput(editingProfile);
+      await saveProfile(payload);
+      setEditingProfile(profileToDraft(payload));
       setIsDirty(false);
       return true;
     } catch {
@@ -330,38 +282,26 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
   };
 
   const handlePresetApplied = (profile: MachineProfile) => {
-    setEditingProfile(cloneProfile(profile));
+    setEditingProfile(profileToDraft(profile));
     setIsDirty(false);
     void loadProfiles();
   };
 
   const updateField = <K extends keyof MachineProfile>(field: K, value: MachineProfile[K]) => {
     if (!editingProfile) return;
-    const draft = { ...editingProfile, [field]: value };
+    const draft = updateProfileDraftField(editingProfile, field, value);
     setEditingProfile(draft);
-    setIsDirty(!sameProfileSnapshot(draft, profiles.find(profile => profile.id === draft.id)));
+    setIsDirty(isProfileDraftDirty(draft, profiles.find((profile) => profile.id === draft.id)));
   };
-  const originOptions = [
-    { value: 'bottom_left', label: t('dialog.machine_profile.origin_bottom_left') },
-    { value: 'top_left', label: t('dialog.machine_profile.origin_top_left') },
-    { value: 'top_right', label: t('dialog.machine_profile.origin_top_right') },
-  ];
-  const airCommandOptions = [
-    { value: 'M7', label: 'M7' },
-    { value: 'M8', label: 'M8' },
-    { value: 'custom', label: t('dialog.machine_profile.custom') },
-  ];
-  const transferModeOptions = [
-    { value: 'buffered', label: t('dialog.machine_profile.transfer_buffered') },
-    { value: 'synchronous', label: t('dialog.machine_profile.transfer_synchronous') },
-  ];
-  const ruidaTableAxisOptions = [
-    { value: 'disabled', label: t('dialog.machine_profile.none') },
-    { value: 'z', label: 'Z' },
-    { value: 'u', label: 'U' },
-  ];
+
+  const patchProfile = (patch: Partial<MachineProfile>) => {
+    if (!editingProfile) return;
+    const draft = patchProfileDraft(editingProfile, patch);
+    setEditingProfile(draft);
+    setIsDirty(isProfileDraftDirty(draft, profiles.find((profile) => profile.id === draft.id)));
+  };
+
   const features = machineCapabilities(editingProfile);
-  const isRuidaProfile = editingProfile?.firmware_type.trim().toLowerCase() === 'ruida';
 
   return createPortal(
     <MovableResizableDialogFrame
@@ -503,294 +443,74 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
             {editingProfile ? (
               <div>
                 <Section>
-                <TextInput
-                    label={t('dialog.machine_profile.name')}
-                  value={editingProfile.name}
-                  onChange={(v) => updateField('name', v)}
-                />
-                <NumberInput
-                    label={labelWithUnit(t('dialog.machine_profile.width_mm'), lengthUnitLabel(displayUnit))}
-                  value={roundDisplayLength(mmToDisplay(editingProfile.bed_width_mm, displayUnit), displayUnit)}
-                  onChange={(v) => updateField('bed_width_mm', displayToMm(v, displayUnit))}
-                  min={mmToDisplay(1, displayUnit)}
-                  max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
-                  step={lengthStep(displayUnit, 1, 0.05)}
-                />
-                <NumberInput
-                    label={labelWithUnit(t('dialog.machine_profile.height_mm'), lengthUnitLabel(displayUnit))}
-                  value={roundDisplayLength(mmToDisplay(editingProfile.bed_height_mm, displayUnit), displayUnit)}
-                  onChange={(v) => updateField('bed_height_mm', displayToMm(v, displayUnit))}
-                  min={mmToDisplay(1, displayUnit)}
-                  max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
-                  step={lengthStep(displayUnit, 1, 0.05)}
-                />
-                <MachineSpeedUnit value={editingProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />
-                <NumberInput
-                    label={labelWithUnit(t('dialog.machine_profile.max_speed'), speedUnitLabel(displayUnit, speedTimeUnit))}
-                  value={speedInputValue(editingProfile.max_speed_mm_min, displayUnit, speedTimeUnit)}
-                  onChange={(v) => updateField('max_speed_mm_min', displaySpeedToMmMin(v, displayUnit, speedTimeUnit))}
-                  min={speedInputValue(100, displayUnit, speedTimeUnit)}
-                  max={editingProfile.galvo ? undefined : speedInputValue(50000, displayUnit, speedTimeUnit)}
-                  step={speedStepForUnit(displayUnit, speedTimeUnit)}
-                />
-                <NumberInput
-                    label={t('dialog.machine_profile.max_power')}
-                  value={editingProfile.max_power_percent}
-                  onChange={(v) => updateField('max_power_percent', v)}
-                  min={1}
-                  max={100}
-                />
-                {!features.galvo && (<>
-                <NumberInput
-                    label={t('dialog.machine_profile.s_value_max')}
-                  value={editingProfile.s_value_max ?? 1000}
-                  onChange={(v) => updateField('s_value_max', Math.max(1, Math.round(v)))}
-                  min={1}
-                  step={1}
-                />
-                <Toggle
-                  label={t('dialog.machine_profile.homing')}
-                  checked={editingProfile.homing_enabled}
-                  onChange={(v) => updateField('homing_enabled', v)}
-                />
-              <HomeOnConnectSetting value={editingProfile.home_on_connect ?? false} onChange={(v) => updateField('home_on_connect', v)} />
-                <Select
-                    label={t('dialog.machine_profile.baud_rate')}
-                  value={String(editingProfile.default_baud_rate)}
-                  options={SERIAL_BAUD_RATE_OPTIONS}
-                  onChange={(v) => updateField('default_baud_rate', Number(v))}
-                />
-                </>)}
-                <TextInput
-                    label={t('dialog.machine_profile.firmware')}
-                  value={editingProfile.firmware_type}
-                  onChange={(v) => updateField('firmware_type', v)}
-                />
-                {!features.galvo && (<>
-                <Select
-                    label={t('dialog.machine_profile.origin')}
-                  value={editingProfile.origin ?? 'bottom_left'}
-                    options={originOptions}
-                  onChange={(v) => updateField('origin', v as MachineProfile['origin'])}
-                />
-                </>)}
-                <TextInput
-                    label={t('dialog.machine_profile.notes')}
-                  value={editingProfile.notes}
-                  onChange={(v) => updateField('notes', v)}
-                />
-                <MachinePresetPanel
-                  onOnboard={(model, select) => onboarding.open((target) => {
-                    if (target.kind === 'preset' && !target.galvo) {
-                      select(target.id);
-                      return;
-                    }
-                    if (isDirty) setConnectAfterClose(target);
-                    else onConnect?.(target);
-                    handleRequestClose();
-                  }, undefined, model)}
-                  profile={editingProfile}
-                  profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
-                  dirty={isDirty}
-                  onApplied={handlePresetApplied}
-                />
+                  <ProfileIdentityAndBedFields
+                    profile={editingProfile}
+                    features={features}
+                    displayUnit={displayUnit}
+                    speedTimeUnit={speedTimeUnit}
+                    includeIdentityFields
+                    updateField={updateField}
+                  />
+                  <MachinePresetPanel
+                    onOnboard={(model, select) => onboarding.open((target) => {
+                      if (target.kind === 'preset' && !target.galvo) {
+                        select(target.id);
+                        return;
+                      }
+                      if (isDirty) setConnectAfterClose(target);
+                      else onConnect?.(target);
+                      handleRequestClose();
+                    }, undefined, model)}
+                    profile={editingProfile}
+                    profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
+                    dirty={isDirty}
+                    onApplied={handlePresetApplied}
+                  />
                 </Section>
                 <Section title={t('dialog.machine_profile.camera_metadata')}>
-                    <TextInput
-                        label={t('dialog.machine_profile.selected_camera')}
-                      value={editingProfile.selected_camera_id ?? ''}
-                      onChange={(v) => updateField('selected_camera_id', v.trim() ? v.trim() : null)}
-                    />
-                    <CameraMetadataRow
-                        label={t('dialog.machine_profile.calibration')}
-                      present={editingProfile.camera_calibration !== null}
-                      onClear={() => updateField('camera_calibration', null)}
-                    />
-                    <CameraMetadataRow
-                        label={t('dialog.machine_profile.alignment')}
-                      present={editingProfile.camera_alignment !== null}
-                      onClear={() => updateField('camera_alignment', null)}
-                    />
+                  <ProfileCameraMetadataFields
+                    profile={editingProfile}
+                    updateField={updateField}
+                  />
                 </Section>
-                {!features.galvo && (<>
-                <Section title={t('dialog.machine_profile.output_policy')}>
-                    <Toggle
-                      label={t('dialog.machine_profile.constant_power')}
-                      checked={editingProfile.use_constant_power ?? false}
-                      onChange={(v) => updateField('use_constant_power', v)}
-                    />
-                    <Toggle
-                      label={t('dialog.machine_profile.emit_s_every_g1')}
-                      checked={editingProfile.emit_s_every_g1 ?? false}
-                      onChange={(v) => updateField('emit_s_every_g1', v)}
-                    />
-                    <Toggle
-                      label={t('dialog.machine_profile.laser_on_framing')}
-                      checked={editingProfile.laser_on_when_framing ?? false}
-                      onChange={(v) => updateField('laser_on_when_framing', v)}
-                    />
-                    <Toggle
-                      label={t('dialog.machine_profile.enable_laser_fire_button')}
-                      checked={editingProfile.enable_laser_fire_button ?? false}
-                      onChange={(v) => updateField('enable_laser_fire_button', v)}
-                    />
-                    {(editingProfile.enable_laser_fire_button ?? false) && (
-                      <NumberInput
-                          label={t('dialog.machine_profile.default_fire_power_percent')}
-                        value={editingProfile.default_fire_power_percent ?? 1}
-                        onChange={(v) => updateField('default_fire_power_percent', Math.min(100, Math.max(0.1, v)))}
-                        min={0.1}
-                        max={100}
-                        step={0.1}
-                      />
-                    )}
-                    <Toggle
-                      label={t('dialog.machine_profile.use_g0_for_overscan')}
-                      checked={editingProfile.use_g0_for_overscan ?? true}
-                      onChange={(v) => updateField('use_g0_for_overscan', v)}
-                    />
-                    {airAssistMode(editingProfile) === 'gcode' && (
-                      <>
-                        <Select
-                          label={t('dialog.machine_profile.air_command')}
-                          value={(editingProfile.air_assist_on_gcode ?? 'M7').trim() === 'M8' ? 'M8' : (editingProfile.air_assist_on_gcode ?? 'M7').trim() === 'M7' ? 'M7' : 'custom'}
-                          options={airCommandOptions}
-                          onChange={(v) => {
-                            if (v === 'M7' || v === 'M8') updateField('air_assist_on_gcode', v);
-                          }}
-                        />
-                        <TextInput
-                          label={t('dialog.machine_profile.air_on_gcode')}
-                          value={editingProfile.air_assist_on_gcode ?? 'M7'}
-                          onChange={(v) => updateField('air_assist_on_gcode', v)}
-                        />
-                        <TextInput
-                          label={t('dialog.machine_profile.air_off_gcode')}
-                          value={editingProfile.air_assist_off_gcode ?? 'M9'}
-                          onChange={(v) => updateField('air_assist_off_gcode', v)}
-                        />
-                        <NumberInput
-                          label={t('dialog.machine_profile.air_delay')}
-                          value={editingProfile.air_assist_on_delay_ms ?? 0}
-                          onChange={(v) => updateField('air_assist_on_delay_ms', Math.max(0, Math.round(v)))}
-                          min={0}
-                          step={50}
-                        />
-                      </>
-                    )}
-                    <TextArea
-                        label={t('dialog.machine_profile.job_header')}
-                      value={editingProfile.job_header_gcode ?? ''}
-                      onChange={(v) => updateField('job_header_gcode', v)}
-                      monospace
-                      describedBy={START_END_GCODE_HELP_ID}
-                    />
-                    <TextArea
-                        label={t('dialog.machine_profile.job_footer')}
-                      value={editingProfile.job_footer_gcode ?? ''}
-                      onChange={(v) => updateField('job_footer_gcode', v)}
-                      monospace
-                      describedBy={START_END_GCODE_HELP_ID}
-                    />
-                    <div id={START_END_GCODE_HELP_ID} className="text-hint text-bb-text-muted">
-                        {t('dialog.machine_profile.header_footer_help')}
-                    </div>
-                    <Select
-                        label={t('dialog.machine_profile.streaming')}
-                      value={editingProfile.transfer_mode ?? 'buffered'}
-                        options={transferModeOptions}
-                      onChange={(v) => updateField('transfer_mode', v as MachineProfile['transfer_mode'])}
-                    />
-                    {(editingProfile.transfer_mode ?? 'buffered') === 'synchronous' && (
-                      <div className="text-hint text-bb-warning-fg">
-                          {t('dialog.machine_profile.synchronous_warning')}
-                      </div>
-                    )}
-                </Section>
-                <Section title={t('dialog.machine_profile.capabilities')}>
-                    {isRuidaProfile ? (
-                      <>
-                        <Select
-                          label={t('dialog.machine_profile.ruida_table_axis')}
-                          value={editingProfile.ruida_table_axis ?? 'disabled'}
-                          options={ruidaTableAxisOptions}
-                          onChange={(v) => {
-                            setEditingProfile({
-                              ...editingProfile,
-                              supports_z_moves: false,
-                              ruida_table_axis: v as MachineProfile['ruida_table_axis'],
-                            });
-                            setIsDirty(true);
-                          }}
-                        />
-                        {(editingProfile.ruida_table_axis ?? 'disabled') !== 'disabled' && (
-                          <NumberInput
-                            label={labelWithUnit(t('dialog.machine_profile.ruida_table_feed'), speedUnitLabel(displayUnit, speedTimeUnit))}
-                            value={speedInputValue(editingProfile.z_move_feed_mm_min ?? 300, displayUnit, speedTimeUnit)}
-                            onChange={(v) => updateField('z_move_feed_mm_min', Math.max(1, displaySpeedToMmMin(v, displayUnit, speedTimeUnit)))}
-                            min={speedInputValue(1, displayUnit, speedTimeUnit)}
-                            step={speedStepForUnit(displayUnit, speedTimeUnit)}
-                          />
-                        )}
-                      </>
-                    ) : (
-                      <ZAxisFields
-                        profile={editingProfile}
-                        displayUnit={displayUnit}
-                        speedTimeUnit={speedTimeUnit}
-                        onChangeSupportsZ={(v) => updateField('supports_z_moves', v)}
-                        onChangeFeed={(v) => updateField('z_move_feed_mm_min', v)}
-                        onChangeMode={(v) => updateField('z_mode', v)}
-                        onChangeReverse={(v) => updateField('z_reverse_direction', v)}
-                        onChangeOptimize={(v) => updateField('optimize_z_moves', v)}
-                      />
-                    )}
-                </Section>
-                </>)}
-                <Section title={t('dialog.machine_profile.calibration')}>
-                    <Toggle
-                      label={t('dialog.machine_profile.enable_dot_width')}
-                      checked={editingProfile.enable_dot_width ?? false}
-                      onChange={(v) => updateField('enable_dot_width', v)}
-                      className="w-full"
-                      labelFirst
-                    />
-                    {(editingProfile.enable_dot_width ?? false) && (
-                      <NumberInput
-                          label={labelWithUnit(t('dialog.machine_profile.dot_width'), lengthUnitLabel(displayUnit))}
-                        value={roundDisplayLength(mmToDisplay(editingProfile.dot_width_mm ?? 0, displayUnit), displayUnit)}
-                        onChange={(v) => updateField('dot_width_mm', displayToMm(v, displayUnit))}
-                        min={0}
-                        max={mmToDisplay(1, displayUnit)}
-                        step={lengthStep(displayUnit, 0.01, 0.001)}
-                      />
-                    )}
-                    {!features.galvo && (<>
-                    <LaserOffsetFields
+                {shouldShowOutputPolicy(features) && (
+                  <Section title={t('dialog.machine_profile.output_policy')}>
+                    <ProfileOutputPolicyFields
                       profile={editingProfile}
+                      features={features}
+                      updateField={updateField}
+                      includeFramingAndFire
+                      includeGcodeTransport
+                      gcodeHelpId={START_END_GCODE_HELP_ID}
+                    />
+                  </Section>
+                )}
+                {shouldShowProfileCapabilities(features) && (
+                  <Section title={t('dialog.machine_profile.capabilities')}>
+                    <ProfileCapabilitiesFields
+                      profile={editingProfile}
+                      features={features}
                       displayUnit={displayUnit}
-                      onChangeEnabled={(v) => updateField('enable_laser_offset', v)}
-                      onChangeX={(v) => updateField('laser_offset_x', v)}
-                      onChangeY={(v) => updateField('laser_offset_y', v)}
+                      speedTimeUnit={speedTimeUnit}
+                      updateField={updateField}
+                      onPatchProfile={patchProfile}
                     />
-                    <Toggle
-                      label={t('dialog.machine_profile.enable_scanning_offset')}
-                      checked={editingProfile.enable_scanning_offset ?? false}
-                      onChange={(v) => updateField('enable_scanning_offset', v)}
-                    />
-                    {(editingProfile.enable_scanning_offset ?? false) && (
-                      <ScanningOffsetTable
-                        speedTimeUnit={speedTimeUnit}
-                        entries={editingProfile.scanning_offsets ?? []}
-                        onChange={(entries) => updateField('scanning_offsets', entries)}
-                      />
-                    )}
-                    </>)}
+                  </Section>
+                )}
+                <Section title={t('dialog.machine_profile.calibration')}>
+                  <ProfileCalibrationFields
+                    profile={editingProfile}
+                    features={features}
+                    displayUnit={displayUnit}
+                    speedTimeUnit={speedTimeUnit}
+                    updateField={updateField}
+                    scanningOffsetTableTestId={SCANNING_OFFSET_TABLE_TEST_ID}
+                  />
                 </Section>
               </div>
             ) : (
               <div className="mt-8 text-center text-label text-bb-text-muted">
-                  {t('dialog.machine_profile.select_profile')}
+                {t('dialog.machine_profile.select_profile')}
               </div>
             )}
           </div>
@@ -810,95 +530,5 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
       )}
     </MovableResizableDialogFrame>,
     document.body
-  );
-}
-
-function ScanningOffsetTable({
-  speedTimeUnit,
-  entries,
-  onChange,
-}: {
-  speedTimeUnit: ReturnType<typeof useSpeedTimeUnit>;
-  entries: ScanningOffsetEntry[];
-  onChange: (entries: ScanningOffsetEntry[]) => void;
-}) {
-  const { t } = useTranslation();
-  const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const handleAdd = () => {
-    onChange([...entries, { speed_mm_min: 1000, offset_mm: 0.1 }]);
-  };
-
-  const handleRemove = (index: number) => {
-    onChange(entries.filter((_, i) => i !== index));
-  };
-
-  const handleUpdate = (index: number, field: keyof ScanningOffsetEntry, value: number) => {
-    const updated = entries.map((entry, i) =>
-      i === index ? { ...entry, [field]: value } : entry
-    );
-    onChange(updated);
-  };
-
-  return (
-    <div className="space-y-1 pb-1" data-testid="machine-profile-scanning-offset-table">
-      <div className="flex gap-2 text-hint font-medium text-bb-text-muted">
-        <span className="flex-1">{labelWithUnit(t('dialog.machine_profile.speed'), speedUnitLabel(displayUnit, speedTimeUnit))}</span>
-        <span className="flex-1">{labelWithUnit(t('dialog.machine_profile.offset'), lengthUnitLabel(displayUnit))}</span>
-        <span className="w-7" />
-      </div>
-      {entries.map((entry, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <NumberStepper
-            value={speedInputValue(entry.speed_mm_min, displayUnit, speedTimeUnit)}
-            onChange={(e) => handleUpdate(i, 'speed_mm_min', displaySpeedToMmMin(parseFloat(e.target.value) || 0, displayUnit, speedTimeUnit))}
-            containerClassName="min-w-0 flex-1"
-            className={`${dialogControlClassName} w-full text-right tabular-nums`}
-            min={0}
-            step={speedStepForUnit(displayUnit, speedTimeUnit)}
-          />
-          <NumberStepper
-            value={roundDisplayLength(mmToDisplay(entry.offset_mm, displayUnit), displayUnit)}
-            onChange={(e) => handleUpdate(i, 'offset_mm', displayToMm(parseFloat(e.target.value) || 0, displayUnit))}
-            containerClassName="min-w-0 flex-1"
-            className={`${dialogControlClassName} w-full text-right tabular-nums`}
-            step={lengthStep(displayUnit, 0.01, 0.001)}
-          />
-          <IconButton
-            size="xs"
-            icon={<X size={14} />}
-            label={t('dialog.machine_profile.remove_entry')}
-            onClick={() => handleRemove(i)}
-          />
-        </div>
-      ))}
-      <DialogButton onClick={handleAdd}>{t('dialog.machine_profile.add_entry')}</DialogButton>
-    </div>
-  );
-}
-
-function CameraMetadataRow({
-  label,
-  present,
-  onClear,
-}: {
-  label: string;
-  present: boolean;
-  onClear: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex min-h-8 items-center justify-between gap-3 text-label">
-      <span className="shrink-0 text-bb-text-muted">{label}</span>
-      <div className="flex items-center gap-2">
-        <span className={present ? 'text-bb-text' : 'text-bb-text-muted'}>
-          {present ? t('dialog.machine_profile.saved') : t('dialog.machine_profile.none')}
-        </span>
-        {present && (
-          <DialogButton tone={DIALOG_TONE.quiet} onClick={onClear}>
-            {t('dialog.machine_profile.clear')}
-          </DialogButton>
-        )}
-      </div>
-    </div>
   );
 }
