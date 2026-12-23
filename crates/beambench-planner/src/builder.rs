@@ -79,7 +79,7 @@ use crate::optimize::{
 use crate::plan::*;
 use crate::scanline::{MAX_IMAGE_RASTER_RUNS, generate_scanlines, generate_scanlines_checked};
 use crate::stats::{calculate_distance, calculate_duration, calculate_duration_with_calibration};
-use crate::validate::validate_bounds;
+use crate::validate::{FP_TOLERANCE_MM, validate_bounds};
 
 // Emergency ceiling only. Normal completion is driven by geometry exits below;
 // at 0.1mm spacing this still allows ~409mm of fill depth, far beyond typical
@@ -4770,8 +4770,8 @@ fn build_plan_inner(
     // here; the service translates it to machine coordinates for edge checks.
     if project.start_from != StartFromMode::AbsoluteCoords {
         let work_bounds = calculate_work_bounds(&segments);
-        if work_bounds.width() > project.workspace.bed_width_mm + 1e-6
-            || work_bounds.height() > project.workspace.bed_height_mm + 1e-6
+        if work_bounds.width() > project.workspace.bed_width_mm + FP_TOLERANCE_MM
+            || work_bounds.height() > project.workspace.bed_height_mm + FP_TOLERANCE_MM
         {
             return Err(PlannerError::InvalidSettings(format!(
                 "Relative-positioned job is {:.1} x {:.1} mm, larger than the {:.1} x {:.1} mm workspace",

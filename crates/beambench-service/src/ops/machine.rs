@@ -639,10 +639,7 @@ fn generic_preflight_checks(
     let session_ready = session_state == SessionState::Ready;
     let machine_idle = run_state == MachineRunState::Idle;
     let plan_not_empty = !plan.segments.is_empty();
-    let bounds_fit = plan.bounds.min.x >= 0.0
-        && plan.bounds.min.y >= 0.0
-        && plan.bounds.max.x <= workspace_width_mm
-        && plan.bounds.max.y <= workspace_height_mm;
+    let bounds_fit = profile.workspace_contains(&plan.bounds);
     let mut checks = vec![
         PreflightCheck {
             category: "connection".to_string(),
@@ -9847,10 +9844,11 @@ fn plan_frame_motion(
     } else {
         &frame_plan.segments
     };
+    let (tolerance_x_mm, tolerance_y_mm) = profile.workspace_tolerance_mm();
     if relative_untrusted {
         let work_bounds = calculate_work_bounds(&frame_plan.segments);
-        if work_bounds.width() > project.workspace.bed_width_mm + 1e-6
-            || work_bounds.height() > project.workspace.bed_height_mm + 1e-6
+        if work_bounds.width() > project.workspace.bed_width_mm + tolerance_x_mm + 1e-6
+            || work_bounds.height() > project.workspace.bed_height_mm + tolerance_y_mm + 1e-6
         {
             return Err(ServiceError::invalid_state(format!(
                 "The framed job is {:.1} x {:.1} mm, larger than the {:.1} x {:.1} mm project workspace.",
@@ -9877,8 +9875,8 @@ fn plan_frame_motion(
     let (machine_width_mm, machine_height_mm) = profile.workspace_dimensions_mm();
     if relative_untrusted {
         let work_bounds = calculate_work_bounds(&frame_plan.segments);
-        if work_bounds.width() > machine_width_mm + 1e-6
-            || work_bounds.height() > machine_height_mm + 1e-6
+        if work_bounds.width() > machine_width_mm + tolerance_x_mm + 1e-6
+            || work_bounds.height() > machine_height_mm + tolerance_y_mm + 1e-6
         {
             return Err(ServiceError::invalid_state(format!(
                 "The framed job is {:.1} x {:.1} mm, larger than the {:.1} x {:.1} mm active machine profile.",
@@ -20431,6 +20429,100 @@ pub(crate) mod tests {
             ctx.project.lock().unwrap().as_ref().unwrap().start_from,
             StartFromMode::UserOrigin
         );
+    }
+
+    const ROTARY_TEST_DIAMETER_MM: f64 = 16.0;
+
+    /// Rotary artwork of the given height around a 16 mm object (50.265 mm
+    /// around, shown to the user as 50.27), on an unhomed controller.
+    fn rotary_wrap_context(
+        artwork_height_mm: f64,
+        project_bed_height_mm: f64,
+    ) -> Arc<ServiceContext> {
+        let status = "<Idle|MPos:19.000,-40.000,0.000|WCO:0.000,0.000,0.000|FS:0,0>";
+        let profile = MachineProfile {
+            rotary_enabled: true,
+            rotary_object_diameter_mm: ROTARY_TEST_DIAMETER_MM,
+            bed_width_mm: 400.0,
+            bed_height_mm: 400.0,
+            ..MachineProfile::default()
+        };
+        let (ctx, transport) = ready_grbl_context_with_status(profile, status);
+        for _ in 0..6 {
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .push_back(status.to_string());
+        }
+        let mut project = relative_frame_project(StartFromMode::AbsoluteCoords);
+        project.workspace.bed_width_mm = 400.0;
+        project.workspace.bed_height_mm = project_bed_height_mm;
+        project.objects[0].bounds = Bounds::new(
+            Point2D::new(100.0, 0.0),
+            Point2D::new(208.0, artwork_height_mm),
+        );
+        project.objects[0].data = ObjectData::Shape {
+            kind: ShapeKind::Rectangle,
+            width: 108.0,
+            height: artwork_height_mm,
+            corner_radius: 0.0,
+        };
+        *ctx.project.lock().unwrap() = Some(project);
+        ctx
+    }
+
+    fn failed_size_checks(ctx: &ServiceContext) -> Vec<String> {
+        run_preflight_check(ctx)
+            .unwrap()
+            .checks
+            .into_iter()
+            .filter(|check| !check.passed && matches!(check.category.as_str(), "plan" | "bounds"))
+            .map(|check| check.message)
+            .collect()
+    }
+
+    // Feedback 139: artwork drawn to the circumference the app shows (rounded
+    // to 0.01 mm) was refused for being 0.005 mm too tall. The canvas can be
+    // the flat bed or, once it follows the profile, the circumference itself.
+    fn rotary_canvas_heights() -> [f64; 2] {
+        [400.0, std::f64::consts::PI * ROTARY_TEST_DIAMETER_MM]
+    }
+
+    #[test]
+    fn rotary_frame_accepts_artwork_that_wraps_exactly_once() {
+        for canvas in rotary_canvas_heights() {
+            let ctx = rotary_wrap_context(50.27, canvas);
+            if let Err(error) = frame_job(&ctx, "rectangular", &[], false, None) {
+                panic!("canvas {canvas}: {}", error.message);
+            }
+        }
+    }
+
+    #[test]
+    fn rotary_start_accepts_artwork_that_wraps_exactly_once() {
+        for canvas in rotary_canvas_heights() {
+            let ctx = rotary_wrap_context(50.27, canvas);
+            assert_eq!(
+                failed_size_checks(&ctx),
+                Vec::<String>::new(),
+                "canvas {canvas}"
+            );
+        }
+    }
+
+    #[test]
+    fn rotary_frame_and_start_still_refuse_artwork_larger_than_one_wrap() {
+        for canvas in rotary_canvas_heights() {
+            let ctx = rotary_wrap_context(51.5, canvas);
+            assert!(!failed_size_checks(&ctx).is_empty(), "canvas {canvas}");
+            let error = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
+            assert!(
+                error.message.contains("larger than"),
+                "canvas {canvas}: {}",
+                error.message
+            );
+        }
     }
 
     #[test]

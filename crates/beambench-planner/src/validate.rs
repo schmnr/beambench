@@ -335,7 +335,7 @@ pub fn validate_bounds(
 
 /// Small tolerance for floating-point drift from geometric operations
 /// (undo/redo, transform round-trips, boolean ops, etc.).
-const FP_TOLERANCE_MM: f64 = 0.5;
+pub(crate) const FP_TOLERANCE_MM: f64 = 0.5;
 
 #[allow(clippy::too_many_arguments)]
 fn record_point_violations(

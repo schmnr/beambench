@@ -80,9 +80,7 @@ pub fn run_preflight(
     // 5. Bounds fit on bed
     let bounds = &plan.bounds;
     let (workspace_width_mm, workspace_height_mm) = profile.workspace_dimensions_mm();
-    let fits_x = bounds.max.x <= workspace_width_mm && bounds.min.x >= 0.0;
-    let fits_y = bounds.max.y <= workspace_height_mm && bounds.min.y >= 0.0;
-    let bounds_fit = fits_x && fits_y;
+    let bounds_fit = profile.workspace_contains(bounds);
     checks.push(PreflightCheck {
         category: "bounds".to_string(),
         description: "Plan fits within machine bed".to_string(),

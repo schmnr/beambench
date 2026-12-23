@@ -6,6 +6,7 @@ use std::fmt;
 use crate::galvo::GalvoProfileSettings;
 use crate::quality_test::QualityTestSettings;
 use crate::workspace::WorkspaceOrigin;
+use beambench_common::geometry::Bounds;
 use beambench_common::id::Id;
 use beambench_common::markers::MachineProfileMarker;
 use beambench_common::{CameraAlignment, CameraCalibration, ControllerSelection};
@@ -182,6 +183,14 @@ fn default_z_move_feed_mm_min() -> f64 {
 
 fn default_fire_power_percent() -> f64 {
     1.0
+}
+
+/// Matches the slack the planner gives absolute-position jobs.
+const ROTARY_WRAP_TOLERANCE_MM: f64 = 0.5;
+
+enum WrappedDimension {
+    Width,
+    Height,
 }
 
 fn default_rotary_mm_per_rotation() -> f64 {
@@ -666,28 +675,59 @@ impl MachineProfile {
         Some(direction * self.rotary_mm_per_rotation / (std::f64::consts::PI * reference_diameter))
     }
 
+    /// Which workspace dimension wraps around the workpiece, with its
+    /// circumference, or `None` when no usable rotary is active.
+    fn rotary_wrap(&self) -> Option<(WrappedDimension, f64)> {
+        let circumference = self.rotary_object_circumference_mm();
+        if !self.rotary_enabled || !circumference.is_finite() || circumference <= 0.0 {
+            return None;
+        }
+        let wraps_width = if self.galvo.is_some() {
+            self.galvo_rotary_front_to_back_value()
+        } else {
+            self.rotary_axis == RotaryAxis::X
+        };
+        let dimension = if wraps_width {
+            WrappedDimension::Width
+        } else {
+            WrappedDimension::Height
+        };
+        Some((dimension, circumference))
+    }
+
     /// Effective design surface while rotary mode is enabled. The physical
     /// gantry dimension remains unchanged on the linear axis, while the rotary
     /// dimension becomes one workpiece circumference.
     pub fn workspace_dimensions_mm(&self) -> (f64, f64) {
-        if !self.rotary_enabled {
-            return (self.bed_width_mm, self.bed_height_mm);
+        match self.rotary_wrap() {
+            Some((WrappedDimension::Width, around)) => (around, self.bed_height_mm),
+            Some((WrappedDimension::Height, around)) => (self.bed_width_mm, around),
+            None => (self.bed_width_mm, self.bed_height_mm),
         }
-        let circumference = self.rotary_object_circumference_mm();
-        if !circumference.is_finite() || circumference <= 0.0 {
-            return (self.bed_width_mm, self.bed_height_mm);
+    }
+
+    /// Slack allowed past each workspace dimension. A slight excess around the
+    /// workpiece only overlaps the seam, and the circumference is shown
+    /// rounded, so artwork drawn to it can be a hair too large. Physical bed
+    /// edges get none.
+    pub fn workspace_tolerance_mm(&self) -> (f64, f64) {
+        match self.rotary_wrap() {
+            Some((WrappedDimension::Width, _)) => (ROTARY_WRAP_TOLERANCE_MM, 0.0),
+            Some((WrappedDimension::Height, _)) => (0.0, ROTARY_WRAP_TOLERANCE_MM),
+            None => (0.0, 0.0),
         }
-        if self.galvo.is_some() {
-            return if self.galvo_rotary_front_to_back_value() {
-                (circumference, self.bed_height_mm)
-            } else {
-                (self.bed_width_mm, circumference)
-            };
-        }
-        match self.rotary_axis {
-            RotaryAxis::X => (circumference, self.bed_height_mm),
-            RotaryAxis::Y | RotaryAxis::Z | RotaryAxis::A => (self.bed_width_mm, circumference),
-        }
+    }
+
+    /// Whether planned motion stays inside the workspace, with
+    /// [`Self::workspace_tolerance_mm`] applied to its position and its size.
+    pub fn workspace_contains(&self, bounds: &Bounds) -> bool {
+        let (width, height) = self.workspace_dimensions_mm();
+        let (tolerance_x, tolerance_y) = self.workspace_tolerance_mm();
+        let fits = |min: f64, max: f64, limit: f64, tolerance: f64| {
+            min >= -tolerance && max <= limit + tolerance && max - min <= limit + tolerance
+        };
+        fits(bounds.min.x, bounds.max.x, width, tolerance_x)
+            && fits(bounds.min.y, bounds.max.y, height, tolerance_y)
     }
 
     /// Whether this machine profile's firmware family supports a dedicated 4th rotary axis (`A`).
@@ -928,6 +968,56 @@ mod tests {
 
         assert!(p.rotary_command_scale().unwrap() < 0.0);
         assert!((p.workspace_dimensions_mm().0 - 50.0 * std::f64::consts::PI).abs() < 1e-9);
+    }
+
+    fn wrap_bounds(width: f64, height: f64) -> Bounds {
+        use beambench_common::geometry::Point2D;
+        Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(width, height))
+    }
+
+    #[test]
+    fn only_the_wrapped_rotary_dimension_gets_slack() {
+        for (rotary_axis, wraps_width) in [(RotaryAxis::X, true), (RotaryAxis::Y, false)] {
+            let p = MachineProfile {
+                rotary_enabled: true,
+                rotary_axis,
+                rotary_object_diameter_mm: 16.0,
+                ..Default::default()
+            };
+            let (width, height) = p.workspace_dimensions_mm();
+            assert_eq!(
+                p.workspace_contains(&wrap_bounds(width + 0.4, height)),
+                wraps_width
+            );
+            assert_eq!(
+                p.workspace_contains(&wrap_bounds(width, height + 0.4)),
+                !wraps_width
+            );
+            assert!(!p.workspace_contains(&wrap_bounds(width + 0.6, height)));
+            assert!(!p.workspace_contains(&wrap_bounds(width, height + 0.6)));
+        }
+    }
+
+    #[test]
+    fn rotary_slack_does_not_add_up_across_both_ends() {
+        let p = MachineProfile {
+            rotary_enabled: true,
+            rotary_object_diameter_mm: 16.0,
+            ..Default::default()
+        };
+        let (width, height) = p.workspace_dimensions_mm();
+        let mut bounds = wrap_bounds(width, height + 0.4);
+        bounds.min.y = -0.4;
+        assert!(!p.workspace_contains(&bounds));
+    }
+
+    #[test]
+    fn flat_bed_edges_get_no_slack() {
+        let p = MachineProfile::default();
+        let (width, height) = p.workspace_dimensions_mm();
+        assert!(p.workspace_contains(&wrap_bounds(width, height)));
+        assert!(!p.workspace_contains(&wrap_bounds(width + 0.01, height)));
+        assert!(!p.workspace_contains(&wrap_bounds(width, height + 0.01)));
     }
 
     // --- MachineProfile field tests ---
