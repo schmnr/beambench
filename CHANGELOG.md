@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.64
+
 - Search your PrintCutCarve library for a picture, not just a pack. Type what
   you want in the Library, such as "flower with a lizard", to see single designs
   from every pack in your account, ready to insert. Packs with a matching name
