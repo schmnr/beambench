@@ -455,7 +455,9 @@ mod independent_stop_tests {
         let port = closed.local_addr().unwrap().port();
         drop(closed);
         let error = super::send_independent_stop("127.0.0.1", port).unwrap_err();
-        assert!(error.contains("os error"), "{error}");
+        // The reason differs by system: Windows retries until the client gives up.
+        let reason = error.split_once("action=stop): ").map(|(_, reason)| reason);
+        assert!(reason.is_some_and(|reason| !reason.is_empty()), "{error}");
     }
 
     #[test]
