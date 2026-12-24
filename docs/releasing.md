@@ -15,6 +15,10 @@ CLI archives, checksums, and corresponding source.
    Changes land on `main` without waiting for GitHub's checks, so confirm
    that every check of the CI workflow is green on the release commit before
    going further. Fix a red check first; do not release around it.
+   One exception: GitHub sometimes cancels the macOS serial check because no
+   hosted Mac was free. If it never started, run its two commands from
+   `.github/workflows/ci.yml` on a local Mac at the release commit. A local
+   pass counts as green. A check that ran and failed does not qualify.
 4. For controller changes, run `npm --prefix tauri-app run test:machines`
    and review the [virtual controller report](testing/virtual-machines.md),
    including unsupported and untested cases.
