@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Installera uppdateringar från det första Beam Bench-fönstret när du har stängt de andra.",
     "update_close_other_windows": "Stäng de andra Beam Bench-fönstren innan du installerar uppdateringen.",
     "machine_not_idle": "Maskinen rör sig fortfarande. Vänta tills den har stannat och försök sedan igen.",
+    "machine_not_connected": "Anslut lasern först.",
     "machine_session_not_ready": "Maskinen är inte redo att röra sig. Om den visar ett larm, lås upp den. Koppla annars från och anslut igen.",
     "object_not_vector": "Det här verktyget fungerar med former, linjer och text. Markera något av dem eller vektorisera bilden först.",
     "click_too_far_from_path": "Det klicket hamnade för långt från konturen. Klicka precis på konturen där du vill ha hållbryggan.",

@@ -1,6 +1,7 @@
 # Genmitsu USB presets
 
 Version 1, documentation-based. Sources checked December 16, 2026.
+Kintix sources checked December 24, 2026.
 Physical testing is pending. These cover stock flatbeds running GRBL 1.1f
 or newer in laser mode over USB. Select the LC-40 only on a controller
 already running compatible GRBL firmware. Its proprietary mode is outside
@@ -10,6 +11,7 @@ this scope.
 | --- | --- | --- | --- | --- |
 | Kiosk | 2.5W, 5W, 10W | 100 × 100 | S1000 | 12000 |
 | Kortek | 2.5W, 5W, 10W | 150 × 150 | S1000 | 7000 |
+| Kintix | 5W, 10W | 200 × 100 | S1000 | 90000 |
 | L8 | 20W | 400 × 400 | S1000 | 40000 |
 | L8 | 40W | 390 × 390 | S1000 | 40000 |
 | Jinsoku LE-1620 | 5.5W | 160 × 200 | S1000 | 4000 |
@@ -28,6 +30,11 @@ this scope.
   discard its 100 mm dimensions. The [Kortek product page](https://www.sainsmart.com/products/kortek-laser)
   gives both 200 × 150 and 150 × 200. The manual (page 9) gives 150 × 200.
   Limit both axes to their shared 150 mm until travel is confirmed.
+- The [Kintix manual](https://genmitsu.s3.dualstack.us-east-1.amazonaws.com/101-60-KX/Grenmitsu_Kintix_Laser_Machine_User_Manual_2510.pdf)
+  gives the engraving area, speed, 115200 baud, bottom-left origin and
+  `$32=1`. A connected 10W machine reported 200 × 100 mm travel, S1000 and
+  laser mode on. The manual homes the machine before engraving. Home it with
+  the machine's button or enable homing after a laser-off check.
 - The [L8 manual and USB profile](https://docs.sainsmart.com/article/1wosao83f2-genmitsu-l-8-resources)
   give the same serial and power settings. Use the smaller 40W area on
   manual page 6 in place of the generic 400 mm square. See the

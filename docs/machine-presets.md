@@ -155,15 +155,15 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 - [Six K40 GRBL and Nano presets](machines/k40-controller-presets.md) cover the VMS
   Tech LX2b and LX4s, Mini Gerbil 2 and 3, and Beta Lihuiyu M2
   and M3 Nano Direct USB.
-- [20 Genmitsu module presets](machines/genmitsu-laser-modules.md) cover
-  Kiosk and Kortek IR, LC-60A 10W and laser-equipped CNC frames.
+- [21 Genmitsu module presets](machines/genmitsu-laser-modules.md) cover
+  Kiosk and Kortek IR, LC-60A 10W and laser-equipped CNC frames including Cubiko.
 
 These three groups are documentation-based and await physical testing.
 
 - [18 more ACMER presets](machines/acmer-usb-expansion.md) cover S1, K1,
   P1 with and without L60, P1 S Pro 20W, single-source P3 and X1.
-- [14 Genmitsu presets](machines/genmitsu-usb-presets.md) cover Kiosk,
-  Kortek, L8, LE5040, Jinsoku LE-1620 and Jinsoku LC models.
+- [16 Genmitsu presets](machines/genmitsu-usb-presets.md) cover Kiosk,
+  Kortek, Kintix, L8, LE5040, Jinsoku LE-1620 and Jinsoku LC models.
 - [Two ELIDOR Z6 presets](machines/elidor-usb-presets.md) cover 6W and 12W.
 - [16 NEJE frame presets](machines/neje-usb-presets.md) cover Master 2,
   Master 2S, 3, Max 4 and 5.

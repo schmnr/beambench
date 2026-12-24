@@ -8636,7 +8636,9 @@ fn run_macro_commands_within(
             Some(_) => Err(ServiceError::invalid_state(
                 "Only GRBL sessions support sending arbitrary G-code",
             )),
-            None => Err(ServiceError::invalid_state("No active machine session")),
+            None => Err(ServiceError::invalid_state(
+                "[machine_not_connected] No active machine session",
+            )),
         }
     };
     // Replies to anything sent earlier must not be counted for this macro.

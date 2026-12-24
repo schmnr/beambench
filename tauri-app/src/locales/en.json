@@ -5429,6 +5429,7 @@
     "update_needs_first_window": "Install updates from the first Beam Bench window after closing the others.",
     "update_close_other_windows": "Close the other Beam Bench windows before installing the update.",
     "machine_not_idle": "The machine is still moving. Wait until it stops, then try again.",
+    "machine_not_connected": "Connect your laser first.",
     "machine_session_not_ready": "The machine is not ready to move. If it shows an alarm, unlock it. Otherwise disconnect and connect again.",
     "object_not_vector": "This tool works on shapes, lines and text. Select one of those, or trace the image first.",
     "click_too_far_from_path": "That click was too far from the outline. Click right on the outline where you want the tab.",

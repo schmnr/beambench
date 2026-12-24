@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "A frissítéseket az első Beam Bench ablakból telepítse, miután a többit bezárta.",
     "update_close_other_windows": "A frissítés telepítése előtt zárja be a többi Beam Bench ablakot.",
     "machine_not_idle": "A gép még mozog. Várja meg, amíg megáll, majd próbálja újra.",
+    "machine_not_connected": "Először csatlakoztassa a lézert.",
     "machine_session_not_ready": "A gép nem áll készen a mozgásra. Ha riasztást mutat, oldja fel. Egyébként bontsa a kapcsolatot, és csatlakozzon újra.",
     "object_not_vector": "Ez az eszköz alakzatokkal, vonalakkal és szöveggel működik. Jelöljön ki egy ilyet, vagy előbb vektorizálja a képet.",
     "click_too_far_from_path": "Ez a kattintás túl messze volt a körvonaltól. Kattintson pontosan a körvonalra ott, ahová a tartóhidat szeretné.",

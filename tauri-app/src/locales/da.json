@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Installer opdateringer fra det første Beam Bench-vindue, når du har lukket de andre.",
     "update_close_other_windows": "Luk de andre Beam Bench-vinduer, før du installerer opdateringen.",
     "machine_not_idle": "Maskinen bevæger sig stadig. Vent, til den står stille, og prøv igen.",
+    "machine_not_connected": "Tilslut først laseren.",
     "machine_session_not_ready": "Maskinen er ikke klar til at bevæge sig. Hvis den viser en alarm, så lås den op. Ellers skal du afbryde forbindelsen og oprette den igen.",
     "object_not_vector": "Dette værktøj virker med former, linjer og tekst. Vælg en af dem, eller vektoriser billedet først.",
     "click_too_far_from_path": "Det klik var for langt fra omridset. Klik lige på omridset, hvor du vil have holdetappen.",

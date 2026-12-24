@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "다른 창을 닫은 뒤 첫 번째 Beam Bench 창에서 업데이트를 설치하세요.",
     "update_close_other_windows": "업데이트를 설치하기 전에 다른 Beam Bench 창을 닫으세요.",
     "machine_not_idle": "머신이 아직 움직이고 있습니다. 멈출 때까지 기다린 뒤 다시 시도하세요.",
+    "machine_not_connected": "먼저 레이저를 연결하세요.",
     "machine_session_not_ready": "머신이 이동할 준비가 되지 않았습니다. 알람이 표시되면 잠금을 해제하세요. 그렇지 않으면 연결을 끊고 다시 연결하세요.",
     "object_not_vector": "이 도구는 도형, 선, 텍스트에 사용할 수 있습니다. 그중 하나를 선택하거나 먼저 이미지를 트레이스하세요.",
     "click_too_far_from_path": "클릭한 위치가 윤곽선에서 너무 멉니다. 브리지를 넣을 위치의 윤곽선 위를 바로 클릭하세요.",

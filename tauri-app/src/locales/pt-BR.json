@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Instale as atualizações pela primeira janela do Beam Bench depois de fechar as outras.",
     "update_close_other_windows": "Feche as outras janelas do Beam Bench antes de instalar a atualização.",
     "machine_not_idle": "A máquina ainda está se movendo. Espere ela parar e tente de novo.",
+    "machine_not_connected": "Conecte o laser primeiro.",
     "machine_session_not_ready": "A máquina não está pronta para se mover. Se ela mostrar um alarme, desbloqueie. Caso contrário, desconecte e conecte de novo.",
     "object_not_vector": "Esta ferramenta funciona com formas, linhas e texto. Selecione um desses objetos ou vetorize a imagem primeiro.",
     "click_too_far_from_path": "Esse clique ficou longe demais do contorno. Clique bem em cima do contorno, onde você quer a ponte.",

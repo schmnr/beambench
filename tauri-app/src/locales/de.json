@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Installieren Sie Updates im ersten Beam Bench-Fenster, nachdem Sie die anderen geschlossen haben.",
     "update_close_other_windows": "Schließen Sie die anderen Beam Bench-Fenster, bevor Sie das Update installieren.",
     "machine_not_idle": "Die Maschine bewegt sich noch. Warten Sie, bis sie steht, und versuchen Sie es dann erneut.",
+    "machine_not_connected": "Verbinden Sie zuerst den Laser.",
     "machine_session_not_ready": "Die Maschine ist nicht bereit für Bewegungen. Wenn sie einen Alarm anzeigt, entsperren Sie sie. Andernfalls trennen Sie die Verbindung und verbinden Sie erneut.",
     "object_not_vector": "Dieses Werkzeug funktioniert mit Formen, Linien und Text. Wählen Sie eines davon aus oder vektorisieren Sie zuerst das Bild.",
     "click_too_far_from_path": "Dieser Klick war zu weit von der Kontur entfernt. Klicken Sie direkt auf die Kontur, wo der Haltesteg sitzen soll.",

@@ -1183,7 +1183,7 @@ impl ServiceContext {
                 .lock()
                 .map_err(|e| format!("Failed to lock session: {e}"))?;
             let Some(session) = session.as_mut() else {
-                return Err("No active machine session".to_string());
+                return Err("[machine_not_connected] No active machine session".to_string());
             };
             match session {
                 crate::runtime::MachineSessionHandle::Grbl(grbl) => {

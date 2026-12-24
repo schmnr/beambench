@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Installez les mises à jour depuis la première fenêtre de Beam Bench après avoir fermé les autres.",
     "update_close_other_windows": "Fermez les autres fenêtres de Beam Bench avant d’installer la mise à jour.",
     "machine_not_idle": "La machine est encore en mouvement. Attendez qu’elle s’arrête, puis réessayez.",
+    "machine_not_connected": "Connectez d’abord le laser.",
     "machine_session_not_ready": "La machine n’est pas prête à se déplacer. Si elle affiche une alarme, déverrouillez-la. Sinon, déconnectez-la puis reconnectez-la.",
     "object_not_vector": "Cet outil fonctionne avec les formes, les lignes et le texte. Sélectionnez l’un de ces objets ou vectorisez d’abord l’image.",
     "click_too_far_from_path": "Ce clic était trop loin du contour. Cliquez directement sur le contour, là où vous voulez l’attache.",

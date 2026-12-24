@@ -1281,6 +1281,13 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             1000
         ),
         usb_flatbed!(
+            "genmitsu_cubiko_5_5w",
+            "Genmitsu Cubiko (5.5W laser)",
+            145,
+            110,
+            1000
+        ),
+        usb_flatbed!(
             "genmitsu_3020_pro_max_5_5w",
             "Genmitsu 3020-PRO MAX (5.5W laser)",
             300,
@@ -1408,6 +1415,14 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             150,
             150,
             7000
+        ),
+        usb_flatbed!("genmitsu_kintix_5w", "Genmitsu Kintix 5W", 200, 100, 90000),
+        usb_flatbed!(
+            "genmitsu_kintix_10w",
+            "Genmitsu Kintix 10W",
+            200,
+            100,
+            90000
         ),
         usb_flatbed!("genmitsu_l8_20w", "Genmitsu L8 20W", 400, 400, 40000),
         usb_flatbed!("genmitsu_l8_40w", "Genmitsu L8 40W", 390, 390, 40000),
@@ -6804,6 +6819,15 @@ mod tests {
             false,
         ),
         (
+            "genmitsu_cubiko_5_5w",
+            145.0,
+            110.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
             "genmitsu_3020_pro_max_5_5w",
             300.0,
             200.0,
@@ -7141,6 +7165,24 @@ mod tests {
             150.0,
             150.0,
             7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_kintix_5w",
+            200.0,
+            100.0,
+            90000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_kintix_10w",
+            200.0,
+            100.0,
+            90000.0,
             115200,
             1000,
             false,

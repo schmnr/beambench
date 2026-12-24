@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "請先關閉其他視窗，再從第一個 Beam Bench 視窗安裝更新。",
     "update_close_other_windows": "安裝更新前，請關閉其他 Beam Bench 視窗。",
     "machine_not_idle": "機器仍在移動。請等它停止後再試一次。",
+    "machine_not_connected": "請先連接雷射。",
     "machine_session_not_ready": "機器尚未準備好移動。如果顯示警報，請先解鎖。否則請中斷連線後重新連線。",
     "object_not_vector": "此工具適用於形狀、線條和文字。請選取其中一種物件，或先描圖影像。",
     "click_too_far_from_path": "點按的位置離輪廓太遠。請直接點按要放置連接點的輪廓位置。",

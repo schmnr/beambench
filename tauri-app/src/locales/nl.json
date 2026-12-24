@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Installeer updates vanuit het eerste Beam Bench-venster nadat je de andere hebt gesloten.",
     "update_close_other_windows": "Sluit de andere Beam Bench-vensters voordat je de update installeert.",
     "machine_not_idle": "De machine beweegt nog. Wacht tot hij stilstaat en probeer het opnieuw.",
+    "machine_not_connected": "Verbind eerst de laser.",
     "machine_session_not_ready": "De machine is niet klaar om te bewegen. Als hij een alarm toont, ontgrendel hem dan. Verbreek anders de verbinding en maak opnieuw verbinding.",
     "object_not_vector": "Dit gereedschap werkt met vormen, lijnen en tekst. Selecteer een daarvan of vectoriseer eerst de afbeelding.",
     "click_too_far_from_path": "Die klik was te ver van de omtrek. Klik precies op de omtrek waar je het bruggetje wilt hebben.",

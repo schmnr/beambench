@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Asenna päivitykset ensimmäisestä Beam Bench -ikkunasta, kun olet sulkenut muut.",
     "update_close_other_windows": "Sulje muut Beam Bench -ikkunat ennen päivityksen asentamista.",
     "machine_not_idle": "Kone liikkuu vielä. Odota, että se pysähtyy, ja yritä sitten uudelleen.",
+    "machine_not_connected": "Yhdistä ensin laser.",
     "machine_session_not_ready": "Kone ei ole valmis liikkumaan. Jos se näyttää hälytyksen, avaa lukitus. Muussa tapauksessa katkaise yhteys ja yhdistä uudelleen.",
     "object_not_vector": "Tämä työkalu toimii muodoilla, viivoilla ja tekstillä. Valitse jokin niistä tai vektoroi kuva ensin.",
     "click_too_far_from_path": "Napsautus osui liian kauas ääriviivasta. Napsauta suoraan ääriviivaa kohdasta, johon haluat kiinnityssillan.",

@@ -1,6 +1,7 @@
 # Genmitsu laser module presets
 
 Version 1, documentation-based. Sources checked December 16, 2026.
+Cubiko sources checked December 24, 2026.
 Physical testing is pending. Match the frame revision and installed laser.
 Use these entries only with GRBL 1.1f or newer in laser mode.
 
@@ -25,6 +26,7 @@ correct module before choosing the preset. No source switching is sent.
 | [3018-PRO](https://www.sainsmart.com/products/genmitsu-3018-prover-v2-upgraded-semi-assembled-cnc-router-kit) | 5.5W | 300 × 180 |
 | [3018-PROVer V1](https://www.sainsmart.com/products/sainsmart-genmitsu-cnc-router-3018-prover-kit) | 5.5W | 260 × 155 |
 | [3018-PROVer V2](https://www.sainsmart.com/products/genmitsu-3018-prover-v2-upgraded-semi-assembled-cnc-router-kit) | 5.5W | 290 × 180 |
+| [Cubiko](https://genmitsu.s3.us-east-1.amazonaws.com/101-60-CUBK/Cubiko_Instruction_EN_DE_JP_250427.pdf) | 5.5W | 145 × 110 |
 | [3020-PRO MAX](https://www.sainsmart.com/products/3020-pro-max-v2) | 5.5W | 300 × 200 |
 | [3020-PRO MAX V2](https://www.sainsmart.com/products/3020-pro-max-v2) | 5.5W, 10W | 300 × 205 |
 | [3030-PROVer MAX](https://www.sainsmart.com/blogs/news/review-of-the-sainsmart-genmitsu-3030-prover-max) | 5.5W, 10W | 300 × 300 |
@@ -37,7 +39,8 @@ correct module before choosing the preset. No source switching is sent.
 
 The module combinations follow the manufacturer's [compact 5.5W](https://www.sainsmart.com/products/compressed-spot-fixed-focus-fac-laser-module-for-3018-cnc-3020-pro-max),
 [5.5W FAC](https://www.sainsmart.com/products/compressed-spot-fixed-focus-laser-module-with-air-assist-nozzle)
-and RFL10 listings. Use the matching bracket and controller from the
+and RFL10 listings. The Cubiko uses its
+[CFL55-33 module](https://docs.sainsmart.com/article/b5lbzd1v87-cubiko-laser-installation-guide). Use the matching bracket and controller from the
 [installation guide](https://docs.sainsmart.com/article/1z4ikdh3rb-cnc-and-laser-module-installation-guide).
 Only XY laser jobs are covered. Check clearance with the mounted head and
 clamps. Reduce the workspace to measured travel and frame with the laser

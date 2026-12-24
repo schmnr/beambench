@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Posodobitve namestite iz prvega okna Beam Bench, ko zaprete druga.",
     "update_close_other_windows": "Pred namestitvijo posodobitve zaprite druga okna Beam Bench.",
     "machine_not_idle": "Stroj se še premika. Počakajte, da se ustavi, in poskusite znova.",
+    "machine_not_connected": "Najprej povežite laser.",
     "machine_session_not_ready": "Stroj ni pripravljen na premikanje. Če kaže alarm, ga odklenite. Sicer prekinite povezavo in se znova povežite.",
     "object_not_vector": "To orodje deluje z oblikami, črtami in besedilom. Izberite enega od teh predmetov ali najprej vektorizirajte sliko.",
     "click_too_far_from_path": "Ta klik je bil predaleč od obrisa. Kliknite točno na obris tam, kjer želite mostiček.",

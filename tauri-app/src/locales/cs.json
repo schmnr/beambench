@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Aktualizace instalujte z prvního okna Beam Bench po zavření ostatních.",
     "update_close_other_windows": "Před instalací aktualizace zavřete ostatní okna Beam Bench.",
     "machine_not_idle": "Stroj se ještě pohybuje. Počkejte, až se zastaví, a zkuste to znovu.",
+    "machine_not_connected": "Nejprve připojte laser.",
     "machine_session_not_ready": "Stroj není připraven k pohybu. Pokud ukazuje alarm, odemkněte ho. Jinak ho odpojte a znovu připojte.",
     "object_not_vector": "Tento nástroj pracuje s tvary, čárami a textem. Vyberte některý z nich, nebo obrázek nejdříve vektorizujte.",
     "click_too_far_from_path": "Toto kliknutí bylo příliš daleko od obrysu. Klikněte přímo na obrys tam, kde chcete můstek.",

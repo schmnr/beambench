@@ -5360,6 +5360,7 @@
     "update_needs_first_window": "Güncellemeleri, diğerlerini kapattıktan sonra ilk Beam Bench penceresinden yükleyin.",
     "update_close_other_windows": "Güncellemeyi yüklemeden önce diğer Beam Bench pencerelerini kapatın.",
     "machine_not_idle": "Makine hâlâ hareket ediyor. Durmasını bekleyin, sonra yeniden deneyin.",
+    "machine_not_connected": "Önce lazeri bağlayın.",
     "machine_session_not_ready": "Makine hareket etmeye hazır değil. Alarm gösteriyorsa kilidini açın. Aksi halde bağlantıyı kesip yeniden bağlanın.",
     "object_not_vector": "Bu araç şekiller, çizgiler ve metinle çalışır. Bunlardan birini seçin veya önce görüntüyü vektöre çevirin.",
     "click_too_far_from_path": "Bu tıklama dış hattan çok uzaktaydı. Köprüyü istediğiniz yerde tam dış hattın üzerine tıklayın.",
