@@ -1,6 +1,7 @@
 use beambench_common::connected_library::{
     CRAFTGINEER_MAX_FILE_BYTES, LIBRARY_SCHEMA_VERSION, LibraryAccountResponse,
     LibraryCollectionsResponse, LibraryErrorResponse, LibraryListingResponse, LibraryProvider,
+    LibrarySearchResponse,
 };
 use serde_json::{Value, json};
 
@@ -94,6 +95,90 @@ fn rejects_cross_pack_previews_unsafe_slugs_and_unexpected_printcutcarve_media()
             Err("invalid_library_collection")
         );
     }
+}
+
+#[test]
+fn reads_printcutcarve_search_results() {
+    let fixture = printcutcarve_fixtures();
+    let provider = LibraryProvider::Printcutcarve;
+    let account: LibraryAccountResponse =
+        serde_json::from_value(fixture["accountResponse"].clone()).unwrap();
+    assert!(account.capabilities.search);
+    assert_eq!(
+        serde_json::to_value(&account.capabilities).unwrap(),
+        fixture["accountResponse"]["capabilities"]
+    );
+    let search: LibrarySearchResponse =
+        serde_json::from_value(fixture["searchResponse"].clone()).unwrap();
+    assert_eq!(
+        search.validate_for(provider, &account.account.id, None),
+        Ok(())
+    );
+    assert_eq!(
+        serde_json::to_value(&search).unwrap(),
+        fixture["searchResponse"]
+    );
+}
+
+#[test]
+fn an_account_from_an_older_website_has_no_search() {
+    let mut value = printcutcarve_fixtures()["accountResponse"].clone();
+    value["capabilities"]
+        .as_object_mut()
+        .unwrap()
+        .remove("search");
+    let account: LibraryAccountResponse = serde_json::from_value(value.clone()).unwrap();
+    assert!(!account.capabilities.search);
+    assert_eq!(
+        serde_json::to_value(&account.capabilities).unwrap(),
+        value["capabilities"]
+    );
+}
+
+#[test]
+fn rejects_search_results_for_another_account_or_pack_and_misplaced_files() {
+    let fixture = printcutcarve_fixtures()["searchResponse"].clone();
+    let account = fixture["accountId"].as_str().unwrap();
+    let check = |value: &Value, account: &str, collection: Option<&str>| {
+        serde_json::from_value::<LibrarySearchResponse>(value.clone())
+            .unwrap()
+            .validate_for(LibraryProvider::Printcutcarve, account, collection)
+    };
+    assert_eq!(
+        check(&fixture, "other-account", None),
+        Err("library_account_mismatch")
+    );
+    let pack = fixture["files"][0]["collection"]["id"].as_str().unwrap();
+    assert_eq!(
+        check(&fixture, account, Some(pack)),
+        Err("invalid_library_collection")
+    );
+    let mut one_pack = fixture.clone();
+    one_pack["files"].as_array_mut().unwrap().pop();
+    assert_eq!(check(&one_pack, account, Some(pack)), Ok(()));
+
+    let mut outside = fixture.clone();
+    outside["unavailableFiles"][0]["position"] = json!(3);
+    assert_eq!(
+        check(&outside, account, None),
+        Err("invalid_library_position")
+    );
+    let mut shared = fixture.clone();
+    let repeated = shared["unavailableFiles"][0].clone();
+    shared["unavailableFiles"]
+        .as_array_mut()
+        .unwrap()
+        .push(repeated);
+    assert_eq!(
+        check(&shared, account, None),
+        Err("invalid_library_position")
+    );
+    let mut unsafe_file = fixture.clone();
+    unsafe_file["files"][0]["id"] = json!("../another-file");
+    assert_eq!(
+        check(&unsafe_file, account, None),
+        Err("invalid_library_file_id")
+    );
 }
 
 #[test]

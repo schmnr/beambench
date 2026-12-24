@@ -31,6 +31,13 @@ unsafe or oversized files explicitly in `unavailableFiles`. SVG covers the
 current original-file catalog. Future original formats need a separate validated
 contract and importer change.
 
+When `capabilities.search` is true, `connected_library_search` calls PrintCutCarve's
+`GET search` for single designs across every accessible pack or inside one. Validate
+it with `LibrarySearchResponse::validate_for`. The website decides which designs match
+and their order. Beam Bench must not sort or filter them, and puts `unavailableFiles`
+back at their `position`. A missing or false capability, or a `not_found` reply, keeps
+the older pack and file name search.
+
 Each provider has its own connection generation, refresh lock, remembered
 preference and password-store entry. Craftgineer's established service, user key
 and saved JSON format remain compatible. Browser consent and ordinary downloads

@@ -56,6 +56,9 @@ pub struct LibraryCapabilities {
     pub mime_types: Vec<LibraryMimeType>,
     pub max_file_bytes: u64,
     pub max_page_size: usize,
+    /// Whether this account can search single designs. Missing on older websites.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub search: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +156,76 @@ pub struct LibraryUnavailableFile {
     pub id: String,
     pub name: String,
     pub reason: String,
+}
+
+/// One page of design search. The website decides the order; never sort or filter it here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibrarySearchResponse {
+    pub schema_version: u32,
+    pub provider: LibraryProvider,
+    pub account_id: String,
+    pub files: Vec<LibrarySearchFile>,
+    pub unavailable_files: Vec<LibrarySearchUnavailable>,
+    pub match_count: u64,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibrarySearchFile {
+    #[serde(flatten)]
+    pub file: LibraryFile,
+    /// False for the closest other designs that follow the matches.
+    pub matched: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibrarySearchUnavailable {
+    #[serde(flatten)]
+    pub file: LibraryUnavailableFile,
+    pub matched: bool,
+    /// Where this file belongs in the page, counting every result.
+    pub position: usize,
+}
+
+impl LibrarySearchResponse {
+    pub fn validate_for(
+        &self,
+        provider: LibraryProvider,
+        account_id: &str,
+        collection: Option<&str>,
+    ) -> Result<(), &'static str> {
+        LibraryListingResponse {
+            schema_version: self.schema_version,
+            provider: self.provider,
+            account_id: self.account_id.clone(),
+            files: self.files.iter().map(|found| found.file.clone()).collect(),
+            next_cursor: None,
+            unavailable_files: self
+                .unavailable_files
+                .iter()
+                .map(|found| found.file.clone())
+                .collect(),
+        }
+        .validate_for_provider(provider, account_id)?;
+        if let Some(collection) = collection
+            && self.files.iter().any(|found| {
+                found.file.collection.as_ref().map(|pack| pack.id.as_str()) != Some(collection)
+            })
+        {
+            return Err("invalid_library_collection");
+        }
+        let total = self.files.len() + self.unavailable_files.len();
+        let mut positions = std::collections::HashSet::new();
+        if self
+            .unavailable_files
+            .iter()
+            .any(|found| found.position >= total || !positions.insert(found.position))
+        {
+            return Err("invalid_library_position");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

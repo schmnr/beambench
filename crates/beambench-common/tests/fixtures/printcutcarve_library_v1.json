@@ -12,7 +12,8 @@
         "image/svg+xml"
       ],
       "maxFileBytes": 26214400,
-      "maxPageSize": 50
+      "maxPageSize": 50,
+      "search": true
     },
     "paidThrough": null
   },
@@ -69,6 +70,52 @@
         "reason": "unsupported_media_type"
       }
     ],
+    "nextCursor": null
+  },
+  "searchResponse": {
+    "schemaVersion": 1,
+    "provider": "printcutcarve",
+    "accountId": "00000000-0000-4000-8000-000000000001",
+    "files": [
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "name": "Maple.svg",
+        "mimeType": "image/svg+xml",
+        "sizeBytes": 142,
+        "revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sourceTool": null,
+        "createdAt": "2026-10-25T12:00:00.000Z",
+        "collection": {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "name": "Woodland pack"
+        },
+        "matched": true
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "name": "Oak.svg",
+        "mimeType": "image/svg+xml",
+        "sizeBytes": 142,
+        "revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sourceTool": null,
+        "createdAt": "2026-10-25T12:00:00.000Z",
+        "collection": {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "name": "Trees pack"
+        },
+        "matched": false
+      }
+    ],
+    "unavailableFiles": [
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "name": "Future.pdf",
+        "reason": "unsupported_media_type",
+        "matched": true,
+        "position": 1
+      }
+    ],
+    "matchCount": 2,
     "nextCursor": null
   }
 }

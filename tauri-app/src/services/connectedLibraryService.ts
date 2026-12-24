@@ -17,6 +17,8 @@ export interface LibraryFile {
 export interface LibraryAccount {
   account: { id: string; displayName: string | null };
   access: 'active' | 'subscription_required';
+  /** `search` is missing on older websites and while design search is off. */
+  capabilities?: { search?: boolean };
 }
 export interface ConnectionStatus {
   account: LibraryAccount | null;
@@ -43,6 +45,24 @@ export interface LibraryListing {
   unavailableFiles?: { id: string; name: string; reason: string }[];
   nextCursor: string | null;
 }
+export type FoundFile = LibraryFile & { matched: boolean };
+export type MissingFile = { id: string; name: string; reason: string; matched: boolean };
+export interface LibrarySearch {
+  accountId: string;
+  files: FoundFile[];
+  unavailableFiles: (MissingFile & { position: number })[];
+  matchCount: number;
+  nextCursor: string | null;
+}
+/** One page of results in the website's order, with the files that can't be inserted in their places. */
+export function inOrder(page: LibrarySearch): (FoundFile | MissingFile)[] {
+  const missing = new Map(page.unavailableFiles.map((file) => [file.position, file]));
+  const files = page.files.values();
+  return Array.from(
+    { length: page.files.length + missing.size },
+    (_, position) => missing.get(position) ?? files.next().value!,
+  );
+}
 function createLibraryService(provider: LibraryProvider) {
   return {
     status: (restore = false) =>
@@ -59,6 +79,8 @@ function createLibraryService(provider: LibraryProvider) {
       invoke<LibraryCollections>('connected_library_collections', { provider, q, cursor }),
     files: (q: string, cursor: string | null = null, collection: string | null = null) =>
       invoke<LibraryListing>('connected_library_files', { provider, q, cursor, collection }),
+    search: (q: string, cursor: string | null = null, collection: string | null = null) =>
+      invoke<LibrarySearch>('connected_library_search', { provider, q, cursor, collection }),
     thumbnail: (file: LibraryFile) =>
       invoke<string>('connected_library_thumbnail', { provider, file }),
     openWebsite: (slug: string | null = null) =>

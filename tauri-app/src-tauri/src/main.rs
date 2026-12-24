@@ -344,6 +344,7 @@ fn main() {
             commands::connected_library::connected_library_disconnect,
             commands::connected_library::connected_library_files,
             commands::connected_library::connected_library_collections,
+            commands::connected_library::connected_library_search,
             commands::connected_library::connected_library_open_website,
             commands::connected_library::connected_library_thumbnail,
             commands::connected_library::connected_library_prepare_insert,

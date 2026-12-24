@@ -3,6 +3,7 @@ const mock = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('./invoke', () => mock);
 import {
   connectedLibraryService as service,
+  inOrder,
   printcutcarveLibraryService,
   type LibraryFile,
 } from './connectedLibraryService';
@@ -58,4 +59,29 @@ it('keeps the user action identifier across an explicit retry and binds it to th
   expect(calls).toHaveLength(2);
   expect(calls[0][1]).toMatchObject({ provider: 'printcutcarve', requestId });
   expect(calls[1][1]).toMatchObject({ provider: 'printcutcarve', requestId });
+});
+
+it('asks for a design search with the text, page and open pack', async () => {
+  await printcutcarveLibraryService.search('otter');
+  expect(mock.invoke).toHaveBeenLastCalledWith('connected_library_search', {
+    provider: 'printcutcarve', q: 'otter', cursor: null, collection: null,
+  });
+  await printcutcarveLibraryService.search('otter', 'next', 'pack-one');
+  expect(mock.invoke).toHaveBeenLastCalledWith('connected_library_search', {
+    provider: 'printcutcarve', q: 'otter', cursor: 'next', collection: 'pack-one',
+  });
+});
+
+it('puts files that cannot be inserted back where the website placed them', () => {
+  const found = (id: string, matched: boolean) => ({ ...file, id, matched });
+  const missing = (id: string, matched: boolean, position: number) => ({ id, name: id, reason: 'not_found', matched, position });
+  const page = {
+    accountId: 'buyer', matchCount: 3, nextCursor: null,
+    files: [found('b', true), found('d', false)],
+    unavailableFiles: [missing('c', true, 2), missing('a', true, 0), missing('e', false, 4)],
+  };
+  expect(inOrder(page).map((item) => [item.id, item.matched, 'reason' in item])).toEqual([
+    ['a', true, true], ['b', true, false], ['c', true, true], ['d', false, false], ['e', false, true],
+  ]);
+  expect(inOrder({ ...page, files: [], unavailableFiles: [] })).toEqual([]);
 });

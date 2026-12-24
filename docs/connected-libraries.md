@@ -25,6 +25,19 @@ Inserted artwork is embedded in the project and remains usable offline.
 Editing the inserted artwork does not update the website library. Disconnecting
 or revoking access does not delete artwork already saved in a local project.
 
+## Search PrintCutCarve designs
+
+With the search box empty, the PrintCutCarve tab lists your packs. When design
+search is available for the account, typing a description shows single designs
+from every pack, best results first. It is the same search, in the same order, as
+My Designs on the website. Up to four packs whose name matches appear above the
+designs. Inside an open pack, the search covers only that pack.
+
+The search runs when you press Enter, or shortly after you stop typing three or
+more letters. PrintCutCarve sends the words to Google to find matching pictures,
+without your name or account. If design search is not available, the box searches
+pack names, and file names inside an open pack.
+
 ## Startup ad
 
 A paid subscription verified through either connected service hides the

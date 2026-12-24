@@ -5,7 +5,7 @@ use base64::{
 };
 use beambench_common::connected_library::{
     LibraryAccountResponse, LibraryCollectionsResponse, LibraryFile, LibraryListingResponse,
-    LibraryMimeType, LibraryProvider,
+    LibraryMimeType, LibraryProvider, LibrarySearchResponse,
 };
 use beambench_core::ProjectObject;
 use beambench_service::{ServiceContext, ops::imports};
@@ -1063,6 +1063,26 @@ pub async fn connected_library_disconnect(
         Ok(())
     }
 }
+fn valid_pack_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+async fn fetch_page<T: serde::de::DeserializeOwned>(
+    auth: &Authorized,
+    url: reqwest::Url,
+) -> Result<T> {
+    let response = client()?
+        .get(url)
+        .bearer_auth(auth.access_token.as_str())
+        .send()
+        .await
+        .map_err(|_| error("service_unavailable"))?;
+    serde_json::from_slice(&bounded(response, 512 * 1024).await?)
+        .map_err(|_| error("invalid_response"))
+}
 #[tauri::command]
 pub async fn connected_library_collections(
     provider: LibraryProvider,
@@ -1088,15 +1108,7 @@ pub async fn connected_library_collections(
         if let Some(cursor) = cursor {
             url.query_pairs_mut().append_pair("cursor", &cursor);
         }
-        let response = client()?
-            .get(url)
-            .bearer_auth(auth.access_token.as_str())
-            .send()
-            .await
-            .map_err(|_| error("service_unavailable"))?;
-        let listing: LibraryCollectionsResponse =
-            serde_json::from_slice(&bounded(response, 512 * 1024).await?)
-                .map_err(|_| error("invalid_response"))?;
+        let listing: LibraryCollectionsResponse = fetch_page(&auth, url).await?;
         listing
             .validate_for(provider, &auth.account_id)
             .map_err(error)?;
@@ -1116,13 +1128,7 @@ pub async fn connected_library_files(
     if q.chars().count() > 120
         || cursor.as_ref().is_some_and(|value| value.len() > 2048)
         || (provider == LibraryProvider::Printcutcarve
-            && !collection.as_ref().is_some_and(|value| {
-                !value.is_empty()
-                    && value.len() <= 128
-                    && value
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-            }))
+            && !collection.as_deref().is_some_and(valid_pack_id))
         || (provider == LibraryProvider::Craftgineer && collection.is_some())
     {
         return Err(error("invalid_request"));
@@ -1142,15 +1148,7 @@ pub async fn connected_library_files(
         if let Some(collection) = &collection {
             url.query_pairs_mut().append_pair("collection", collection);
         }
-        let response = client()?
-            .get(url)
-            .bearer_auth(auth.access_token.as_str())
-            .send()
-            .await
-            .map_err(|_| error("service_unavailable"))?;
-        let listing: LibraryListingResponse =
-            serde_json::from_slice(&bounded(response, 512 * 1024).await?)
-                .map_err(|_| error("invalid_response"))?;
+        let listing: LibraryListingResponse = fetch_page(&auth, url).await?;
         listing
             .validate_for_provider(provider, &auth.account_id)
             .map_err(error)?;
@@ -1163,6 +1161,51 @@ pub async fn connected_library_files(
             return Err(error("invalid_library_collection"));
         }
         Ok(listing)
+    }
+    .await;
+    finish_request(manager, generation, result).await
+}
+fn search_url(
+    provider: LibraryProvider,
+    q: &str,
+    cursor: Option<&str>,
+    collection: Option<&str>,
+) -> Result<reqwest::Url> {
+    if provider != LibraryProvider::Printcutcarve
+        || q.trim().is_empty()
+        || q.chars().count() > 120
+        || cursor.is_some_and(|value| value.len() > 2048)
+        || collection.is_some_and(|value| !valid_pack_id(value))
+    {
+        return Err(error("invalid_request"));
+    }
+    let mut url = reqwest::Url::parse(&format!("{}{API}/search", origin(provider)))
+        .map_err(|_| error("invalid_request"))?;
+    url.query_pairs_mut()
+        .append_pair("q", q)
+        .extend_pairs(cursor.map(|value| ("cursor", value)))
+        .extend_pairs(collection.map(|value| ("collection", value)));
+    Ok(url)
+}
+/// Single designs across every accessible pack, or inside one, in the website's order.
+#[tauri::command]
+pub async fn connected_library_search(
+    provider: LibraryProvider,
+    manager: State<'_, ConnectedLibrary>,
+    q: String,
+    cursor: Option<String>,
+    collection: Option<String>,
+) -> Result<LibrarySearchResponse> {
+    let url = search_url(provider, &q, cursor.as_deref(), collection.as_deref())?;
+    let manager = manager.provider(provider);
+    let generation = manager.generation.load(Ordering::Acquire);
+    let auth = authorized(manager, generation).await?;
+    let result = async {
+        let search: LibrarySearchResponse = fetch_page(&auth, url).await?;
+        search
+            .validate_for(provider, &auth.account_id, collection.as_deref())
+            .map_err(error)?;
+        Ok(search)
     }
     .await;
     finish_request(manager, generation, result).await
@@ -1406,6 +1449,32 @@ mod tests {
             expires_in: 900,
             token_type: "Bearer".into(),
             scope: "library:read".into(),
+        }
+    }
+    #[test]
+    fn search_requests_are_checked_and_carry_only_what_was_asked() {
+        let request = |provider, q: &str, cursor: Option<&str>, pack: Option<&str>| {
+            search_url(provider, q, cursor, pack).map(|url| url.to_string())
+        };
+        let pcc = LibraryProvider::Printcutcarve;
+        assert_eq!(
+            request(pcc, "flower & lizard", None, None).unwrap(),
+            "https://printcutcarve.com/api/integrations/desktop/v1/search?q=flower+%26+lizard"
+        );
+        assert_eq!(
+            request(pcc, "otter", Some("next=="), Some("pack-1")).unwrap(),
+            "https://printcutcarve.com/api/integrations/desktop/v1/search?q=otter&cursor=next%3D%3D&collection=pack-1"
+        );
+        assert!(request(pcc, &"é".repeat(120), None, None).is_ok());
+        for refused in [
+            request(LibraryProvider::Craftgineer, "otter", None, None),
+            request(pcc, "  ", None, None),
+            request(pcc, &"a".repeat(121), None, None),
+            request(pcc, "otter", Some(&"a".repeat(2049)), None),
+            request(pcc, "otter", None, Some("")),
+            request(pcc, "otter", None, Some("../account")),
+        ] {
+            assert_eq!(refused, Err(error("invalid_request")));
         }
     }
     #[tokio::test]

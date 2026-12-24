@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Search your PrintCutCarve library for a picture, not just a pack. Type what
+  you want in the Library, such as "flower with a lizard", to see single designs
+  from every pack in your account, ready to insert. Packs with a matching name
+  still show at the top. This appears once PrintCutCarve turns the search on for
+  your account.
 - The Gweike G3 no longer sits on "Validating" when you connect right after
   switching it on. The Focus card shows that the laser is starting up and
   turns on autofocus when it is ready.

@@ -128,7 +128,7 @@ const ALLOWED: Record<string, string[]> = {
     // A connected library preview on white paper in both themes (allow-listed in themeTokens.test.ts).
     'className="flex h-28 items-center justify-center overflow-hidden rounded-bb-control bg-white"',
     // The library search field (icon, placeholder, no visible label), as the hotkey search.
-    "<input aria-label={t(`${prefix}.${packs ? 'pack_search' : 'search'}`)}",
+    '<input aria-label={t(`${prefix}.${boxLabel}`)}',
   ],
   'TextControls.tsx': [
     // The i18n key of the Uppercase toggle, not a text-transform class.
