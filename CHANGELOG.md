@@ -19,6 +19,18 @@
   old picture stays until the new one is ready.
 - Design and Run now remember their own panel sizes. Closing an empty side in
   Design no longer hides the panels you keep there in Run.
+- Connecting to a galvo laser that is still starting up no longer leaves a
+  "laser is busy" message under the camera work light.
+- The Devices window no longer shows a second Calibrate height button after the
+  laser connects.
+- Circles and other curves in imported .lbrn and .lbrn2 projects keep their
+  shape when part of a curve sits exactly at zero.
+- A job over USB now waits when the port is busy for a moment, instead of
+  stopping as if the laser had been unplugged.
+- Importing a .lbrn2 project with several pages brings in the page it was last
+  saved on and tells you which one. Before, all the pages were stacked together.
+- On a Mac, when Beam Bench cannot reach a network laser, it now explains how to
+  check the Local Network permission.
 
 ## 0.2.63
 

@@ -12202,6 +12202,7 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
         .emergency_stop_generation
         .fetch_add(1, Ordering::AcqRel)
         .wrapping_add(1);
+    beambench_serial::interrupt_busy_waits();
     super::galvo_io::disarm_foot_pedal(ctx);
     let d1_serial_connected = interrupt_d1_serial(ctx);
     let _ = interrupt_xtool_v2(ctx);

@@ -13,7 +13,7 @@ pub use error::SerialError;
 pub use mock::{MockSerialHandle, MockSerialTransport};
 pub use network::{TcpLineTransport, TcpLineTransportConfig};
 pub use port_list::list_available_ports;
-pub use real::RealSerialTransport;
+pub use real::{RealSerialTransport, interrupt_busy_waits};
 pub use telemetry::{
     recent_serial_traffic, recent_serial_traffic_for_connection_at, record_rx, record_tx,
     reset_serial_traffic,

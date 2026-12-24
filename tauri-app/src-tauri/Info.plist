@@ -4,6 +4,8 @@
 <dict>
   <key>NSCameraUsageDescription</key>
   <string>Beam Bench uses the camera to capture laser bed images for alignment and calibration.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Beam Bench uses your local network to connect to lasers and network cameras.</string>
   <key>NSCameraUseContinuityCameraDeviceType</key>
   <true/>
 </dict>

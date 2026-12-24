@@ -5,7 +5,8 @@ use crate::telemetry::{record_rx, record_tx};
 use crate::transport::SerialTransport;
 use std::collections::HashSet;
 use std::io::{Read, Write};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 use tracing::{debug, warn};
 
 /// USB identity used to re-find a port renamed after a replug. VID/PID alone
@@ -54,6 +55,73 @@ fn usb_ports() -> Option<Vec<UsbPort>> {
 /// anything far beyond that is a wrong baud rate or a non-line protocol.
 const MAX_LINE_BUFFER_BYTES: usize = 64 * 1024;
 const SERIAL_IO_TIMEOUT: Duration = Duration::from_millis(100);
+/// How long a working port may accept nothing before a write fails.
+const SERIAL_BUSY_PATIENCE: Duration = Duration::from_secs(2);
+/// GRBL's reset byte. Emergency Stop has its own retry for a port that does
+/// not take it, so this never waits.
+const RESET_BYTE: &[u8] = b"\x18";
+static BUSY_WAIT_INTERRUPTS: AtomicU64 = AtomicU64::new(0);
+
+/// End every wait for a busy serial port now. Emergency Stop calls this, so it
+/// is never stuck behind a job's write.
+pub fn interrupt_busy_waits() {
+    BUSY_WAIT_INTERRUPTS.fetch_add(1, Ordering::AcqRel);
+}
+
+/// Run `attempt` until it reports done, waiting while the port is only busy.
+/// `attempt` returns how much progress it made, or `None` once finished.
+/// Any other failure, such as an unplugged laser, is returned at once. With no
+/// patience, the first refusal ends it, after the port's own timeout.
+fn while_busy(
+    patience: Duration,
+    mut attempt: impl FnMut() -> std::io::Result<Option<usize>>,
+) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    let interrupts = BUSY_WAIT_INTERRUPTS.load(Ordering::Acquire);
+    let mut last_progress = Instant::now();
+    loop {
+        match attempt() {
+            Ok(None) => return Ok(()),
+            Ok(Some(0)) => {}
+            Ok(Some(_)) => {
+                last_progress = Instant::now();
+                if BUSY_WAIT_INTERRUPTS.load(Ordering::Acquire) == interrupts {
+                    continue;
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
+            Err(error) => return Err(error),
+        }
+        if last_progress.elapsed() >= patience
+            || BUSY_WAIT_INTERRUPTS.load(Ordering::Acquire) != interrupts
+        {
+            return Err(std::io::Error::new(
+                ErrorKind::TimedOut,
+                "the serial port stayed busy and accepted no data",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Send every byte once. A full driver buffer ends a write early (Windows
+/// reports 0 bytes written), which does not mean the laser is gone.
+fn write_all_patiently(
+    port: &mut (impl std::io::Write + ?Sized),
+    data: &[u8],
+    patience: Duration,
+) -> std::io::Result<()> {
+    let mut rest = data;
+    while_busy(patience, || {
+        if rest.is_empty() {
+            return Ok(None);
+        }
+        let written = port.write(rest)?;
+        rest = &rest[written..];
+        Ok(Some(written))
+    })
+}
 
 /// Real serial transport wrapping a hardware serial port.
 pub struct RealSerialTransport {
@@ -63,6 +131,10 @@ pub struct RealSerialTransport {
     private_probe: bool,
     initial_dtr: Option<bool>,
     initial_write_timeout: Option<Duration>,
+    /// The port took the last write, so a busy spell is worth waiting out.
+    /// False for a new port and after a failed write: probing a silent port,
+    /// and commands sent after a stall, must not each wait again.
+    accepts_writes: bool,
     usb_identity: Option<UsbIdentity>,
     /// Other ports present at the last successful open. A replacement is
     /// never chosen from these: they belong to other devices.
@@ -153,6 +225,7 @@ impl RealSerialTransport {
             private_probe,
             initial_dtr: None,
             initial_write_timeout: None,
+            accepts_writes: false,
             usb_identity: None,
             known_other_ports: HashSet::new(),
             port: None,
@@ -294,6 +367,14 @@ fn map_open_error(port_name: &str, error: serialport::Error) -> SerialError {
 }
 
 impl RealSerialTransport {
+    fn busy_patience(&self) -> Duration {
+        if self.accepts_writes && !self.private_probe {
+            SERIAL_BUSY_PATIENCE
+        } else {
+            Duration::ZERO
+        }
+    }
+
     /// Next complete line. Bytes are decoded per complete line, so a
     /// multi-byte character split across two reads stays intact.
     fn take_buffered_line(&mut self) -> Option<String> {
@@ -334,6 +415,7 @@ impl SerialTransport for RealSerialTransport {
             .map_err(|e| map_open_error(&self.port_name, e))?;
 
         self.port = Some(port);
+        self.accepts_writes = false;
         self.line_buffer.clear();
         if !self.private_probe
             && let Some(ports) = usb_ports()
@@ -383,9 +465,15 @@ impl SerialTransport for RealSerialTransport {
     }
 
     fn write_bytes(&mut self, data: &[u8]) -> Result<usize, SerialError> {
+        let patience = if data == RESET_BYTE {
+            Duration::ZERO
+        } else {
+            self.busy_patience()
+        };
         let port = self.port.as_mut().ok_or(SerialError::NotOpen)?;
-        port.write_all(data)
-            .map_err(|e| SerialError::WriteFailed(e.to_string()))?;
+        let written = write_all_patiently(port.as_mut(), data, patience);
+        self.accepts_writes = written.is_ok();
+        written.map_err(|e| SerialError::WriteFailed(e.to_string()))?;
         if !self.private_probe {
             record_tx(data);
         }
@@ -461,9 +549,11 @@ impl SerialTransport for RealSerialTransport {
     }
 
     fn flush(&mut self) -> Result<(), SerialError> {
+        let patience = self.busy_patience();
         let port = self.port.as_mut().ok_or(SerialError::NotOpen)?;
-        port.flush()
-            .map_err(|e| SerialError::WriteFailed(e.to_string()))
+        let flushed = while_busy(patience, || port.flush().map(|()| None));
+        self.accepts_writes = flushed.is_ok();
+        flushed.map_err(|e| SerialError::WriteFailed(e.to_string()))
     }
 
     fn set_dtr(&mut self, level: bool) -> Result<(), SerialError> {
@@ -567,6 +657,161 @@ mod tests {
         assert_eq!(recent_serial_traffic(), before);
         transport.close().unwrap();
         assert_eq!(recent_serial_traffic(), before);
+    }
+
+    /// Takes a few bytes at a time, with `busy` refusals before each success.
+    struct BusyPort {
+        busy: usize,
+        refusals_left: usize,
+        zero_length: bool,
+        received: Vec<u8>,
+    }
+
+    impl Write for BusyPort {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            if self.refusals_left > 0 {
+                self.refusals_left -= 1;
+                return if self.zero_length {
+                    Ok(0)
+                } else {
+                    Err(std::io::ErrorKind::TimedOut.into())
+                };
+            }
+            self.refusals_left = self.busy;
+            let count = data.len().min(3);
+            self.received.extend_from_slice(&data[..count]);
+            Ok(count)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_busy_port_receives_every_byte_once() {
+        let _guard = SERIAL_TRAFFIC_TEST_LOCK.lock().unwrap();
+        for zero_length in [true, false] {
+            let mut port = BusyPort {
+                busy: 4,
+                refusals_left: 4,
+                zero_length,
+                received: Vec::new(),
+            };
+            write_all_patiently(&mut port, b"G1X190Y191.8S100\n", Duration::from_secs(5)).unwrap();
+            assert_eq!(port.received, b"G1X190Y191.8S100\n");
+        }
+    }
+
+    #[test]
+    fn a_port_that_stays_busy_fails_and_an_unplugged_one_fails_at_once() {
+        let _guard = SERIAL_TRAFFIC_TEST_LOCK.lock().unwrap();
+        let mut stuck = BusyPort {
+            busy: 0,
+            refusals_left: usize::MAX,
+            zero_length: true,
+            received: Vec::new(),
+        };
+        let error = write_all_patiently(&mut stuck, b"?", Duration::from_millis(20)).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+
+        let mut attempts = 0;
+        let error = while_busy(Duration::from_secs(5), || {
+            attempts += 1;
+            Err(std::io::Error::other("device removed"))
+        })
+        .unwrap_err();
+        assert_eq!(error.to_string(), "device removed");
+        assert_eq!(attempts, 1);
+
+        // A port that has not proved itself gets one try, as before.
+        let mut attempts = 0;
+        while_busy(Duration::ZERO, || {
+            attempts += 1;
+            Ok(Some(0))
+        })
+        .unwrap_err();
+        assert_eq!(attempts, 1);
+    }
+
+    #[test]
+    fn emergency_stop_ends_a_wait_for_a_busy_or_trickling_port() {
+        let _guard = SERIAL_TRAFFIC_TEST_LOCK.lock().unwrap();
+        for progress in [0, 1] {
+            let started = Instant::now();
+            let mut attempts = 0;
+            while_busy(Duration::from_secs(30), || {
+                attempts += 1;
+                if attempts == 3 {
+                    interrupt_busy_waits();
+                }
+                Ok(Some(progress))
+            })
+            .unwrap_err();
+            assert_eq!(attempts, 3);
+            assert!(started.elapsed() < Duration::from_secs(10));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_job_survives_a_port_that_stalls_longer_than_its_timeout() {
+        use serialport::SerialPort;
+        let _guard = SERIAL_TRAFFIC_TEST_LOCK.lock().unwrap();
+        let (mut peer, slave) = serialport::TTYPort::pair().unwrap();
+        let name = slave.name().unwrap();
+        drop(slave);
+        // macOS pseudo terminals do not support the custom baud ioctl.
+        let baud = if cfg!(target_os = "macos") {
+            0
+        } else {
+            115_200
+        };
+        let mut transport = RealSerialTransport::new_without_dtr(&name, baud);
+        transport.open().unwrap();
+        assert_eq!(transport.busy_patience(), Duration::ZERO);
+
+        // Far more than the terminal's buffer holds, sent line by line as a
+        // job is, so a write must stall until the reader wakes up.
+        let job: Vec<String> = (0..20_000).map(|line| format!("G1X{line}\n")).collect();
+        let expected = job.concat().into_bytes();
+        peer.set_timeout(Duration::from_secs(5)).unwrap();
+        let (start, started) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            let mut first = [0; 1];
+            peer.read_exact(&mut first).unwrap();
+            started.recv().unwrap();
+            std::thread::sleep(SERIAL_IO_TIMEOUT * 5);
+            let mut received = vec![0; expected.len()];
+            peer.read_exact(&mut received).unwrap();
+            assert!(received == expected, "bytes were lost or repeated");
+            peer
+        });
+        transport.write_bytes(b"?").unwrap();
+        assert_eq!(transport.busy_patience(), SERIAL_BUSY_PATIENCE);
+        start.send(()).unwrap();
+        for line in &job {
+            transport.write_bytes(line.as_bytes()).unwrap();
+        }
+        let _peer = reader.join().unwrap();
+
+        // Nothing reads now. The first stall uses the full patience, and the
+        // next command gives up quickly so Emergency Stop is not held up.
+        let stalled = Instant::now();
+        assert!(
+            job.iter()
+                .any(|line| transport.write_bytes(line.as_bytes()).is_err())
+        );
+        assert!(stalled.elapsed() >= SERIAL_BUSY_PATIENCE);
+        let stalled = Instant::now();
+        assert!(transport.write_bytes(b"?").is_err());
+        assert!(stalled.elapsed() < SERIAL_BUSY_PATIENCE / 2);
+
+        // Even on a port that looks healthy, a reset does not wait.
+        transport.accepts_writes = true;
+        let stalled = Instant::now();
+        assert!(transport.write_bytes(RESET_BYTE).is_err());
+        assert!(stalled.elapsed() < SERIAL_BUSY_PATIENCE / 2);
     }
 
     #[cfg(unix)]

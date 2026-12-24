@@ -267,7 +267,16 @@ impl io::Write for COMPort {
                 ptr::null_mut(),
             )
         } {
-            0 => Err(io::Error::last_os_error()),
+            0 => {
+                let error = io::Error::last_os_error();
+                // Some USB serial drivers report a timeout after sending part
+                // of the data. Report that part, so a retry cannot repeat it.
+                if len > 0 && error.kind() == io::ErrorKind::TimedOut {
+                    Ok(len as usize)
+                } else {
+                    Err(error)
+                }
+            }
             _ => Ok(len as usize),
         }
     }

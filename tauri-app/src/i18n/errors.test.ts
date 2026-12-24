@@ -342,6 +342,34 @@ describe('wrapBackendError', () => {
     ).toBe('Some DXF entities could not be imported: 1 TEXT.');
   });
 
+  it('says which page of a project was imported', () => {
+    expect(
+      localizeImportWarning(
+        '[project_pages_not_imported] This project has 3 pages. Only the page "Box "A"" was imported.',
+      ),
+    ).toBe(
+      'This project has 3 pages. Only “Box "A"” was imported. To import another page, open the project in the app that made it, switch to that page, save it, then import it again.',
+    );
+  });
+
+  it('explains Mac network access, but never hides an unconfirmed stop', () => {
+    const cause = 'connection failed: could not connect to 192.168.1.20:23: No route to host (os error 65)';
+    const help =
+      'Your Mac could not reach the laser. Check that the laser is on and connected to the same network. Then open System Settings > Privacy & Security > Local Network and make sure Beam Bench is turned on.';
+    expect(wrapBackendError(`transport error: ${cause}`)).toBe(help);
+    expect(wrapBackendError(`[ruida_probe_inconclusive] Ruida adapter validation failed: ${cause}`)).toBe(help);
+    for (const detail of [
+      `[emergency_stop_unconfirmed] ${cause}`,
+      `Emergency Stop failed: [emergency_stop_unconfirmed] ${cause}`,
+      `[aliencell_physical_stop_required] ${cause}`,
+      `Stop unconfirmed: ${cause}`,
+    ]) {
+      expect(wrapBackendError(detail)).not.toContain('Privacy & Security');
+    }
+    // The same number means something else on other systems.
+    expect(wrapBackendError('Network access is denied. (os error 65)')).not.toContain('Privacy & Security');
+  });
+
   it('translates connection failures and never shows their tags', () => {
     const writeFailure = wrapBackendError(
       'Operation failed: [serial_status_write_failed] Beam Bench opened COM3 at 115200 baud but could not send the GRBL status query. Reconnect the laser and check which serial port appears. (transport error: write failed: failed to write whole buffer)',

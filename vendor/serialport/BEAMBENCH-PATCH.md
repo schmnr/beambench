@@ -54,3 +54,7 @@ the returned error: `SetCommState (CH340 initialization at 9600 baud)`,
 suffix is unchanged. A plain `SetCommState failed` on a CH340 therefore means
 the recovery was not entered. This changes error text only; the calls, their
 order and the settings applied are the same.
+
+Windows `src/windows/com.rs` `write` returns the number of bytes sent when
+`WriteFile` fails with a timeout after sending part of the data. Beam Bench
+retries a busy port, and the count prevents those bytes from being sent twice.

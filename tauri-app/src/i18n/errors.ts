@@ -69,6 +69,15 @@ const DXF_NO_USABLE_GEOMETRY =
   /^DXF import found no usable 2D vector geometry\.(?: Unsupported or malformed entities: (.+)\.)?$/u;
 const DXF_SKIPPED_ENTITIES =
   /^DXF import skipped unsupported or malformed entities: (.+)\.$/u;
+const PROJECT_PAGES_NOT_IMPORTED =
+  /^\[project_pages_not_imported\] This project has (\d+) pages\. Only the page "(.*)" was imported\.$/su;
+const ANY_STOP_WARNING =
+  /\[(?:controller_connection_lost|emergency_stop_unconfirmed|aliencell_physical_stop_required)\]/u;
+/**
+ * macOS gives this error when Beam Bench is not allowed on the local network,
+ * and when the laser is off or on another network. It cannot tell them apart.
+ */
+const MAC_NO_ROUTE_TO_HOST = /No route to host \(os error 65\)/u;
 const PDF_NO_READABLE_PAGES =
   "Beam Bench couldn't find a readable page in this PDF. Try exporting the PDF again.";
 const SERIAL_STATUS_WRITE_FAILED = /\[serial_status_write_failed\] Beam Bench opened (.+?) at \d+ baud /u;
@@ -243,6 +252,13 @@ export function wrapBackendError(detail: string): string {
   if (serialFailure) return i18n.t('errors.grbl_connection_lost', { detail: serialFailure[1] });
   if (normalized.startsWith('[controller_connection_lost]') && normalized.includes('could not query ')) {
     return i18n.t('errors.grbl_connection_lost', { detail: normalized.replace(ERROR_CODE_TAG, '') });
+  }
+  if (
+    MAC_NO_ROUTE_TO_HOST.test(normalized) &&
+    !UNCONFIRMED_SAFETY_TEXT.test(normalized) &&
+    !ANY_STOP_WARNING.test(normalized)
+  ) {
+    return i18n.t('errors.mac_network_unreachable');
   }
   const failedStatusWrite = normalized.match(SERIAL_STATUS_WRITE_FAILED);
   if (failedStatusWrite) {
@@ -530,6 +546,13 @@ export function localizeImportWarning(warning: string): string {
   if (skippedDxfEntities) {
     return i18n.t('notifications.dxf_skipped_entities', {
       entities: skippedDxfEntities[1],
+    });
+  }
+  const pages = warning.match(PROJECT_PAGES_NOT_IMPORTED);
+  if (pages) {
+    return i18n.t('notifications.project_pages_not_imported', {
+      count: Number(pages[1]),
+      page: pages[2],
     });
   }
   return warning;

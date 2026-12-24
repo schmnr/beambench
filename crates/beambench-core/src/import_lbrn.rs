@@ -175,16 +175,36 @@ pub fn parse_lbrn_project(bytes: &[u8]) -> Result<LbrnDocument, String> {
     let shared_bitmaps = collect_shared_bitmaps(root);
     let mut warnings = Vec::new();
     let mut shapes = Vec::new();
-    for node in root.children().filter(|node| node.has_tag_name("Shape")) {
-        if let Some(shape) = parse_shape(
-            node,
-            Transform2D::identity(),
-            None,
-            &shared_paths,
-            &shared_bitmaps,
-            &mut warnings,
-        ) {
-            shapes.push(shape);
+    // Pages share one set of coordinates, so importing them all would stack
+    // them. Take the page the project was saved on, or the first with artwork.
+    let mut pages = collect_pages(root);
+    let page_count = pages.len();
+    let saved_page = parse_attr_u32(root, "CurrentPage").unwrap_or(0) as usize;
+    if saved_page < page_count {
+        pages[..=saved_page].rotate_right(1);
+    }
+    for page in pages {
+        warnings.clear();
+        for node in page.shapes {
+            if let Some(shape) = parse_shape(
+                node,
+                page.transform,
+                None,
+                &shared_paths,
+                &shared_bitmaps,
+                &mut warnings,
+            ) {
+                shapes.push(shape);
+            }
+        }
+        if !shapes.is_empty() {
+            if page_count > 1 {
+                warnings.push(format!(
+                    "[project_pages_not_imported] This project has {page_count} pages. Only the page \"{}\" was imported.",
+                    page.name
+                ));
+            }
+            break;
         }
     }
 
@@ -203,6 +223,45 @@ pub fn parse_lbrn_project(bytes: &[u8]) -> Result<LbrnDocument, String> {
         shapes,
         warnings,
     })
+}
+
+struct Page<'a, 'input> {
+    name: String,
+    transform: Transform2D,
+    shapes: Vec<Node<'a, 'input>>,
+}
+
+/// The first page's shapes sit directly under the root. Each further page is
+/// a group marked `SubType="Page"`.
+fn collect_pages<'a, 'input>(root: Node<'a, 'input>) -> Vec<Page<'a, 'input>> {
+    let page_name = |name: Option<&str>, number: usize| match name.map(str::trim) {
+        Some(name) if !name.is_empty() => name.to_string(),
+        _ => number.to_string(),
+    };
+    let mut pages = vec![Page {
+        name: page_name(root.attribute("Page0Name"), 1),
+        transform: Transform2D::identity(),
+        shapes: Vec::new(),
+    }];
+    for node in root.children().filter(|node| node.has_tag_name("Shape")) {
+        if node.attribute("Type") == Some("Group") && node.attribute("SubType") == Some("Page") {
+            let name = page_name(node.attribute("Name"), pages.len() + 1);
+            pages.push(Page {
+                name,
+                transform: parse_xform(node),
+                shapes: node
+                    .children()
+                    .find(|child| child.has_tag_name("Children"))
+                    .unwrap_or(node)
+                    .children()
+                    .filter(|child| child.has_tag_name("Shape"))
+                    .collect(),
+            });
+        } else {
+            pages[0].shapes.push(node);
+        }
+    }
+    pages
 }
 
 fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
@@ -640,14 +699,10 @@ fn parse_vertices(node: Node<'_, '_>) -> Result<Vec<Vertex>, String> {
         .map(|child| {
             let x = parse_attr_f64(child, "vx").unwrap_or(0.0);
             let y = parse_attr_f64(child, "vy").unwrap_or(0.0);
-            let outgoing = match (parse_attr_f64(child, "c0x"), parse_attr_f64(child, "c0y")) {
-                (Some(x), Some(y)) => Some((x, y)),
-                _ => None,
-            };
-            let incoming = match (parse_attr_f64(child, "c1x"), parse_attr_f64(child, "c1y")) {
-                (Some(x), Some(y)) => Some((x, y)),
-                _ => None,
-            };
+            let outgoing =
+                control_point(parse_attr_f64(child, "c0x"), parse_attr_f64(child, "c0y"));
+            let incoming =
+                control_point(parse_attr_f64(child, "c1x"), parse_attr_f64(child, "c1y"));
             Vertex {
                 x,
                 y,
@@ -701,10 +756,21 @@ fn parse_vertices(node: Node<'_, '_>) -> Result<Vec<Vertex>, String> {
     Ok(vertices)
 }
 
+/// A coordinate that is exactly 0 is left out of the file, so one coordinate
+/// alone is still a control point.
+fn control_point(x: Option<f64>, y: Option<f64>) -> Option<(f64, f64)> {
+    (x.is_some() || y.is_some()).then(|| (x.unwrap_or(0.0), y.unwrap_or(0.0)))
+}
+
 fn compact_control(segment: &str, x_key: &str, y_key: &str) -> Option<(f64, f64)> {
-    let x = compact_marker_value(segment, x_key)?;
-    let y = compact_marker_value(segment, y_key)?;
-    Some((x, y))
+    match (
+        compact_marker_value(segment, x_key),
+        compact_marker_value(segment, y_key),
+    ) {
+        // The compact format writes `c0x1` alone for "no control point".
+        (Some(1.0), None) => None,
+        (x, y) => control_point(x, y),
+    }
 }
 
 fn compact_marker_value(segment: &str, key: &str) -> Option<f64> {
@@ -1134,6 +1200,101 @@ mod tests {
         assert!(marked.warnings.is_empty());
         assert_eq!(marked.shapes.len(), 2);
         assert_eq!(marked.shapes, unmarked.shapes);
+    }
+
+    #[test]
+    fn a_control_coordinate_left_out_because_it_is_zero_keeps_the_curve() {
+        let parse = |shape: &str| {
+            let xml = project_xml(&format!(
+                "<LBRN_PROJECT_ROOT><Shape Type=\"Path\">{shape}</Shape></LBRN_PROJECT_ROOT>"
+            ));
+            parse_lbrn_project(xml.as_bytes()).unwrap().shapes
+        };
+        let compact = |vertices: &str| {
+            parse(&format!(
+                "<VertList>{vertices}</VertList><PrimList>B0 1B1 0</PrimList>"
+            ))
+        };
+        // Two curves through x = 0, then two through y = 0.
+        assert_eq!(
+            compact("V0 0c0y5c1y-5SV10 0c0x10c0y-5c1x10c1y5S"),
+            compact("V0 0c0x0c0y5c1x0c1y-5SV10 0c0x10c0y-5c1x10c1y5S"),
+        );
+        assert_eq!(
+            compact("V0 0c0x5c1x-5V0 10c0x-5c0y10c1x5c1y10"),
+            compact("V0 0c0x5c0y0c1x-5c1y0V0 10c0x-5c0y10c1x5c1y10"),
+        );
+        let legacy = |first: &str| {
+            parse(&format!(
+                "<V vx=\"0\" vy=\"0\" {first}/><V vx=\"10\" vy=\"0\" c0x=\"10\" c0y=\"-5\" c1x=\"10\" c1y=\"5\"/><P T=\"B\" p0=\"0\" p1=\"1\"/><P T=\"B\" p0=\"1\" p1=\"0\"/>"
+            ))
+        };
+        assert_eq!(
+            legacy("c0y=\"5\" c1y=\"-5\""),
+            legacy("c0x=\"0\" c0y=\"5\" c1x=\"0\" c1y=\"-5\""),
+        );
+        // The compact marker for "no control point" stays a straight handle.
+        assert_eq!(compact("V3 4c0x1c1x1V10 0c0x1c1x1"), compact("V3 4V10 0"),);
+    }
+
+    #[test]
+    fn imports_only_the_page_a_project_was_saved_on() {
+        let project = |current: &str, second: &str| {
+            let xml = project_xml(&format!(
+                r#"<LBRN_PROJECT_ROOT Page0Name="Lid" {current}>
+                  <Shape Type="Rect" CutIndex="0" W="10" H="10"><XForm>1 0 0 1 1 2</XForm></Shape>
+                  <Shape Type="Group" SubType="Page" Name="Base"><XForm>1 0 0 1 100 0</XForm><Children>{second}</Children></Shape>
+                  <Shape Type="Group" SubType="Page"/>
+                </LBRN_PROJECT_ROOT>"#
+            ));
+            parse_lbrn_project(xml.as_bytes()).unwrap()
+        };
+        let ellipse = r#"<Shape Type="Ellipse" CutIndex="0" Rx="5" Ry="6"><XForm>1 0 0 1 10 20</XForm></Shape>"#;
+
+        for current in [
+            "",
+            r#"CurrentPage="0""#,
+            r#"CurrentPage="2""#,
+            r#"CurrentPage="9""#,
+        ] {
+            let parsed = project(current, ellipse);
+            assert!(
+                matches!(parsed.shapes[..], [LbrnShape::Rectangle { .. }]),
+                "{current}"
+            );
+            assert_eq!(
+                parsed.warnings,
+                [
+                    "[project_pages_not_imported] This project has 3 pages. Only the page \"Lid\" was imported."
+                ]
+            );
+        }
+
+        // Nothing on the saved page can be imported.
+        let parsed = project(r#"CurrentPage="1""#, r#"<Shape Type="FutureShape"/>"#);
+        assert!(matches!(parsed.shapes[..], [LbrnShape::Rectangle { .. }]));
+        assert!(
+            parsed.warnings[0].contains("\"Lid\""),
+            "{:?}",
+            parsed.warnings
+        );
+
+        let parsed = project(r#"CurrentPage="1""#, ellipse);
+        let [LbrnShape::Ellipse { transform, .. }] = &parsed.shapes[..] else {
+            panic!("expected the second page's ellipse")
+        };
+        assert_eq!((transform.tx, transform.ty), (110.0, 20.0));
+        assert!(parsed.warnings[0].contains("\"Base\""));
+
+        // An ordinary group is not a page.
+        let xml = project_xml(
+            r#"<LBRN_PROJECT_ROOT><Shape Type="Group" Name="Base"><Children>
+              <Shape Type="Rect" W="10" H="10"/><Shape Type="Rect" W="5" H="5"/>
+            </Children></Shape></LBRN_PROJECT_ROOT>"#,
+        );
+        let parsed = parse_lbrn_project(xml.as_bytes()).unwrap();
+        assert!(matches!(parsed.shapes[..], [LbrnShape::Group { .. }]));
+        assert!(parsed.warnings.is_empty());
     }
 
     #[test]

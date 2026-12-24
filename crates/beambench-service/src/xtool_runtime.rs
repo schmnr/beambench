@@ -76,7 +76,7 @@ impl M1HttpIo for ReqwestM1HttpIo {
             .client
             .get(format!("{}{path_and_query}", self.base_url))
             .send()
-            .map_err(|error| error.to_string())?;
+            .map_err(request_error)?;
         Self::response(response)
     }
 
@@ -96,8 +96,23 @@ impl M1HttpIo for ReqwestM1HttpIo {
         } else {
             request
         };
-        let response = request.send().map_err(|error| error.to_string())?;
+        let response = request.send().map_err(request_error)?;
         Self::response(response)
+    }
+}
+
+/// The HTTP client's own message leaves out why a connection failed, such as
+/// "No route to host". Add the underlying cause.
+fn request_error(error: reqwest::Error) -> String {
+    let mut cause: &dyn std::error::Error = &error;
+    while let Some(source) = cause.source() {
+        cause = source;
+    }
+    let (message, cause) = (error.to_string(), cause.to_string());
+    if message.contains(&cause) {
+        message
+    } else {
+        format!("{message}: {cause}")
     }
 }
 
@@ -111,7 +126,7 @@ pub fn send_independent_stop(host: &str, port: u16) -> Result<(), String> {
         .client
         .get(format!("{}/cnc/data?action=stop", io.base_url))
         .send()
-        .map_err(|error| error.to_string())?;
+        .map_err(request_error)?;
     if response.status().is_success() {
         Ok(())
     } else {
@@ -433,6 +448,15 @@ impl XToolM1RuntimeJob {
 mod independent_stop_tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
+
+    #[test]
+    fn a_failed_request_keeps_the_reason_the_system_gave() {
+        let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = closed.local_addr().unwrap().port();
+        drop(closed);
+        let error = super::send_independent_stop("127.0.0.1", port).unwrap_err();
+        assert!(error.contains("os error"), "{error}");
+    }
 
     #[test]
     fn independent_stop_sends_the_stop_action_without_a_session() {
