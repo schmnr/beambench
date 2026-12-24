@@ -872,9 +872,9 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
           && !activeProfile.galvo.other_bsl_machine && activeProfile.galvo.g3_lift_half_mm_pulses != null
           && activeProfile.galvo.sources.some(source => source.kind === 'fiber')
           && !activeProfile.rotary_enabled && activeProfile.galvo.g3_z_axis_index === 1
-          && <BslHeightWizard key={activeProfile.id} profileId={activeProfile.id}
+          && <BslHeightWizard key={`height:${activeProfile.id}`} profileId={activeProfile.id}
             ready={!loading && sessionState === 'ready'} />}
-        {activeProfile.galvo?.g3_import && <BslParameters key={activeProfile.id} galvo={activeProfile.galvo} profileId={activeProfile.id} />}
+        {activeProfile.galvo?.g3_import && <BslParameters key={`parameters:${activeProfile.id}`} galvo={activeProfile.galvo} profileId={activeProfile.id} />}
         {activeProfile.galvo?.g3_import && <BslImportedValues record={activeProfile.galvo.g3_import} />}
         {isConnected ? (
           <div className="flex flex-wrap items-center justify-between gap-2">

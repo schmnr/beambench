@@ -311,6 +311,34 @@ describe('Devices dialog parity: Connection tab', () => {
     expect(button('Disconnect')).toBeEnabled();
     expect(screen.getByText('Ready')).toBeInTheDocument();
   });
+
+  it('keeps one height button when the laser connects and disconnects with the dialog open', async () => {
+    const platform = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      setStore(makeProfile({
+        id: 'bsl-1', name: 'Galvo laser', firmware_type: 'bsl',
+        galvo: {
+          field_width_mm: 110, field_height_mm: 110, sources: [{ id: 'fiber', kind: 'fiber', name: 'Fiber' }],
+          g3_lift_half_mm_pulses: 400, g3_z_axis_index: 1,
+          g3_import: { schema_version: 1, imported_at: '', provenance: [], unresolved: [] },
+        } as never,
+      }));
+      await renderDialog();
+      const heights = () => screen.queryAllByRole('button', { name: 'Calibrate height' });
+      expect(heights()).toHaveLength(0);
+      for (let connection = 0; connection < 2; connection += 1) {
+        await act(async () => { useMachineStore.setState({ sessionState: 'ready' }); });
+        expect(heights()).toHaveLength(1);
+        await act(async () => { useMachineStore.setState({ sessionState: 'disconnected' }); });
+        expect(heights()).toHaveLength(0);
+      }
+      expect(errors.mock.calls.filter(([message]) => String(message).includes('same key'))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+      platform.mockRestore();
+    }
+  });
 });
 
 describe('Devices dialog: review fixes', () => {

@@ -575,12 +575,34 @@ pub fn step_generic_z(
     }
 }
 
+const WORK_LIGHT_WAIT: Duration = Duration::from_secs(2);
+
 /// Switch the laser's camera work light on the desktop's connection, which must
-/// be idle.
+/// be idle. Waits out a brief exchange, such as the settings question a laser
+/// that is still starting up gets every few seconds.
 pub fn set_work_light(ctx: &ServiceContext, level: BslWorkLight) -> ServiceResult<()> {
-    let mut handle = ctx.session.try_lock().map_err(|_| {
-        ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
-    })?;
+    let deadline = Instant::now() + WORK_LIGHT_WAIT;
+    let stops = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let epoch = ctx.session_epoch.load(Ordering::Acquire);
+    let mut handle = loop {
+        match ctx.session.try_lock() {
+            Ok(handle)
+                if ctx.emergency_stop_generation.load(Ordering::Acquire) == stops
+                    && ctx.session_epoch.load(Ordering::Acquire) == epoch =>
+            {
+                break handle;
+            }
+            Err(std::sync::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            // Still busy, or stopped or reconnected while waiting.
+            _ => {
+                return Err(ServiceError::busy(
+                    "The laser is busy. Wait for the current operation to finish.",
+                ));
+            }
+        }
+    };
     let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
         return Err(ServiceError::invalid_state(
             "Connect to the laser to switch its work light.",
@@ -1111,6 +1133,38 @@ mod tests {
             panic!("the connection is still open");
         };
         assert!(session.other_machine);
+    }
+
+    #[test]
+    fn the_work_light_waits_for_a_brief_exchange_to_finish() {
+        let ctx = crate::ServiceContext::new();
+        let while_held = |held_for: Duration, stop: bool| {
+            let (held, holding) = std::sync::mpsc::channel();
+            std::thread::scope(|scope| {
+                let ctx = &ctx;
+                scope.spawn(move || {
+                    let session = ctx.session.lock().unwrap();
+                    held.send(()).unwrap();
+                    std::thread::sleep(held_for);
+                    if stop {
+                        ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
+                    }
+                    drop(session);
+                });
+                holding.recv().unwrap();
+                set_work_light(ctx, BslWorkLight::On).unwrap_err().message
+            })
+        };
+        let brief = Duration::from_millis(200);
+        let busy = "The laser is busy. Wait for the current operation to finish.";
+        // Past the lock, so the answer describes the session and not a collision.
+        assert_eq!(
+            while_held(brief, false),
+            "Connect to the laser to switch its work light."
+        );
+        // A long operation still answers busy, and Emergency Stop cancels it.
+        assert_eq!(while_held(WORK_LIGHT_WAIT * 3 / 2, false), busy);
+        assert_eq!(while_held(brief, true), busy);
     }
 
     #[test]
