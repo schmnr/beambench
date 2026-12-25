@@ -302,6 +302,31 @@ describe('cameraStore overlay display state', () => {
     expect(await capture()).toBeUndefined();
   });
 
+  it('asks for the whole picture only while nothing is saved for the camera', async () => {
+    useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'profile-1', firmware_type: 'grbl' })] });
+    const device = {
+      camera_id: 'cam-1', display_name: 'Falcon Camera', backend_kind: 'native' as const,
+      available: true, width_px: 0, height_px: 0, status_text: 'Ready',
+    };
+    const wholePicture = async (overlay: Parameters<typeof agentState>[0]) => {
+      vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState(overlay));
+      await captureProfileCameraFrame(device, [device]);
+      return vi.mocked(captureBrowserCameraFrame).mock.lastCall?.[2]?.wholePicture;
+    };
+    expect(await wholePicture({})).toBe(true);
+    // An alignment from before picture sizes were kept was made in widescreen.
+    expect(await wholePicture({ alignment: solvedAlignment })).toBe(false);
+    expect(await wholePicture({ calibration: savedCalibration })).toBe(false);
+    // What is saved belongs to another camera.
+    expect(await wholePicture({ selected_camera_id: 'cam-2', alignment: solvedAlignment })).toBe(true);
+
+    const factoryCamera = { ...device, display_name: 'LP-OCM-G160U2C-J' };
+    useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'profile-1', firmware_type: 'bsl' })] });
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState());
+    await captureProfileCameraFrame(factoryCamera, [factoryCamera]);
+    expect(vi.mocked(captureBrowserCameraFrame).mock.lastCall?.[2]?.wholePicture).toBe(false);
+  });
+
   it('requests saved alignment or calibration dimensions for non-BSL cameras and legacy camera IDs', async () => {
     const grblProfile = makeMachineProfile({ id: 'profile-1', firmware_type: 'grbl' });
     useMachineStore.setState({ profiles: [grblProfile] });

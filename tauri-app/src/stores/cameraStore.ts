@@ -67,7 +67,9 @@ export async function captureProfileCameraFrame(
     // Preserve a user's existing alignment, including older un-sized overlays.
     size = BSL_FACTORY_CAMERA_SIZE;
   }
-  return captureBrowserCameraFrame(device, devices, { size, onStage });
+  // Without a size, an older alignment was made in the default widescreen picture.
+  const wholePicture = !size && !savedAlignment && !savedCalibration;
+  return captureBrowserCameraFrame(device, devices, { size, wholePicture, onStage });
 }
 
 /**

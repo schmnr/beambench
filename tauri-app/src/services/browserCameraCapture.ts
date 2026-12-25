@@ -37,6 +37,8 @@ export interface CameraCaptureSize {
 
 interface BrowserCameraCaptureOptions {
   size?: CameraCaptureSize;
+  /** Without a size: show all a 4:3 camera sees, not the widescreen part of it. */
+  wholePicture?: boolean;
   /** New frames to let pass before the capture, so it shows the scene as it is now. */
   settleFrames?: number;
   /** The focus operation owns this stream until it ends, including during lift travel. */
@@ -47,6 +49,7 @@ interface BrowserCameraCaptureOptions {
 interface BrowserCameraSession {
   deviceId: string;
   size?: CameraCaptureSize;
+  wholePicture: boolean;
   stream: MediaStream;
   video: HTMLVideoElement;
   focusRun?: AbortSignal;
@@ -321,9 +324,42 @@ const requestCameraStream = async (
   }
 };
 
+/**
+ * A camera taller than widescreen usually loses the top and bottom of its
+ * picture in the default size, and with them the front or back of the bed.
+ * Switch it to its largest size. A camera that refuses keeps the default.
+ */
+const showWholePicture = async (stream: MediaStream) => {
+  const track = stream.getVideoTracks()[0];
+  const { width, height } = track?.getCapabilities?.() ?? {};
+  if (!track || !width?.max || !height?.max || width.max / height.max > 1.7) return;
+  const change = track.applyConstraints({
+    width: { exact: width.max },
+    height: { exact: height.max },
+    resizeMode: { exact: 'none' },
+  } as MediaTrackConstraints).catch((error: unknown) => {
+    console.warn('The camera kept its default picture size', error);
+  });
+  let timeout: number | undefined;
+  try {
+    await Promise.race([
+      change,
+      new Promise<never>((_, reject) => {
+        timeout = window.setTimeout(() => {
+          stopStream(stream);
+          reject(new Error(CAMERA_STREAM_TIMEOUT_MESSAGE));
+        }, VIDEO_READY_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timeout);
+  }
+};
+
 const createBrowserCameraSession = async (
   deviceId: string,
   size?: CameraCaptureSize,
+  wholePicture = false,
   onStage?: (stage: BrowserCameraCaptureStage) => void,
   focusRun?: AbortSignal,
 ): Promise<BrowserCameraSession> => {
@@ -338,6 +374,7 @@ const createBrowserCameraSession = async (
     }
     stream = await requestCameraStream(deviceId);
   }
+  if (wholePicture && !size) await showWholePicture(stream);
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -364,16 +401,18 @@ const createBrowserCameraSession = async (
     focusRun?.removeEventListener('abort', stopOpening);
   }
 
-  return { deviceId, size, stream, video, idleTimer: null, focusRun };
+  return { deviceId, size, wholePicture, stream, video, idleTimer: null, focusRun };
 };
 
 const acquireBrowserCameraSession = async (
   deviceId: string,
   size?: CameraCaptureSize,
+  wholePicture = false,
   onStage?: (stage: BrowserCameraCaptureStage) => void,
   focusRun?: AbortSignal,
 ): Promise<BrowserCameraSession> => {
   if (activeSession?.deviceId === deviceId && activeSession.focusRun === focusRun
+    && activeSession.wholePicture === wholePicture
     && activeSession.size?.width === size?.width
     && activeSession.size?.height === size?.height
     && activeSession.size?.native === size?.native
@@ -386,7 +425,7 @@ const acquireBrowserCameraSession = async (
   }
 
   disposeBrowserCameraSession();
-  const session = await createBrowserCameraSession(deviceId, size, onStage, focusRun);
+  const session = await createBrowserCameraSession(deviceId, size, wholePicture, onStage, focusRun);
   // Stop may have released the run while getUserMedia or video startup was pending.
   if (focusRun?.aborted || activeSession) {
     stopStream(session.stream);
@@ -506,9 +545,13 @@ export const captureBrowserCameraFrame = async (
       disposeBrowserCameraSession();
     }
 
+    // A larger picture that would not start is not asked for twice.
+    const wholePicture = Boolean(options.wholePicture) && attempt === 0;
     let session: BrowserCameraSession | null = null;
     try {
-      session = await acquireBrowserCameraSession(browserDevice.deviceId, options.size, options.onStage, focusRun);
+      session = await acquireBrowserCameraSession(
+        browserDevice.deviceId, options.size, wholePicture, options.onStage, focusRun,
+      );
       focusRun?.throwIfAborted();
       const video = session.video;
       const widthPx = video.videoWidth;
@@ -553,7 +596,7 @@ export const captureBrowserCameraFrame = async (
       if (session && activeSession === session) {
         disposeBrowserCameraSession();
       }
-      if (attempt > 0 || !isRecoverableCaptureError(error)) {
+      if (attempt > 0 || !(wholePicture || isRecoverableCaptureError(error))) {
         throw error;
       }
     }

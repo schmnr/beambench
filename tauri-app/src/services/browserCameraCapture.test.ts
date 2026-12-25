@@ -296,6 +296,74 @@ describe('browserCameraCapture', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
+  describe('whole picture', () => {
+    const camera = cameraDevice('Falcon Camera');
+
+    const openCamera = (width: number, height: number, applyConstraints = vi.fn().mockResolvedValue(undefined)) => {
+      const track = {
+        stop: vi.fn(),
+        readyState: 'live',
+        applyConstraints,
+        getCapabilities: () => ({ width: { min: 1, max: width }, height: { min: 1, max: height } }),
+      } as unknown as MediaStreamTrack;
+      vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('Falcon Camera', 'falcon')]);
+      vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue({
+        getTracks: () => [track],
+        getVideoTracks: () => [track],
+      } as unknown as MediaStream);
+      return applyConstraints;
+    };
+
+    it('switches a 4:3 camera from the widescreen picture to all it sees', async () => {
+      const apply = openCamera(2592, 1944);
+      await captureBrowserCameraFrame(camera, [camera], { wholePicture: true });
+      expect(apply).toHaveBeenCalledExactlyOnceWith({
+        width: { exact: 2592 }, height: { exact: 1944 }, resizeMode: { exact: 'none' },
+      });
+      expect(apply.mock.invocationCallOrder[0])
+        .toBeLessThan(vi.mocked(HTMLMediaElement.prototype.play).mock.invocationCallOrder[0]!);
+    });
+
+    it.each([[1920, 1080], [3840, 2160], [1280, 720]])('leaves a widescreen %i x %i camera alone', async (width, height) => {
+      const apply = openCamera(width, height);
+      await captureBrowserCameraFrame(camera, [camera], { wholePicture: true });
+      expect(apply).not.toHaveBeenCalled();
+    });
+
+    it('leaves the size alone when the whole picture is not asked for', async () => {
+      const apply = openCamera(2592, 1944);
+      await captureBrowserCameraFrame(camera, [camera]);
+      expect(apply).not.toHaveBeenCalled();
+    });
+
+    it('keeps the widescreen picture when the camera refuses the larger one', async () => {
+      const apply = openCamera(1920, 1200, vi.fn().mockRejectedValue(new DOMException('no', 'OverconstrainedError')));
+      await expect(captureBrowserCameraFrame(camera, [camera], { wholePicture: true })).resolves
+        .toMatchObject({ widthPx: 1280, heightPx: 720 });
+      expect(apply).toHaveBeenCalledOnce();
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce();
+    });
+
+    it('stops waiting for a camera that never answers and goes back to the widescreen picture', async () => {
+      vi.useFakeTimers();
+      openCamera(2592, 1944, vi.fn().mockReturnValue(new Promise(() => {})));
+      const stream = await navigator.mediaDevices.getUserMedia();
+      const capture = captureBrowserCameraFrame(camera, [camera], { wholePicture: true });
+      await vi.advanceTimersByTimeAsync(8000);
+      await expect(capture).resolves.toMatchObject({ widthPx: 1280, heightPx: 720 });
+      expect(stream.getTracks()[0]!.stop).toHaveBeenCalledOnce();
+    });
+
+    it('goes back to the widescreen picture when the larger one does not start', async () => {
+      const apply = openCamera(2592, 1944);
+      vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new Error('stalled'));
+      await expect(captureBrowserCameraFrame(camera, [camera], { wholePicture: true })).resolves
+        .toMatchObject({ widthPx: 1280, heightPx: 720 });
+      expect(apply).toHaveBeenCalledOnce();
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('keeps one focus stream through long lift moves, then releases it without changing snapshot expiry', async () => {
     vi.useFakeTimers();
     const device = cameraDevice('LP-OCM-G160U2C-J');
