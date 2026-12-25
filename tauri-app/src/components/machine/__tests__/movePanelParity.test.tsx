@@ -16,7 +16,9 @@ import { useAppStore } from '../../../stores/appStore';
 import { machineService } from '../../../services/machineService';
 import type { SavedPosition } from '../../../types/commands';
 import type { DeviceCapabilities } from '../../../types/machine';
+import type { ProjectOptimization } from '../../../types/project';
 import {
+  makeAppSettings,
   makeJobProgress,
   makeMachineProfile,
   makeMachineStatus,
@@ -39,6 +41,7 @@ vi.mock('../../../services/machineService', () => ({
     returnToHomedXY: vi.fn().mockResolvedValue(undefined),
     jog: vi.fn().mockResolvedValue(undefined),
     jogCancel: vi.fn().mockResolvedValue(undefined),
+    resetWorkOrigin: vi.fn().mockResolvedValue(undefined),
     laserFireStart: vi.fn(),
     laserFireKeepalive: vi.fn().mockResolvedValue(undefined),
     laserFireStop: vi.fn().mockResolvedValue(undefined),
@@ -364,10 +367,40 @@ describe('Move panel parity: connected and idle', () => {
     }
   });
 
+  it('2.7 shows where the origin is, and offers Clear and Go only when there is one', async () => {
+    await renderMove(connectedIdle);
+    const origin = within(screen.getByRole('group', { name: 'Origin' }));
+    expect(origin.getByText('10, 20')).toBeInTheDocument();
+    act(() => button('Clear Origin').focus());
+    fireEvent.click(button('Clear Origin'));
+    await waitFor(() => expect(origin.getByText('Not set')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Clear Origin' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Go Origin' })).toBeNull();
+    // The button that had the focus is gone, so the focus stays in the row.
+    await waitFor(() => expect(button('Set Origin')).toHaveFocus());
+  });
+
+  it('2.7 says where the laser will finish', async () => {
+    await renderMove(connectedIdle);
+    const finish = within(screen.getByRole('group', { name: 'Finish' }));
+    const set = (optimization: Partial<ProjectOptimization>) => act(() => {
+      const project = useProjectStore.getState().project!;
+      useProjectStore.setState({ project: { ...project, optimization: { ...project.optimization, ...optimization } } });
+    });
+    set({ finish_position: 'origin' });
+    expect(finish.getByText('Return to origin')).toBeInTheDocument();
+    set({ finish_position: 'dont_move' });
+    expect(finish.getByText("Don't move")).toBeInTheDocument();
+    set({ finish_position: 'custom_xy', finish_x: 12.5, finish_y: 254 });
+    expect(finish.getByText('12.5, 254')).toBeInTheDocument();
+    act(() => useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches' }) }));
+    expect(finish.getByText('0.4921, 10')).toBeInTheDocument();
+  });
+
   it('2.8 laser to selection', async () => {
     await renderMove(connectedIdle);
     expect(button('Laser to Selection').disabled).toBe(false);
-    expect(button('Laser to Selection').closest('[data-bottom-section="selection"]')).not.toBeNull();
+    expect(button('Laser to Selection').closest('[data-bottom-section="goto"]')).not.toBeNull();
     expect(screen.queryByText('Open a project to use selection, origin, and finish controls.')).toBeNull();
   });
 

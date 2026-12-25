@@ -433,7 +433,7 @@ describe('LaserPanel', () => {
     expect(screen.getByTestId('start-button')).toBeTruthy();
     expect(screen.queryByTestId('frame-button')).toBeNull();
     expect(screen.queryByTestId('laser-frame-toggle')).toBeNull();
-    expect(screen.queryByRole('spinbutton', { name: /Frame speed/ })).toBeNull();
+    expect(screen.queryByRole('spinbutton', { name: /^Speed/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Simulate project frame' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Stage frame' })).toBeNull();
     // A connection that cannot run jobs offers status and Stop only.
@@ -621,7 +621,7 @@ describe('LaserPanel', () => {
     setConnectedWithProject();
     vi.mocked(machineService.frameJob).mockResolvedValueOnce(makeJobProgress({ state: 'running' }));
     render(<LaserPanel />);
-    const input = screen.getByRole('spinbutton', { name: /Frame speed/ });
+    const input = screen.getByRole('spinbutton', { name: /^Speed/ });
     fireEvent.change(input, { target: { value: '2400' } });
     fireEvent.blur(input);
     expect(useUiStore.getState().moveWindowJogFeedRateMmMin).toBe(2400);
@@ -637,7 +637,7 @@ describe('LaserPanel', () => {
     setConnectedWithProject();
     useAppStore.setState({ settings: makeAppSettings({ display_unit: unit, speed_time_unit: time }) });
     render(<LaserPanel />);
-    const input = screen.getByRole('spinbutton', { name: /Frame speed/ });
+    const input = screen.getByRole('spinbutton', { name: /^Speed/ });
     fireEvent.change(input, { target: { value } });
     fireEvent.blur(input);
     expect(useUiStore.getState().moveWindowJogFeedRateMmMin).toBeCloseTo(mmMin);
@@ -647,7 +647,7 @@ describe('LaserPanel', () => {
     setConnectedWithProject();
     useMachineStore.setState({ sessionState: 'running', jobProgress: makeJobProgress({ state: 'running' }) });
     render(<LaserPanel />);
-    const input = screen.queryByRole('spinbutton', { name: /Frame speed/ });
+    const input = screen.queryByRole('spinbutton', { name: /^Speed/ });
     // Some panel layouts hide framing options entirely while running.
     if (input) expect((input as HTMLInputElement).disabled).toBe(true);
   });

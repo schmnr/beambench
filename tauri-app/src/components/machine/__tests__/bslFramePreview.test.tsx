@@ -91,7 +91,7 @@ it('frames only the selection when Selection only is on', async () => {
   vi.mocked(machineService.previewBslFrame).mockResolvedValue();
   useProjectStore.setState({ selectedObjectIds: ['star'] });
   render(<BslFramePreview ready projectId="paper" stop={vi.fn()} />);
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Selection only' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Selection only' }));
   fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
   expect(machineService.previewBslFrame)
     .toHaveBeenCalledExactlyOnceWith('paper', 'rectangular', expect.any(String), ['star']);

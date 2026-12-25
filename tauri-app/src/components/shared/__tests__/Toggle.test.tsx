@@ -36,6 +36,14 @@ describe('Toggle', () => {
     expect((input as HTMLInputElement).checked).toBe(true);
   });
 
+  it('can be drawn as a switch, still toggled from its label', () => {
+    const onChange = vi.fn();
+    render(<Toggle asSwitch label="Laser on" checked={false} onChange={onChange} />);
+    const input = screen.getByRole('switch', { name: 'Laser on' });
+    fireEvent.click(input.closest('label')!);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it('uses the label type size and passes a description to the checkbox', () => {
     render(
       <>

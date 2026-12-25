@@ -106,8 +106,6 @@ const FILES: Record<string, string> = {
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
 const ALLOWED: Record<string, string[]> = {
-  // A disabled button gets no hover or focus, so its help falls back to the native title.
-  'MovePanel.tsx': ["title={machineZeroReady ? undefined : t('panels.move.return_homed_xy_help')}"],
   // Frame is disabled until User Origin is set; the disabled control keeps its native title.
   'LaserPanel.tsx': ["title={ positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title') }"],
 };

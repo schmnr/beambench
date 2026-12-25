@@ -47,6 +47,7 @@ const UNIT_FREE_KEYS = [
   'panels.move.step_mm', 'panels.move.feed_mm_min',
   'panels.machine.jog.step_size_mm', 'panels.machine.jog.feed_mm_min',
   'panels.machine.laser.tolerance_mm',
+  'panels.machine.laser.frame_speed', 'panels.machine.laser.frame_speed_label',
   'panels.machine.material_library.thickness_mm',
 ];
 

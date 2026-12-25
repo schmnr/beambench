@@ -295,8 +295,8 @@ describe('Laser panel parity: connected and idle', () => {
     expect(screen.getByTestId('frame-button')).toHaveTextContent('Frame');
     expect(within(screen.getByTestId('frame-mode-toggle')).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('laser-frame-toggle')).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Frame: Laser On' })).toBe(screen.getByTestId('laser-frame-toggle'));
-    expect(screen.getByRole('spinbutton', { name: /Frame speed/ })).toBeEnabled();
+    expect(screen.getByRole('switch', { name: 'Laser on' })).toBe(screen.getByTestId('laser-frame-toggle'));
+    expect(screen.getByRole('spinbutton', { name: 'Speed (mm/min)' })).toBeEnabled();
   });
 
   it('3.7 the two-click frame confirm shows its warning', async () => {
@@ -405,6 +405,9 @@ describe('Laser panel parity: connected and idle', () => {
     fireEvent.click(outline);
     expect(outline).toHaveAttribute('aria-checked', 'true');
     expect(box).toHaveAttribute('aria-checked', 'false');
+    // Frame is the section's one action, so it takes the full row, and the shape has a row of its own.
+    expect(screen.getByTestId('frame-button').className).toContain('flex-auto');
+    expect(screen.getByText('Shape')).toBeInTheDocument();
     // Trace is for a galvo's positioning light: a moving head is not offered it.
     expect(within(mode).queryByRole('radio', { name: 'Trace' })).toBeNull();
   });
@@ -700,7 +703,7 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     act(() => toggle.focus());
     expect(screen.getByRole('tooltip')).toHaveTextContent(/Laser-on frame will fire at low power/);
     expect(toggle).toHaveAccessibleDescription(/Laser-on frame will fire at low power/);
-    const label = screen.getByText('Frame: Laser On', { selector: 'span' });
+    const label = screen.getByText('Laser on', { selector: 'span' });
     expect(label.closest('label')!.className).not.toContain('text-bb-error-fg');
     fireEvent.click(toggle);
     expect(toggle.checked).toBe(true);
@@ -887,6 +890,8 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
       });
     };
     await renderLaser(galvoJcz);
+    // A titled card like its neighbours, so "Speed" and "Shape" say whose they are.
+    expect(within(screen.getByRole('region', { name: 'Frame' })).getByRole('spinbutton', { name: 'Speed (mm/min)' })).toBeEnabled();
     const mode = () => within(screen.getByTestId('frame-mode-toggle')).getByRole('radiogroup', { name: 'Frame shape' });
     expect(within(mode()).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
     fireEvent.click(within(mode()).getByRole('radio', { name: 'Trace' }));

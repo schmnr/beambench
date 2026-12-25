@@ -433,7 +433,6 @@ input[type='number'] {
 .bb-bottom-move > [data-bottom-section='jog'] { width: 27rem; }
 .bb-bottom-move > [data-bottom-section='saved'] { width: 24rem; }
 .bb-bottom-move > [data-bottom-section='origin'] { width: 22rem; }
-.bb-bottom-move > [data-bottom-section='selection'] { width: 15rem; }
 .bb-bottom-move > [data-bottom-section='safety'] { width: 16rem; }
 
 .bb-bottom-laser {

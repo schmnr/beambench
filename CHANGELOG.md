@@ -6,6 +6,15 @@
   use minus and plus for 1% steps, and hold them to go further. An arrow puts a
   changed value back to 100%. The slider then checks the value the laser
   reports and corrects a missed step.
+- The lower half of the Move panel is now a short list. Each row shows a place,
+  such as Homed XY, your selection or a saved position, with an arrow to go
+  there. Origin and Finish show where they are set, and Clear and Go Origin
+  appear only when there is an origin.
+- The Frame section has one wide Frame button with its settings in rows below:
+  shape, speed, selection only and laser on. The Gweike G3 and other galvo
+  lasers get the same layout.
+- The zoom buttons in the status bar are drawn icons, and the zoom level is
+  shown as a whole percent.
 
 ## 0.2.64
 

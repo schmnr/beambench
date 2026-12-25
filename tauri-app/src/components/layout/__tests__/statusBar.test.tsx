@@ -146,15 +146,23 @@ describe('StatusBar', () => {
     const zoomOut = screen.getByRole('button', { name: i18n.t('status.zoom_out') });
     const zoomFit = screen.getByRole('button', { name: /%$/ });
     const zoomIn = screen.getByRole('button', { name: i18n.t('status.zoom_in') });
-    // Only the accessible name changed: the buttons still show - and +.
-    expect(zoomOut.textContent).toBe('-');
-    expect(zoomIn.textContent).toBe('+');
+    // Drawn icons, not typed characters.
+    for (const button of [zoomOut, zoomIn]) {
+      expect(button.textContent).toBe('');
+      expect(button.querySelector('svg')).not.toBeNull();
+    }
     for (const [button, key] of [[zoomOut, 'status.zoom_out'], [zoomFit, 'status.zoom_to_fit'], [zoomIn, 'status.zoom_in']] as const) {
       expect(button.hasAttribute('title')).toBe(false);
       fireEvent.focus(button);
       expect(screen.getByRole('tooltip').textContent).toBe(i18n.t(key));
       fireEvent.blur(button);
     }
+  });
+
+  it('shows a fitted zoom as a whole percent', () => {
+    useUiStore.setState({ zoom: 61.75000000000001 });
+    render(<StatusBar />);
+    expect(screen.getByRole('button', { name: /%$/ }).textContent).toBe('62%');
   });
 
   it('shows the tool hint upright, not in italics', () => {

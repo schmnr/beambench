@@ -14,7 +14,14 @@ interface ToggleProps {
   describedBy?: string;
   /** Mixed state (some of a selection on, some off): drawn as a dash and exposed as mixed. */
   indeterminate?: boolean;
+  /** Draws the pill of ToggleSwitch and says switch to screen readers. */
+  asSwitch?: boolean;
 }
+
+const CHECKBOX_LOOK =
+  'h-[15px] w-[15px] rounded-[4px] bg-bb-input shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] indeterminate:bg-bb-accent indeterminate:shadow-none';
+const SWITCH_LOOK =
+  'h-4 w-7 rounded-full bg-bb-track shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] checked:hover:bg-bb-accent-hover';
 
 /**
  * Checkbox row: label on the left, control on the right — the panel-row
@@ -30,6 +37,7 @@ export function Toggle({
   testId,
   describedBy,
   indeterminate = false,
+  asSwitch = false,
 }: ToggleProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   // `indeterminate` is a DOM property only. A click clears it natively, so it is set
@@ -49,21 +57,33 @@ export function Toggle({
         <input
           ref={inputRef}
           type="checkbox"
+          role={asSwitch ? 'switch' : undefined}
           data-testid={testId}
           aria-describedby={describedBy}
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           disabled={disabled}
-          className="peer m-0 h-[15px] w-[15px] cursor-[inherit] appearance-none rounded-[4px] bg-bb-input shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors checked:bg-bb-accent checked:shadow-none indeterminate:bg-bb-accent indeterminate:shadow-none disabled:opacity-50"
+          className={`peer m-0 cursor-[inherit] appearance-none transition-colors checked:bg-bb-accent checked:shadow-none disabled:opacity-50 ${
+            asSwitch ? SWITCH_LOOK : CHECKBOX_LOOK
+          }`}
         />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute left-[3.5px] top-[4px] hidden h-[4px] w-[8px] -rotate-45 border-b-2 border-l-2 border-bb-on-accent peer-checked:block peer-indeterminate:hidden peer-disabled:opacity-50"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute left-[3.5px] top-[6.5px] hidden h-[2px] w-[8px] rounded-full bg-bb-on-accent peer-indeterminate:block peer-disabled:opacity-50"
-        />
+        {asSwitch ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-[3px] top-[3px] h-2.5 w-2.5 rounded-full bg-bb-text-muted transition-transform peer-checked:translate-x-3 peer-checked:bg-bb-on-accent peer-disabled:opacity-50"
+          />
+        ) : (
+          <>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-[3.5px] top-[4px] hidden h-[4px] w-[8px] -rotate-45 border-b-2 border-l-2 border-bb-on-accent peer-checked:block peer-indeterminate:hidden peer-disabled:opacity-50"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-[3.5px] top-[6.5px] hidden h-[2px] w-[8px] rounded-full bg-bb-on-accent peer-indeterminate:block peer-disabled:opacity-50"
+            />
+          </>
+        )}
       </span>
     </label>
   );

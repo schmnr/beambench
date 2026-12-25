@@ -84,6 +84,7 @@ import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel 
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DialogButton, DialogFooter, dialogControlClassName } from '../shared/DialogPrimitives';
 import { FirstUsePanel } from './FirstUsePanel';
+import { FrameShapeRow } from './FrameShapeRow';
 import { JobProgressBar } from './JobProgressBar';
 import { OverrideControls } from './OverrideControls';
 import { PreflightDialog } from './PreflightDialog';
@@ -217,12 +218,12 @@ function SectionCard({ galvo, title, children }: { galvo: boolean; title: string
 }
 
 /**
- * A section of the panel without a card: a plain section with optional heading
- * on gantry machines; on a galvo the children sit in the panel's padded column.
+ * A section of the panel without a card or heading: on a galvo the children
+ * sit in the panel's padded column.
  */
-function PlainSection({ galvo, title, children }: { galvo: boolean; title?: string; children: ReactNode }) {
+function PlainSection({ galvo, children }: { galvo: boolean; children: ReactNode }) {
   if (galvo) return <>{children}</>;
-  return <Section title={title}>{children}</Section>;
+  return <Section>{children}</Section>;
 }
 
 function LocalLaserPanel() {
@@ -797,7 +798,7 @@ function LocalLaserPanel() {
       ? 'flex flex-col'
       : 'flex flex-col [&+&]:shadow-[inset_0_1px_0_rgb(var(--bb-border))]';
   const frameModeControl = (disabled: boolean) => (
-    <div data-testid="frame-mode-toggle" className="min-w-[124px] shrink-0">
+    <FrameShapeRow testId="frame-mode-toggle">
       <SegmentedControl
         label={t('panels.machine.laser.frame_mode')}
         value={frameMode}
@@ -834,12 +835,13 @@ function LocalLaserPanel() {
             : []),
         ]}
       />
-    </div>
+    </FrameShapeRow>
   );
   const frameSelectionToggle = (disabled: boolean) => (
     <Tooltip label={t('panels.machine.laser.frame_selection_only_hint')}>
       <div>
         <Toggle
+          asSwitch
           label={t('panels.machine.laser.frame_selection_only')}
           testId="frame-selection-toggle"
           checked={frameSelectedOnly}
@@ -1245,55 +1247,58 @@ function LocalLaserPanel() {
 
         {/* 4. Frame: Finish Framing during a continuous frame, the frame controls with no job */}
         {((isConnected && continuousFrame) || showFrameControls) && (
-          <PlainSection galvo={isGalvo} title={t('panels.machine.laser.frame')}>
+          <SectionCard galvo={isGalvo} title={t('panels.machine.laser.frame')}>
         {isConnected && continuousFrame && (
-          <div className="flex flex-wrap justify-center gap-1.5">
-            <Button
-              data-testid="frame-button"
-              fill={liveFrame}
-              disabled={continuousFrame.finishing || jobProgress?.state === 'paused'}
-              onClick={() => void finishFraming(continuousFrame.id)}
-            >
-              {continuousFrame.finishing
-                ? t('panels.machine.laser.finishing_frame')
-                : t('panels.machine.laser.finish_framing')}
-            </Button>
-            {isGalvo && !bslSession && crosshairFraming && (
+          <>
+            <div className="flex flex-wrap gap-1.5">
               <Button
-                size="compact"
-                tone="tint"
-                data-testid="galvo-crosshair-frame-button"
-                icon={<Square size={14} aria-hidden />}
-                disabled={crosshairBusy || continuousFrame.finishing || jobProgress?.state === 'paused'}
-                onClick={() => void handleToggleCrosshairFrame()}
+                data-testid="frame-button"
+                fill
+                disabled={continuousFrame.finishing || jobProgress?.state === 'paused'}
+                onClick={() => void finishFraming(continuousFrame.id)}
               >
-                {t('panels.machine.laser.stop_crosshair')}
+                {continuousFrame.finishing
+                  ? t('panels.machine.laser.finishing_frame')
+                  : t('panels.machine.laser.finish_framing')}
               </Button>
-            )}
+              {isGalvo && !bslSession && crosshairFraming && (
+                <Button
+                  size="compact"
+                  tone="tint"
+                  data-testid="galvo-crosshair-frame-button"
+                  icon={<Square size={14} aria-hidden />}
+                  disabled={crosshairBusy || continuousFrame.finishing || jobProgress?.state === 'paused'}
+                  onClick={() => void handleToggleCrosshairFrame()}
+                >
+                  {t('panels.machine.laser.stop_crosshair')}
+                </Button>
+              )}
+            </div>
             {/* A galvo frame follows the artwork and the shape chosen here. */}
             {liveFrame && frameModeControl(continuousFrame.finishing)}
-            {liveFrame && <div className="basis-full">{frameSelectionToggle(continuousFrame.finishing)}</div>}
+            {liveFrame && frameSelectionToggle(continuousFrame.finishing)}
             {liveFrame && !continuousFrame.finishing && (
               <p
                 role="status"
                 data-testid="galvo-live-frame-hint"
-                className="m-0 basis-full text-center text-hint text-bb-text-muted"
+                className="m-0 text-hint text-bb-text-muted"
               >
                 {t('panels.machine.laser.galvo_live_frame_hint')}
               </p>
             )}
             {liveFrame && frameNotice && (
-              <p role="alert" className="basis-full text-bb-warning-fg">{frameNotice}</p>
+              <p role="alert" className="text-bb-warning-fg">{frameNotice}</p>
             )}
-          </div>
+          </>
         )}
 
         {showFrameControls && (
           <>
-            <div className="flex flex-wrap justify-center gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <Button
                 data-testid="frame-button"
                 tone={frameButtonTone}
+                fill
                 wrap
                 icon={<FrameTrace size={16} aria-hidden />}
                 disabled={!canFrame}
@@ -1313,7 +1318,6 @@ function LocalLaserPanel() {
                     ? t('panels.machine.laser.frame_laser_on')
                     : t('panels.machine.laser.frame')}
               </Button>
-              {frameModeControl(!canFrame)}
               {isGalvo && !bslSession && !activeProfile?.rotary_enabled && (
                 <Tooltip
                   label={
@@ -1336,9 +1340,10 @@ function LocalLaserPanel() {
                 </Tooltip>
               )}
             </div>
+            {frameModeControl(!canFrame)}
             <NumberInput
               wrapLabel
-              label={labelWithUnit(t('panels.machine.laser.frame_speed'), speedUnitLabel(displayUnit, speedTimeUnit))}
+              label={labelWithUnit(t('panels.machine.laser.frame_speed_label'), speedUnitLabel(displayUnit, speedTimeUnit))}
               value={speedInputValue(frameSpeed, displayUnit, speedTimeUnit)}
               onChange={(value) => setFrameSpeed(displaySpeedToMmMin(value, displayUnit, speedTimeUnit))}
               min={speedInputValue(1, displayUnit, speedTimeUnit)}
@@ -1354,7 +1359,8 @@ function LocalLaserPanel() {
                   {t('panels.machine.laser.laser_on_frame_warning')}
                 </span>
                 <Toggle
-                  label={t('panels.machine.laser.frame_laser_on')}
+                  asSwitch
+                  label={t('panels.machine.laser.frame_laser_label')}
                   testId="laser-frame-toggle"
                   describedBy={laserFrameWarningId}
                   // Red label while framing will fire the laser, as the old row was.
@@ -1390,7 +1396,7 @@ function LocalLaserPanel() {
             }
           />
         )}
-          </PlainSection>
+          </SectionCard>
         )}
 
         {hasControllerStorage && (

@@ -10,6 +10,7 @@ import { canvasToDisplayPoint } from '../../utils/workspaceCoordinates';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { Tooltip } from '../shared/Tooltip';
 import { IconButton } from '../shared/IconButton';
+import { Minus, Plus } from '../../icons';
 
 const TOOL_HINT_KEYS: Record<ToolType, string> = {
   select: 'status.tool_hint.select',
@@ -214,15 +215,15 @@ export function StatusBar() {
 
       {/* Right: zoom + build identity. Grid and Snap live in the main toolbar. */}
       <span className="flex items-center gap-2">
-        <IconButton size="header" icon={<span aria-hidden="true">-</span>} label={t('status.zoom_out')} onClick={zoomOut} />
+        <IconButton size="header" icon={<Minus size={16} aria-hidden />} label={t('status.zoom_out')} onClick={zoomOut} />
         <Tooltip label={t('status.zoom_to_fit')}>
           <button onClick={handleZoomToFit}
             className="min-w-[3rem] rounded-[4px] text-center tabular-nums hover:bg-bb-hover hover:text-bb-text"
           >
-            {zoom}%
+            {Math.round(zoom)}%
           </button>
         </Tooltip>
-        <IconButton size="header" icon={<span aria-hidden="true">+</span>} label={t('status.zoom_in')} onClick={zoomIn} />
+        <IconButton size="header" icon={<Plus size={16} aria-hidden />} label={t('status.zoom_in')} onClick={zoomIn} />
         {status?.version ? (
           <>
             <span className="w-px h-3 bg-bb-border mx-1" />

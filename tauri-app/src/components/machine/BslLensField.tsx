@@ -101,6 +101,6 @@ export function BslLensField({ project, fieldWidthMm, fieldHeightMm, mirrorDista
       <dd className={`${BSL_READOUT} text-right`}>{`X ${length(outline.outline_center_mm.x)}  Y ${length(outline.outline_center_mm.y)} ${unit}`}</dd>
     </dl>}
     {message && <p role="status" className="text-bb-text-muted">{message}</p>}
-    {children && <div className="flex flex-wrap items-center justify-center gap-1.5">{children}</div>}
+    {children && <div className="flex flex-col gap-1.5">{children}</div>}
   </section>;
 }
