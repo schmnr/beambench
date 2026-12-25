@@ -4553,6 +4553,10 @@
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče zadaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."
           },
+          "usb_flatbed_rear_lid": {
+            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "Odpiranje pokrova morda ne bo ustavilo laserja. Pokrov naj ostane zaprt, vi pa ostanite pri stroju. {width} x {height} mm, izhodišče zadaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."
+          },
           "usb_flatbed_m7": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče spredaj levo, S1000, zračna podpora M7/M9. Preverite $30, $32=1, končna stikala in črpalko. Samodejno referenciranje je privzeto izklopljeno. Spremenjeni stroji zahtevajo ločeno nastavitev."

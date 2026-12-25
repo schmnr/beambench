@@ -4553,6 +4553,10 @@
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "{width} x {height} mm, origine posteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
           },
+          "usb_flatbed_rear_lid": {
+            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "advisory": "L'apertura del coperchio potrebbe non fermare il laser. Tenere chiuso il coperchio e rimanere accanto alla macchina. {width} x {height} mm, origine posteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
+          },
           "usb_flatbed_m7": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "{width} x {height} mm, origine anteriore sinistra, S1000, assistenza aria M7/M9. Verifica $30, $32=1, finecorsa e pompa. Il ritorno automatico all’origine è disattivato per impostazione predefinita. Le macchine modificate richiedono una configurazione separata."

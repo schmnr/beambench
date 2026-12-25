@@ -28,6 +28,8 @@
     and 14.
   - Hansmaker F1 Pro 20W fiber, with the 110 mm or the 175 mm lens.
   - WeCreat Lumos Flex, Lumos Fiber 50W, Vision, Vision Pro and Vista, over USB.
+    The Vision, Vision Pro and Vista warn that opening the lid may not stop the
+    laser.
 - The Longer Ray5 mini's Wi-Fi port, 8847, is filled in for you.
 
 ## 0.2.64

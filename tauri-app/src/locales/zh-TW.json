@@ -4553,6 +4553,10 @@
             "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，左後方原點，S1000。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。"
           },
+          "usb_flatbed_rear_lid": {
+            "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
+            "advisory": "開啟機蓋時雷射可能不會停止。請保持機蓋關閉，並留在機器旁。{width} x {height} mm，左後方原點，S1000。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。"
+          },
           "usb_flatbed_m7": {
             "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，前左原點，S1000，M7/M9 氣輔。請核對 $30、$32=1、限位開關和氣泵。預設關閉自動回零。改裝機器需個別設定。"

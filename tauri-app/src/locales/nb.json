@@ -4553,6 +4553,10 @@
             "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
             "advisory": "{width} x {height} mm, nullpunkt bak til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av."
           },
+          "usb_flatbed_rear_lid": {
+            "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
+            "advisory": "Laseren stopper kanskje ikke når lokket åpnes. Hold lokket lukket, og bli ved maskinen. {width} x {height} mm, nullpunkt bak til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av."
+          },
           "usb_flatbed_m7": {
             "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
             "advisory": "{width} x {height} mm, origo foran til venstre, S1000, luftassistanse M7/M9. Kontroller $30, $32=1, endebrytere og pumpe. Automatisk hjemkjøring er av som standard. Modifiserte maskiner må konfigureres separat."

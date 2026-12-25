@@ -41,7 +41,8 @@ Every job starts with `M14S1`, `M15S1` and `M16`, and ends with `M6`.
 
 - **Lid switch.** Owners of a Vista and a Vision Pro report that opening the
   lid did not stop a job sent by other software. Treat the lid as if it had no
-  switch: keep it closed, and use Stop in Beam Bench or the power switch.
+  switch: keep it closed, and use Stop in Beam Bench or the power switch. The
+  presets show this warning when you choose one.
 - **Fans.** A Vista owner reports that the exhaust and head fans stopped partway
   through a job sent by other software while the laser kept going. The cause is
   not known. Stay with the machine, and stop the job if the fans stop.

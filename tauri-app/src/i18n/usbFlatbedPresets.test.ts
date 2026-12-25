@@ -6,7 +6,7 @@ type Locale = {
 
 const locales = import.meta.glob<Locale>('../locales/*.json', { eager: true, import: 'default' });
 
-it.each(Object.entries(locales))('keeps USB workspace and pump guidance in %s', (_path, locale) => {
+it.each(Object.entries(locales))('keeps USB workspace and pump guidance in %s', (path, locale) => {
   const { usb_flatbed: basic, usb_flatbed_rear: rear, usb_flatbed_m7: pump } = locale.panels.machine.preset.catalog;
   const nano = locale.panels.machine.preset.catalog.k40_nano;
   expect(nano.description).toContain('M2/M3');
@@ -26,6 +26,14 @@ it.each(Object.entries(locales))('keeps USB workspace and pump guidance in %s', 
   const master = locale.panels.machine.preset.catalog.neje_master_2_usb;
   expect(master.advisory).toContain(basic.advisory);
   expect(master.advisory.slice(basic.advisory.length)).toContain('GRBL');
+  // The lid warning comes first, ahead of the shared rear-left text.
+  const lid = locale.panels.machine.preset.catalog.usb_flatbed_rear_lid;
+  expect(lid.description).toBe(rear.description);
+  expect(lid.advisory.endsWith(rear.advisory)).toBe(true);
+  const warning = lid.advisory.slice(0, -rear.advisory.length).trim();
+  expect(warning).not.toBe('');
+  expect(warning).not.toMatch(/[–—{}]/);
+  if (!path.endsWith('/en.json')) expect(warning).not.toContain('Opening the lid');
   for (const entry of [basic, rear, pump, master]) {
     expect(entry.description.trim()).not.toBe('');
     for (const setting of ['{width} x {height}', '$30', '$32=1']) {

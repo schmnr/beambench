@@ -4553,6 +4553,10 @@
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "{width} x {height} mm, origem traseira esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas."
           },
+          "usb_flatbed_rear_lid": {
+            "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
+            "advisory": "Abrir a tampa pode não parar o laser. Mantenha a tampa fechada e fique junto à máquina. {width} x {height} mm, origem traseira esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas."
+          },
           "usb_flatbed_m7": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "{width} x {height} mm, origem frontal esquerda, S1000, assistência de ar M7/M9. Verifique $30, $32=1, os fins de curso e a bomba. O retorno automático à origem vem desativado. Máquinas modificadas precisam de configuração separada."

@@ -153,5 +153,6 @@ export const usbFlatbedPresetCases = [
   usbEvidence: true,
   guidanceKey: ['neje_master_2', 'neje_master_2s'].includes(preset.presetId)
     ? 'neje_master_2_usb'
+    : preset.presetId.startsWith('wecreat_') ? 'usb_flatbed_rear_lid'
     : preset.airOn ? 'usb_flatbed_m7' : preset.origin === 'top_left' ? 'usb_flatbed_rear' : 'usb_flatbed',
 }));

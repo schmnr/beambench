@@ -4553,6 +4553,10 @@
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vzadu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
           },
+          "usb_flatbed_rear_lid": {
+            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "advisory": "Otevření víka nemusí laser zastavit. Nechte víko zavřené a zůstaňte u stroje. {width} x {height} mm, počátek vzadu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
+          },
           "usb_flatbed_m7": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vpředu vlevo, S1000, ofuk M7/M9. Ověřte $30, $32=1, koncové spínače a čerpadlo. Automatické najetí do výchozí polohy je ve výchozím nastavení vypnuté. Upravené stroje vyžadují samostatné nastavení."

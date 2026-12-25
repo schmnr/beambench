@@ -929,6 +929,14 @@ macro_rules! usb_flatbed {
             ..usb_flatbed!($id, $name, $x, $y, $speed)
         }
     };
+    // Owners report that opening the lid does not stop a job sent this way.
+    ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, rear_left_lid) => {
+        StaticProfilePreset {
+            guidance_key: Some("usb_flatbed_rear_lid"),
+            advisory_text: Some(concat!("Opening the lid may not stop the laser. Keep it closed and stay with the machine. ", $x, " x ", $y, " mm, rear-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off.")),
+            ..usb_flatbed!($id, $name, $x, $y, $speed, rear_left)
+        }
+    };
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, M7) => {
         StaticProfilePreset {
             air_assist_on_gcode: "M7",
@@ -3426,7 +3434,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             420,
             290,
             36000,
-            rear_left
+            rear_left_lid
         )),
         wecreat_vision_preset(usb_flatbed!(
             "wecreat_vision_pro",
@@ -3434,7 +3442,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             500,
             320,
             36000,
-            rear_left
+            rear_left_lid
         )),
         wecreat_vision_preset(usb_flatbed!(
             "wecreat_vista",
@@ -3442,7 +3450,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             415,
             295,
             36000,
-            rear_left
+            rear_left_lid
         )),
         xtool_f1_preset(
             SelectableSource {
@@ -12450,9 +12458,18 @@ mod tests {
             assert_eq!(preset.job_header_gcode, "M14S1\nM15S1\nM16", "{id}");
             assert_eq!(preset.job_footer_gcode, "M6", "{id}");
             assert_eq!(preset.transfer_mode, TransferMode::Synchronous, "{id}");
+            // Owners report that the lid does not stop a job sent this way.
             assert_eq!(
                 preset.guidance_key.as_deref(),
-                Some("usb_flatbed_rear"),
+                Some("usb_flatbed_rear_lid"),
+                "{id}"
+            );
+            assert!(
+                preset
+                    .advisory_text
+                    .as_deref()
+                    .unwrap()
+                    .starts_with("Opening the lid may not stop the laser. Keep it closed and stay with the machine. "),
                 "{id}"
             );
         }

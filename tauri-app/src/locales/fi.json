@@ -4553,6 +4553,10 @@
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, alkupiste takana vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä."
           },
+          "usb_flatbed_rear_lid": {
+            "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "Kannen avaaminen ei välttämättä pysäytä laseria. Pidä kansi suljettuna ja pysy koneen luona. {width} x {height} mm, alkupiste takana vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä."
+          },
           "usb_flatbed_m7": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, origo edessä vasemmalla, S1000, M7/M9-ilma-avustus. Tarkista $30, $32=1, rajakytkimet ja pumppu. Automaattinen kotiajo on oletuksena pois käytöstä. Muokatut koneet vaativat erilliset asetukset."

@@ -800,6 +800,11 @@ describe('MachineProfileDialog', () => {
       } else if (guidanceKey) {
         const advisory = screen.getByText(/(?:rear|front)-left origin, S[0-9]+/).textContent;
         expect(advisory).toContain(`${origin === 'top_left' ? 'rear' : 'front'}-left origin, S${scale}`);
+        if (guidanceKey === 'usb_flatbed_rear_lid') {
+          expect(advisory).toMatch(/^Opening the lid may not stop the laser\. Keep it closed and stay with the machine\. /);
+        } else {
+          expect(advisory).not.toContain('lid');
+        }
         if (guidanceKey === 'neje_master_2_usb') expect(advisory).toContain('acceleration sensor is inactive');
         if (guidanceKey === 'usb_flatbed' || guidanceKey === 'neje_master_2_usb') expect(advisory).toContain(`USB ${baud} baud`);
         expect(advisory).toContain(`${width} x ${height} mm`);

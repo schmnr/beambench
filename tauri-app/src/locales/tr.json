@@ -4553,6 +4553,10 @@
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, arka sol başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır."
           },
+          "usb_flatbed_rear_lid": {
+            "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "Kapağı açmak lazeri durdurmayabilir. Kapağı kapalı tutun ve makinenin yanında kalın. {width} x {height} mm, arka sol başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır."
+          },
           "usb_flatbed_m7": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, ön sol başlangıç noktası, S1000, M7/M9 hava desteği. $30, $32=1, limit anahtarları ve pompayı doğrulayın. Otomatik referanslama varsayılan olarak kapalıdır. Değiştirilmiş makineler ayrı kurulum gerektirir."
