@@ -429,7 +429,7 @@ input[type='number'] {
 
 .bb-bottom-move > [data-bottom-section='position'] { width: 24rem; padding-left: 0; border-left: 0; }
 .bb-bottom-move > [data-bottom-section='feed'] { width: 14rem; }
-.bb-bottom-move > [data-bottom-section='goto'] { width: 21rem; }
+.bb-bottom-move > [data-bottom-section='goto'] { width: 23.5rem; }
 .bb-bottom-move > [data-bottom-section='jog'] { width: 27rem; }
 .bb-bottom-move > [data-bottom-section='saved'] { width: 24rem; }
 .bb-bottom-move > [data-bottom-section='origin'] { width: 22rem; }

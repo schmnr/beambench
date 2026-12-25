@@ -198,11 +198,16 @@ const OPTIMIZATION_LEGEND = 'mb-1 text-label font-medium text-bb-text-muted';
 const OPTIMIZATION_NUMBER = `${dialogControlClassName} w-24`;
 
 /** A galvo card with a heading, or nothing around the children when off. */
-function GalvoCard({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
+function GalvoCard({ on, title, actions, children }: { on: boolean; title: string; actions?: ReactNode; children: ReactNode }) {
   if (!on) return <>{children}</>;
   return (
     <section className={BSL_CARD} aria-label={title}>
-      <h3 className={BSL_CARD_TITLE}>{title}</h3>
+      {actions ? (
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <h3 className={BSL_CARD_TITLE}>{title}</h3>
+          {actions}
+        </div>
+      ) : <h3 className={BSL_CARD_TITLE}>{title}</h3>}
       {children}
     </section>
   );
@@ -212,9 +217,9 @@ function GalvoCard({ on, title, children }: { on: boolean; title: string; childr
  * A headed section of the panel: a card on a galvo, so each section can be
  * told apart among the galvo cards, and a hairline-separated section otherwise.
  */
-function SectionCard({ galvo, title, children }: { galvo: boolean; title: string; children: ReactNode }) {
-  if (galvo) return <GalvoCard on title={title}>{children}</GalvoCard>;
-  return <Section title={title}>{children}</Section>;
+function SectionCard({ galvo, title, actions, children }: { galvo: boolean; title: string; actions?: ReactNode; children: ReactNode }) {
+  if (galvo) return <GalvoCard on title={title} actions={actions}>{children}</GalvoCard>;
+  return <Section title={title} actions={actions}>{children}</Section>;
 }
 
 /**
@@ -865,6 +870,79 @@ function LocalLaserPanel() {
       </Button>
     );
 
+  // The action of the Frame section, at the end of its heading row.
+  const frameActions = isConnected && continuousFrame ? (
+    <div className="ml-auto flex flex-wrap justify-end gap-1.5">
+      {isGalvo && !bslSession && crosshairFraming && (
+        <Button
+          size="compact"
+          tone="tint"
+          data-testid="galvo-crosshair-frame-button"
+          icon={<Square size={14} aria-hidden />}
+          disabled={crosshairBusy || continuousFrame.finishing || jobProgress?.state === 'paused'}
+          onClick={() => void handleToggleCrosshairFrame()}
+        >
+          {t('panels.machine.laser.stop_crosshair')}
+        </Button>
+      )}
+      <Button
+        data-testid="frame-button"
+        disabled={continuousFrame.finishing || jobProgress?.state === 'paused'}
+        onClick={() => void finishFraming(continuousFrame.id)}
+      >
+        {continuousFrame.finishing
+          ? t('panels.machine.laser.finishing_frame')
+          : t('panels.machine.laser.finish_framing')}
+      </Button>
+    </div>
+  ) : showFrameControls ? (
+    <div className="ml-auto flex flex-wrap justify-end gap-1.5">
+      {isGalvo && !bslSession && !activeProfile?.rotary_enabled && (
+        <Tooltip
+          label={
+            hasArtwork
+              ? t('panels.machine.laser.frame_crosshair_job_hint')
+              : t('panels.machine.laser.frame_crosshair_field_hint')
+          }
+        >
+          <div>
+            <Button
+              size="compact"
+              data-testid="galvo-crosshair-frame-button"
+              icon={<Crosshair size={14} aria-hidden />}
+              disabled={!canConfigureFrame || loading || crosshairBusy}
+              onClick={() => void handleToggleCrosshairFrame()}
+            >
+              {t('panels.machine.laser.frame_crosshair')}
+            </Button>
+          </div>
+        </Tooltip>
+      )}
+      <Button
+        data-testid="frame-button"
+        tone={frameButtonTone}
+        wrap
+        icon={<FrameTrace size={16} aria-hidden />}
+        disabled={!canFrame}
+        onMouseMove={(e) => setFrameShiftArmed(e.shiftKey)}
+        onMouseLeave={() => setFrameShiftArmed(false)}
+        onClick={(e) => handleFrameClick(e.shiftKey)}
+        // Disabled until User Origin is set; a disabled control keeps its native title.
+        title={
+          positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title')
+        }
+      >
+        {frameConfirm
+          ? laserOnFramingArmed
+            ? t('panels.machine.laser.confirm_laser_frame')
+            : t('panels.machine.laser.confirm_frame')
+          : laserOnFramingArmed
+            ? t('panels.machine.laser.frame_laser_on')
+            : t('panels.machine.laser.frame')}
+      </Button>
+    </div>
+  ) : null;
+
   const jobRegion = (
       <section className={regionClass} data-laser-region="job">
         <PlainSection galvo={isGalvo}>
@@ -1247,33 +1325,9 @@ function LocalLaserPanel() {
 
         {/* 4. Frame: Finish Framing during a continuous frame, the frame controls with no job */}
         {((isConnected && continuousFrame) || showFrameControls) && (
-          <SectionCard galvo={isGalvo} title={t('panels.machine.laser.frame')}>
+          <SectionCard galvo={isGalvo} title={t('panels.machine.laser.frame')} actions={frameActions}>
         {isConnected && continuousFrame && (
           <>
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                data-testid="frame-button"
-                fill
-                disabled={continuousFrame.finishing || jobProgress?.state === 'paused'}
-                onClick={() => void finishFraming(continuousFrame.id)}
-              >
-                {continuousFrame.finishing
-                  ? t('panels.machine.laser.finishing_frame')
-                  : t('panels.machine.laser.finish_framing')}
-              </Button>
-              {isGalvo && !bslSession && crosshairFraming && (
-                <Button
-                  size="compact"
-                  tone="tint"
-                  data-testid="galvo-crosshair-frame-button"
-                  icon={<Square size={14} aria-hidden />}
-                  disabled={crosshairBusy || continuousFrame.finishing || jobProgress?.state === 'paused'}
-                  onClick={() => void handleToggleCrosshairFrame()}
-                >
-                  {t('panels.machine.laser.stop_crosshair')}
-                </Button>
-              )}
-            </div>
             {/* A galvo frame follows the artwork and the shape chosen here. */}
             {liveFrame && frameModeControl(continuousFrame.finishing)}
             {liveFrame && frameSelectionToggle(continuousFrame.finishing)}
@@ -1294,52 +1348,6 @@ function LocalLaserPanel() {
 
         {showFrameControls && (
           <>
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                data-testid="frame-button"
-                tone={frameButtonTone}
-                fill
-                wrap
-                icon={<FrameTrace size={16} aria-hidden />}
-                disabled={!canFrame}
-                onMouseMove={(e) => setFrameShiftArmed(e.shiftKey)}
-                onMouseLeave={() => setFrameShiftArmed(false)}
-                onClick={(e) => handleFrameClick(e.shiftKey)}
-                // Disabled until User Origin is set; a disabled control keeps its native title.
-                title={
-                  positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title')
-                }
-              >
-                {frameConfirm
-                  ? laserOnFramingArmed
-                    ? t('panels.machine.laser.confirm_laser_frame')
-                    : t('panels.machine.laser.confirm_frame')
-                  : laserOnFramingArmed
-                    ? t('panels.machine.laser.frame_laser_on')
-                    : t('panels.machine.laser.frame')}
-              </Button>
-              {isGalvo && !bslSession && !activeProfile?.rotary_enabled && (
-                <Tooltip
-                  label={
-                    hasArtwork
-                      ? t('panels.machine.laser.frame_crosshair_job_hint')
-                      : t('panels.machine.laser.frame_crosshair_field_hint')
-                  }
-                >
-                  <div>
-                    <Button
-                      size="compact"
-                      data-testid="galvo-crosshair-frame-button"
-                      icon={<Crosshair size={14} aria-hidden />}
-                      disabled={!canConfigureFrame || loading || crosshairBusy}
-                      onClick={() => void handleToggleCrosshairFrame()}
-                    >
-                      {t('panels.machine.laser.frame_crosshair')}
-                    </Button>
-                  </div>
-                </Tooltip>
-              )}
-            </div>
             {frameModeControl(!canFrame)}
             <NumberInput
               wrapLabel

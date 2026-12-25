@@ -93,6 +93,7 @@ const ALLOWED: Record<string, string[]> = {
   ],
   'MovePanel.tsx': [
     // From the Run mode guard: a disabled button gets no hover or focus, so its help falls back to the native title.
+    "title={machineZeroReady ? undefined : t('panels.move.return_homed_xy_help')}",
     // A stop control keeps the solid stop colour.
     '<button data-testid="stop-jog-button"',
     // The Saved positions disclosure (caret, count, aria-expanded); no shared disclosure part.

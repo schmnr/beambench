@@ -405,8 +405,10 @@ describe('Laser panel parity: connected and idle', () => {
     fireEvent.click(outline);
     expect(outline).toHaveAttribute('aria-checked', 'true');
     expect(box).toHaveAttribute('aria-checked', 'false');
-    // Frame is the section's one action, so it takes the full row, and the shape has a row of its own.
-    expect(screen.getByTestId('frame-button').className).toContain('flex-auto');
+    // Frame sits at its own size in the heading row, and the shape has a row of its own.
+    const frame = screen.getByTestId('frame-button');
+    expect(frame.className).not.toContain('flex-auto');
+    expect(frame.parentElement!.parentElement).toContainElement(screen.getByRole('heading', { name: 'Frame' }));
     expect(screen.getByText('Shape')).toBeInTheDocument();
     // Trace is for a galvo's positioning light: a moving head is not offered it.
     expect(within(mode).queryByRole('radio', { name: 'Trace' })).toBeNull();

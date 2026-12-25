@@ -16,7 +16,6 @@ import { useAppStore } from '../../../stores/appStore';
 import { machineService } from '../../../services/machineService';
 import type { SavedPosition } from '../../../types/commands';
 import type { DeviceCapabilities } from '../../../types/machine';
-import type { ProjectOptimization } from '../../../types/project';
 import {
   makeAppSettings,
   makeJobProgress,
@@ -367,34 +366,18 @@ describe('Move panel parity: connected and idle', () => {
     }
   });
 
-  it('2.7 shows where the origin is, and offers Clear and Go only when there is one', async () => {
+  it('2.7 shows where the origin is beside the heading, and Clear and Go need one', async () => {
     await renderMove(connectedIdle);
-    const origin = within(screen.getByRole('group', { name: 'Origin' }));
-    expect(origin.getByText('10, 20')).toBeInTheDocument();
-    act(() => button('Clear Origin').focus());
-    fireEvent.click(button('Clear Origin'));
-    await waitFor(() => expect(origin.getByText('Not set')).toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: 'Clear Origin' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Go Origin' })).toBeNull();
-    // The button that had the focus is gone, so the focus stays in the row.
-    await waitFor(() => expect(button('Set Origin')).toHaveFocus());
-  });
-
-  it('2.7 says where the laser will finish', async () => {
-    await renderMove(connectedIdle);
-    const finish = within(screen.getByRole('group', { name: 'Finish' }));
-    const set = (optimization: Partial<ProjectOptimization>) => act(() => {
-      const project = useProjectStore.getState().project!;
-      useProjectStore.setState({ project: { ...project, optimization: { ...project.optimization, ...optimization } } });
-    });
-    set({ finish_position: 'origin' });
-    expect(finish.getByText('Return to origin')).toBeInTheDocument();
-    set({ finish_position: 'dont_move' });
-    expect(finish.getByText("Don't move")).toBeInTheDocument();
-    set({ finish_position: 'custom_xy', finish_x: 12.5, finish_y: 254 });
-    expect(finish.getByText('12.5, 254')).toBeInTheDocument();
+    const section = within(button('Set Origin').closest('[data-bottom-section="origin"]') as HTMLElement);
+    expect(section.getByText('Origin 10, 20')).toBeInTheDocument();
     act(() => useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches' }) }));
-    expect(finish.getByText('0.4921, 10')).toBeInTheDocument();
+    expect(section.getByText('Origin 0.3937, 0.7874')).toBeInTheDocument();
+    fireEvent.click(button('Clear Origin'));
+    await waitFor(() => expect(section.queryByText(/^Origin \d/)).toBeNull());
+    // The buttons keep their places, so nothing moves under the pointer.
+    expect(button('Clear Origin')).toBeDisabled();
+    expect(button('Go Origin')).toBeDisabled();
+    expect(button('Set Origin')).toBeEnabled();
   });
 
   it('2.8 laser to selection', async () => {

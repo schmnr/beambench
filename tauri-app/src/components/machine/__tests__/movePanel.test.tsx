@@ -989,16 +989,12 @@ describe('Move panel: go to, saved positions and fire', () => {
     );
   });
 
-  it('keeps the Return to Homed XY help while it is disabled', async () => {
+  it('keeps the Return to Homed XY help as a native title while it is disabled', async () => {
     connectMachine();
     await renderConnected();
     const back = screen.getByRole('button', { name: 'Return to Homed XY' }) as HTMLButtonElement;
     expect(back.disabled).toBe(true);
-    // A disabled button gets no hover or focus, so its wrapper carries the help.
-    fireEvent.focus(back.parentElement!);
-    expect(screen.getByRole('tooltip').textContent).toBe(
-      'Returns X/Y to the position reported after homing. Leaves Z unchanged.',
-    );
+    expect(back.title).toBe('Returns X/Y to the position reported after homing. Leaves Z unchanged.');
   });
 
   it('collapses Saved positions when none are saved', async () => {
@@ -1045,6 +1041,8 @@ describe('Move panel: go to, saved positions and fire', () => {
     await renderConnected();
     const goA = await screen.findByRole('button', { name: 'Go Spot A' });
     const goB = screen.getByRole('button', { name: 'Go Spot B' });
+    expect(goA.textContent).toBe('Go');
+    expect(goB.textContent).toBe('Go');
     expect(goA.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
     expect(screen.getAllByRole('button', { name: 'Go' })).toHaveLength(1);
     fireEvent.click(goB);

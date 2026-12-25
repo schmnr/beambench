@@ -90,18 +90,7 @@ export function BslFramePreview({
     : t('panels.machine.laser.frame_crosshair_field_hint');
 
   return <>
-    <div className="flex flex-wrap gap-1.5">
-      <Button fill wrap disabled={!ready && !anyFraming}
-        icon={anyFraming ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
-        onClick={() => {
-          if (anyFraming) {
-            void stop(t('panels.machine.laser.framing_stopped')).catch(fail);
-          } else {
-            preview();
-          }
-        }}>
-        {anyFraming ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
-      </Button>
+    <div className="flex flex-wrap justify-end gap-1.5">
       <Tooltip label={crosshairHint}>
         <div>
           <Button
@@ -118,6 +107,17 @@ export function BslFramePreview({
           </Button>
         </div>
       </Tooltip>
+      <Button wrap disabled={!ready && !anyFraming}
+        icon={anyFraming ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
+        onClick={() => {
+          if (anyFraming) {
+            void stop(t('panels.machine.laser.framing_stopped')).catch(fail);
+          } else {
+            preview();
+          }
+        }}>
+        {anyFraming ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
+      </Button>
     </div>
     <FrameShapeRow testId="bsl-frame-mode-toggle">
       <SegmentedControl label={t('panels.machine.laser.frame_mode')} value={mode} onChange={setMode}

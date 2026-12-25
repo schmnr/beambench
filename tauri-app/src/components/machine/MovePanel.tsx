@@ -1,5 +1,5 @@
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
@@ -10,11 +10,11 @@ import {
   Flag,
   Flame,
   Group,
-  LocateFixed,
   MachineHome,
   MapPin,
   Navigation,
   RefreshCw,
+  RotateCcw,
   Save,
   Settings,
   Square,
@@ -36,6 +36,7 @@ import { TextInput } from '../shared/TextInput';
 import { Button } from '../shared/Button';
 import { ToolButton } from '../shared/ToolButton';
 import { IconButton } from '../shared/IconButton';
+import { Tooltip } from '../shared/Tooltip';
 import { Section } from '../shared/Panel';
 import { Readout } from '../shared/Readout';
 import { Toggle } from '../shared/Toggle';
@@ -89,8 +90,6 @@ function storedSavedPositionsOpen(): boolean | null {
   }
 }
 
-/** Set reads as a link at the end of its row. */
-const SET_BUTTON = 'enabled:!text-bb-accent';
 /** Held Hold to Fire: solid amber over the caution tone. */
 const FIRE_HELD = '!bg-bb-warning !text-bb-on-warning !shadow-none animate-pulse motion-reduce:animate-none';
 
@@ -140,25 +139,8 @@ function axisReadout(value: number | undefined, displayUnit: 'mm' | 'inches') {
   return displayUnit === 'inches' ? converted.toFixed(4) : converted.toFixed(2);
 }
 
-/** A place the laser can go to or remember: what it is, where it is, and its actions on the right. */
-function MoveRow({ icon, label, value, children }: {
-  icon: ReactNode;
-  label: string;
-  value?: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex min-h-8 items-center gap-1.5">
-      <span aria-hidden="true" className="flex shrink-0 text-bb-text-dim">{icon}</span>
-      {/* In a narrow panel the actions drop below the value instead of squeezing the label. */}
-      <span className={`flex min-w-0 flex-1 items-center justify-end gap-x-1.5 ${value ? 'flex-wrap' : ''}`}>
-        <span className="mr-auto min-w-0 [overflow-wrap:anywhere]">{label}</span>
-        {value && <span className="min-w-0 text-right text-hint tabular-nums text-bb-text-muted">{value}</span>}
-        <span className="flex shrink-0 items-center gap-0.5">{children}</span>
-      </span>
-    </div>
-  );
-}
+/** Two equal buttons to a row, one when the panel is too narrow for their words. */
+const BUTTON_PAIRS = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-1.5';
 
 /** A Go to position field with its axis inside. `step` is [mm, inches]. */
 function AxisField({ axis, value, onChange, unit, step }: {
@@ -169,7 +151,8 @@ function AxisField({ axis, value, onChange, unit, step }: {
   step: [number, number];
 }) {
   return (
-    <div className="relative min-w-[4.5rem] flex-1">
+    // Inches show four decimals, so they need a wider field.
+    <div className={`relative flex-1 ${unit === 'mm' ? 'min-w-[4.5rem]' : 'min-w-[6rem]'}`}>
       <span aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 z-10 -translate-y-1/2 text-label text-bb-text-muted">
         {axis}
       </span>
@@ -306,7 +289,6 @@ export function MovePanel(): React.ReactElement {
   const jogPressRef = useRef<JogPress | null>(null);
   const finiteJogPendingRef = useRef(false);
   const goPositionInitializedRef = useRef(false);
-  const setOriginRef = useRef<HTMLButtonElement>(null);
   const fireTokenRef = useRef<string | null>(null);
   const fireStartPendingRef = useRef(false);
   const fireReleasePendingRef = useRef(false);
@@ -651,12 +633,6 @@ export function MovePanel(): React.ReactElement {
     }
   };
 
-  const handleClearOrigin = async () => {
-    await resetWorkOrigin();
-    // Clear goes away with the origin. Keep the keyboard in the row.
-    if (document.activeElement === document.body) setOriginRef.current?.focus();
-  };
-
   const handleGoOrigin = async () => {
     const origin = project?.user_origin;
     if (!origin) return;
@@ -747,7 +723,7 @@ export function MovePanel(): React.ReactElement {
   const feedField = (
     <div
       data-bottom-section="feed"
-      className={wide ? undefined : '[&>label]:flex-col [&>label]:items-stretch [&>label]:gap-1'}
+      className={wide ? undefined : '[&>label]:flex-col [&>label]:items-stretch [&>label]:gap-1 [&>label]:text-label [&>label>div]:w-full'}
     >
       <NumberInput
         label={labelWithUnit(
@@ -765,17 +741,10 @@ export function MovePanel(): React.ReactElement {
   );
 
   const goDisabled = !supportsAbsolutePositioning || !readyIdle;
-  const lengthPair = (x: number, y: number) =>
-    [x, y].map((mm) => roundDisplayLength(mmToDisplay(mm, displayUnit), displayUnit)).join(', ');
-  const origin = project?.user_origin ?? null;
-  const finish = project?.optimization;
-  const finishValue = !finish
-    ? null
-    : finish.finish_position === 'custom_xy' && finish.finish_x != null && finish.finish_y != null
-      ? lengthPair(finish.finish_x, finish.finish_y)
-      : finish.finish_position === 'origin'
-        ? t('panels.machine.laser.finish_return_to_origin')
-        : t('panels.machine.laser.finish_dont_move');
+  const origin = project?.user_origin;
+  const originText = origin && origin
+    .map((mm) => roundDisplayLength(mmToDisplay(mm, displayUnit), displayUnit))
+    .join(', ');
 
   return (
     <div
@@ -822,13 +791,15 @@ export function MovePanel(): React.ReactElement {
             />
             <span className="truncate">{stateWord}</span>
           </span>
-          <ToolButton
-            tone="quiet"
-            label={t('panels.move.get_position')}
-            icon={<RefreshCw size={16} aria-hidden />}
-            onClick={() => void refreshStatus()}
-            disabled={!connected || !supportsAbsolutePositioning}
-          />
+          <span className="-mr-[5px]">
+            <ToolButton
+              tone="quiet"
+              label={t('panels.move.get_position')}
+              icon={<RefreshCw size={16} aria-hidden />}
+              onClick={() => void refreshStatus()}
+              disabled={!connected || !supportsAbsolutePositioning}
+            />
+          </span>
         </div>
         <div
           role="group"
@@ -888,22 +859,24 @@ export function MovePanel(): React.ReactElement {
             onPressEnd={completeJogPress}
             onPressCancel={() => releaseJog()}
           />
-          <div className="flex flex-1 flex-col gap-1.5">
-            <span className="text-hint text-bb-text-muted">
-              {labelWithUnit(t('panels.machine.jog.step_size_mm'), lengthUnitLabel(displayUnit))}
-            </span>
-            <SegmentedControl
-              label={labelWithUnit(t('panels.machine.jog.step_size_mm'), lengthUnitLabel(displayUnit))}
-              value={continuousSelected ? 'continuous' : String(selectedStep)}
-              options={stepOptions}
-              onChange={selectStep}
-            />
+          <div className="flex flex-1 flex-col gap-2.5">
+            <div className="flex flex-col gap-1">
+              <span className="text-label text-bb-text-muted">
+                {labelWithUnit(t('panels.machine.jog.step_size_mm'), lengthUnitLabel(displayUnit))}
+              </span>
+              <SegmentedControl
+                label={labelWithUnit(t('panels.machine.jog.step_size_mm'), lengthUnitLabel(displayUnit))}
+                value={continuousSelected ? 'continuous' : String(selectedStep)}
+                options={stepOptions}
+                onChange={selectStep}
+              />
+            </div>
             {!wide && feedField}
           </div>
         </div>
         {auxiliaryJogAxis && (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-hint text-bb-text-muted">
+          <div className="flex flex-col gap-1">
+            <span className="text-label text-bb-text-muted">
               {supportsRuidaTableJog
                 ? t('panels.move.lift_table_axis', { axis: auxiliaryJogAxis })
                 : t('panels.move.axis_z')}
@@ -942,90 +915,96 @@ export function MovePanel(): React.ReactElement {
         )}
       </Section>
 
-      <Section title={t('panels.move.go_to_position')} bottomSection="goto">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <Section
+        title={t('panels.move.go_to_position')}
+        bottomSection="goto"
+        actions={
+          <Button
+            tone="quiet"
+            wrap
+            // Sits in the heading row without making it taller, its text at the panel's edge.
+            className="-my-[5px] -mr-2.5 ml-auto"
+            disabled={!workPosition}
+            onClick={() => {
+              const pos = workPosition;
+              if (!pos) return;
+              setGoX(pos.x);
+              setGoY(pos.y);
+              setGoZ(pos.z ?? 0);
+            }}
+          >
+            {t('panels.move.use_current')}
+          </Button>
+        }
+      >
+        <div className="flex flex-wrap gap-1.5">
           <AxisField axis={t('panels.move.axis_x')} value={goX} onChange={setGoX} unit={displayUnit} step={[1, 0.05]} />
           <AxisField axis={t('panels.move.axis_y')} value={goY} onChange={setGoY} unit={displayUnit} step={[1, 0.05]} />
           {supportsZ && (
             <AxisField axis={t('panels.move.axis_z')} value={goZ} onChange={setGoZ} unit={displayUnit} step={[0.1, 0.005]} />
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            <ToolButton
-              tone="quiet"
-              label={t('panels.move.use_current')}
-              icon={<LocateFixed size={16} aria-hidden />}
-              disabled={!workPosition}
-              onClick={() => {
-                const pos = workPosition;
-                if (!pos) return;
-                setGoX(pos.x);
-                setGoY(pos.y);
-                setGoZ(pos.z ?? 0);
-              }}
-            />
-            <Button
-              tone="tint"
-              disabled={goDisabled}
-              onClick={() => void handleGo()}
-              data-testid="goto-button"
-            >
-              {t('common.go')}
-            </Button>
-          </div>
+          <Button
+            tone="tint"
+            className="ml-auto"
+            disabled={goDisabled}
+            onClick={() => void handleGo()}
+            data-testid="goto-button"
+          >
+            {t('common.go')}
+          </Button>
         </div>
-        <div className="flex flex-col">
-          <MoveRow icon={<MapPin size={16} />} label={t('panels.move.homed_xy')}>
-            <ToolButton
-              tone="quiet"
-              label={t('panels.move.go_machine_zero')}
-              hint={t('panels.move.return_homed_xy_help')}
-              icon={<Navigation size={16} aria-hidden />}
+        <div className={BUTTON_PAIRS}>
+          <Tooltip label={t('panels.move.return_homed_xy_help')}>
+            <Button
+              wrap
+              icon={<MapPin size={16} aria-hidden />}
+              aria-label={t('panels.move.go_machine_zero')}
               disabled={!machineZeroReady}
               onClick={() => void handleGoMachineZero()}
               data-testid="goto-machine-zero-button"
-            />
-          </MoveRow>
-          <MoveRow icon={<Group size={16} />} label={t('panels.move.selection')}>
-            <ToolButton
-              tone="quiet"
-              label={t('panels.move.laser_to_selection')}
-              icon={<Navigation size={16} aria-hidden />}
-              disabled={!supportsAbsolutePositioning || !readyIdle || !hasSelection}
-              onClick={() => void handleMoveLaserToSelection()}
-            />
-          </MoveRow>
+              // A disabled button gets no hover or focus, so the help falls back to the native title.
+              title={machineZeroReady ? undefined : t('panels.move.return_homed_xy_help')}
+            >
+              {t('panels.move.homed_xy')}
+            </Button>
+          </Tooltip>
+          <Button
+            wrap
+            icon={<Group size={16} aria-hidden />}
+            aria-label={t('panels.move.laser_to_selection')}
+            disabled={!supportsAbsolutePositioning || !readyIdle || !hasSelection}
+            onClick={() => void handleMoveLaserToSelection()}
+          >
+            {t('panels.move.selection')}
+          </Button>
         </div>
         {machineZeroNeedsHome && !showHomingNote && (
           <p className="m-0 text-hint text-bb-text-muted">{t('errors.machine_zero_requires_home')}</p>
         )}
       </Section>
 
-      <Section title={t('panels.move.origin_finish')} bottomSection="origin">
-        <div className="flex flex-col">
-          <MoveRow
-            icon={<Crosshair size={16} />}
-            label={t('panels.move.origin')}
-            value={origin ? lengthPair(origin[0], origin[1]) : t('panels.machine.laser.user_origin_not_set')}
-          >
-            {origin && (
-              <>
-                <ToolButton tone="quiet" label={t('panels.move.clear_user_origin')} icon={<X size={16} aria-hidden />}
-                  disabled={!canChangeOrigin} onClick={() => void handleClearOrigin()} />
-                <ToolButton tone="quiet" label={t('panels.move.go_to_user_origin')} icon={<Navigation size={16} aria-hidden />}
-                  disabled={!canChangeOrigin} onClick={() => void handleGoOrigin()} />
-              </>
-            )}
-            <Button ref={setOriginRef} tone="quiet" className={SET_BUTTON} aria-label={t('panels.move.set_user_origin')}
-              disabled={!canChangeOrigin || !hasProject} onClick={() => void setWorkOrigin()}>
-              {t('panels.move.set')}
-            </Button>
-          </MoveRow>
-          <MoveRow icon={<Flag size={16} />} label={t('panels.move.finish')} value={finishValue}>
-            <Button tone="quiet" className={SET_BUTTON} aria-label={t('panels.move.set_finish_position')}
-              disabled={!canChangeOrigin || !workPosition || !hasProject} onClick={() => void handleSetFinish()}>
-              {t('panels.move.set')}
-            </Button>
-          </MoveRow>
+      <Section
+        title={t('panels.move.origin_finish')}
+        bottomSection="origin"
+        hint={originText && `${t('panels.move.origin')} ${originText}`}
+      >
+        <div className={BUTTON_PAIRS}>
+          <Button wrap icon={<Crosshair size={16} aria-hidden />}
+            disabled={!canChangeOrigin || !hasProject} onClick={() => void setWorkOrigin()}>
+            {t('panels.move.set_user_origin')}
+          </Button>
+          <Button wrap icon={<RotateCcw size={16} aria-hidden />}
+            disabled={!canChangeOrigin || !origin} onClick={() => void resetWorkOrigin()}>
+            {t('panels.move.clear_user_origin')}
+          </Button>
+          <Button wrap icon={<Flag size={16} aria-hidden />}
+            disabled={!canChangeOrigin || !workPosition || !hasProject} onClick={() => void handleSetFinish()}>
+            {t('panels.move.set_finish_position')}
+          </Button>
+          <Button wrap icon={<Navigation size={16} aria-hidden />}
+            disabled={!canChangeOrigin || !origin} onClick={() => void handleGoOrigin()}>
+            {t('panels.move.go_to_user_origin')}
+          </Button>
         </div>
         {!hasProject && (
           <p className="m-0 text-hint text-bb-text-muted">{t('panels.move.project_actions_disabled')}</p>
@@ -1033,7 +1012,7 @@ export function MovePanel(): React.ReactElement {
       </Section>
 
       <Section bottomSection="saved">
-        <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+        <div className="-mr-[5px] flex flex-wrap items-center gap-x-1 gap-y-0.5">
           <button onClick={() => setSavedOpen(!savedOpen)}
             type="button"
             aria-expanded={savedOpen}
@@ -1122,7 +1101,7 @@ export function MovePanel(): React.ReactElement {
             {savedPositionList.length === 0 ? (
               <p className="m-0 text-hint text-bb-text-muted">{t('panels.move.no_saved_positions')}</p>
             ) : (
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 {savedPositionList.slice(0, 4).map((position) => (
                   <div key={position.id} className="flex items-center gap-1.5">
                     <MapPin size={13} className="shrink-0 text-bb-text-dim" />
@@ -1137,13 +1116,14 @@ export function MovePanel(): React.ReactElement {
                             : roundDisplayLength(mmToDisplay(position.z, displayUnit), displayUnit),
                       })}
                     </span>
-                    <ToolButton
-                      tone="quiet"
-                      label={`${t('common.go')} ${position.name}`}
-                      icon={<Navigation size={16} aria-hidden />}
+                    <Button
+                      tone="tint"
                       disabled={goDisabled}
                       onClick={() => void handleGoSaved(position)}
-                    />
+                      aria-label={`${t('common.go')} ${position.name}`}
+                    >
+                      {t('common.go')}
+                    </Button>
                   </div>
                 ))}
                 {hiddenSavedPositionCount > 0 && (
