@@ -3903,8 +3903,7 @@
         "title": "Overrides",
         "feed": "Feed",
         "power": "Power",
-        "reset_to_100": "Reset to 100%",
-        "reset_all": "Reset All Overrides"
+        "reset_to_100": "Reset to 100%"
       },
       "jog": {
         "home_title": "Home machine",

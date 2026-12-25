@@ -3657,8 +3657,7 @@
         "title": "Override",
         "feed": "Avanzamento",
         "power": "Potenza",
-        "reset_to_100": "Ripristina a 100%",
-        "reset_all": "Ripristina tutti gli override"
+        "reset_to_100": "Ripristina a 100%"
       },
       "jog": {
         "home_title": "Esegui home macchina",

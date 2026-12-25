@@ -781,7 +781,6 @@ fn main() {
             commands::machine::update_frame,
             commands::machine::set_feed_override,
             commands::machine::set_spindle_override,
-            commands::machine::reset_all_overrides,
             commands::machine::emergency_stop,
             commands::machine::set_work_origin,
             commands::machine::reset_work_origin,

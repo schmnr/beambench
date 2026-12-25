@@ -3657,8 +3657,7 @@
         "title": "Overrides",
         "feed": "Fremføring",
         "power": "Effekt",
-        "reset_to_100": "Nulstil til 100 %",
-        "reset_all": "Nulstil alle overrides"
+        "reset_to_100": "Nulstil til 100 %"
       },
       "jog": {
         "home_title": "Kør maskinen home",

@@ -3657,8 +3657,7 @@
         "title": "Overrides",
         "feed": "Voeding",
         "power": "Vermogen",
-        "reset_to_100": "Terug naar 100%",
-        "reset_all": "Alle overrides resetten"
+        "reset_to_100": "Terug naar 100%"
       },
       "jog": {
         "home_title": "Machine homen",

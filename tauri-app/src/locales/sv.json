@@ -3657,8 +3657,7 @@
         "title": "Overrides",
         "feed": "Matning",
         "power": "Effekt",
-        "reset_to_100": "Återställ till 100 %",
-        "reset_all": "Återställ alla overrides"
+        "reset_to_100": "Återställ till 100 %"
       },
       "jog": {
         "home_title": "Hemkör maskinen",

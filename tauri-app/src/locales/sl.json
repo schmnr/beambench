@@ -3657,8 +3657,7 @@
         "title": "Prekoračitve",
         "feed": "Pomik",
         "power": "Moč",
-        "reset_to_100": "Ponastavi na 100%",
-        "reset_all": "Ponastavi vse prekoračitve"
+        "reset_to_100": "Ponastavi na 100%"
       },
       "jog": {
         "home_title": "Pošlji stroj v home",

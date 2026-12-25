@@ -3657,8 +3657,7 @@
         "title": "Nadpisania",
         "feed": "Posuw",
         "power": "Moc",
-        "reset_to_100": "Reset do 100%",
-        "reset_all": "Resetuj wszystkie nadpisania"
+        "reset_to_100": "Reset do 100%"
       },
       "jog": {
         "home_title": "Bazowanie maszyny",

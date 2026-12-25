@@ -3657,8 +3657,7 @@
         "title": "Overrides",
         "feed": "Avanço",
         "power": "Potência",
-        "reset_to_100": "Redefinir para 100%",
-        "reset_all": "Redefinir todos os overrides"
+        "reset_to_100": "Redefinir para 100%"
       },
       "jog": {
         "home_title": "Referenciar máquina",

@@ -3657,8 +3657,7 @@
         "title": "Overrides",
         "feed": "Avance",
         "power": "Potencia",
-        "reset_to_100": "Restablecer a 100 %",
-        "reset_all": "Restablecer todos los overrides"
+        "reset_to_100": "Restablecer a 100 %"
       },
       "jog": {
         "home_title": "Hacer home de la máquina",

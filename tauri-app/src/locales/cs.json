@@ -3657,8 +3657,7 @@
         "title": "Přepisy",
         "feed": "Posuv",
         "power": "Výkon",
-        "reset_to_100": "Resetovat na 100 %",
-        "reset_all": "Resetovat všechny přepisy"
+        "reset_to_100": "Resetovat na 100 %"
       },
       "jog": {
         "home_title": "Najet stroj do výchozí polohy",

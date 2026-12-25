@@ -3657,8 +3657,7 @@
         "title": "Ohitukset",
         "feed": "Syöttö",
         "power": "Teho",
-        "reset_to_100": "Palauta 100 %:iin",
-        "reset_all": "Palauta kaikki ohitukset"
+        "reset_to_100": "Palauta 100 %:iin"
       },
       "jog": {
         "home_title": "Aja kone kotiasentoon",

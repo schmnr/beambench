@@ -3657,8 +3657,7 @@
         "title": "Geçersiz kılmalar",
         "feed": "Besleme",
         "power": "Güç",
-        "reset_to_100": "100% olarak sıfırla",
-        "reset_all": "Tüm geçersiz kılmaları sıfırla"
+        "reset_to_100": "100% olarak sıfırla"
       },
       "jog": {
         "home_title": "Makineyi home konumuna al",

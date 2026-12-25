@@ -3657,8 +3657,7 @@
         "title": "倍率",
         "feed": "进给",
         "power": "功率",
-        "reset_to_100": "重置为 100%",
-        "reset_all": "重置所有倍率"
+        "reset_to_100": "重置为 100%"
       },
       "jog": {
         "home_title": "机器回零",

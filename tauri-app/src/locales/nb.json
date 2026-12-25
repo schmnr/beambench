@@ -3657,8 +3657,7 @@
         "title": "Overstyringer",
         "feed": "Mating",
         "power": "Effekt",
-        "reset_to_100": "Tilbakestill til 100 %",
-        "reset_all": "Tilbakestill alle overstyringer"
+        "reset_to_100": "Tilbakestill til 100 %"
       },
       "jog": {
         "home_title": "Kjør maskinen hjem",

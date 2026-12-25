@@ -786,10 +786,6 @@ export const machineService = {
     return invoke<void>('set_spindle_override', { action });
   },
 
-  async resetAllOverrides(): Promise<void> {
-    return invoke<void>('reset_all_overrides');
-  },
-
   async emergencyStop(): Promise<void> {
     return invoke<void>('emergency_stop');
   },

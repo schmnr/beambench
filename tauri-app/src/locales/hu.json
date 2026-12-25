@@ -3657,8 +3657,7 @@
         "title": "Felülírások",
         "feed": "Előtolás",
         "power": "Teljesítmény",
-        "reset_to_100": "Visszaállítás 100%-ra",
-        "reset_all": "Összes felülírás visszaállítása"
+        "reset_to_100": "Visszaállítás 100%-ra"
       },
       "jog": {
         "home_title": "Gép home pozícióba",

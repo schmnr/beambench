@@ -55,7 +55,6 @@ vi.mock('../../../services/machineService', () => ({
     laserFireStop: vi.fn().mockResolvedValue(undefined),
     setFeedOverride: vi.fn().mockResolvedValue(undefined),
     setSpindleOverride: vi.fn().mockResolvedValue(undefined),
-    resetAllOverrides: vi.fn().mockResolvedValue(undefined),
   },
 }));
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Feed and power during a job are now sliders. Drag to a value and let go, or
+  use minus and plus for 1% steps, and hold them to go further. An arrow puts a
+  changed value back to 100%. The slider then checks the value the laser
+  reports and corrects a missed step.
+
 ## 0.2.64
 
 - Search your PrintCutCarve library for a picture, not just a pack. Type what

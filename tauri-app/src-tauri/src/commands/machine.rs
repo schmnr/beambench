@@ -1758,11 +1758,6 @@ pub fn set_spindle_override(
     machine::set_spindle_override(&svc, &action).map_err(Into::into)
 }
 
-#[tauri::command]
-pub fn reset_all_overrides(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    machine::reset_all_overrides(&svc).map_err(Into::into)
-}
-
 // Off the main thread: synchronous commands run there one at a time, so a
 // slow one (a large preflight plan, a connection handshake) would make
 // Emergency Stop wait in line. The backend locks are designed for this.

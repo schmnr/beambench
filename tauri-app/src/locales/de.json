@@ -3657,8 +3657,7 @@
         "title": "Overrides",
         "feed": "Vorschub",
         "power": "Leistung",
-        "reset_to_100": "Auf 100 % zurücksetzen",
-        "reset_all": "Alle Overrides zurücksetzen"
+        "reset_to_100": "Auf 100 % zurücksetzen"
       },
       "jog": {
         "home_title": "Maschine referenzieren",

@@ -3657,8 +3657,7 @@
         "title": "Corrections",
         "feed": "Avance",
         "power": "Puissance",
-        "reset_to_100": "Réinitialiser à 100 %",
-        "reset_all": "Réinitialiser toutes les corrections"
+        "reset_to_100": "Réinitialiser à 100 %"
       },
       "jog": {
         "home_title": "Ramener la machine à l’origine",

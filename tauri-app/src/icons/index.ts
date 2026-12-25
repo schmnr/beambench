@@ -71,6 +71,7 @@ import {
   FloppyDiskBack as PhFloppyDiskBack,
   FolderOpen as PhFolderOpen,
   FrameCorners as PhFrameCorners,
+  Gauge as PhGauge,
   Gear as PhGear,
   GearSix as PhGearSix,
   GridNine as PhGridNine,
@@ -221,6 +222,7 @@ export const FlipVertical2 = makeIcon(PhFlipVertical);
 export const Focus = makeIcon(PhTarget);
 export const FolderOpen = makeIcon(PhFolderOpen);
 export const Frame = makeIcon(PhFrameCorners);
+export const Gauge = makeIcon(PhGauge);
 export const Grid3x3 = makeIcon(PhGridNine);
 export const GripVertical = makeIcon(PhDotsSixVertical);
 export const Group = makeIcon(PhSelectionAll);

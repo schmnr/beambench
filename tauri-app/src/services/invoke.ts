@@ -30,7 +30,6 @@ const localMachineCommands = new Set([
   'move_laser_to_machine',
   'move_laser_to_project_point',
   'pause_job',
-  'reset_all_overrides',
   'reset_work_origin',
   'resume_job',
   'run_macro',

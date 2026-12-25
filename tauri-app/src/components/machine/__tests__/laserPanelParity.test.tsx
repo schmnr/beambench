@@ -58,7 +58,6 @@ vi.mock('../../../services/machineService', () => ({
     setActiveProfile: vi.fn().mockResolvedValue(undefined),
     setFeedOverride: vi.fn().mockResolvedValue(undefined),
     setSpindleOverride: vi.fn().mockResolvedValue(undefined),
-    resetAllOverrides: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -440,7 +439,7 @@ describe('Laser panel parity: machine states', () => {
     expect(screen.getByTestId('stop-button')).toBeEnabled();
     expect(screen.getByTestId('start-button')).toBeDisabled();
     expect(screen.getByText('Overrides')).toBeInTheDocument();
-    expect(button('Reset All Overrides')).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Power' })).toBeInTheDocument();
     expect(screen.queryByTestId('frame-mode-toggle')).toBeNull();
   });
 
@@ -451,7 +450,7 @@ describe('Laser panel parity: machine states', () => {
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.getByTestId('pause-button')).toBeDisabled();
     expect(screen.getByTestId('stop-button')).toBeEnabled();
-    expect(button('Reset All Overrides')).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Power' })).toBeInTheDocument();
   });
 
   it('paused without pause support: no Pause or Resume, Stop stays', async () => {
@@ -737,53 +736,26 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(machineService.finishFraming).toHaveBeenCalledWith('f1');
   });
 
-  const overridesAt = () => {
-    running();
-    useMachineStore.setState({
-      machineStatus: makeMachineStatus({ run_state: 'run', feed_override: 120, spindle_override: 90 }),
+  it('overrides: each row is a slider at the reported value, and a changed one offers a reset', async () => {
+    await renderLaser(() => {
+      running();
+      useMachineStore.setState({
+        machineStatus: makeMachineStatus({ run_state: 'run', feed_override: 120, spindle_override: 100 }),
+      });
     });
-  };
-
-  it('overrides: Reset all in the heading row, and the middle buttons show the percentage in tint and reset to 100%', async () => {
-    await renderLaser(overridesAt);
-    const resetAll = button('Reset All Overrides');
-    expect(resetAll.className).toContain('bg-transparent');
-    const feedReset = within(screen.getByRole('group', { name: 'Feed' })).getByRole('button', { name: /120%/ });
-    const powerReset = within(screen.getByRole('group', { name: 'Power' })).getByRole('button', { name: /90%/ });
-    expect(feedReset).toHaveAccessibleName('120% Reset to 100%');
-    expect(powerReset).toHaveAccessibleName('90% Reset to 100%');
-    expect(feedReset.textContent).toBe('120%');
-    expect(powerReset.textContent).toBe('90%');
-    expect(feedReset.className).toContain('text-bb-accent');
-    expect(feedReset.className).toContain('!h-6');
-    act(() => feedReset.focus());
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Reset to 100%');
-    fireEvent.click(resetAll);
+    const feed = within(screen.getByRole('group', { name: 'Feed' }));
+    const power = within(screen.getByRole('group', { name: 'Power' }));
+    expect(feed.getByRole('slider', { name: 'Feed' })).toHaveValue('120');
+    expect(power.getByRole('slider', { name: 'Power' })).toHaveValue('100');
+    expect(feed.getByText('120%').className).toContain('text-bb-accent');
+    expect(power.getByText('100%').className).not.toContain('text-bb-accent');
+    expect(power.getByRole('button', { name: 'Reset to 100%' }).parentElement!.className).toContain('invisible');
+    const reset = feed.getByRole('button', { name: 'Reset to 100%' });
+    expect(reset.parentElement!.className).not.toContain('invisible');
+    fireEvent.click(reset);
     await act(async () => {});
-    expect(machineService.resetAllOverrides).toHaveBeenCalled();
-    expect(within(screen.getByRole('group', { name: 'Feed' })).getAllByRole('button').map((b) => b.textContent))
-      .toEqual(['-10%', '-1%', '120%', '+1%', '+10%']);
-  });
-
-  it.each([
-    ['Feed', 0, 'setFeedOverride', 'decrease_10'],
-    ['Feed', 1, 'setFeedOverride', 'decrease_1'],
-    ['Feed', 2, 'setFeedOverride', 'reset'],
-    ['Feed', 3, 'setFeedOverride', 'increase_1'],
-    ['Feed', 4, 'setFeedOverride', 'increase_10'],
-    ['Power', 0, 'setSpindleOverride', 'decrease_10'],
-    ['Power', 1, 'setSpindleOverride', 'decrease_1'],
-    ['Power', 2, 'setSpindleOverride', 'reset'],
-    ['Power', 3, 'setSpindleOverride', 'increase_1'],
-    ['Power', 4, 'setSpindleOverride', 'increase_10'],
-  ] as const)('overrides: %s button %i sends %s(%s)', async (row, index, method, action) => {
-    await renderLaser(overridesAt);
-    fireEvent.click(within(screen.getByRole('group', { name: row })).getAllByRole('button')[index]);
-    await act(async () => {});
-    expect(machineService[method]).toHaveBeenCalledTimes(1);
-    expect(machineService[method]).toHaveBeenCalledWith(action);
-    const other = method === 'setFeedOverride' ? 'setSpindleOverride' : 'setFeedOverride';
-    expect(machineService[other]).not.toHaveBeenCalled();
+    expect(machineService.setFeedOverride).toHaveBeenCalledExactlyOnceWith('reset');
+    expect(machineService.setSpindleOverride).not.toHaveBeenCalled();
   });
 
   it('placement: profile select explains why it is locked while connected, and can be chosen when disconnected', async () => {

@@ -25,6 +25,22 @@ export function rangeTrackBackground(value: number, min: number, max: number): s
   return `linear-gradient(to right, rgb(var(--bb-accent)) 0%, rgb(var(--bb-accent)) ${percent}%, rgb(var(--bb-track)) ${percent}%, rgb(var(--bb-track)) 100%)`;
 }
 
+/** Width of the slider thumb in index.css. Its centre stops half of this short of each end. */
+export const RANGE_THUMB_PX = 14;
+
+/** Accent fill between a resting value and the current one, for sliders that go both ways. */
+export function centeredTrackBackground(value: number, min: number, max: number, rest: number): string {
+  const at = (v: number) => {
+    const part = Math.min(1, Math.max(0, (v - min) / (max - min)));
+    return `calc(${RANGE_THUMB_PX / 2}px + (100% - ${RANGE_THUMB_PX}px) * ${part.toFixed(4)})`;
+  };
+  const from = at(Math.min(value, rest));
+  const to = at(Math.max(value, rest));
+  const track = 'rgb(var(--bb-track))';
+  const fill = 'rgb(var(--bb-accent))';
+  return `linear-gradient(to right, ${track} ${from}, ${fill} ${from}, ${fill} ${to}, ${track} ${to})`;
+}
+
 /** Number field plus the cut-settings slider for bounded parameters. */
 export function RangeInput({
   label,
