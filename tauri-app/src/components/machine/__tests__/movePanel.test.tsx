@@ -68,11 +68,21 @@ const initialUiState = useUiStore.getState();
 const initialNotificationState = useNotificationStore.getState();
 const initialAppState = useAppStore.getState();
 
+// A finite jog keeps rechecking the status for a moment after its test ends. Ignore it from
+// then on, or it overwrites the status the next test has just set.
+let endTest = () => {};
+
 beforeEach(() => {
-  useMachineStore.setState({ loadProfiles: vi.fn().mockResolvedValue(undefined) });
+  const own = { running: true };
+  endTest = () => { own.running = false; };
+  useMachineStore.setState({
+    loadProfiles: vi.fn().mockResolvedValue(undefined),
+    refreshStatus: async () => { if (own.running) await initialMachineState.refreshStatus(); },
+  });
 });
 
 afterEach(() => {
+  endTest();
   cleanup();
   vi.clearAllMocks();
   useMachineStore.setState(initialMachineState, true);
