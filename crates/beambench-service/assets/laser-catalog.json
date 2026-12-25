@@ -4857,6 +4857,144 @@
       }
     },
     {
+      "id": "monport_gq20",
+      "version": 1,
+      "name": "Monport GQ20 (20W Fiber)",
+      "manufacturer": "Monport",
+      "model": "GQ20",
+      "description": {
+        "en": "Documentation-based JCZ LMC fiber galvo profile (110 x 110 mm field). Physical testing pending."
+      },
+      "advisory": {
+        "en": "110 x 110 mm field, rear-left origin, 30-60 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. This profile follows the GQ30, whose factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing."
+      },
+      "controller_family": "jcz",
+      "default_baud_rate": 0,
+      "bed_width_mm": 110.0,
+      "bed_height_mm": 110.0,
+      "max_speed_mm_min": 420000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "fiber",
+        "frequency_min_khz": 30.0,
+        "frequency_max_khz": 60.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://manuals.plus/monport/fiber-laser-engraver-and-marking-machine-manual",
+          "https://cdn.shopify.com/s/files/1/0591/5128/6471/files/Monport_Fiber_50W_User_Manual_761f5409-0dee-42da-affe-b713a4cb7aed.pdf"
+        ],
+        "firmware_scope": "JCZ LMC USB galvo controller (110 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "monport_gq30",
+      "version": 1,
+      "name": "Monport GQ30 (30W Fiber)",
+      "manufacturer": "Monport",
+      "model": "GQ30",
+      "description": {
+        "en": "Documentation-based JCZ LMC fiber galvo profile (150 x 150 mm field). Physical testing pending."
+      },
+      "advisory": {
+        "en": "150 x 150 mm field, rear-left origin, 40-60 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing. Adjust bed size to 200 x 200 mm if fitted with the 200 mm lens."
+      },
+      "controller_family": "jcz",
+      "default_baud_rate": 0,
+      "bed_width_mm": 150.0,
+      "bed_height_mm": 150.0,
+      "max_speed_mm_min": 420000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "fiber",
+        "frequency_min_khz": 40.0,
+        "frequency_max_khz": 60.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/products/monport-30w-fiber-laser-engraver",
+          "https://cdn.shopify.com/s/files/1/0591/5128/6471/files/Monport_Fiber_50W_User_Manual_761f5409-0dee-42da-affe-b713a4cb7aed.pdf"
+        ],
+        "firmware_scope": "JCZ LMC USB galvo controller (150 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "monport_gq50",
+      "version": 1,
+      "name": "Monport GQ50 (50W Fiber)",
+      "manufacturer": "Monport",
+      "model": "GQ50",
+      "description": {
+        "en": "Documentation-based JCZ LMC fiber galvo profile (200 x 200 mm field). Physical testing pending."
+      },
+      "advisory": {
+        "en": "200 x 200 mm field, rear-left origin, 50-100 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. This profile follows the GQ30, whose factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing."
+      },
+      "controller_family": "jcz",
+      "default_baud_rate": 0,
+      "bed_width_mm": 200.0,
+      "bed_height_mm": 200.0,
+      "max_speed_mm_min": 420000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "fiber",
+        "frequency_min_khz": 50.0,
+        "frequency_max_khz": 100.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/products/monport-50w-fiber-laser-engraver",
+          "https://cdn.shopify.com/s/files/1/0591/5128/6471/files/Monport_Fiber_50W_User_Manual_761f5409-0dee-42da-affe-b713a4cb7aed.pdf"
+        ],
+        "firmware_scope": "JCZ LMC USB galvo controller (200 mm F-theta lens)"
+      }
+    },
+    {
       "id": "monport_gt20",
       "version": 1,
       "name": "Monport GT20 (20W Fiber)",
@@ -10245,6 +10383,52 @@
           "Manufacturer published specifications for Hansmaker F1 Pro 20W (175 mm lens)"
         ],
         "firmware_scope": "BSL USB galvo controller (175 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "xlaserlab_e3",
+      "version": 1,
+      "name": "XLaserlab E3 UV (7W / 10W)",
+      "manufacturer": "XLaserlab",
+      "model": "E3 (7W / 10W UV)",
+      "description": {
+        "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
+      },
+      "advisory": {
+        "en": "150 x 150 mm field, rear-left origin, 40-200 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 150.0,
+      "bed_height_mm": 150.0,
+      "max_speed_mm_min": 600000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "uv",
+        "frequency_min_khz": 40.0,
+        "frequency_max_khz": 200.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.xlaserlab.com/products/xlaserlab-e3-uv-laser-engraver",
+          "https://www.wellbots.com/products/xlaserlab-e3-10w-uv-laser-engraver"
+        ],
+        "firmware_scope": "BSL USB galvo controller (150 mm F-theta lens)"
       }
     }
   ]

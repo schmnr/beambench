@@ -8359,6 +8359,12 @@ pub(crate) fn launch_grbl_job(
     if recording.is_continuation() {
         crate::ops::job_recovery::continue_job::recheck_at_launch(ctx, session_lock.as_ref())?;
     }
+    if let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() {
+        match recording.saved_overrides() {
+            Some((feed, spindle)) => restore_overrides(session, feed, spindle)?,
+            None => clear_changed_overrides(session)?,
+        }
+    }
     clear_retained_terminal_job(ctx)?;
     install_job_resources(ctx, sleep, None, estop_generation, false)?;
     credit_job_to(ctx, run);
@@ -9026,6 +9032,13 @@ fn tick_job_step(
                     .map_err(|e| lock_err("relative_frame_confirmation", e))? = Some(fingerprint);
             }
             ended_recording = job_recovery::take_ended(ctx, progress, session_lock.as_ref());
+            if progress.state == JobState::Completed
+                && let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut()
+                && let Err(error) = clear_changed_overrides(session)
+            {
+                // The job itself is done, and the next one checks again.
+                tracing::warn!(%error, "could not put speed and power back to 100% after the job");
+            }
             *job_lock = None;
             if progress.state == beambench_common::machine::JobState::Completed {
                 completed_run = ctx
@@ -11762,13 +11775,7 @@ fn override_presses(target: u8) -> (i32, i32) {
 
 /// Bring the controller's feed and spindle overrides to the given percentages,
 /// as they were when a stopped job stopped: reset, then step to the target.
-pub fn restore_overrides(ctx: &ServiceContext, feed: u8, spindle: u8) -> ServiceResult<()> {
-    let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-    let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() else {
-        return Err(ServiceError::invalid_state(
-            "Overrides are only supported on GCode/GRBL controllers",
-        ));
-    };
+fn restore_overrides(session: &mut GrblRuntimeSession, feed: u8, spindle: u8) -> ServiceResult<()> {
     let keys: [(u8, [&'static [u8]; 5]); 2] = [
         (
             feed,
@@ -11807,6 +11814,32 @@ pub fn restore_overrides(ctx: &ServiceContext, feed: u8, spindle: u8) -> Service
                 .send_realtime(key)
                 .map_err(|e| ServiceError::machine(e.to_string()))?;
         }
+    }
+    Ok(())
+}
+
+/// Put a changed speed or power back to 100%, so that a change made during one
+/// job is not still there for the next one. GRBL keeps it until a reset. Only a
+/// laser that reported a change is sent anything, as older boards do not know
+/// these commands.
+fn clear_changed_overrides(session: &mut GrblRuntimeSession) -> ServiceResult<()> {
+    let status = session.last_status();
+    // GRBL never reports an override of 0; it stands for an unreported one.
+    let changed = |percent: u8| percent != 0 && percent != 100;
+    let resets = [
+        (
+            changed(status.feed_override),
+            grbl_commands::feed_override_reset(),
+        ),
+        (
+            changed(status.spindle_override),
+            grbl_commands::spindle_override_reset(),
+        ),
+    ];
+    for (_, reset) in resets.into_iter().filter(|(changed, _)| *changed) {
+        session
+            .send_realtime(reset)
+            .map_err(|e| ServiceError::machine(e.to_string()))?;
     }
     Ok(())
 }
@@ -17364,7 +17397,7 @@ pub(crate) mod tests {
         motion_write_gate: Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
         source_replies: VecDeque<String>,
         fail_m5_writes: usize,
-        fail_line_writes: usize,
+        pub(crate) fail_line_writes: usize,
         fail_line_after: Option<usize>,
         fail_byte_writes: usize,
         fail_reads: usize,
@@ -24355,6 +24388,126 @@ pub(crate) mod tests {
             }
         }
         panic!("the job never completed: {progress:?}");
+    }
+
+    const CHANGED_IDLE: &str = "<Idle|MPos:0.000,0.000,0.000|FS:0,0|Ov:80,100,50>";
+
+    /// The one-byte speed and power commands sent since `mark`.
+    fn override_bytes(wire: &Arc<Mutex<RecordingTransportState>>, mark: usize) -> Vec<u8> {
+        wire.lock().unwrap().bytes[mark..]
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|byte| *byte >= 0x80)
+            .collect()
+    }
+
+    #[test]
+    fn a_finished_job_puts_speed_and_power_back_to_100() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let started = start_job(&ctx).unwrap();
+        let mark = wire.lock().unwrap().bytes.len();
+
+        let mut progress = started;
+        for _ in 0..200 {
+            progress = ack_and_tick(&ctx, &wire, &progress, CHANGED_IDLE);
+            if progress.state != JobState::Running {
+                break;
+            }
+            assert!(override_bytes(&wire, mark).is_empty(), "the job keeps them");
+        }
+        assert_eq!(progress.state, JobState::Completed);
+
+        assert_eq!(override_bytes(&wire, mark), vec![0x90, 0x99]);
+    }
+
+    /// The laser reports `status` while no job is running.
+    fn report_while_idle(
+        ctx: &ServiceContext,
+        wire: &Arc<Mutex<RecordingTransportState>>,
+        status: &str,
+    ) {
+        wire.lock().unwrap().rx.push_back(status.into());
+        let mut session = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(session)) = session.as_mut() else {
+            panic!("GRBL session");
+        };
+        session.poll().unwrap();
+    }
+
+    #[test]
+    fn a_new_job_starts_at_full_speed_and_power() {
+        for (reported, expected) in [
+            ("80,100,50", vec![0x90, 0x99]),
+            ("80,100,100", vec![0x90]),
+            ("100,100,50", vec![0x99]),
+        ] {
+            let _guard = PersistTestGuard::new();
+            let (ctx, wire) = homed_grbl_context(true);
+            let status = format!("<Idle|MPos:0.000,0.000,0.000|FS:0,0|Ov:{reported}>");
+            report_while_idle(&ctx, &wire, &status);
+            let mark = wire.lock().unwrap().bytes.len();
+
+            let progress = start_job(&ctx).unwrap();
+
+            assert_eq!(override_bytes(&wire, mark), expected, "{reported}");
+            assert_eq!(progress.state, JobState::Running);
+            cancel_job_for_cleanup(&ctx);
+        }
+    }
+
+    #[test]
+    fn restore_overrides_uses_tens_then_ones() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let mark = wire.lock().unwrap().bytes.len();
+        let mut session = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(session)) = session.as_mut() else {
+            panic!("GRBL session");
+        };
+
+        restore_overrides(session, 85, 112).unwrap();
+
+        assert_eq!(
+            wire.lock().unwrap().bytes[mark..].concat(),
+            vec![
+                0x90, 0x92, 0x94, 0x94, 0x94, 0x94, 0x94, // feed 85
+                0x99, 0x9A, 0x9C, 0x9C, // spindle 112
+            ]
+        );
+    }
+
+    #[test]
+    fn full_speed_and_power_are_set_before_the_first_line_of_a_job() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        report_while_idle(&ctx, &wire, CHANGED_IDLE);
+        let mark = wire.lock().unwrap().bytes.len();
+        // The first line never goes out, so whatever did came before it.
+        wire.lock().unwrap().fail_line_writes = 1;
+
+        start_job(&ctx).unwrap_err();
+
+        assert!(override_bytes(&wire, mark).starts_with(&[0x90, 0x99]));
+    }
+
+    /// Older boards do not know these commands, so they are only sent to a
+    /// laser that reported a changed value.
+    #[test]
+    fn a_job_without_a_change_sends_no_override_commands() {
+        for reported in [
+            "<Idle|MPos:0.000,0.000,0.000|FS:0,0>",
+            "<Idle|MPos:0.000,0.000,0.000|FS:0,0|Ov:100,100,100>",
+        ] {
+            let _guard = PersistTestGuard::new();
+            let (ctx, wire) = homed_grbl_context(true);
+            report_while_idle(&ctx, &wire, reported);
+            let started = start_job(&ctx).unwrap();
+            let progress = ack_and_tick(&ctx, &wire, &started, reported);
+            run_job_to_completion(&ctx, &wire, progress);
+            assert!(override_bytes(&wire, 0).is_empty(), "{reported}");
+        }
     }
 
     /// Start an eligible job, acknowledge some of it, then cancel it.

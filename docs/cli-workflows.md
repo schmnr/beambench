@@ -26,7 +26,7 @@ beambench-cli machine power-override decrease1 --json
 beambench-cli machine reset-overrides --json
 ```
 
-Override actions are `reset`, `increase10`, `decrease10`, `increase1`, and `decrease1`. Controller support and Z capability are checked by the service.
+Override actions are `reset`, `increase10`, `decrease10`, `increase1`, and `decrease1`. Controller support and Z capability are checked by the service. Every job starts at 100%, so send an override after the job has started. A continued job gets back the values it was stopped with.
 
 ## Configure profiles, projects, and settings
 

@@ -602,11 +602,15 @@ fn start_job_continue_with(
         },
         store::recovery_dir()?,
     );
-    let recording = NewJobRecording::continuation(recorder);
+    let bookmark = &verified.loaded.bookmark;
+    let recording = NewJobRecording::continuation(
+        recorder,
+        (bookmark.feed_override, bookmark.spindle_override),
+    );
 
     between();
     let gate = machine::begin_job_launch(ctx, estop_generation)?;
-    let progress = machine::launch_grbl_job(
+    machine::launch_grbl_job(
         ctx,
         gate,
         job,
@@ -615,14 +619,7 @@ fn start_job_continue_with(
         recording,
         // Finishing a stopped job finishes its part.
         machine::run_record_for(ctx, record.project_id, record.advancing_text_ids.clone()),
-    )?;
-    let bookmark = &verified.loaded.bookmark;
-    if let Err(error) =
-        machine::restore_overrides(ctx, bookmark.feed_override, bookmark.spindle_override)
-    {
-        tracing::warn!(%error, "could not restore the overrides of the continued job");
-    }
-    Ok(progress)
+    )
 }
 
 /// Trace, laser off, a rectangle around the part of the saved job that is
@@ -1730,22 +1727,29 @@ mod tests {
     }
 
     #[test]
-    fn restore_overrides_uses_tens_then_ones() {
-        let _guard = PersistTestGuard::new();
-        let (ctx, wire) = homed_grbl_context(true);
-        let mark = wire_mark(&wire);
+    fn overrides_are_restored_before_the_first_line_of_the_continued_job() {
+        let stopped = stopped_job();
+        set_bookmark(&stopped, |b| {
+            b.feed_override = 80;
+            b.spindle_override = 50;
+        });
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+        // The first line never goes out, so whatever did came before it.
+        stopped.wire.lock().unwrap().fail_line_writes = 1;
 
-        crate::ops::machine::restore_overrides(&ctx, 85, 112).unwrap();
+        start_job_continue(&stopped.ctx, restart_line).unwrap_err();
 
-        let state = wire.lock().unwrap();
-        let bytes: Vec<u8> = state.bytes[mark.1..].iter().flatten().copied().collect();
-        assert_eq!(
-            bytes,
-            vec![
-                0x90, 0x92, 0x94, 0x94, 0x94, 0x94, 0x94, // feed 85
-                0x99, 0x9A, 0x9C, 0x9C, // spindle 112
-            ]
-        );
+        let realtime: Vec<u8> = stopped.wire.lock().unwrap().bytes[mark.1..]
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|byte| *byte >= 0x80)
+            .collect();
+        // Feed reset and two tens down, power reset and five tens down.
+        let restored = [0x90, 0x92, 0x92, 0x99, 0x9B, 0x9B, 0x9B, 0x9B, 0x9B];
+        assert!(realtime.starts_with(&restored), "{realtime:02X?}");
     }
 
     #[test]

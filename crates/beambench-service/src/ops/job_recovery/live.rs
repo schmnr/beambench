@@ -114,8 +114,9 @@ pub(crate) struct NewGrblJob<'a> {
 pub(crate) struct NewJobRecording {
     recorder: Option<JobRecoveryRecorder>,
     discard_on_drop: bool,
-    /// The job continues the saved set from a restart point.
-    continuation: bool,
+    /// The job continues the saved set from a restart point, at the feed and
+    /// spindle override it was stopped with.
+    continuation: Option<(u8, u8)>,
     /// Why a job that is not recorded cannot be continued.
     refused: Option<ContinueBlocker>,
 }
@@ -125,7 +126,7 @@ impl NewJobRecording {
         Self {
             recorder: None,
             discard_on_drop: false,
-            continuation: false,
+            continuation: None,
             refused: None,
         }
     }
@@ -135,7 +136,7 @@ impl NewJobRecording {
         Self {
             recorder: None,
             discard_on_drop: false,
-            continuation: false,
+            continuation: None,
             refused: Some(blocker).filter(|b| *b != ContinueBlocker::NotGrbl),
         }
     }
@@ -144,18 +145,18 @@ impl NewJobRecording {
         Self {
             recorder: Some(recorder),
             discard_on_drop: true,
-            continuation: false,
+            continuation: None,
             refused: None,
         }
     }
 
     /// The recorder of a job that continues the set already on disk. If the
     /// job does not start, the set stays as it was.
-    pub(crate) fn continuation(recorder: JobRecoveryRecorder) -> Self {
+    pub(crate) fn continuation(recorder: JobRecoveryRecorder, overrides: (u8, u8)) -> Self {
         Self {
             recorder: Some(recorder),
             discard_on_drop: false,
-            continuation: true,
+            continuation: Some(overrides),
             refused: None,
         }
     }
@@ -163,6 +164,11 @@ impl NewJobRecording {
     /// The job continues a stopped job, so the launch checks the machine
     /// again right before anything is sent.
     pub(crate) fn is_continuation(&self) -> bool {
+        self.continuation.is_some()
+    }
+
+    /// The feed and spindle override a continued job was stopped with.
+    pub(crate) fn saved_overrides(&self) -> Option<(u8, u8)> {
         self.continuation
     }
 

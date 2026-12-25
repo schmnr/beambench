@@ -5,6 +5,7 @@ import type { GalvoProfileSettings, GalvoProfileSource, MachineProfile, MachineP
 const statusOnlyIds = new Set([
   'cloudray_tr_uv', 'commarker_cox', 'commarker_omni_x', 'commarker_omni_xe',
   'monport_gm_pro_uv', 'monport_gm_uv', 'sculpfun_v12', 'sculpfun_v5',
+  'xlaserlab_e3',
 ]);
 
 export function bslStatusOnlyProfile(profile: Pick<MachineProfile, 'firmware_type' | 'preset_id' | 'galvo'>) {

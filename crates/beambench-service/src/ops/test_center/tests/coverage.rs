@@ -194,6 +194,7 @@ fn bsl_uv_and_co2_presets_cannot_supply_any_marking_trace() {
         "monport_gm_uv",
         "sculpfun_v12",
         "sculpfun_v5",
+        "xlaserlab_e3",
     ] {
         let t = target(&data, &format!("preset:{id}"));
         assert!(t.status_only && !t.z && !t.rotary);

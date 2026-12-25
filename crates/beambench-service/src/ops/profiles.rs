@@ -5126,6 +5126,9 @@ fn catalog_galvo(
                 | "commarker_omni_x"
                 | "commarker_omni_xe"
                 | "commarker_titan_1"
+                | "monport_gq20"
+                | "monport_gq30"
+                | "monport_gq50"
                 | "sculpfun_v12"
                 | "sculpfun_v5"
         ),
@@ -9627,7 +9630,7 @@ mod tests {
                 assert!(!crate::bsl_runtime::marking_profile_supported(&profile));
             }
         }
-        assert_eq!(blocked.len(), 8, "{blocked:?}");
+        assert_eq!(blocked.len(), 9, "{blocked:?}");
     }
 
     #[test]
@@ -12430,6 +12433,50 @@ mod tests {
                 (5.0, 150.0),
                 "{id}"
             );
+        }
+    }
+
+    #[test]
+    fn monport_gq_and_xlaserlab_e3_are_listed_with_their_published_figures() {
+        let presets = release_presets();
+        for (id, firmware, lens_mm, frequency_khz, crossed_mirrors, status_only) in [
+            ("monport_gq20", "jcz", 110.0, (30.0, 60.0), true, false),
+            ("monport_gq30", "jcz", 150.0, (40.0, 60.0), true, false),
+            ("monport_gq50", "jcz", 200.0, (50.0, 100.0), true, false),
+            // A BSL laser's own settings already say how its mirrors sit.
+            ("xlaserlab_e3", "bsl", 150.0, (40.0, 200.0), false, true),
+        ] {
+            let preset = presets
+                .iter()
+                .find(|preset| preset.id == id)
+                .unwrap_or_else(|| panic!("missing laser {id}"));
+            assert_eq!(preset.firmware_type, firmware, "{id}");
+            assert_eq!(
+                (preset.bed_width_mm, preset.bed_height_mm),
+                (lens_mm, lens_mm),
+                "{id}"
+            );
+            assert!(
+                preset.description.starts_with("Documentation-based"),
+                "{id}"
+            );
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, preset);
+            let galvo = profile.galvo.expect("galvo settings");
+            assert_eq!(
+                (
+                    galvo.sources[0].frequency_khz_min,
+                    galvo.sources[0].frequency_khz_max
+                ),
+                frequency_khz,
+                "{id}"
+            );
+            let speed_mm_s = if firmware == "bsl" { 10_000.0 } else { 7_000.0 };
+            assert_eq!(preset.max_speed_mm_min, speed_mm_s * 60.0, "{id}");
+            assert_eq!(galvo.swap_xy, crossed_mirrors, "{id}");
+            assert_eq!(profile.swap_xy, crossed_mirrors, "{id}");
+            assert_eq!(galvo.other_bsl_machine, firmware == "bsl", "{id}");
+            assert_eq!(bundled_bsl_status_only(id), status_only, "{id}");
         }
     }
 

@@ -22,11 +22,16 @@
   hide the front of the bed. Cameras that are already set up do not change.
 - Unlock now checks that the laser really unlocked and tries again if it did
   not. Some lasers, such as the Ortur Aufero 2 S2, miss the first request.
+- A feed or power change made during a job no longer carries over into the
+  next one. Every job starts at 100%. A stopped job that you continue gets its
+  own feed and power back before the laser moves.
 - Add more lasers. Physical testing is pending for all of them.
   - Wizmaker WAND Mini, WAND 7W, WAND 12W and L1.
   - OneLaser XRF, XT, Hydra 7, 9, 13 and 16 (both generations), and Cobra 8, 10
     and 14.
   - Hansmaker F1 Pro 20W fiber, with the 110 mm or the 175 mm lens.
+  - Monport GQ20, GQ30 and GQ50 fiber.
+  - XLaserlab E3 UV, with status and Stop only for now.
   - WeCreat Lumos Flex, Lumos Fiber 50W, Vision, Vision Pro and Vista, over USB.
     The Vision, Vision Pro and Vista warn that opening the lid may not stop the
     laser.
