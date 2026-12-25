@@ -2464,14 +2464,13 @@ impl V2Client {
             "/v1/platform/device/config",
             json!({"kv": ["laserDotCo2OffsetX", "laserDotCo2OffsetY"]}),
         )?;
-        Ok((
-            cfg.pointer("/data/laserDotCo2OffsetX")
+        // Without it the dot would be taken for the beam, several centimetres off.
+        let offset = |key: &str| {
+            cfg.pointer(&format!("/data/{key}"))
                 .and_then(Value::as_f64)
-                .unwrap_or(0.0),
-            cfg.pointer("/data/laserDotCo2OffsetY")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0),
-        ))
+                .ok_or_else(|| V2Error::Protocol(format!("device config missing {key}")))
+        };
+        Ok((offset("laserDotCo2OffsetX")?, offset("laserDotCo2OffsetY")?))
     }
 
     pub fn x1_move_xy(&mut self, x: f64, y: f64) -> Result<(), V2Error> {

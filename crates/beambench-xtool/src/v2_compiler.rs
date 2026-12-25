@@ -225,6 +225,9 @@ pub struct XToolV2CompileConfig {
     pub scale_pct: (f64, f64),
     /// Red-dot framing offset `(dx, dy)` in mm for X1 `WALKBORDER` framing.
     pub x1_dot_offset_mm: (f64, f64),
+    /// Where the P3's bed is now. A frame stays at this height; without it the
+    /// frame uses the focus height for the material.
+    pub p3_frame_bed_v_mm: Option<f64>,
     /// Default layer settings used when a segment's `cut_entry_id` / `layer_id` is not in `layer_settings`.
     pub default_layer: XToolV2LayerSettings,
     /// Per-layer or per-cut-entry overrides keyed by `cut_entry_id` (checked first) or `layer_id`.
@@ -259,6 +262,7 @@ impl XToolV2CompileConfig {
             position_offset_mm: (0.0, 0.0),
             scale_pct: (0.0, 0.0),
             x1_dot_offset_mm: (0.0, 0.0),
+            p3_frame_bed_v_mm: None,
             default_layer: XToolV2LayerSettings::default_for_model(model),
             layer_settings: BTreeMap::new(),
         }

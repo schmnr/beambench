@@ -25,6 +25,21 @@
 - A feed or power change made during a job no longer carries over into the
   next one. Every job starts at 100%. A stopped job that you continue gets its
   own feed and power back before the laser moves.
+- Imported .lbrn and .lbrn2 projects keep more of each layer. A layer that was
+  switched off stays off, air assist keeps its setting, and a layer that fills
+  and then cuts keeps its cut. A layer saved without a power gets 20%, not 50%.
+  Import the original file again to repair an earlier import.
+- Framing on the xTool X1 now puts the red dot on your artwork. The frame was
+  off by the distance between the dot and the laser beam.
+- Framing on the xTool P3 leaves the bed at the height it is at. It used to move
+  the bed to match the material thickness you typed.
+- Fills on galvo lasers, such as the Gweike G3, can reach the edge of the field.
+  A fill within 2.5 mm of the edge used to be refused.
+- When a Smoothieware laser stops itself during a job, Beam Bench says so right
+  away instead of waiting for an answer that never comes.
+- Pause and test fire work on Marlin lasers that run from the fan output and
+  have no spindle. Those boards rejected one of the commands that turn the
+  laser off.
 - Add more lasers. Physical testing is pending for all of them.
   - Wizmaker WAND Mini, WAND 7W, WAND 12W and L1.
   - OneLaser XRF, XT, Hydra 7, 9, 13 and 16 (both generations), and Cobra 8, 10

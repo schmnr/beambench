@@ -360,7 +360,16 @@ pub fn build_v2_compile_config(
     Ok(config)
 }
 
-/// Prepared frame trace ready for `V2Client::upload_and_frame`.
+/// A frame that is checked but not yet built. Some of it depends on what the
+/// laser reports at that moment, so it is built each time it is sent
+/// ([`XToolV2RuntimeJob::start_frame`]), repeats included.
+#[derive(Debug, Clone)]
+pub struct XToolV2PreparedFrame {
+    plan: ExecutionPlan,
+    config: XToolV2CompileConfig,
+}
+
+/// Frame trace ready for `V2Client::upload_and_frame`.
 #[derive(Debug, Clone)]
 pub struct XToolV2CompiledFrame {
     pub target: V2FrameTarget,
@@ -459,22 +468,33 @@ pub struct XToolV2CameraCaptureOutcome {
     pub fallback_reason: Option<String>,
 }
 
-/// Compile a Beam Bench execution plan into an uploadable xTool V2 frame trace.
-pub fn compile_v2_frame_for_profile(
+/// Check that a Beam Bench execution plan can be framed on this xTool V2 model.
+pub fn prepare_v2_frame_for_profile(
     plan: &ExecutionPlan,
     profile: &MachineProfile,
     model: XToolV2Model,
     material_thickness_mm: f64,
-) -> Result<XToolV2CompiledFrame, String> {
+) -> Result<XToolV2PreparedFrame, String> {
     if !v2_model_can_frame(model) {
         return Err(XTOOL_V2_P2_NO_FRAME_MESSAGE.to_string());
     }
     let config = build_v2_compile_config(profile, model, material_thickness_mm, None)?;
-    match model.job_format() {
+    compile_v2_frame_trace(plan, &config)?;
+    Ok(XToolV2PreparedFrame {
+        plan: plan.clone(),
+        config,
+    })
+}
+
+fn compile_v2_frame_trace(
+    plan: &ExecutionPlan,
+    config: &XToolV2CompileConfig,
+) -> Result<XToolV2CompiledFrame, String> {
+    match config.model.job_format() {
         XToolV2JobFormat::X1Zip => {
             let outline = extract_frame_outline(plan)?;
-            let focus = X1Focus::from_config(&config);
-            let payload = v2_x1_zip::build_x1_frame_zip(&outline, &config, focus)
+            let focus = X1Focus::from_config(config);
+            let payload = v2_x1_zip::build_x1_frame_zip(&outline, config, focus)
                 .map_err(|error| format!("xTool X1 frame compile failed: {error}"))?;
             Ok(XToolV2CompiledFrame {
                 target: V2FrameTarget::X1Zip {
@@ -485,7 +505,7 @@ pub fn compile_v2_frame_for_profile(
             })
         }
         XToolV2JobFormat::PSeriesBgcode => {
-            let gcode = compile_v2_frame(plan, &config)
+            let gcode = compile_v2_frame(plan, config)
                 .map_err(|error| format!("xTool V2 frame compile failed: {error}"))?;
             Ok(XToolV2CompiledFrame {
                 target: V2FrameTarget::P3Gcode,
@@ -494,7 +514,7 @@ pub fn compile_v2_frame_for_profile(
             })
         }
         XToolV2JobFormat::XfTar => {
-            let gcode = compile_v2_frame(plan, &config)
+            let gcode = compile_v2_frame(plan, config)
                 .map_err(|error| format!("xTool V2 frame compile failed: {error}"))?;
             Ok(XToolV2CompiledFrame {
                 target: V2FrameTarget::GsGcode,
@@ -908,9 +928,35 @@ impl XToolV2RuntimeSession {
         profile: &MachineProfile,
         material_thickness_mm: f64,
     ) -> Result<XToolV2RuntimeJob, String> {
-        let compiled =
-            compile_v2_frame_for_profile(plan, profile, self.model, material_thickness_mm)?;
-        XToolV2RuntimeJob::start_frame(&compiled, self)
+        let prepared =
+            prepare_v2_frame_for_profile(plan, profile, self.model, material_thickness_mm)?;
+        XToolV2RuntimeJob::start_frame(&prepared, self)
+    }
+
+    /// Build a frame from what the laser reports now. If it does not answer,
+    /// nothing is sent: a guess would frame in the wrong place or move the bed.
+    fn compile_frame(
+        &mut self,
+        prepared: &XToolV2PreparedFrame,
+    ) -> Result<XToolV2CompiledFrame, String> {
+        self.require_known_mode()?;
+        let mut config = prepared.config.clone();
+        match self.model {
+            // The X1 frames with a red dot that sits beside the beam.
+            XToolV2Model::X1 => {
+                config.x1_dot_offset_mm = self
+                    .client
+                    .x1_red_dot_offset()
+                    .map_err(|error| error.to_string())?;
+            }
+            // A wrong material height must not lift the material into the head.
+            XToolV2Model::P3 => {
+                let (_, _, bed_v) = self.client.p3_coord().map_err(|error| error.to_string())?;
+                config.p3_frame_bed_v_mm = Some(bed_v);
+            }
+            _ => {}
+        }
+        compile_v2_frame_trace(&prepared.plan, &config)
     }
 
     /// Run material distance measurement / autofocus for this xTool V2 model.
@@ -1240,10 +1286,11 @@ impl XToolV2RuntimeJob {
     }
 
     pub fn start_frame(
-        frame: &XToolV2CompiledFrame,
+        prepared: &XToolV2PreparedFrame,
         session: &mut XToolV2RuntimeSession,
     ) -> Result<Self, String> {
-        let state = session.upload_frame(frame)?;
+        let frame = session.compile_frame(prepared)?;
+        let state = session.upload_frame(&frame)?;
         let initial_job_state = if frame.is_auto_started || state.mode == V2WorkMode::WorkPlay {
             JobState::Running
         } else {

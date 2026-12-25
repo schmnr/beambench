@@ -638,12 +638,13 @@ fn marlin_fan_pwm_profile_emits_m106_m107_for_jobs_and_manual_fire() {
     let (ctx, state) = setup_context(VirtualKind::Marlin, profile);
     home(&ctx).unwrap();
 
-    // Manual fire uses M106 and turns off with M107 + M5.
+    // Manual fire uses M106 and turns off with M107, never with M5.
     let fire = laser_fire_start(Arc::clone(&ctx), Some(4.0)).unwrap();
     laser_fire_stop(&ctx, &fire.token).unwrap();
     let tx = state.lock().unwrap().tx.clone();
     assert!(tx.contains(&"M106 S10".to_string()));
-    assert!(tx.windows(2).any(|pair| pair == ["M107", "M5"]));
+    assert!(tx.windows(2).any(|pair| pair == ["M106 S10", "M107"]));
+    assert!(!tx.contains(&"M5".to_string()));
 
     // Job emits M106 / M107 instead of M3 / M5.
     state.lock().unwrap().tx.clear();

@@ -47,7 +47,7 @@ use crate::runtime::{
 };
 use crate::xtool_runtime::XToolM1RuntimeJob;
 use crate::xtool_v2_runtime::{
-    XToolV2RuntimeJob, compile_v2_frame_for_profile, compile_v2_job_for_profile,
+    XToolV2RuntimeJob, compile_v2_job_for_profile, prepare_v2_frame_for_profile,
     resolve_v2_material_thickness_mm,
 };
 
@@ -2473,7 +2473,7 @@ fn stream_job(
                 resolve_v2_material_thickness_mm(session.model(), project.material_height_mm)
                     .map_err(ServiceError::invalid_state)?;
             if event_name == "job.frame.started" {
-                let frame = compile_v2_frame_for_profile(
+                let frame = prepare_v2_frame_for_profile(
                     &plan,
                     profile,
                     session.model(),

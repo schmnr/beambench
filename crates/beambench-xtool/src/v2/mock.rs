@@ -229,6 +229,7 @@ struct SharedState {
     p3_ir_on: bool,
     p3_coord: (f64, f64, f64),
     x1_coord: (f64, f64, f64),
+    x1_dot_offset_hidden: bool,
     uploaded_files: Vec<(String, Vec<u8>)>,
     download_files: HashMap<String, Vec<u8>>,
     pending_uploads: HashMap<String, Vec<UploadTask>>,
@@ -300,6 +301,7 @@ impl SharedState {
             p3_ir_on: false,
             p3_coord: (0.0, 0.0, 168.0),
             x1_coord: (0.0, 0.0, 0.0),
+            x1_dot_offset_hidden: false,
             uploaded_files: Vec::new(),
             download_files,
             pending_uploads: HashMap::new(),
@@ -496,6 +498,20 @@ impl VirtualXToolV2 {
             .lock()
             .map(|g| g.device_state.clone())
             .unwrap_or_default()
+    }
+
+    /// Leave the red dot's offset out of the simulated X1's answers.
+    pub fn hide_x1_red_dot_offset(&self) {
+        if let Ok(mut g) = self.state.lock() {
+            g.x1_dot_offset_hidden = true;
+        }
+    }
+
+    /// Move the simulated P3 bed, as the laser does by itself when its lid opens.
+    pub fn set_p3_bed_lift(&self, v: f64) {
+        if let Ok(mut g) = self.state.lock() {
+            g.p3_coord.2 = v;
+        }
     }
 
     pub fn uploaded_files(&self) -> Vec<(String, Vec<u8>)> {
@@ -1479,6 +1495,7 @@ fn handle_json_request(
                 ],
             )
         }
+        "/v1/platform/device/config" if g.x1_dot_offset_hidden => (ok(json!({})), vec![]),
         "/v1/platform/device/config" => (
             ok(json!({"laserDotCo2OffsetX": 10.0, "laserDotCo2OffsetY": -5.0})),
             vec![],

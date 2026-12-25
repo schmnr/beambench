@@ -77,6 +77,10 @@ pub fn classify_smoothieware_response(line: &str) -> LineProtocolEvent {
     if lower.starts_with("error:")
         || lower.starts_with("alarm:")
         || lower.starts_with("entering alarm/halt state")
+        // A board announces a halt with "HALTED, ...", then answers each line
+        // with "!!" and never `ok`.
+        || line == "!!"
+        || lower.starts_with("halted")
         || lower.starts_with("ok -")
     {
         return LineProtocolEvent::CommandError {
@@ -158,6 +162,19 @@ mod tests {
                 message: "Smoothie ok".to_string(),
             }
         );
+    }
+
+    #[test]
+    fn a_halted_smoothieware_board_is_an_error() {
+        // The answer to each line after a halt, and the halt announcement.
+        for reply in ["!!", "HALTED, M999 or $X to exit HALT state"] {
+            assert_eq!(
+                classify_smoothieware_response(reply),
+                LineProtocolEvent::CommandError {
+                    message: reply.to_string(),
+                }
+            );
+        }
     }
 
     #[test]

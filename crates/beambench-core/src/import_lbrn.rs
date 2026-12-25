@@ -264,6 +264,9 @@ fn collect_pages<'a, 'input>(root: Node<'a, 'input>) -> Vec<Page<'a, 'input>> {
     pages
 }
 
+/// The power a layer has when the file leaves it out.
+const DEFAULT_MAX_POWER_PERCENT: f64 = 20.0;
+
 fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
     let index = child_value(node, &["index"])?.parse::<u32>().ok()?;
     let name = child_value(node, &["name"])
@@ -300,7 +303,7 @@ fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
         .unwrap_or(1000.0);
     let power_percent = child_value(node, &["maxPower", "power"])
         .and_then(|value| value.parse::<f64>().ok())
-        .unwrap_or(50.0)
+        .unwrap_or(DEFAULT_MAX_POWER_PERCENT)
         .clamp(0.0, 100.0);
     let power_min_percent = child_value(node, &["minPower"])
         .and_then(|value| value.parse::<f64>().ok())
@@ -310,8 +313,12 @@ fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(1)
         .max(1);
-    let air_assist = child_bool(node, &["airAssist", "air"]);
-    let output_enabled = child_value(node, &["output", "outputEnabled"])
+    // Newer files leave out a setting that has its default value, and both of
+    // these are on by default.
+    let air_assist = child_value(node, &["runBlower", "airAssist", "air"])
+        .map(parse_lbrn_bool)
+        .unwrap_or(true);
+    let output_enabled = child_value(node, &["doOutput", "output", "outputEnabled"])
         .map(parse_lbrn_bool)
         .unwrap_or(true);
     let line_interval_mm = child_value(node, &["interval", "lineInterval"])
@@ -356,7 +363,7 @@ fn lbrn_operations(raw_type: &str, tag_name: &str) -> Vec<OperationType> {
         .collect::<String>();
     if tag_name == "CutSetting_Img" || normalized == "image" {
         vec![OperationType::Image]
-    } else if normalized.contains("cutscan") || normalized.contains("scanandcut") {
+    } else if normalized.contains("scan") && normalized.contains("cut") {
         vec![OperationType::Fill, OperationType::Line]
     } else if normalized.contains("offset") {
         vec![OperationType::OffsetFill]
@@ -1061,6 +1068,60 @@ mod tests {
         };
         assert_eq!(transform.tx, 40.0);
         assert_eq!(transform.ty, 60.0);
+    }
+
+    fn cut_layer_entries(cut_setting: &str) -> Vec<LbrnCutEntry> {
+        let xml = project_xml(&format!(
+            r#"<LBRN_PROJECT_ROOT AppVersion="1.6.00" FormatVersion="1">{cut_setting}<Shape Type="Rect" CutIndex="1" W="2" H="2"/></LBRN_PROJECT_ROOT>"#
+        ));
+        let parsed = parse_lbrn_project(xml.as_bytes()).unwrap();
+        parsed.layers.into_iter().next().unwrap().entries
+    }
+
+    #[test]
+    fn a_switched_off_layer_imports_switched_off() {
+        for (setting, expected) in [
+            (r#"<doOutput Value="0"/>"#, false),
+            (r#"<doOutput Value="1"/>"#, true),
+            ("", true),
+        ] {
+            let entries = cut_layer_entries(&format!(
+                r#"<CutSetting type="Cut"><index Value="1"/>{setting}</CutSetting>"#
+            ));
+            assert_eq!(entries[0].output_enabled, expected, "{setting}");
+        }
+    }
+
+    #[test]
+    fn a_layer_keeps_its_air_assist_and_is_on_when_unsaid() {
+        for (setting, expected) in [
+            (r#"<runBlower Value="1"/>"#, true),
+            (r#"<runBlower Value="0"/>"#, false),
+            ("", true),
+        ] {
+            let entries = cut_layer_entries(&format!(
+                r#"<CutSetting type="Cut"><index Value="1"/>{setting}</CutSetting>"#
+            ));
+            assert_eq!(entries[0].air_assist, expected, "{setting}");
+        }
+    }
+
+    #[test]
+    fn a_layer_without_a_power_gets_the_format_default() {
+        let entries =
+            cut_layer_entries(r#"<CutSetting type="Cut"><index Value="1"/></CutSetting>"#);
+        assert_eq!(entries[0].power_percent, 20.0);
+    }
+
+    #[test]
+    fn a_fill_and_cut_layer_keeps_its_cut() {
+        let entries = cut_layer_entries(
+            r#"<CutSetting type="Scan+Cut"><index Value="1"/><maxPower Value="35"/><doOutput Value="0"/></CutSetting>"#,
+        );
+        let operations: Vec<_> = entries.iter().map(|entry| entry.operation).collect();
+        assert_eq!(operations, [OperationType::Fill, OperationType::Line]);
+        assert!(entries.iter().all(|entry| entry.power_percent == 35.0));
+        assert!(entries.iter().all(|entry| !entry.output_enabled));
     }
 
     #[test]

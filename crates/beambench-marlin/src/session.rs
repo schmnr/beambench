@@ -133,6 +133,7 @@ struct MarlinModalState {
     relative_mode: bool,
     inches_mode: bool,
     uses_fan_pwm: bool,
+    uses_spindle: bool,
     active_laser_command: Option<String>,
     active_inline_prefix: Option<&'static str>,
     last_feed_word: Option<String>,
@@ -140,6 +141,17 @@ struct MarlinModalState {
 
 impl MarlinModalState {
     fn observe_sent_line(&mut self, raw: &str) {
+        // Which outputs the job has used, however the command is written. Missing
+        // one would leave that laser on through a pause.
+        for word in beambench_gcode::numeric_words(raw) {
+            match word {
+                // The rest of a display or host message is text.
+                (b'M', 117.0 | 118.0) => break,
+                (b'M', 3.0..=5.0) => self.uses_spindle = true,
+                (b'M', 106.0 | 107.0) => self.uses_fan_pwm = true,
+                _ => {}
+            }
+        }
         let uncommented = raw.split(';').next().unwrap_or_default().trim();
         if uncommented.is_empty() || uncommented.starts_with('(') {
             return;
@@ -161,11 +173,9 @@ impl MarlinModalState {
                 self.active_inline_prefix = None;
             }
             "M107" => {
-                self.uses_fan_pwm = true;
                 self.active_laser_command = None;
             }
             "M106" => {
-                self.uses_fan_pwm = true;
                 let zero = tokens
                     .iter()
                     .skip(1)
@@ -198,19 +208,25 @@ impl MarlinModalState {
         }
     }
 
+    /// Turn off every output the job has used, then let the queued moves end.
+    ///
+    /// A board whose laser runs from the fan output may have no spindle and
+    /// reject `M5`. The fan alone does not show which laser it is, though: a
+    /// spindle laser can use it for air assist.
+    ///
+    /// Moves that are already queued keep their own power, so sending the off
+    /// command first does not blank them. Sending it after `M400` would leave
+    /// the beam on while the head stands still.
     fn pause_commands(&self) -> Vec<String> {
+        let mut commands = Vec::with_capacity(3);
         if self.uses_fan_pwm {
-            vec![
-                MARLIN_FAN_LASER_OFF_COMMAND.to_string(),
-                MARLIN_LASER_OFF_COMMAND.to_string(),
-                MARLIN_FINISH_MOVES_COMMAND.to_string(),
-            ]
-        } else {
-            vec![
-                MARLIN_LASER_OFF_COMMAND.to_string(),
-                MARLIN_FINISH_MOVES_COMMAND.to_string(),
-            ]
+            commands.push(MARLIN_FAN_LASER_OFF_COMMAND.to_string());
         }
+        if self.uses_spindle || !self.uses_fan_pwm {
+            commands.push(MARLIN_LASER_OFF_COMMAND.to_string());
+        }
+        commands.push(MARLIN_FINISH_MOVES_COMMAND.to_string());
+        commands
     }
 
     fn resume_commands(&self, next_job_line: Option<&str>) -> Vec<String> {
@@ -274,7 +290,7 @@ impl SideSequence {
 enum PausePhase {
     /// Pause requested while a job line is still waiting for `ok`.
     AwaitingInFlightAck { pause_commands: Vec<String> },
-    /// Streaming pause safety commands (`M5` + `M400` or `M107` + `M5` + `M400`).
+    /// Streaming pause safety commands: `M5` and/or `M107`, then `M400`.
     DrainingPause(SideSequence),
     /// Streaming modal restoration commands before resuming the job flow.
     RestoringModal(SideSequence),
@@ -300,6 +316,8 @@ pub struct MarlinSerialSession {
     /// The controller answered an off command, then went quiet with replies
     /// still owed. Those replies were lost and will never arrive.
     fire_reply_lost: bool,
+    /// Whether the last test fire asked for the fan output. Kept after it stops,
+    /// so a second off command still goes to the right one.
     manual_fire_fan_pwm: bool,
     job_outcome: Option<MarlinJobOutcome>,
 }
@@ -599,6 +617,11 @@ impl MarlinSerialSession {
         power_percent: f64,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<u32, MarlinSessionError> {
+        // Even a refused request is followed by an off command. It must go to
+        // the output that was asked for, unless another fire is still on.
+        if !self.manual_fire_active {
+            self.manual_fire_fan_pwm = mode == MarlinLaserMode::FanPwm;
+        }
         self.require_idle_without_fire("start manual fire")?;
         if !power_percent.is_finite() || power_percent <= 0.0 || power_percent > 100.0 {
             return Err(MarlinSessionError::InvalidFirePower);
@@ -619,7 +642,6 @@ impl MarlinSerialSession {
         };
         let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
         self.manual_fire_active = true;
-        self.manual_fire_fan_pwm = stationary_mode == MarlinLaserMode::FanPwm;
         if let Err(error) = self.send_until(&fire_command, timeout, cancelled) {
             let _ = self.manual_fire_off();
             return Err(error);
@@ -627,8 +649,8 @@ impl MarlinSerialSession {
         Ok(raw_s)
     }
 
-    /// Stop manual test fire, unconditionally sending `M5` (and `M107` first
-    /// when FanPwm fire was active).
+    /// Stop manual test fire with the off command of the output it used: `M107`
+    /// for FanPwm, otherwise `M5`. Always sends it, even when no fire is known.
     pub fn manual_fire_off(&mut self) -> Result<(), MarlinSessionError> {
         if !self.manual_fire_active && self.state != MarlinSessionState::Ready {
             return Err(MarlinSessionError::InvalidState {
@@ -640,23 +662,15 @@ impl MarlinSerialSession {
         self.manual_fire_active = true;
         self.settle_fire_replies();
         let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
-        let fan_result = if self.manual_fire_fan_pwm {
-            self.send_acknowledged_command(MARLIN_FAN_LASER_OFF_COMMAND, timeout)
-                .map(|_| ())
+        let off_command = if self.manual_fire_fan_pwm {
+            MARLIN_FAN_LASER_OFF_COMMAND
         } else {
-            Ok(())
+            MARLIN_LASER_OFF_COMMAND
         };
-        let m5_result = self
-            .send_acknowledged_command(MARLIN_LASER_OFF_COMMAND, timeout)
-            .map(|_| ());
-        if fan_result.is_ok() && m5_result.is_ok() {
-            self.manual_fire_active = false;
-            self.fire_replies_due = 0;
-            self.fire_reply_lost = false;
-            self.manual_fire_fan_pwm = false;
-        }
-        fan_result?;
-        m5_result?;
+        self.send_acknowledged_command(off_command, timeout)?;
+        self.manual_fire_active = false;
+        self.fire_replies_due = 0;
+        self.fire_reply_lost = false;
         Ok(())
     }
 
@@ -698,7 +712,7 @@ impl MarlinSerialSession {
 
     /// Request a host-boundary pause: stop feeding further job lines, wait for
     /// any single in-flight line acknowledgement, then send `M5` + `M400`
-    /// (plus `M107` in FanPwm jobs). Once `M400` is acknowledged, the session
+    /// (`M107` + `M400` in FanPwm jobs). Once `M400` is acknowledged, the session
     /// enters [`MarlinSessionState::Paused`].
     pub fn pause_job(&mut self) -> Result<(), MarlinSessionError> {
         self.require_state("pause a job", MarlinSessionState::Running)?;
@@ -1093,7 +1107,7 @@ impl MarlinSerialSession {
 
     /// Close a non-running session. A running or paused job must first take the
     /// explicit cancellation path so closing a serial port never masquerades as
-    /// a stop. If manual fire is active, sends `M5` (and `M107` in FanPwm) before
+    /// a stop. If manual fire is active, sends `M5` (`M107` in FanPwm) before
     /// closing the port.
     pub fn disconnect(&mut self) -> Result<(), MarlinSessionError> {
         if matches!(
@@ -1925,6 +1939,110 @@ mod tests {
         );
     }
 
+    /// What a pause sends when it comes two lines before the end of `job`.
+    fn pause_sent_during(job: &[&str]) -> Vec<String> {
+        let (mut session, state) = virtual_session(false);
+        state.lock().unwrap().manual_ack = true;
+        session
+            .start_job(job.iter().map(|line| line.to_string()).collect())
+            .unwrap();
+        let now = Instant::now();
+        for _ in 0..job.len() - 3 {
+            session.tick(now).unwrap();
+            state.lock().unwrap().rx.push_back("ok".to_string());
+        }
+        session.pause_job().unwrap();
+        let sent = state.lock().unwrap().tx.len() - 1;
+        for _ in 0..5 {
+            if session.state() == MarlinSessionState::Paused {
+                break;
+            }
+            state.lock().unwrap().rx.push_back("ok".to_string());
+            session.tick(now).unwrap();
+        }
+        assert_eq!(session.state(), MarlinSessionState::Paused);
+        let tx = state.lock().unwrap().tx.clone();
+        tx[sent..].to_vec()
+    }
+
+    #[test]
+    fn a_pause_sends_no_spindle_command_to_a_laser_on_the_fan_output() {
+        // Boards like these often have no spindle at all and reject M5, which
+        // would turn a pause into an emergency stop.
+        assert_eq!(
+            pause_sent_during(&[
+                "G90",
+                "G21",
+                "M106 S128",
+                "G1 X10 Y0 F1200",
+                "G1 X20 Y0",
+                "M107",
+                "M400",
+            ]),
+            ["M107", "M400"]
+        );
+    }
+
+    #[test]
+    fn a_pause_still_turns_off_a_spindle_laser_that_uses_the_fan_for_air() {
+        assert_eq!(
+            pause_sent_during(&[
+                "G90",
+                "M106 S255",
+                "M3 S128",
+                "G1 X10 Y0 F1200",
+                "G1 X20 Y0",
+                "M5",
+                "M400",
+            ]),
+            ["M107", "M5", "M400"]
+        );
+    }
+
+    #[test]
+    fn a_pause_turns_off_every_output_however_its_command_was_written() {
+        // Custom scripts pack, pad and combine commands. Missing one here would
+        // leave that laser on through the pause.
+        for (fan, spindle) in [
+            ("M106 S255", "M3S128"),
+            ("M106S255", "M03 S128"),
+            ("M106 S255 ; air", "G90 M4 S128"),
+            ("M106 S255", "M3 I S128"),
+            ("(air on) M106 S255", "(cut; slow) M3 S128"),
+        ] {
+            let mut state = MarlinModalState::default();
+            state.observe_sent_line(fan);
+            assert_eq!(state.pause_commands(), ["M107", "M400"], "{fan}");
+            state.observe_sent_line(spindle);
+            assert_eq!(state.pause_commands(), ["M107", "M5", "M400"], "{spindle}");
+        }
+        // Words in a comment turn nothing on.
+        let mut state = MarlinModalState::default();
+        state.observe_sent_line("M106 S128 ; not M3");
+        assert_eq!(state.pause_commands(), ["M107", "M400"]);
+    }
+
+    #[test]
+    fn a_refused_test_fire_is_turned_off_at_the_output_it_asked_for() {
+        let (mut session, state) = virtual_session(false);
+        for (mode, off) in [
+            (MarlinLaserMode::FanPwm, "M107"),
+            (MarlinLaserMode::Standard, "M5"),
+        ] {
+            // Zero power is refused before anything is sent.
+            assert!(
+                session
+                    .manual_fire_on(mode, MarlinPowerScale::Pwm255, 0.0)
+                    .is_err()
+            );
+            session.manual_fire_off().unwrap();
+            assert_eq!(
+                state.lock().unwrap().tx.last().map(String::as_str),
+                Some(off)
+            );
+        }
+    }
+
     #[test]
     fn paused_job_can_be_cancelled_with_m112() {
         let (mut session, state) = virtual_session(false);
@@ -1972,14 +2090,28 @@ mod tests {
             Some("M5")
         );
 
-        // FanPwm fire sends M106 and disconnect must turn off M107 + M5.
+        // A laser on the fan output is turned off with M107 alone: a board
+        // without a spindle rejects M5, and the release would look unconfirmed.
         session
             .manual_fire_on(MarlinLaserMode::FanPwm, MarlinPowerScale::Pwm255, 5.0)
             .unwrap();
         session.disconnect().unwrap();
         let tx = state.lock().unwrap().tx.clone();
-        assert_eq!(&tx[tx.len() - 3..], ["M106 S13", "M107", "M5"]);
+        assert_eq!(&tx[tx.len() - 2..], ["M106 S13", "M107"]);
     }
+
+    #[test]
+    fn turning_fan_fire_off_twice_never_falls_back_to_the_spindle() {
+        let (mut session, state) = virtual_session(false);
+        session
+            .manual_fire_on(MarlinLaserMode::FanPwm, MarlinPowerScale::Pwm255, 5.0)
+            .unwrap();
+        session.manual_fire_off().unwrap();
+        session.manual_fire_off().unwrap();
+        let tx = state.lock().unwrap().tx.clone();
+        assert_eq!(&tx[tx.len() - 3..], ["M106 S13", "M107", "M107"]);
+    }
+
     #[test]
     fn manual_fire_deadline_survives_missing_ack_and_busy_traffic() {
         for mode in [MarlinLaserMode::Standard, MarlinLaserMode::FanPwm] {
@@ -1994,10 +2126,11 @@ mod tests {
             );
             assert!(now.elapsed() < Duration::from_millis(900));
             let tx = handle.sent_lines();
-            assert_eq!(tx.last().unwrap(), "M5");
-            if mode == MarlinLaserMode::FanPwm {
-                assert_eq!(tx[tx.len() - 2], "M107");
-            }
+            let off = match mode {
+                MarlinLaserMode::FanPwm => "M107",
+                _ => "M5",
+            };
+            assert_eq!(tx.last().unwrap(), off);
             assert!(session.is_manual_fire_active());
         }
     }
@@ -2127,7 +2260,7 @@ mod tests {
         session.manual_fire_off().unwrap();
         assert!(!session.is_manual_fire_active());
         let sent = handle.sent_lines();
-        assert_eq!(sent[sent.len() - 3..], ["M112", "M107", "M5"]);
+        assert_eq!(sent[sent.len() - 2..], ["M112", "M107"]);
     }
 
     #[test]

@@ -40,7 +40,7 @@ use crate::ops::profiles::{
 };
 use crate::xtool_v2_runtime::{
     XTOOL_V2_PAIRING_REQUIRED_TAG, XToolV2RuntimeJob, XToolV2RuntimeSession,
-    compile_v2_frame_for_profile, compile_v2_job_for_profile, parse_v2_model,
+    compile_v2_job_for_profile, parse_v2_model, prepare_v2_frame_for_profile,
     resolve_v2_material_thickness_mm, v2_camera_id, v2_model_key,
 };
 
@@ -142,19 +142,14 @@ fn xtool_v2_presets_exist_and_compile_jobs_and_frames() {
         assert!(!compiled_job.bytes.is_empty(), "{preset_id} job empty");
         assert!(!is_engraving);
 
-        let compiled_frame = compile_v2_frame_for_profile(&plan, &applied.profile, model, 3.0);
+        let prepared_frame = prepare_v2_frame_for_profile(&plan, &applied.profile, model, 3.0);
         if matches!(model, XToolV2Model::P2 | XToolV2Model::P2S) {
             assert!(
-                compiled_frame.is_err(),
+                prepared_frame.is_err(),
                 "{preset_id} must refuse framing fail-closed"
             );
-        } else {
-            let compiled_frame = compiled_frame
-                .unwrap_or_else(|e| panic!("frame compile failed for {preset_id}: {e}"));
-            assert!(
-                !compiled_frame.payload.is_empty(),
-                "{preset_id} frame empty"
-            );
+        } else if let Err(error) = prepared_frame {
+            panic!("frame compile failed for {preset_id}: {error}");
         }
 
         // Rotary must always be refused on xTool V2.
@@ -873,6 +868,108 @@ fn xtool_v2_p3_and_x1_refuse_unset_material_height_and_allow_explicit_zero() {
 
         disconnect_machine(&ctx).expect("disconnect");
     }
+}
+
+fn last_upload(server: &VirtualXToolV2, name: &str) -> Vec<u8> {
+    server
+        .uploaded_files()
+        .into_iter()
+        .rfind(|(file, _)| file == name)
+        .unwrap_or_else(|| panic!("no {name} was sent"))
+        .1
+}
+
+/// The heights a P3 frame sends the bed to.
+fn p3_frame_bed_heights(server: &VirtualXToolV2) -> Vec<String> {
+    String::from_utf8(last_upload(server, "tmpFrame.gcode"))
+        .unwrap()
+        .lines()
+        .flat_map(str::split_ascii_whitespace)
+        .filter_map(|word| word.strip_prefix('V'))
+        .filter(|height| height.parse::<f64>().is_ok())
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn xtool_p3_frame_leaves_the_bed_where_it_is() {
+    let server = VirtualXToolV2::start(VirtualXToolV2Config::for_model(VirtualXToolV2Model::P3))
+        .expect("start virtual P3");
+    // Focus for this thickness is far above where the bed is, so a frame that
+    // went by the typed number would lift the material toward the head.
+    let ctx = make_v2_service_ctx(XToolV2Model::P3, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&ctx, server.port());
+
+    for lift in [120.5, 30.0] {
+        server.set_p3_bed_lift(lift);
+        frame_job(&ctx, "rectangular", &[], false, None).expect("frame on P3");
+        let heights = p3_frame_bed_heights(&server);
+        assert!(!heights.is_empty());
+        assert!(
+            heights.iter().all(|v| v.parse::<f64>().unwrap() == lift),
+            "bed at {lift}, frame sent it to {heights:?}"
+        );
+        emergency_stop(&ctx).expect("stop frame");
+    }
+}
+
+#[test]
+fn xtool_p3_frame_is_refused_when_the_bed_height_makes_no_sense() {
+    let server = VirtualXToolV2::start(VirtualXToolV2Config::for_model(VirtualXToolV2Model::P3))
+        .expect("start virtual P3");
+    let ctx = make_v2_service_ctx(XToolV2Model::P3, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&ctx, server.port());
+    for lift in [-50.0, 900.0] {
+        server.set_p3_bed_lift(lift);
+        frame_job(&ctx, "rectangular", &[], false, None).expect_err("height out of range");
+    }
+    assert!(server.uploaded_files().is_empty());
+}
+
+#[test]
+fn xtool_x1_frame_is_not_sent_without_the_red_dot_offset() {
+    let server = VirtualXToolV2::start(VirtualXToolV2Config::for_model(VirtualXToolV2Model::X1))
+        .expect("start virtual X1");
+    let ctx = make_v2_service_ctx(XToolV2Model::X1, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&ctx, server.port());
+    server.hide_x1_red_dot_offset();
+    frame_job(&ctx, "rectangular", &[], false, None).expect_err("no offset, no frame");
+    assert!(server.uploaded_files().is_empty());
+}
+
+#[test]
+fn xtool_x1_frame_puts_the_red_dot_on_the_artwork() {
+    let server = VirtualXToolV2::start(VirtualXToolV2Config::for_model(VirtualXToolV2Model::X1))
+        .expect("start virtual X1");
+    let ctx = make_v2_service_ctx(XToolV2Model::X1, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&ctx, server.port());
+    frame_job(&ctx, "rectangular", &[], false, None).expect("frame on X1");
+
+    let border = last_upload(&server, "border.zip");
+    let mut archive = zip::ZipArchive::new(Cursor::new(border)).unwrap();
+    let mut motor = String::new();
+    archive
+        .by_name("motor.gc")
+        .unwrap()
+        .read_to_string(&mut motor)
+        .unwrap();
+    let corners: Vec<(f64, f64)> = motor
+        .lines()
+        .filter_map(|line| {
+            let line = line
+                .strip_prefix("G0X")
+                .or_else(|| line.strip_prefix("G1X"))?;
+            let (x, y) = line.split_once('Y')?;
+            let y = y.split('S').next()?;
+            Some((x.parse().ok()?, y.parse().ok()?))
+        })
+        .collect();
+    // The artwork spans 20..50 by 20..40, and this laser says its red dot sits
+    // 10 mm to one side of the beam and 5 mm behind it.
+    let min = |f: fn(&(f64, f64)) -> f64| corners.iter().map(f).fold(f64::INFINITY, f64::min);
+    let max = |f: fn(&(f64, f64)) -> f64| corners.iter().map(f).fold(f64::NEG_INFINITY, f64::max);
+    assert_eq!((min(|c| c.0), max(|c| c.0)), (30.0, 60.0), "{motor}");
+    assert_eq!((min(|c| c.1), max(|c| c.1)), (15.0, 35.0), "{motor}");
 }
 
 #[test]

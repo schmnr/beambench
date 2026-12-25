@@ -94,8 +94,8 @@ use crate::runtime::{
 use crate::xtool_d1_runtime::{XToolD1RuntimeJob, XToolD1RuntimeSession};
 use crate::xtool_runtime::{XToolM1RuntimeJob, XToolM1RuntimeSession};
 use crate::xtool_v2_runtime::{
-    XTOOL_V2_PAIRING_TIMEOUT, XToolV2CompiledFrame, XToolV2RuntimeJob, XToolV2RuntimeSession,
-    compile_v2_frame_for_profile, compile_v2_job_for_profile, resolve_v2_material_thickness_mm,
+    XTOOL_V2_PAIRING_TIMEOUT, XToolV2PreparedFrame, XToolV2RuntimeJob, XToolV2RuntimeSession,
+    compile_v2_job_for_profile, prepare_v2_frame_for_profile, resolve_v2_material_thickness_mm,
     to_stored_credentials, to_transport_credentials, v2_model_key,
 };
 use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
@@ -768,11 +768,15 @@ pub(crate) fn compile_lihuiyu_execution_plan_stages(
 /// session ready, machine idle, plan not empty, burn bounds within the bed,
 /// and raster motion (including overscan travel) within the bed. Returns the
 /// rows plus whether they all passed.
+///
+/// `has_run_up` is false for galvo boards: mirrors have no carriage to bring up
+/// to speed, so their jobs leave the overscan travel out.
 fn generic_preflight_checks(
     session_state: SessionState,
     run_state: MachineRunState,
     plan: &ExecutionPlan,
     profile: &MachineProfile,
+    has_run_up: bool,
 ) -> (Vec<PreflightCheck>, bool) {
     let (workspace_width_mm, workspace_height_mm) = profile.workspace_dimensions_mm();
     let session_ready = session_state == SessionState::Ready;
@@ -830,7 +834,9 @@ fn generic_preflight_checks(
             }),
         },
     ];
-    let raster_motion = check_raster_motion_bounds(plan, profile);
+    let raster_motion = has_run_up
+        .then(|| check_raster_motion_bounds(plan, profile))
+        .flatten();
     let raster_motion_ok = raster_motion.as_ref().is_none_or(|check| check.passed);
     if let Some(check) = raster_motion {
         checks.push(check);
@@ -852,6 +858,7 @@ fn run_ruida_preflight(
         session.machine_status().run_state,
         plan,
         profile,
+        true,
     );
     let compilation = compile_ruida_execution_plan(plan, project, profile);
     let compilation_ok = compilation.is_ok();
@@ -916,6 +923,7 @@ fn run_lihuiyu_preflight(
         session.machine_status().run_state,
         plan,
         profile,
+        true,
     );
     let compilation = compile_lihuiyu_execution_plan(plan, project, profile);
     let compilation_ok = compilation.is_ok();
@@ -955,10 +963,8 @@ fn run_jcz_preflight(
         session.machine_status().run_state,
         plan,
         profile,
+        false,
     );
-    // Mirrors have no run-up, so overscan travel is dropped and never leaves
-    // the field. The gantry check for it does not apply.
-    checks.retain(|check| check.category != "raster_motion");
     if let Err(error) = super::galvo_io::check_jcz_start_interlocks(session, profile) {
         checks.push(PreflightCheck {
             category: "safety".to_string(),
@@ -7264,6 +7270,7 @@ fn run_preflight_for_snapshot(
                 session.machine_status().run_state,
                 plan_for_checks,
                 &profile,
+                !matches!(session, MachineSessionHandle::Bsl(_)),
             );
             let can_run_job = session.capabilities().can_run_job;
             checks.push(PreflightCheck {
@@ -9674,7 +9681,7 @@ pub(crate) enum PreparedFrame {
     Lihuiyu(LihuiyuCompiledJob),
     Jcz(Box<JczBuiltJob>),
     XToolD1(D1CompiledJob),
-    XToolV2(XToolV2CompiledFrame),
+    XToolV2(XToolV2PreparedFrame),
     AliencellWifi(AliencellCompiledFrame),
     Dsp,
     Galvo,
@@ -10583,7 +10590,7 @@ fn start_frame_with_policy(
                 resolve_v2_material_thickness_mm(session.model(), project.material_height_mm)
                     .map_err(ServiceError::invalid_state)?;
             PreparedFrame::XToolV2(
-                compile_v2_frame_for_profile(
+                prepare_v2_frame_for_profile(
                     &output_plan,
                     &profile,
                     session.model(),
@@ -24284,6 +24291,71 @@ pub(crate) mod tests {
                 .iter()
                 .any(|check| check.category == "bounds" && !check.passed)
         );
+    }
+
+    /// The checks for a fill whose left edge sits `edge_mm` from the edge of a
+    /// 100 mm field on a galvo laser with a BSL board.
+    fn bsl_fill_checks(edge_mm: f64) -> Vec<PreflightCheck> {
+        use beambench_core::galvo::{GalvoSource, GalvoSourceKind};
+        let mut profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            bed_width_mm: 100.0,
+            bed_height_mm: 100.0,
+            galvo: Some(GalvoProfileSettings {
+                sources: vec![GalvoSource {
+                    kind: GalvoSourceKind::Fiber,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..MachineProfile::default()
+        };
+        profile.homing_enabled = false;
+        let mut project = Project::new("Fill near the edge");
+        project.start_from = StartFromMode::AbsoluteCoords;
+        project.workspace = workspace_from_profile(&profile);
+        let layer = beambench_core::Layer::new("Fill", beambench_core::OperationType::Fill);
+        let layer_id = layer.id;
+        project.layers = vec![layer];
+        project.add_object(ProjectObject::new(
+            "Rect",
+            layer_id,
+            Bounds::new(
+                Point2D::new(edge_mm, 40.0),
+                Point2D::new(edge_mm + 20.0, 60.0),
+            ),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 20.0,
+                height: 20.0,
+                corner_radius: 0.0,
+            },
+        ));
+        let ctx = ServiceContext::with_settings(AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..AppSettings::default()
+        });
+        *ctx.project.lock().unwrap() = Some(project);
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Bsl(
+            crate::bsl_runtime::BslStatusSession::idle_for_test(),
+        ));
+        run_preflight_check(&ctx).unwrap().checks
+    }
+
+    #[test]
+    fn a_bsl_fill_may_reach_the_edge_of_the_field_but_not_pass_it() {
+        // Mirrors need no run-up, so only the artwork itself has to fit.
+        let does_not_fit = |edge_mm| -> Vec<String> {
+            bsl_fill_checks(edge_mm)
+                .into_iter()
+                .filter(|check| !check.passed && ["plan", "bounds"].contains(&&*check.category))
+                .map(|check| check.message)
+                .collect()
+        };
+        assert_eq!(does_not_fit(0.0), Vec::<String>::new());
+        assert!(!does_not_fit(-0.1).is_empty());
+        assert!(!does_not_fit(-1.0).is_empty());
     }
 
     // ---- Recording jobs so they can be continued ----

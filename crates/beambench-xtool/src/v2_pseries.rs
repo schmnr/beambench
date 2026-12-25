@@ -484,7 +484,18 @@ pub(crate) fn compile_pseries_frame(
     if config.model.is_p2_style() {
         p2s_frame_gcode(outline, config)
     } else {
-        let lift = resolve_p3_lift(config)?;
+        let lift = match config.p3_frame_bed_v_mm {
+            // The frame sends the bed to this height, so a reading that cannot
+            // be right must not get that far. At rest it can be just below zero.
+            Some(v) if !(-1.0..=BED_FOCUS_V + MOST_BELOW).contains(&v) => {
+                return Err(XToolV2CompileError::FocusOutOfRange(format!(
+                    "P3 bed lift V ({v:.3} mm) is outside 0..={:.2} mm",
+                    BED_FOCUS_V + MOST_BELOW
+                )));
+            }
+            Some(v) => v,
+            None => resolve_p3_lift(config)?,
+        };
         let (gcode, _) = p3_frame_gcode(outline, config, lift)?;
         Ok(gcode)
     }

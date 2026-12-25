@@ -1272,6 +1272,29 @@ fn jcz_door_interlock_blocks_preflight_start_and_halts_mid_job() {
 }
 
 #[test]
+fn a_galvo_fill_may_reach_the_edge_of_the_field_but_not_pass_it() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+    {
+        let mut project = ctx.project.lock().unwrap();
+        let layer = &mut project.as_mut().unwrap().layers[0];
+        *layer.primary_entry_mut() =
+            beambench_core::CutEntry::new(beambench_core::OperationType::Fill);
+    }
+
+    // The rectangle starts at 30 mm. Mirrors need no run-up, so a fill 1 mm
+    // from the edge fits and one 1 mm past it does not.
+    move_rectangle(&ctx, -29.0);
+    let report = run_preflight_check(&ctx).unwrap();
+    assert_eq!(report.outcome, PreflightOutcome::Pass, "{report:#?}");
+    move_rectangle(&ctx, -2.0);
+    assert!(run_preflight_check(&ctx).is_ok_and(|report| report.outcome == PreflightOutcome::Fail));
+}
+
+#[test]
 fn jcz_done_output_pulses_on_mark_completion_and_not_on_frame() {
     use beambench_core::galvo::GalvoIoConfig;
 
