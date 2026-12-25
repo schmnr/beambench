@@ -42,6 +42,13 @@ pub enum SerialError {
     )]
     AccessDenied { port_name: String, detail: String },
 
+    /// Linux refused a USB serial port. The app can install the rule that
+    /// allows it; a computer without a desktop needs the group.
+    #[error(
+        "[usb_access_refused] access denied opening {port_name}: {detail}. Your user account may not have permission to open serial devices. Add your user to the dialout group (or your distro's serial group), then log out and back in."
+    )]
+    UsbAccessRefused { port_name: String, detail: String },
+
     #[error("I/O error: {0}")]
     IoError(#[from] std::io::Error),
 

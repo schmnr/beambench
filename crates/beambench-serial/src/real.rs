@@ -362,8 +362,32 @@ fn map_open_error_for_platform(
     SerialError::ConnectionFailed(detail)
 }
 
+/// The names Linux gives USB serial ports. The rule that allows USB access
+/// covers these and no other serial port.
+pub fn is_linux_usb_serial_port(port_name: &str) -> bool {
+    ["/dev/ttyUSB", "/dev/ttyACM"]
+        .iter()
+        .any(|prefix| port_name.starts_with(prefix))
+        // Links by name or socket. A built-in serial port can have one too.
+        || (port_name.starts_with("/dev/serial/") && port_name.contains("usb"))
+}
+
+fn refused_by_linux(error: SerialError, linux: bool) -> SerialError {
+    match error {
+        SerialError::AccessDenied { port_name, detail }
+            if linux && is_linux_usb_serial_port(&port_name) =>
+        {
+            SerialError::UsbAccessRefused { port_name, detail }
+        }
+        other => other,
+    }
+}
+
 fn map_open_error(port_name: &str, error: serialport::Error) -> SerialError {
-    map_open_error_for_platform(port_name, error, cfg!(windows))
+    refused_by_linux(
+        map_open_error_for_platform(port_name, error, cfg!(windows)),
+        cfg!(target_os = "linux"),
+    )
 }
 
 impl RealSerialTransport {
@@ -1111,6 +1135,36 @@ mod tests {
         } else {
             assert!(message.contains("add your user to the dialout group"));
         }
+    }
+
+    #[test]
+    fn linux_refusing_a_usb_serial_port_can_be_allowed_from_the_app() {
+        let refused = |port: &str, linux: bool| {
+            let error = serialport::Error::new(
+                serialport::ErrorKind::Io(std::io::ErrorKind::PermissionDenied),
+                "Permission denied",
+            );
+            refused_by_linux(map_open_error_for_platform(port, error, false), linux).to_string()
+        };
+        for port in [
+            "/dev/ttyUSB0",
+            "/dev/ttyACM1",
+            "/dev/serial/by-id/usb-1a86",
+            "/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0-port0",
+        ] {
+            let message = refused(port, true);
+            assert!(message.starts_with("[usb_access_refused] "), "{message}");
+            // A computer without a desktop still needs the manual way.
+            assert!(message.contains(&format!("access denied opening {port}")));
+            assert!(message.contains("Add your user to the dialout group"));
+        }
+        // The rule covers USB ports on Linux and nothing else.
+        for port in ["/dev/ttyS0", "/dev/serial/by-path/pci-0000:00:16.3"] {
+            assert!(!refused(port, true).contains("usb_access_refused"));
+        }
+        assert!(!refused("/dev/cu.usbserial-1", false).contains("usb_access_refused"));
+        let other = refused_by_linux(SerialError::ConnectionFailed("busy".into()), true);
+        assert_eq!(other.to_string(), "connection failed: busy");
     }
 
     #[test]

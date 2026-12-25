@@ -773,7 +773,10 @@ What to expect:
 
 - A laser whose board takes the same commands as the Gweike G3's can connect, show
   its status and take **Stop**. A board that takes different commands does not
-  answer, and connecting fails.
+  answer, and connecting fails. When the board refuses the command the way an
+  older board does, Beam Bench asks it for its status and version, which changes
+  nothing on the laser, and puts the answers in the report. It cannot run jobs
+  on such a board yet.
 - Jobs, framing and the lift need the laser's own settings. Setup reads them
   from what the software that came with the laser saved on this computer, or
   from the laser itself over USB when there is none.
@@ -842,14 +845,15 @@ research and reporting requirements are recorded in the
 Linux lets a program use a USB device only when a system rule allows it.
 Controllers that Beam Bench talks to directly over USB (the Gweike G3, JCZ LMC
 galvo boards and Lihuiyu boards) are not covered by the rules a desktop ships
-with, so the first connection is refused. Serial lasers such as GRBL machines
-are not affected.
+with. Lasers that show up as a USB serial port, such as GRBL machines on
+`/dev/ttyUSB0`, are refused too unless your account is in the distribution's
+serial group.
 
 When that happens, Beam Bench says so and offers **Allow USB access**. The
 desktop asks for the administrator password once, and Beam Bench installs one
 rule, `/etc/udev/rules.d/70-beambench-usb.rules`. It gives the person logged
-in at the computer access to those controllers and nothing else. Connect
-again afterwards. If the connection is still refused, unplug the laser's USB
+in at the computer access to those controllers and to USB serial ports, and
+nothing else. Connect again afterwards. If the connection is still refused, unplug the laser's USB
 cable and plug it back in.
 
 On a desktop that cannot show a password prompt, create that file as the
@@ -858,6 +862,13 @@ back in. For a BSL board the line is:
 
 ```
 SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="1004", TAG+="uaccess"
+```
+
+For lasers on a USB serial port the lines are:
+
+```
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*", TAG+="uaccess"
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", TAG+="uaccess"
 ```
 
 Deleting the file undoes it. This has been checked without a laser; it has

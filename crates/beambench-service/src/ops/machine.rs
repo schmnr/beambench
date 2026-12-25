@@ -2984,6 +2984,24 @@ fn finish_ruida_network_connection(
     })
 }
 
+fn ruida_usb_open_error(port_name: &str, error: &std::io::Error, linux: bool) -> String {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => format!(
+            "Could not open Ruida USB port {port_name}: {error}. {RUIDA_USB_WINDOWS_DRIVER_GUIDANCE}"
+        ),
+        std::io::ErrorKind::PermissionDenied
+            if linux && beambench_serial::is_linux_usb_serial_port(port_name) =>
+        {
+            beambench_serial::SerialError::UsbAccessRefused {
+                port_name: port_name.to_owned(),
+                detail: error.to_string(),
+            }
+            .to_string()
+        }
+        _ => format!("[serial_port_unavailable] Could not open {port_name}: {error}"),
+    }
+}
+
 fn finish_ruida_usb_connection(
     ctx: &ServiceContext,
     port_name: String,
@@ -2998,13 +3016,7 @@ fn finish_ruida_usb_connection(
         None,
     );
     let port = SerialRuidaUsbPort::open_with_baud(&port_name, baud_rate).map_err(|error| {
-        let detail = if error.kind() == std::io::ErrorKind::NotFound {
-            format!(
-                "Could not open Ruida USB port {port_name}: {error}. {RUIDA_USB_WINDOWS_DRIVER_GUIDANCE}"
-            )
-        } else {
-            format!("[serial_port_unavailable] Could not open {port_name}: {error}")
-        };
+        let detail = ruida_usb_open_error(&port_name, &error, cfg!(target_os = "linux"));
         ctx.push_connection_event(
             "transport_open_failed",
             Some(port_name.clone()),
@@ -16255,6 +16267,26 @@ pub(crate) mod tests {
         assert!(fixture.controller.lock().unwrap().files().is_empty());
 
         disconnect_machine(&ctx).unwrap();
+    }
+
+    #[test]
+    fn a_ruida_usb_port_linux_refused_can_be_allowed_from_the_app() {
+        use std::io::{Error, ErrorKind};
+        let refused = Error::from(ErrorKind::PermissionDenied);
+        let detail = ruida_usb_open_error("/dev/ttyUSB0", &refused, true);
+        assert!(detail.starts_with("[usb_access_refused] "), "{detail}");
+        assert!(detail.contains("access denied"), "{detail}");
+        // Anywhere else the port is in use or gone, and the message says so.
+        for (port, error, linux) in [
+            ("COM5", &refused, false),
+            ("/dev/ttyS0", &refused, true),
+            ("/dev/ttyUSB0", &Error::from(ErrorKind::ResourceBusy), true),
+        ] {
+            let detail = ruida_usb_open_error(port, error, linux);
+            assert!(detail.starts_with("[serial_port_unavailable] "), "{detail}");
+        }
+        let gone = ruida_usb_open_error("COM5", &Error::from(ErrorKind::NotFound), false);
+        assert!(gone.contains(RUIDA_USB_WINDOWS_DRIVER_GUIDANCE), "{gone}");
     }
 
     #[test]

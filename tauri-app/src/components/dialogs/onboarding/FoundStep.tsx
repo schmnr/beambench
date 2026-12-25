@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
 import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
+import { USB_ACCESS_REFUSED } from '../../../i18n/errors';
+import { allowUsbAccess } from '../../../services/usbAccess';
 import { hasCuTwin } from '../../../utils/serialPorts';
 import {
   controllerSetup,
@@ -114,6 +116,8 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
   const portName = ports.find(port => port.port_name === selectedPort)?.port_name
     ?? (distinctPorts.length === 1 ? distinctPorts[0].port_name : undefined);
   const unavailable = triage.summary_code === 'onboarding.triage.serial_unavailable';
+  const refusedByLinux = triage.probe_transcript.some((step) =>
+    step.outcome === 'open_failed' && step.reply_printable.includes(USB_ACCESS_REFUSED));
   const probe = canProbeSerial(triage) && match !== 'mismatch';
 
   return (
@@ -242,8 +246,15 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
         <div className="space-y-3">
           {unavailable && probedPort && (
             <p role="alert" className="text-label text-bb-error-fg">
-              {t('errors.serial_port_unavailable', { port: probedPort })}
+              {refusedByLinux
+                ? t('errors.usb_access_refused')
+                : t('errors.serial_port_unavailable', { port: probedPort })}
             </p>
+          )}
+          {unavailable && probedPort && refusedByLinux && (
+            <Button tone="default" onClick={() => { void allowUsbAccess(); }}>
+              {t('errors.usb_access_allow')}
+            </Button>
           )}
           <p id={probeHint} className="text-label text-bb-text">
             {t(portName ? 'dialog.onboarding.found_serial_probe_prompt' : 'dialog.onboarding.choose_laser_port')}

@@ -106,10 +106,24 @@ const STATUS_REPLY: usize = 40;
 /// A controller that has just been powered answers the first request with one
 /// unrelated frame before the status reply.
 const REPLY_ATTEMPTS: usize = 3;
+/// Boards of an earlier generation share the USB ID and take 12-byte commands.
+const OLDER_FRAME: usize = 12;
+/// Their status and version questions. Both only read. Nothing else may be
+/// sent to such a board: the rest unlocks it, switches outputs or marks.
+const OLDER_QUESTIONS: [(&str, [u8; OLDER_FRAME]); 2] = [
+    ("0101", [0x01, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    ("0110", [0x01, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+];
 
 /// The control pipe of one opened controller.
 trait ControlPipe {
     fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()>;
+    /// One control frame of any length. File requests are longer than the
+    /// other commands.
+    fn send_frame(&mut self, frame: &[u8]) -> io::Result<()>;
+    /// A question for an older board. The pipe is opened afresh afterwards,
+    /// because the board can still have replies to give.
+    fn send_older(&mut self, question: &[u8; OLDER_FRAME]) -> io::Result<()>;
     /// One bulk packet from the controller, or `TimedOut` when it sent none.
     fn receive(&mut self) -> io::Result<Vec<u8>>;
     /// One transfer on the list pipe.
@@ -450,6 +464,63 @@ fn exchange_file_frame(
     ))
 }
 
+/// One settings request and its reply.
+fn exchange_file(pipe: &mut impl ControlPipe, request: &[u8]) -> Result<Vec<u8>, String> {
+    let sent = pipe.send_frame(request);
+    let mut older = false;
+    let result = exchange_file_frame(sent, || {
+        pipe.receive()
+            .inspect(|reply| older |= refused_by_older_board(reply, request))
+    });
+    result.map_err(|error| {
+        if older {
+            format!("{error}{}", older_board_note(pipe))
+        } else {
+            error
+        }
+    })
+}
+
+/// The one reply that tells an older board: it does not know the command and
+/// repeats two words of it.
+fn refused_by_older_board(reply: &[u8], request: &[u8]) -> bool {
+    reply.len() == OLDER_FRAME
+        && reply[..4] == [0, 0, 0xff, 0xff]
+        && request.get(4..8) == Some(&reply[4..8])
+}
+
+/// Ask an older board what it is, for the report. It cannot run jobs yet.
+fn older_board_note(pipe: &mut impl ControlPipe) -> String {
+    let [status, version] = &OLDER_QUESTIONS;
+    let mut answers = Vec::new();
+    // This board can hold each reply until the next request, so a version
+    // that did not come is asked for once more.
+    for (name, question) in [status, version, version] {
+        let mut received = Vec::new();
+        let mut answered = false;
+        let mut failed = pipe.send_older(question).err();
+        while failed.is_none() && !answered && received.len() < REPLY_ATTEMPTS {
+            match pipe.receive() {
+                Ok(reply) => {
+                    answered = reply.starts_with(&question[..2]);
+                    received.push(first_bytes_shown(&reply, OLDER_FRAME));
+                }
+                Err(error) => failed = Some(error),
+            }
+        }
+        answers.push(match &failed {
+            Some(error) if received.is_empty() => format!("{name}: no answer ({error})"),
+            _ => format!("{name}: {}", received.join(", ")),
+        });
+        let unplugged = failed.is_some_and(|error| error.kind() != io::ErrorKind::TimedOut);
+        let silent = received.is_empty();
+        if unplugged || (question == &version.1 && (answered || silent)) {
+            break;
+        }
+    }
+    format!(" [older board {}]", answers.join("; "))
+}
+
 fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
     let drained = discard_old_replies(pipe)?;
     pipe.send(&STATUS_REQUEST).map_err(|error| {
@@ -459,6 +530,15 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
         )
     })?;
     let mut rejected = Vec::new();
+    let mut older = false;
+    let note = |pipe: &mut _, older| {
+        let answers = if older {
+            older_board_note(pipe)
+        } else {
+            String::new()
+        };
+        format!("{answers}{}", drained.note())
+    };
     for _ in 0..REPLY_ATTEMPTS {
         let frame = match pipe.receive() {
             Ok(frame) => frame,
@@ -466,7 +546,7 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
                 return Err(format!(
                     "[bsl_unexpected_reply] The laser answered, but not with a status reply (it sent {}; then {error}).{}",
                     format_rejected(&rejected),
-                    drained.note()
+                    note(pipe, older)
                 ));
             }
             Err(error) if error.kind() == io::ErrorKind::TimedOut => {
@@ -486,13 +566,14 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
             Ok(reply) => return Ok(reply),
             Err(reason) => rejected.push((bytes_shown(&frame), reason)),
         }
+        older |= refused_by_older_board(&frame, &STATUS_REQUEST);
     }
     // What came back instead tells a board that speaks differently from one
     // that is faulty, and nobody has to be asked.
     Err(format!(
         "[bsl_unexpected_reply] The laser answered, but not with a status reply (it sent {}).{}",
         format_rejected(&rejected),
-        drained.note()
+        note(pipe, older)
     ))
 }
 
@@ -500,17 +581,20 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
 /// covering magic, declared length, sequence byte, direction, and opcode without
 /// exposing trailing settings or calibration payload bytes).
 fn bytes_shown(frame: &[u8]) -> String {
-    const SHOWN: usize = 8;
+    first_bytes_shown(frame, 8)
+}
+
+fn first_bytes_shown(frame: &[u8], shown: usize) -> String {
     let bytes: Vec<String> = frame
         .iter()
-        .take(SHOWN)
+        .take(shown)
         .map(|byte| format!("{byte:02x}"))
         .collect();
     format!(
         "{} bytes: {}{}",
         frame.len(),
         bytes.join(" "),
-        if frame.len() > SHOWN { " ..." } else { "" }
+        if frame.len() > shown { " ..." } else { "" }
     )
 }
 
@@ -1304,9 +1388,11 @@ mod usb {
         }
     }
 
-    impl UsbPipe {
-        /// One control frame of any length. File requests are longer than
-        /// the other commands.
+    impl ControlPipe for UsbPipe {
+        fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()> {
+            self.send_frame(frame)
+        }
+
         fn send_frame(&mut self, frame: &[u8]) -> io::Result<()> {
             self.sent = true;
             self.broken = true;
@@ -1315,11 +1401,11 @@ mod usb {
             self.broken = false;
             Ok(())
         }
-    }
 
-    impl ControlPipe for UsbPipe {
-        fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()> {
-            self.send_frame(frame)
+        fn send_older(&mut self, question: &[u8; super::OLDER_FRAME]) -> io::Result<()> {
+            let sent = self.send_frame(question);
+            self.broken = true;
+            sent
         }
 
         fn receive(&mut self) -> io::Result<Vec<u8>> {
@@ -1857,8 +1943,7 @@ mod usb {
 
     impl crate::bsl::board_files::ControlLink for FileLink<'_> {
         fn exchange(&mut self, request: &[u8]) -> Result<Vec<u8>, String> {
-            let sent = self.0.send_frame(request);
-            super::exchange_file_frame(sent, || self.0.receive())
+            super::exchange_file(self.0, request)
         }
         fn pause(&mut self, time: Duration) {
             std::thread::sleep(time);
@@ -2263,6 +2348,9 @@ mod tests {
         stale: VecDeque<io::Result<Vec<u8>>>,
         answers: VecDeque<io::Result<Vec<u8>>>,
         sent: Vec<[u8; FRAME]>,
+        /// Control frames of any other length.
+        frames: Vec<Vec<u8>>,
+        reopen: bool,
         fail_send: bool,
         lists: Vec<Vec<u8>>,
         list_answers: VecDeque<Vec<u8>>,
@@ -2293,6 +2381,14 @@ mod tests {
     }
 
     impl ControlPipe for FakePipe {
+        fn send_frame(&mut self, frame: &[u8]) -> io::Result<()> {
+            self.frames.push(frame.to_vec());
+            Ok(())
+        }
+        fn send_older(&mut self, question: &[u8; OLDER_FRAME]) -> io::Result<()> {
+            self.reopen = true;
+            self.send_frame(question)
+        }
         fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()> {
             self.sent.push(*frame);
             if self.fail_send {
@@ -2303,7 +2399,7 @@ mod tests {
         }
         fn receive(&mut self) -> io::Result<Vec<u8>> {
             let timed_out = || Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"));
-            if self.sent.is_empty() {
+            if self.sent.is_empty() && self.frames.is_empty() {
                 return self.stale.pop_front().unwrap_or_else(timed_out);
             }
             self.answers.pop_front().unwrap_or_else(timed_out)
@@ -2469,6 +2565,117 @@ mod tests {
         assert_eq!(preview, "16 bytes: fe ff 00 28 81 01 aa c1 ...");
         assert!(!preview.contains("de ad"), "{preview}");
         assert!(!preview.contains("ca fe"), "{preview}");
+    }
+
+    /// What an older board sends back for a command it does not know.
+    const OLDER_REFUSED_STATUS: [u8; 12] = [0, 0, 0xff, 0xff, 0x80, 0, 0xaa, 0x05, 0, 0, 0, 0];
+
+    fn older_answers(answers: &[Option<&[u8]>]) -> FakePipe {
+        FakePipe {
+            answers: answers
+                .iter()
+                .map(|answer| {
+                    answer
+                        .map(<[u8]>::to_vec)
+                        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "timed out"))
+                })
+                .collect(),
+            ..FakePipe::default()
+        }
+    }
+
+    #[test]
+    fn a_board_with_the_older_commands_is_asked_what_it_is() {
+        const STATUS: [u8; 12] = [0x01, 0x01, 0x20, 0, 0x12, 0x34, 0x5a, 0, 0, 0, 0, 7];
+        const VERSION: [u8; 12] = [0x01, 0x10, 5, 18, 8, 13, 0, 0, 0, 0, 0, 9];
+        let mut ask_status = vec![0; 12];
+        ask_status[..2].copy_from_slice(&[0x01, 0x01]);
+        let mut ask_version = vec![0; 12];
+        ask_version[..2].copy_from_slice(&[0x01, 0x10]);
+        let refused: Option<&[u8]> = Some(&OLDER_REFUSED_STATUS);
+        for (mut pipe, asked) in [
+            (
+                older_answers(&[refused, None, Some(&STATUS), Some(&VERSION)]),
+                vec![ask_status.clone(), ask_version.clone()],
+            ),
+            // Late replies that arrive together.
+            (
+                older_answers(&[refused, None, refused, Some(&STATUS), Some(&VERSION)]),
+                vec![ask_status.clone(), ask_version.clone()],
+            ),
+            // Each request brings out the reply to the one before it.
+            (
+                older_answers(&[
+                    refused,
+                    None,
+                    refused,
+                    None,
+                    Some(&STATUS),
+                    None,
+                    Some(&VERSION),
+                ]),
+                vec![ask_status, ask_version.clone(), ask_version],
+            ),
+        ] {
+            let error = status_with(&mut pipe).unwrap_err();
+            assert!(error.starts_with("[bsl_unexpected_reply]"), "{error}");
+            for answer in [
+                "12 bytes: 01 01 20 00 12 34 5a 00 00 00 00 07",
+                "12 bytes: 01 10 05 12 08 0d 00 00 00 00 00 09",
+            ] {
+                assert!(error.contains(answer), "{error}");
+            }
+            // Two questions, and nothing that could unlock, switch or mark.
+            assert_eq!(pipe.sent, [STATUS_REQUEST]);
+            assert_eq!(pipe.frames, asked);
+            assert!(pipe.lists.is_empty());
+            // Whatever it still sends must not answer a later request.
+            assert!(pipe.reopen);
+        }
+    }
+
+    #[test]
+    fn an_older_board_is_also_asked_when_setup_reads_its_settings() {
+        let request = [0xfe, 0xff, 0, 0x1e, 0x80, 0, 0xaa, 0xc1, 0x16, 0x0e];
+        let mut refused = OLDER_REFUSED_STATUS;
+        refused[7] = 0xc1;
+        let mut pipe = FakePipe::answering([refused.to_vec()]);
+        let error = exchange_file(&mut pipe, &request).unwrap_err();
+        assert!(error.starts_with("[bsl_unexpected_reply]"), "{error}");
+        assert!(error.contains("0101: no answer (timed out)"), "{error}");
+        assert!(error.contains("0110: no answer (timed out)"), "{error}");
+        assert_eq!(pipe.frames.len(), 3);
+        assert_eq!(pipe.frames[0], request);
+    }
+
+    #[test]
+    fn no_other_board_is_asked_the_older_questions() {
+        let mut other_command = OLDER_REFUSED_STATUS;
+        other_command[7] = 0x10;
+        let mut longer = OLDER_REFUSED_STATUS.to_vec();
+        longer.push(0);
+        let mut numbered = IDLE;
+        numbered[4] = 0x81;
+        for answer in [
+            other_command.to_vec(),
+            longer,
+            numbered.to_vec(),
+            POWER_ON_FRAME.to_vec(),
+            vec![0x01, 0x01, 0x20, 0, 0x12, 0x34, 0x5a, 0, 0, 0, 0, 0],
+            vec![],
+        ] {
+            let mut pipe = FakePipe::answering([answer]);
+            status_with(&mut pipe).unwrap_err();
+            assert!(pipe.frames.is_empty(), "{:?}", pipe.frames);
+            assert!(!pipe.reopen);
+        }
+        let mut silent = FakePipe::default();
+        status_with(&mut silent).unwrap_err();
+        assert!(silent.frames.is_empty());
+        // A refusal followed by the right reply is no failure at all.
+        let mut late = FakePipe::answering([OLDER_REFUSED_STATUS.to_vec(), IDLE.to_vec()]);
+        status_with(&mut late).unwrap();
+        assert!(late.frames.is_empty());
     }
 
     #[test]
@@ -2957,6 +3164,12 @@ mod tests {
     }
 
     impl ControlPipe for Answering {
+        fn send_frame(&mut self, _: &[u8]) -> io::Result<()> {
+            unreachable!("the work light uses 20-byte frames only")
+        }
+        fn send_older(&mut self, _: &[u8; OLDER_FRAME]) -> io::Result<()> {
+            unreachable!("the work light uses 20-byte frames only")
+        }
         fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()> {
             assert!(!self.sent_in_exchange, "a second request in one exchange");
             self.sent_in_exchange = true;

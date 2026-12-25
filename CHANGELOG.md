@@ -40,6 +40,12 @@
 - Pause and test fire work on Marlin lasers that run from the fan output and
   have no spindle. Those boards rejected one of the commands that turn the
   laser off.
+- On Linux, **Allow USB access** now also covers lasers on a USB serial port,
+  such as GRBL machines on `/dev/ttyUSB0`. The first connection used to end
+  with instructions for a terminal. The setup guide shows the same button.
+- When a galvo laser turns out to have an older control board, such as some
+  ACMER PM models, a report now carries the board's status and version. Jobs on
+  these boards are not supported yet.
 - Add more lasers. Physical testing is pending for all of them.
   - Wizmaker WAND Mini, WAND 7W, WAND 12W and L1.
   - OneLaser XRF, XT, Hydra 7, 9, 13 and 16 (both generations), and Cobra 8, 10

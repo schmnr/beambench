@@ -4382,7 +4382,7 @@ mod tests {
         crate::ops::bsl_setup::record_connect_failure(
             &ctx,
             None,
-            "[bsl_unexpected_reply] The laser answered, but not with a status reply (it sent 12 bytes: 01 01 20 00 [reason: wrong_length]; then timed out; /Users/alice/LmcPar.cfg). [endpoints: 02 out Bulk, 84 in Bulk, 06 out Bulk, 88 in Bulk]",
+            "[bsl_unexpected_reply] The laser answered, but not with a status reply (it sent 12 bytes: 01 01 20 00 [reason: wrong_length]; then timed out; /Users/alice/LmcPar.cfg). [older board 0101: 12 bytes: 00 00 ff ff 80 00 aa 05 00 00 00 00, 12 bytes: 01 01 20 00 12 34 5a 00 00 00 00 07; 0110: 12 bytes: 01 10 05 12 08 0d 00 00 00 00 00 09] [endpoints: 02 out Bulk, 84 in Bulk, 06 out Bulk, 88 in Bulk]",
         );
         let stored = galvo_setup_record(&ctx).unwrap().unwrap();
         assert!(!stored.outcome.contains("alice"), "{}", stored.outcome);
@@ -4413,6 +4413,11 @@ mod tests {
         let joined = logs.join("\n");
         assert!(joined.contains("bsl_unexpected_reply"), "{joined}");
         assert!(joined.contains("12 bytes: 01 01 20 00"), "{joined}");
+        // What an older board said about itself arrives whole.
+        assert!(
+            joined.contains("0110: 12 bytes: 01 10 05 12 08 0d 00 00 00 00 00 09"),
+            "{joined}"
+        );
         assert!(joined.contains("endpoints: 02 out Bulk"), "{joined}");
         assert!(joined.contains("step: connecting to the laser"), "{joined}");
         assert!(!joined.contains("bus "), "{joined}");

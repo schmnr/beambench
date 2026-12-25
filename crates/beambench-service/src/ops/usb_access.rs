@@ -1,7 +1,8 @@
 //! Linux lets a program use a USB device only when a system rule allows it.
 //! Laser controllers that Beam Bench talks to directly over USB are not
-//! covered by any rule a desktop ships with, so the first connection is
-//! refused. This installs one rule, after the desktop's own password prompt.
+//! covered by any rule a desktop ships with, and USB serial ports belong to a
+//! group most people are not in, so the first connection is refused. This
+//! installs one rule, after the desktop's own password prompt.
 
 use beambench_galvo::usb_identity::KNOWN_GALVO_USB_IDS;
 use beambench_lihuiyu::{USB_PRODUCT_ID as LIHUIYU_PRODUCT_ID, USB_VENDOR_ID as LIHUIYU_VENDOR_ID};
@@ -14,6 +15,10 @@ pub const ACCESS_REFUSED_CODE: &str = "usb_access_refused";
 /// Read before the desktop's seat rules (73), which act on the tag.
 pub const RULE_FILE: &str = "/etc/udev/rules.d/70-beambench-usb.rules";
 
+/// The names Linux gives USB serial ports. Many lasers share one serial chip
+/// with other devices, so the rule goes by the port and not by the chip.
+const USB_SERIAL_PORTS: [&str; 2] = ["ttyUSB*", "ttyACM*"];
+
 /// Every controller Beam Bench opens directly over USB.
 fn usb_ids() -> Vec<(u16, u16)> {
     let mut ids: Vec<(u16, u16)> = KNOWN_GALVO_USB_IDS
@@ -24,7 +29,8 @@ fn usb_ids() -> Vec<(u16, u16)> {
     ids
 }
 
-/// The rule: the person logged in at this computer may use these controllers.
+/// The rule: the person logged in at this computer may use these controllers
+/// and USB serial ports.
 pub fn rule_lines() -> Vec<String> {
     let mut lines = vec![
         "# Beam Bench: the person logged in may use these laser controllers over USB.".to_owned(),
@@ -34,6 +40,11 @@ pub fn rule_lines() -> Vec<String> {
             "SUBSYSTEM==\"usb\", ATTR{{idVendor}}==\"{vendor:04x}\", ATTR{{idProduct}}==\"{product:04x}\", TAG+=\"uaccess\""
         )
     }));
+    lines.extend(
+        USB_SERIAL_PORTS
+            .iter()
+            .map(|name| format!("SUBSYSTEM==\"tty\", KERNEL==\"{name}\", TAG+=\"uaccess\"")),
+    );
     lines
 }
 
@@ -47,7 +58,7 @@ fn install_script() -> String {
     vendors.sort_unstable();
     vendors.dedup();
     // A controller already plugged in gets the rule now, without replugging.
-    let apply: Vec<String> = vendors
+    let mut apply: Vec<String> = vendors
         .iter()
         .map(|vendor| {
             format!(
@@ -55,6 +66,12 @@ fn install_script() -> String {
             )
         })
         .collect();
+    apply.extend(USB_SERIAL_PORTS.iter().map(|name| {
+        format!("udevadm trigger --subsystem-match=tty --sysname-match=\"{name}\" || true")
+    }));
+    // The access itself follows a moment later. Wait for it, so that
+    // connecting again right away works.
+    apply.push("udevadm settle --timeout=5 || true".to_owned());
     format!(
         "set -e\numask 022\nprintf '%s\\n' {} > {RULE_FILE}\nudevadm control --reload-rules\n{}\n",
         lines.join(" "),
@@ -112,6 +129,23 @@ mod tests {
                 "{rule}"
             );
         }
+        // Lasers that show up as a serial port, such as GRBL machines.
+        for name in ["ttyUSB*", "ttyACM*"] {
+            assert!(
+                rule.contains(&format!(
+                    "SUBSYSTEM==\"tty\", KERNEL==\"{name}\", TAG+=\"uaccess\""
+                )),
+                "{rule}"
+            );
+            // One that is already plugged in must not need replugging.
+            let script = install_script();
+            assert!(
+                script.contains(&format!(
+                    "udevadm trigger --subsystem-match=tty --sysname-match=\"{name}\" || true"
+                )),
+                "{script}"
+            );
+        }
         // Access goes to the person at the computer, never to everyone.
         assert!(!rule.contains("MODE") && !rule.contains("0666"), "{rule}");
     }
@@ -127,6 +161,11 @@ mod tests {
         assert!(script.contains(&format!("> {RULE_FILE}\n")), "{script}");
         assert!(
             script.contains("udevadm control --reload-rules"),
+            "{script}"
+        );
+        // Access is there when it ends, so connecting again right away works.
+        assert!(
+            script.ends_with("udevadm settle --timeout=5 || true\n"),
             "{script}"
         );
         assert!(RULE_FILE.starts_with("/etc/udev/rules.d/7"));

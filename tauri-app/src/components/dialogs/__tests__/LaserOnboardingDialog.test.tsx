@@ -11,6 +11,7 @@ import { useMachineStore } from '../../../stores/machineStore';
 import { LaserOnboardingDialog, OnboardingHost, useOnboardingHost } from '../LaserOnboardingDialog';
 import { onboardingService } from '../../../services/onboardingService';
 import { feedbackService } from '../../../services/feedbackService';
+import { machineService } from '../../../services/machineService';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import { chooseOption, selectedOptionLabel } from '../../../test-utils/selectHelpers';
@@ -451,6 +452,27 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
     await screen.findByTestId('onboarding-setup-known-btn');
     expect(onboardingService.runSafeProbe).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers to allow USB access when Linux refused the port', async () => {
+    const allow = vi.spyOn(machineService, 'allowUsbAccess').mockResolvedValue();
+    useOnboardingStore.setState({ step: 'found', triage: serialDiffTriage, rawDiff: serialDiffTriage.diff });
+    vi.mocked(onboardingService.runSafeProbe).mockResolvedValueOnce({
+      ...serialDiffTriage, summary_code: 'onboarding.triage.serial_unavailable',
+      probe_transcript: [{
+        baud: 115200, sent: '?', reply_hex: '', outcome: 'open_failed',
+        reply_printable: '[usb_access_refused] access denied opening /dev/ttyUSB0: Permission denied',
+      }],
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Linux did not let Beam Bench use the laser');
+    // Nothing else is using the port, so it must not say so.
+    expect(alert.textContent).not.toContain('Another application');
+    fireEvent.click(screen.getByRole('button', { name: 'Allow USB access' }));
+    expect(allow).toHaveBeenCalledOnce();
+    allow.mockRestore();
   });
 
   it('requires a fresh scan if the selected device changed', async () => {
