@@ -6174,6 +6174,43 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
     Ok(())
 }
 
+/// How often an unlock is sent to a laser that stays locked, and how many
+/// status reports each one is given to show it worked.
+const UNLOCK_ATTEMPTS: usize = 4;
+const UNLOCK_STATUS_CHECKS: usize = 4;
+
+/// Unlock, and send it again while the laser still reports the same alarm: an
+/// Ortur Aufero 2 S2 drops an unlock that arrives right after a stop. A new
+/// alarm ends the attempts, since that one is for the user to look at.
+/// Returns whether the laser is unlocked, as far as it says.
+fn unlock_grbl(session: &mut GrblRuntimeSession) -> ServiceResult<bool> {
+    for _ in 0..UNLOCK_ATTEMPTS {
+        session
+            .unlock()
+            .map_err(|e| ServiceError::machine(e.to_string()))?;
+        let reports_before = session.status_report_count();
+        for _ in 0..UNLOCK_STATUS_CHECKS {
+            let _ = session.poll_status();
+            std::thread::sleep(Duration::from_millis(100));
+            let replies = session.poll().unwrap_or_default();
+            if replies
+                .iter()
+                .any(|reply| matches!(reply, GrblResponse::Alarm(_) | GrblResponse::AlarmText(_)))
+            {
+                return Ok(false);
+            }
+            // A laser that reports nothing gets the benefit of the doubt.
+            if session.status_report_count() == reports_before
+                || session.last_status().run_state != MachineRunState::Alarm
+            {
+                return Ok(true);
+            }
+        }
+    }
+    tracing::warn!("The laser stayed in alarm after {UNLOCK_ATTEMPTS} unlocks");
+    Ok(false)
+}
+
 pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let session = session_lock
@@ -6184,13 +6221,12 @@ pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
             // Read an alarm that arrived after the last status poll.
             let _ = session.poll();
             distrust_position_after_grbl_alarm(ctx, session);
-            session
-                .unlock()
-                .map_err(|e| ServiceError::machine(e.to_string()))?;
-            let _ = session.poll();
-            let _ = session.poll_status();
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            let _ = session.poll();
+            let unlocked = unlock_grbl(session)?;
+            distrust_position_after_grbl_alarm(ctx, session);
+            if !unlocked {
+                // Still in alarm, which the machine state already shows.
+                return Ok(());
+            }
             if session.session_state() != SessionState::Ready {
                 session
                     .mark_ready()
@@ -18074,6 +18110,79 @@ pub(crate) mod tests {
 
         unlock(&ctx).unwrap();
 
+        assert!(!machine_coordinates_valid(&ctx));
+    }
+
+    /// A laser in alarm that answers each status query in turn with `replies`.
+    fn locked_grbl_answering(
+        replies: impl IntoIterator<Item = &'static str>,
+    ) -> (Arc<ServiceContext>, Arc<Mutex<RecordingTransportState>>) {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        {
+            let mut transport = transport.lock().unwrap();
+            transport.rx.push_back("ALARM:3".into());
+            transport.status_on_query.push_back(LOCKED.into());
+        }
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Alarm);
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .extend(replies.into_iter().map(String::from));
+        (ctx, transport)
+    }
+
+    const LOCKED: &str = "<Alarm|MPos:5.000,5.000,0.000|FS:0,0>";
+
+    fn unlocks_sent(transport: &Arc<Mutex<RecordingTransportState>>) -> usize {
+        let transport = transport.lock().unwrap();
+        transport.lines.iter().filter(|line| *line == "$X").count()
+    }
+
+    #[test]
+    fn unlock_is_sent_once_when_it_works() {
+        // The first report can still be from before the unlock.
+        let (ctx, transport) = locked_grbl_answering([LOCKED, IDLE]);
+
+        unlock(&ctx).unwrap();
+
+        assert_eq!(unlocks_sent(&transport), 1);
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Ready);
+    }
+
+    #[test]
+    fn unlock_is_sent_again_while_the_laser_stays_locked() {
+        // An Ortur Aufero 2 S2 drops an unlock that comes right after a stop.
+        let replies = [LOCKED; UNLOCK_STATUS_CHECKS].into_iter().chain([IDLE]);
+        let (ctx, transport) = locked_grbl_answering(replies);
+
+        unlock(&ctx).unwrap();
+
+        assert_eq!(unlocks_sent(&transport), 2);
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Ready);
+    }
+
+    #[test]
+    fn a_laser_that_will_not_unlock_stays_in_alarm() {
+        let (ctx, transport) = locked_grbl_answering([LOCKED; 100]);
+
+        unlock(&ctx).unwrap();
+
+        assert_eq!(unlocks_sent(&transport), UNLOCK_ATTEMPTS);
+        let session = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = session.as_ref() else {
+            panic!("expected GRBL session");
+        };
+        assert_eq!(grbl.session_state(), SessionState::Alarm);
+    }
+
+    #[test]
+    fn unlock_is_not_repeated_over_a_new_alarm() {
+        let (ctx, transport) = locked_grbl_answering(["ALARM:1", LOCKED, LOCKED, LOCKED, LOCKED]);
+
+        unlock(&ctx).unwrap();
+
+        assert_eq!(unlocks_sent(&transport), 1);
         assert!(!machine_coordinates_valid(&ctx));
     }
 
