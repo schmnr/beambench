@@ -9596,7 +9596,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/onelaser-xrf-desktop-laser-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser XRF (24 x 12 in)"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -9641,7 +9642,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/onelaser-xt-desktop-laser-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser XT (24 x 12 in)"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -9686,7 +9688,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/onelaser-hydra-9-laser-engraving-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Hydra 7"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -9731,7 +9734,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/onelaser-hydra-9-laser-engraving-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Hydra 9"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -9776,7 +9780,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/onelaser-hydra-9-laser-engraving-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Hydra 13"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -9821,7 +9826,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/onelaser-hydra-9-laser-engraving-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Hydra 16"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -9866,7 +9872,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/hydra-7-gen-2-70w-rf-co2-dual-laser-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Hydra 7 Gen2"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -9911,7 +9918,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/hydra-9-gen-2-70w-rf-co2-dual-laser-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Hydra 9 Gen2"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -9956,7 +9964,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/hydra-13-gen-2-70w-rf-co2-dual-laser-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Hydra 13 Gen2"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -10001,7 +10010,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/hydra-16-gen-2-70w-rf-co2-dual-laser-machine",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Hydra 16 Gen2"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -10046,7 +10056,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/cobra-8-90w-co2-laser-engraver-cutter",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Cobra 8"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -10091,7 +10102,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/cobra-10-100w-co2-laser-engraver-cutter",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Cobra 10"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
@@ -10136,7 +10148,8 @@
         "level": "documentation_based",
         "sources": [
           "https://www.1laser.com/products/cobra-14-130w-co2-laser-engraver-cutter",
-          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "https://www.1laser.com/blogs/topic/laser-network-connection",
+          "OneLaser's software setup guide (rear-left origin)",
           "Manufacturer published specifications for OneLaser Cobra 14"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
