@@ -588,8 +588,8 @@ mod tests {
     fn the_embedded_catalog_parses_with_nothing_skipped() {
         let catalog = parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).unwrap();
         assert!(catalog.skipped.is_empty(), "{:?}", catalog.skipped);
-        assert_eq!(catalog.serial, 4);
-        assert_eq!(catalog.published, "2026-12-22");
+        assert_eq!(catalog.serial, 5);
+        assert_eq!(catalog.published, "2026-12-25");
         assert!(
             !catalog.declarative_profiles.is_empty(),
             "embedded catalog should include declarative machine profiles"

@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. USB-forhåndsinnstilling med dobbel kilde basert på produsentens publiserte innstillinger. Fysisk testing gjenstår.",
             "advisory": "116 x 116 mm, bakre venstre origo, S1000, 1000000 baud. Samlet profil med dobbel kilde (Experimental): hver jobb sender produsentens startkommandoer (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), deretter velger hvert lag 455 nm blå (M18S1) eller 1064 nm infrarød (M18S0) etter M5. Innramming bruker den synlige 455 nm blå kilden som standard. Den infrarøde strålen er usynlig og kildevalget er ikke bekreftet på en maskin: bruk øyevern for både 455 nm og 1064 nm. Jobber sendes én linje om gangen, og Lumos-fastvaren kan rapportere Idle mens bevegelsen fortsatt pågår. Homing og automatisk luftassistanse er av. Tilbehør krever eget oppsett."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. USB-forhåndsinnstilling med dobbel kilde basert på produsentens publiserte innstillinger. Fysisk testing gjenstår.",
+            "advisory": "116 x 116 mm, bakre venstre origo, S1000, 1000000 baud. Samlet profil med dobbel kilde (Experimental): hver jobb sender produsentens startkommandoer, deretter velger hvert lag 455 nm blå (M18S1) eller 1064 nm infrarød (M18S0) etter M5. Innramming bruker den synlige 455 nm blå kilden som standard. Den infrarøde strålen er usynlig og kildevalget er ikke bekreftet på en maskin: bruk øyevern for både 455 nm og 1064 nm. Jobber sendes én linje om gangen, og Lumos-fastvaren kan rapportere Idle mens bevegelsen fortsatt pågår. Homing og automatisk luftassistanse er av. Tilbehør krever eget oppsett."
           }
         },
         "report_active_profile": "Lagre og aktiver denne profilen for å dele innstillingene med resultatene dine.",

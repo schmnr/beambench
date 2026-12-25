@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Dual-source USB-voorinstelling op basis van de gepubliceerde instellingen van de fabrikant. Fysieke test in afwachting.",
             "advisory": "116 x 116 mm, oorsprong linksachter, S1000, 1000000 baud. Geünificeerd dual-source-profiel (Experimental): elke taak verzendt de startcommando's van de fabrikant (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), waarna elke laag na M5 kiest voor 455 nm blauw (M18S1) of 1064 nm infrarood (M18S0). Kaderen gebruikt standaard de zichtbare 455 nm blauwe bron. De infraroodstraal is onzichtbaar en de bronkeuze is niet op een machine bevestigd: draag oogbescherming voor zowel 455 nm als 1064 nm. Taken worden regel voor regel verzonden en Lumos-firmware kan Idle melden terwijl beweging nog bezig is. Homing en automatische luchtondersteuning staan uit. Accessoires vereisen aparte instelling."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Dual-source USB-voorinstelling op basis van de gepubliceerde instellingen van de fabrikant. Fysieke test in afwachting.",
+            "advisory": "116 x 116 mm, oorsprong linksachter, S1000, 1000000 baud. Geünificeerd dual-source-profiel (Experimental): elke taak verzendt de startcommando's van de fabrikant, waarna elke laag na M5 kiest voor 455 nm blauw (M18S1) of 1064 nm infrarood (M18S0). Kaderen gebruikt standaard de zichtbare 455 nm blauwe bron. De infraroodstraal is onzichtbaar en de bronkeuze is niet op een machine bevestigd: draag oogbescherming voor zowel 455 nm als 1064 nm. Taken worden regel voor regel verzonden en Lumos-firmware kan Idle melden terwijl beweging nog bezig is. Homing en automatische luchtondersteuning staan uit. Accessoires vereisen aparte instelling."
           }
         },
         "report_active_profile": "Sla dit profiel op en activeer het om de instellingen met je resultaten te delen.",

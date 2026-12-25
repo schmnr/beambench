@@ -1699,6 +1699,22 @@ describe('DeviceSettingsDialog', () => {
     });
   });
 
+  it('fills in the Ray5 mini Wi-Fi port and stays on USB until Wi-Fi is chosen', async () => {
+    const profile = makeProfile({ firmware_type: 'grbl', preset_id: 'longer_ray5_mini' });
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+      connectedPort: null, availablePorts: [], loading: false,
+      controllerConnectionChallenge: null, controllerSelection: { mode: 'known_driver', driver: 'grbl' },
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    await waitFor(() => expect(selectedOptionValue('Connection')).toBe('serial'));
+    await chooseOptionByValue('Connection', 'tcp');
+    await waitFor(() => {
+      expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('8847');
+    });
+  });
+
   it.each(['grbl', 'generic_grbl_compatible', 'auto_detect'])(
     'connects a network controller using %s from the Devices connection tab', async (controller) => {
     const connectNetwork = vi.fn();

@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Preset USB a doppia sorgente basato sulle impostazioni pubblicate dal produttore. Test fisici in sospeso.",
             "advisory": "116 x 116 mm, origine posteriore sinistra, S1000, 1000000 baud. Profilo unificato a doppia sorgente (Experimental): ogni lavoro invia i comandi di avvio del produttore (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), quindi ogni livello seleziona blu 455 nm (M18S1) o infrarosso 1064 nm (M18S0) dopo M5. L'inquadratura usa di default la sorgente blu visibile 455 nm. Il fascio infrarosso è invisibile e la selezione non è stata confermata su una macchina: indossa protezioni oculari per 455 nm e 1064 nm. I lavori sono inviati una riga alla volta e il firmware Lumos può segnalare Idle mentre il movimento è ancora in corso. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Preset USB a doppia sorgente basato sulle impostazioni pubblicate dal produttore. Test fisici in sospeso.",
+            "advisory": "116 x 116 mm, origine posteriore sinistra, S1000, 1000000 baud. Profilo unificato a doppia sorgente (Experimental): ogni lavoro invia i comandi di avvio del produttore, quindi ogni livello seleziona blu 455 nm (M18S1) o infrarosso 1064 nm (M18S0) dopo M5. L'inquadratura usa di default la sorgente blu visibile 455 nm. Il fascio infrarosso è invisibile e la selezione non è stata confermata su una macchina: indossa protezioni oculari per 455 nm e 1064 nm. I lavori sono inviati una riga alla volta e il firmware Lumos può segnalare Idle mentre il movimento è ancora in corso. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
           }
         },
         "report_active_profile": "Salva e attiva questo profilo per condividere le impostazioni con i risultati.",

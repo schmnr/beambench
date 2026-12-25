@@ -14,6 +14,21 @@
   The Gweike G3 and other galvo lasers get the same layout.
 - The zoom buttons in the status bar are drawn icons, and the zoom level is
   shown as a whole percent.
+- Jobs no longer stop partway on lasers that send their help text in the middle
+  of a job, such as the NEJE Master 2S Max. Beam Bench counted that text as the
+  laser's answer to the job.
+- A USB camera that has not been set up yet now opens with its whole picture on
+  Windows and macOS. A tall picture used to be cut to widescreen, which could
+  hide the front of the bed. Cameras that are already set up do not change.
+- Unlock now checks that the laser really unlocked and tries again if it did
+  not. Some lasers, such as the Ortur Aufero 2 S2, miss the first request.
+- Add more lasers. Physical testing is pending for all of them.
+  - Wizmaker WAND Mini, WAND 7W, WAND 12W and L1.
+  - OneLaser XRF, XT, Hydra 7, 9, 13 and 16 (both generations), and Cobra 8, 10
+    and 14.
+  - Hansmaker F1 Pro 20W fiber, with the 110 mm or the 175 mm lens.
+  - WeCreat Lumos Flex, Lumos Fiber 50W, Vision, Vision Pro and Vista, over USB.
+- The Longer Ray5 mini's Wi-Fi port, 8847, is filled in for you.
 
 ## 0.2.64
 

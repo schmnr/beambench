@@ -115,10 +115,11 @@ vector/raster output, pause/resume, cancel and the B1 accessories still need
 
 ## Other LONGER candidates
 
+The RAY5 mini and miniS share a documentation-based entry in the laser list.
 [The RAY5 mini guide](https://wiki.longer3d.com/en/RAY5-mini) uses an imported
 vendor profile with console macros and contains differing constant-power
-instructions. Mini and miniS wattage/firmware revisions need exact profile,
-workspace and command review before adding entries.
+instructions, so the entry sends none of those macros. Over Wi-Fi the machine
+listens on TCP port 8847, which Beam Bench fills in for this preset.
 
 The Nano 6W, Nano Pro 12W and Nano Duo now have their own Experimental
 presets and [evidence record](longer-nano.md).

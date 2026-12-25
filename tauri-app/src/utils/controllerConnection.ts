@@ -32,6 +32,12 @@ export const XTOOL_V2_DEFAULT_PORT = 28900;
 export const ALIENCELL_WIFI_DEFAULT_PORT = 6688;
 export const GCODE_DEFAULT_PORT = 23;
 export const XTOOL_F1_GCODE_PORT = 8780;
+export const LONGER_RAY5_MINI_PORT = 8847;
+
+/** The network port a G-code laser listens on, where its maker doesn't use Telnet. */
+export function gcodePortForPreset(presetId: string | null | undefined): number {
+  return presetId === 'longer_ray5_mini' ? LONGER_RAY5_MINI_PORT : GCODE_DEFAULT_PORT;
+}
 
 export function isXtoolF1Preset(presetId: string | null | undefined): boolean {
   return presetId?.startsWith('xtool_f1_') ?? false;

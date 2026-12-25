@@ -98,6 +98,7 @@ import {
   USB_TRANSPORT,
   connectionEndpointMissing,
   defaultPortForDriverSwitch,
+  gcodePortForPreset,
   normalizeNetworkEndpoint,
   xtoolM1DefaultHost,
   type ConnectionTransportKind,
@@ -554,7 +555,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
       setSelectedPort('');
       setBaudRate(activeProfile.default_baud_rate);
       setNetworkHost('');
-      setNetworkPort(GCODE_DEFAULT_PORT);
+      setNetworkPort(gcodePortForPreset(activeProfile.preset_id));
       const lxTransport = laserPeckerLxTransport(activeProfile);
       if (lxTransport) {
         setControllerSelection({ mode: 'known_driver', driver: 'laser_pecker' });

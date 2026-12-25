@@ -223,10 +223,15 @@ These four groups are documentation-based and await physical testing.
   Documentation-based USB presets (Beta), 120 x 120 mm, with per-layer
   selection of 450 nm blue or 1030 nm infrared and legacy single-source
   presets. Physical testing pending.
-- [WeCreat Lumos, preset version 1](machines/wecreat-lumos.md): Experimental
-  documentation-based USB presets at 1000000 baud, 116 x 116 mm, with per-layer
-  selection of 455 nm blue or 1064 nm infrared and legacy single-source presets. Jobs are sent one line at a time.
+- [WeCreat Lumos, Lumos Flex and Lumos Fiber 50W, preset version 1](machines/wecreat-lumos.md):
+  Experimental documentation-based USB presets at 1000000 baud, 116 x 116 mm. The
+  Lumos and the Flex select 455 nm blue or 1064 nm infrared per layer, and the
+  Lumos also has legacy single-source presets. Jobs are sent one line at a time.
   Records the known departures from standard GRBL. Physical testing pending.
+- [WeCreat Vision, Vision Pro and Vista, preset version 1](machines/wecreat-vision-vista.md):
+  documentation-based USB presets at 500000 baud with the manufacturer's start
+  and end commands. Records owners' reports about the lid switch and the fans.
+  Physical testing pending.
 - [xTool F1 and F1 Ultra, preset version 1](machines/xtool-f1.md):
   Experimental documentation-based presets, one per laser source, for machines
   on older firmware. Connected with the USB cable as a network device. Records

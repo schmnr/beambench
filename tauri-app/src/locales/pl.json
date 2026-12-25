@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Dwuzródłowy profil USB na podstawie opublikowanych ustawień producenta. Testy fizyczne w toku.",
             "advisory": "116 x 116 mm, początek z tyłu po lewej, S1000, 1000000 baud. Zunifikowany profil dwuzródłowy (Experimental): każde zadanie wysyła polecenia startowe producenta (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), a każda warstwa po M5 wybiera niebieski 455 nm (M18S1) lub podczerwień 1064 nm (M18S0). Kadrowanie domyślnie używa widzialnego źródła 455 nm. Wiązka podczerwona jest niewidoczna, a przełączanie nie zostało potwierdzone na urządzeniu: noś ochronę oczu dla 455 nm i 1064 nm. Zadania są wysyłane linia po linii, a oprogramowanie Lumos może zgłaszać Idle przed zakończeniem ruchu. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Dwuzródłowy profil USB na podstawie opublikowanych ustawień producenta. Testy fizyczne w toku.",
+            "advisory": "116 x 116 mm, początek z tyłu po lewej, S1000, 1000000 baud. Zunifikowany profil dwuzródłowy (Experimental): każde zadanie wysyła polecenia startowe producenta, a każda warstwa po M5 wybiera niebieski 455 nm (M18S1) lub podczerwień 1064 nm (M18S0). Kadrowanie domyślnie używa widzialnego źródła 455 nm. Wiązka podczerwona jest niewidoczna, a przełączanie nie zostało potwierdzone na urządzeniu: noś ochronę oczu dla 455 nm i 1064 nm. Zadania są wysyłane linia po linii, a oprogramowanie Lumos może zgłaszać Idle przed zakończeniem ruchu. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
           }
         },
         "report_active_profile": "Zapisz i aktywuj ten profil, aby udostępnić jego ustawienia wraz z wynikami.",

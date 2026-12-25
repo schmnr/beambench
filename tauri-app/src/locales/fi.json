@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Kaksoislähteen USB-esiasetus valmistajan julkaisemien asetusten perusteella. Fyysinen testaus kesken.",
             "advisory": "116 x 116 mm, takavasen origo, S1000, 1000000 baud. Yhdistetty kaksoislähdeprofiili (Experimental): jokainen työ lähettää valmistajan aloituskomennot (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), minkä jälkeen jokainen taso valitsee 455 nm sinisen (M18S1) tai 1064 nm infrapunan (M18S0) M5-komennon jälkeen. Kehystys käyttää oletuksena näkyvää 455 nm sinistä lähdettä. Infrapunasäde on näkymätön eikä lähteen valintaa ole vahvistettu laitteella: käytä suojalaseja 455 nm ja 1064 nm aallonpituuksille. Työt lähetetään rivi kerrallaan, ja Lumos-laiteohjelmisto voi ilmoittaa Idle-tilan liikkeen ollessa vielä kesken. Kotiajo ja automaattinen ilmapuhallus ovat pois päältä. Lisävarusteet vaativat erillisen määrityksen."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Kaksoislähteen USB-esiasetus valmistajan julkaisemien asetusten perusteella. Fyysinen testaus kesken.",
+            "advisory": "116 x 116 mm, takavasen origo, S1000, 1000000 baud. Yhdistetty kaksoislähdeprofiili (Experimental): jokainen työ lähettää valmistajan aloituskomennot, minkä jälkeen jokainen taso valitsee 455 nm sinisen (M18S1) tai 1064 nm infrapunan (M18S0) M5-komennon jälkeen. Kehystys käyttää oletuksena näkyvää 455 nm sinistä lähdettä. Infrapunasäde on näkymätön eikä lähteen valintaa ole vahvistettu laitteella: käytä suojalaseja 455 nm ja 1064 nm aallonpituuksille. Työt lähetetään rivi kerrallaan, ja Lumos-laiteohjelmisto voi ilmoittaa Idle-tilan liikkeen ollessa vielä kesken. Kotiajo ja automaattinen ilmapuhallus ovat pois päältä. Lisävarusteet vaativat erillisen määrityksen."
           }
         },
         "report_active_profile": "Tallenna ja aktivoi tämä profiili, jotta voit jakaa sen asetukset tulosten mukana.",

@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı çift kaynaklı USB ön ayarı. Fiziksel test bekleniyor.",
             "advisory": "116 x 116 mm, arka-sol başlangıç, S1000, 1000000 baud. Birleştirilmiş çift kaynaklı profil (Experimental): her iş üreticinin başlangıç komutlarını (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0) gönderir, ardından her katman M5 sonrasında 455 nm mavi (M18S1) veya 1064 nm kızılötesi (M18S0) seçer. Çerçeveleme varsayılan olarak görünür 455 nm mavi kaynağı kullanır. Kızılötesi ışın görünmezdir ve kaynak seçimi makinede doğrulanmamıştır: hem 455 nm hem 1064 nm için göz koruması takın. İşler satır satır gönderilir ve Lumos yazılımı hareket sürerken Idle bildirebilir. Sıfırlama ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı çift kaynaklı USB ön ayarı. Fiziksel test bekleniyor.",
+            "advisory": "116 x 116 mm, arka-sol başlangıç, S1000, 1000000 baud. Birleştirilmiş çift kaynaklı profil (Experimental): her iş üreticinin başlangıç komutlarını gönderir, ardından her katman M5 sonrasında 455 nm mavi (M18S1) veya 1064 nm kızılötesi (M18S0) seçer. Çerçeveleme varsayılan olarak görünür 455 nm mavi kaynağı kullanır. Kızılötesi ışın görünmezdir ve kaynak seçimi makinede doğrulanmamıştır: hem 455 nm hem 1064 nm için göz koruması takın. İşler satır satır gönderilir ve Lumos yazılımı hareket sürerken Idle bildirebilir. Sıfırlama ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
           }
         },
         "report_active_profile": "Ayarlarını sonuçlarınızla paylaşmak için bu profili kaydedip etkinleştirin.",

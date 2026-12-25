@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Preajuste USB de doble fuente basado en los ajustes publicados por el fabricante. Pruebas físicas pendientes.",
             "advisory": "116 x 116 mm, origen trasero izquierdo, S1000, 1000000 baudios. Perfil unificado de doble fuente (Experimental): cada trabajo envía los comandos de inicio del fabricante (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0) y cada capa selecciona azul de 455 nm (M18S1) o infrarrojo de 1064 nm (M18S0) tras M5. El encuadre utiliza por defecto la fuente azul visible de 455 nm. El haz infrarrojo es invisible y la selección no se ha confirmado en una máquina: utiliza protección ocular para 455 nm y 1064 nm. Los trabajos se envían línea a línea y el firmware de Lumos puede informar Idle mientras el movimiento aún continúa. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren configuración aparte."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Preajuste USB de doble fuente basado en los ajustes publicados por el fabricante. Pruebas físicas pendientes.",
+            "advisory": "116 x 116 mm, origen trasero izquierdo, S1000, 1000000 baudios. Perfil unificado de doble fuente (Experimental): cada trabajo envía los comandos de inicio del fabricante y cada capa selecciona azul de 455 nm (M18S1) o infrarrojo de 1064 nm (M18S0) tras M5. El encuadre utiliza por defecto la fuente azul visible de 455 nm. El haz infrarrojo es invisible y la selección no se ha confirmado en una máquina: utiliza protección ocular para 455 nm y 1064 nm. Los trabajos se envían línea a línea y el firmware de Lumos puede informar Idle mientras el movimiento aún continúa. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren configuración aparte."
           }
         },
         "report_active_profile": "Guarda y activa este perfil para compartir sus ajustes con los resultados.",

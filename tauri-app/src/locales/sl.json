@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Dvoizvorna prednastavitev USB na podlagi objavljenih nastavitev proizvajalca. Fizično testiranje še čaka.",
             "advisory": "116 x 116 mm, izhodišče zadaj levo, S1000, 1000000 baud. Združen dvoizvorni profil (Experimental): vsako opravilo pošlje zagonske ukaze proizvajalca (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), nato vsak sloj po M5 izbere modri 455 nm (M18S1) ali infrardeči 1064 nm (M18S0) vir. Uokvirjanje privzeto uporablja vidni modri vir 455 nm. Infrardeči žarek je neviden in preklop ni bil potrjen na napravi: nosite zaščito za oči za 455 nm in 1064 nm. Opravila se pošiljajo vrstico za vrstico, vdelana programska oprema Lumos pa lahko javi Idle, ko gibanje še poteka. Iskanje izhodišča in samodejni zračni tok sta izklopljena. Dodatki zahtevajo ločeno nastavitev."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Dvoizvorna prednastavitev USB na podlagi objavljenih nastavitev proizvajalca. Fizično testiranje še čaka.",
+            "advisory": "116 x 116 mm, izhodišče zadaj levo, S1000, 1000000 baud. Združen dvoizvorni profil (Experimental): vsako opravilo pošlje zagonske ukaze proizvajalca, nato vsak sloj po M5 izbere modri 455 nm (M18S1) ali infrardeči 1064 nm (M18S0) vir. Uokvirjanje privzeto uporablja vidni modri vir 455 nm. Infrardeči žarek je neviden in preklop ni bil potrjen na napravi: nosite zaščito za oči za 455 nm in 1064 nm. Opravila se pošiljajo vrstico za vrstico, vdelana programska oprema Lumos pa lahko javi Idle, ko gibanje še poteka. Iskanje izhodišča in samodejni zračni tok sta izklopljena. Dodatki zahtevajo ločeno nastavitev."
           }
         },
         "report_active_profile": "Shranite in aktivirajte ta profil, da njegove nastavitve delite z rezultati.",

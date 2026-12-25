@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Kettős forrású USB előbeállítás a gyártó közzétett adatai alapján. Fizikai tesztelés folyamatban.",
             "advisory": "116 x 116 mm, bal hátsó origó, S1000, 1000000 baud. Egységesített kettős forrású profil (Experimental): minden munka elküldi a gyártó indító parancsait (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), majd minden réteg az M5 után 455 nm kék (M18S1) vagy 1064 nm infravörös (M18S0) forrást választ. A keretezés alapértelmezés szerint a látható 455 nm kék forrást használja. Az infravörös sugár láthatatlan, és a választás nincs fizikai gépen megerősítve: viseljen 455 nm és 1064 nm elleni szemvédelmet. A munkák soronként kerülnek küldésre, és a Lumos firmware Idle állapotot jelezhet a mozgás befejezése előtt. A kezdőpont-keresés és az automatikus légbefúvás ki van kapcsolva. A kiegészítők külön beállítást igényelnek."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Kettős forrású USB előbeállítás a gyártó közzétett adatai alapján. Fizikai tesztelés folyamatban.",
+            "advisory": "116 x 116 mm, bal hátsó origó, S1000, 1000000 baud. Egységesített kettős forrású profil (Experimental): minden munka elküldi a gyártó indító parancsait, majd minden réteg az M5 után 455 nm kék (M18S1) vagy 1064 nm infravörös (M18S0) forrást választ. A keretezés alapértelmezés szerint a látható 455 nm kék forrást használja. Az infravörös sugár láthatatlan, és a választás nincs fizikai gépen megerősítve: viseljen 455 nm és 1064 nm elleni szemvédelmet. A munkák soronként kerülnek küldésre, és a Lumos firmware Idle állapotot jelezhet a mozgás befejezése előtt. A kezdőpont-keresés és az automatikus légbefúvás ki van kapcsolva. A kiegészítők külön beállítást igényelnek."
           }
         },
         "report_active_profile": "Mentse és aktiválja ezt a profilt, hogy beállításait az eredményekkel együtt megoszthassa.",

@@ -36,6 +36,16 @@ describe('guidance for machines with two laser sources', () => {
     }
   });
 
+  it.each(Object.entries(locales))('describes the Lumos Flex like the Lumos, without its start commands, in %s', (_path, locale) => {
+    const { wecreat_lumos: lumos, wecreat_lumos_flex: flex } = locale.panels.machine.preset.catalog;
+    expect(flex).toBeDefined();
+    expect(flex.description).toBe(lumos.description);
+    for (const setting of ['116 x 116', 'S1000', '1000000', 'M18S1', 'M18S0', '455', '1064']) {
+      expect(flex.advisory).toContain(setting);
+    }
+    expect(flex.advisory).not.toMatch(/M16|M57|M107|[–—{}]/);
+  });
+
   it.each(Object.entries(locales))('gives the xTool F1 address and laser in %s', (_path, locale) => {
     const catalog = locale.panels.machine.preset.catalog;
     for (const { presetId, select, otherSelect, width, height } of xtoolF1PresetCases) {

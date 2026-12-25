@@ -49,6 +49,12 @@ impl Replay<'_> {
             ) => {
                 "Lumos startup parameters and laser selection are treated as setup without motion. Firmware effects are unverified."
             }
+            ("wecreat_lumos_flex" | "wecreat_lumos_fiber_50w", _) => {
+                "Lumos startup parameters and laser selection are treated as setup without motion. Firmware effects are unverified."
+            }
+            ("wecreat_vision" | "wecreat_vision_pro" | "wecreat_vista", _) => {
+                "Vision and Vista fan commands are treated as setup without motion. Firmware effects are unverified."
+            }
             (
                 "xtool_f1_455nm"
                 | "xtool_f1_1064nm"

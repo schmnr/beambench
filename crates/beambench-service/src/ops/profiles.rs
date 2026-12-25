@@ -274,7 +274,7 @@ fn builtin_preset_gcode_sources(preset_id: &str) -> Vec<GcodeLaserSource> {
                 power_scale_max: None,
             },
         ],
-        "wecreat_lumos" => vec![
+        "wecreat_lumos" | "wecreat_lumos_flex" => vec![
             GcodeLaserSource {
                 id: "diode_455nm".to_string(),
                 name: "455 nm Blue Diode".to_string(),
@@ -807,6 +807,17 @@ const WECREAT_LUMOS_COMMON_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-60
 const WECREAT_LUMOS_BLUE_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-60\nM19S0\nM18S1";
 const WECREAT_LUMOS_INFRARED_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-60\nM19S0\nM18S0";
 
+/// The Lumos Flex and the Lumos Fiber 50W have start commands of their own.
+/// The fiber's also selects the laser and its only published frequency. The
+/// manufacturer's full-power `M3S1000` is left out: every job sets its own power.
+const WECREAT_LUMOS_FLEX_HEADER: &str = "M15S1\nM57A130B120\nM107X-58Y-58\nM57A450B30\nM19S0\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A300B150C230\nM25S1\nM26S1\nM24S15";
+const WECREAT_LUMOS_FIBER_HEADER: &str = "M15S1\nM107X-58Y-58\nM57A450B30\nM19S0\nM18S0\nG90\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A180B56C230\nM25S1\nM26S1\nM24S15\nM1S1\nM38F48";
+
+/// Scope and sources: docs/machines/wecreat-vision-vista.md. Head and exhaust
+/// fans on before the job, off after it, as the manufacturer's profile does.
+const WECREAT_VISION_HEADER: &str = "M14S1\nM15S1\nM16";
+const WECREAT_VISION_FOOTER: &str = "M6";
+
 /// Optional opt-in startup header for xTool S1 USB GRBL sessions whose firmware
 /// requires explicit job-mode initialization (`$L`, `M109 S1`, `M96 S0`,
 /// `M110 X1Y1Z1`, `M7 S1`).
@@ -838,6 +849,16 @@ fn wecreat_lumos_preset(source: SelectableSource) -> StaticProfilePreset {
         // line waits for its acknowledgement.
         transfer_mode: TransferMode::Synchronous,
         ..creality_falcon_t1c_preset(source)
+    }
+}
+
+fn wecreat_vision_preset(preset: StaticProfilePreset) -> StaticProfilePreset {
+    StaticProfilePreset {
+        default_baud_rate: 500_000,
+        job_header_gcode: WECREAT_VISION_HEADER,
+        job_footer_gcode: WECREAT_VISION_FOOTER,
+        transfer_mode: TransferMode::Synchronous,
+        ..preset
     }
 }
 
@@ -3380,6 +3401,49 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             advisory: "116 x 116 mm, rear-left origin, S1000, 1000000 baud. Every job first sends the manufacturer's start commands and then M18S0 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Jobs are sent one line at a time. Homing and automatic air assist are off. Accessories need separate setup.",
             job_header_gcode: WECREAT_LUMOS_INFRARED_HEADER,
         }),
+        StaticProfilePreset {
+            max_speed_mm_min: 600_000.0,
+            ..wecreat_lumos_preset(SelectableSource {
+                id: "wecreat_lumos_flex",
+                name: "WeCreat Lumos Flex (455 nm Blue + 1064 nm Fiber)",
+                advisory: "116 x 116 mm, rear-left origin, S1000, 1000000 baud. Unified dual-source profile (Experimental): every job sends the manufacturer's start commands, then each layer selects 455 nm blue (M18S1) or 1064 nm infrared (M18S0) after M5. Framing uses the visible 455 nm blue source by default. The infrared beam is invisible and laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Jobs are sent one line at a time, and Lumos firmware may report Idle while motion is still finishing. Homing and automatic air assist are off. Accessories need separate setup.",
+                job_header_gcode: WECREAT_LUMOS_FLEX_HEADER,
+            })
+        },
+        StaticProfilePreset {
+            max_speed_mm_min: 900_000.0,
+            guidance_key: Some("wecreat_lumos_1064nm"),
+            ..wecreat_lumos_preset(SelectableSource {
+                id: "wecreat_lumos_fiber_50w",
+                name: "WeCreat Lumos Fiber 50W",
+                advisory: "116 x 116 mm, rear-left origin, S1000, 1000000 baud. Every job first sends the manufacturer's start commands and then M18S0 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Jobs are sent one line at a time. Homing and automatic air assist are off. Accessories need separate setup.",
+                job_header_gcode: WECREAT_LUMOS_FIBER_HEADER,
+            })
+        },
+        wecreat_vision_preset(usb_flatbed!(
+            "wecreat_vision",
+            "WeCreat Vision (20W / 40W)",
+            420,
+            290,
+            36000,
+            rear_left
+        )),
+        wecreat_vision_preset(usb_flatbed!(
+            "wecreat_vision_pro",
+            "WeCreat Vision Pro 45W",
+            500,
+            320,
+            36000,
+            rear_left
+        )),
+        wecreat_vision_preset(usb_flatbed!(
+            "wecreat_vista",
+            "WeCreat Vista (10W / 20W)",
+            415,
+            295,
+            36000,
+            rear_left
+        )),
         xtool_f1_preset(
             SelectableSource {
                 id: "xtool_f1_455nm",
@@ -12214,6 +12278,281 @@ mod tests {
             frame_gcode.iter().all(|l| l != "M18S0"),
             "framing must not fire invisible 1064 nm M18S0: {frame_gcode:?}"
         );
+    }
+
+    /// Sizes and speeds published by the makers. Every one is listed as
+    /// documentation-based until somebody runs it.
+    #[test]
+    fn wizmaker_onelaser_and_hansmaker_lasers_are_listed_with_their_published_sizes() {
+        use WorkspaceOrigin::{BottomLeft, TopLeft};
+        let presets = release_presets();
+        for (id, firmware, width, height, speed_mm_s, origin) in [
+            (
+                "wizmaker_wand_mini",
+                "grbl",
+                155.0,
+                135.0,
+                200.0,
+                BottomLeft,
+            ),
+            (
+                "wizmaker_wand_7w",
+                "grbl",
+                300.0,
+                300.0,
+                10000.0 / 60.0,
+                BottomLeft,
+            ),
+            (
+                "wizmaker_wand_12w",
+                "grbl",
+                300.0,
+                300.0,
+                10000.0 / 60.0,
+                BottomLeft,
+            ),
+            ("wizmaker_l1", "grbl", 400.0, 400.0, 400.0, BottomLeft),
+            ("onelaser_xrf", "ruida", 610.0, 305.0, 1200.0, TopLeft),
+            ("onelaser_xt", "ruida", 600.0, 300.0, 1000.0, TopLeft),
+            ("onelaser_hydra_7", "ruida", 700.0, 500.0, 1200.0, TopLeft),
+            ("onelaser_hydra_9", "ruida", 900.0, 600.0, 1200.0, TopLeft),
+            ("onelaser_hydra_13", "ruida", 1300.0, 900.0, 1200.0, TopLeft),
+            (
+                "onelaser_hydra_16",
+                "ruida",
+                1600.0,
+                1000.0,
+                1200.0,
+                TopLeft,
+            ),
+            (
+                "onelaser_hydra_7_gen2",
+                "ruida",
+                700.0,
+                500.0,
+                2000.0,
+                TopLeft,
+            ),
+            (
+                "onelaser_hydra_9_gen2",
+                "ruida",
+                900.0,
+                600.0,
+                2000.0,
+                TopLeft,
+            ),
+            (
+                "onelaser_hydra_13_gen2",
+                "ruida",
+                1300.0,
+                900.0,
+                2000.0,
+                TopLeft,
+            ),
+            (
+                "onelaser_hydra_16_gen2",
+                "ruida",
+                1600.0,
+                1000.0,
+                2000.0,
+                TopLeft,
+            ),
+            ("onelaser_cobra_8", "ruida", 800.0, 500.0, 1200.0, TopLeft),
+            ("onelaser_cobra_10", "ruida", 1000.0, 600.0, 1200.0, TopLeft),
+            ("onelaser_cobra_14", "ruida", 1400.0, 900.0, 1200.0, TopLeft),
+            (
+                "hansmaker_f1_pro_110mm",
+                "bsl",
+                110.0,
+                110.0,
+                10000.0,
+                TopLeft,
+            ),
+            (
+                "hansmaker_f1_pro_175mm",
+                "bsl",
+                175.0,
+                175.0,
+                10000.0,
+                TopLeft,
+            ),
+        ] {
+            let preset = presets
+                .iter()
+                .find(|preset| preset.id == id)
+                .unwrap_or_else(|| panic!("missing laser {id}"));
+            assert_eq!(preset.firmware_type, firmware, "{id}");
+            assert_eq!(
+                (preset.bed_width_mm, preset.bed_height_mm),
+                (width, height),
+                "{id}"
+            );
+            assert!(
+                (preset.max_speed_mm_min - speed_mm_s * 60.0).abs() < 1e-6,
+                "{id}: {}",
+                preset.max_speed_mm_min
+            );
+            assert_eq!(preset.origin, origin, "{id}");
+            assert_eq!(preset.preferred_default_origin, Some(origin), "{id}");
+            assert!(
+                preset.description.starts_with("Documentation-based"),
+                "{id}"
+            );
+            assert!(!preset.homing_enabled, "{id}");
+        }
+    }
+
+    #[test]
+    fn hansmaker_f1_pro_leaves_its_crossed_mirrors_to_the_lasers_own_settings() {
+        // Its galvo 2 is on X. A BSL laser's own settings, read during setup,
+        // say so already: saying it here too would turn the artwork.
+        for id in ["hansmaker_f1_pro_110mm", "hansmaker_f1_pro_175mm"] {
+            let presets = release_presets();
+            let preset = presets.iter().find(|preset| preset.id == id).unwrap();
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, preset);
+            let galvo = profile.galvo.expect("galvo settings");
+            assert!(!galvo.swap_xy && !profile.swap_xy, "{id}");
+            assert!(galvo.other_bsl_machine, "{id}");
+            assert_eq!(
+                (
+                    galvo.sources[0].frequency_khz_min,
+                    galvo.sources[0].frequency_khz_max
+                ),
+                (5.0, 150.0),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn wecreat_vision_and_vista_start_and_end_with_the_makers_commands() {
+        let presets = release_presets();
+        for (id, width, height) in [
+            ("wecreat_vision", 420.0, 290.0),
+            ("wecreat_vision_pro", 500.0, 320.0),
+            ("wecreat_vista", 415.0, 295.0),
+        ] {
+            let preset = presets
+                .iter()
+                .find(|preset| preset.id == id)
+                .unwrap_or_else(|| panic!("missing laser {id}"));
+            assert_eq!(preset.firmware_type, "grbl", "{id}");
+            assert_eq!(preset.default_baud_rate, 500_000, "{id}");
+            assert_eq!(
+                (preset.bed_width_mm, preset.bed_height_mm),
+                (width, height),
+                "{id}"
+            );
+            assert_eq!(preset.max_speed_mm_min, 36_000.0, "{id}");
+            assert_eq!(preset.origin, WorkspaceOrigin::TopLeft, "{id}");
+            assert_eq!(preset.s_value_max, 1000, "{id}");
+            assert_eq!(preset.job_header_gcode, "M14S1\nM15S1\nM16", "{id}");
+            assert_eq!(preset.job_footer_gcode, "M6", "{id}");
+            assert_eq!(preset.transfer_mode, TransferMode::Synchronous, "{id}");
+            assert_eq!(
+                preset.guidance_key.as_deref(),
+                Some("usb_flatbed_rear"),
+                "{id}"
+            );
+        }
+    }
+
+    /// An owner of a related model found that a frame without its own power
+    /// burned at the power the last job left behind.
+    #[test]
+    fn wecreat_lumos_frames_always_say_that_the_laser_is_off() {
+        use beambench_common::geometry::{Bounds, Point2D};
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::build_frame_plan;
+
+        let ctx = ServiceContext::new();
+        for id in [
+            "wecreat_lumos",
+            "wecreat_lumos_flex",
+            "wecreat_lumos_fiber_50w",
+        ] {
+            let created = save_profile(&ctx, sample_input()).unwrap();
+            let profile = apply_profile_preset(&ctx, created.id, id)
+                .unwrap_or_else(|error| panic!("{id}: {}", error.message))
+                .profile;
+            assert!(!profile.laser_on_when_framing, "{id}");
+            let mut project = beambench_core::Project::new("Frame");
+            project.workspace.bed_width_mm = profile.bed_width_mm;
+            project.workspace.bed_height_mm = profile.bed_height_mm;
+            project.workspace.origin = profile.origin;
+            let plan = build_frame_plan(
+                &Bounds::new(Point2D::new(20.0, 20.0), Point2D::new(40.0, 40.0)),
+                0.0,
+                1200.0,
+            );
+            let mut config =
+                super::super::output::build_gcode_config(&project.optimization, &profile);
+            super::super::output::apply_frame_gcode_source(&mut config, &profile, &project, true);
+            let gcode = generate_gcode(&plan, &config).unwrap();
+            let header = profile.job_header_gcode.lines().count();
+            assert!(header > 0, "{id}");
+            let last_header = profile.job_header_gcode.lines().last().unwrap();
+            let after_header = gcode.iter().position(|line| line == last_header).unwrap() + 1;
+            let moves = &gcode[after_header..];
+            let first_move = moves
+                .iter()
+                .position(|line| line.starts_with("G1"))
+                .unwrap_or_else(|| panic!("{id}: no frame move in {gcode:?}"));
+            assert!(
+                moves[..=first_move]
+                    .iter()
+                    .any(|line| line == "M5" || line.split_whitespace().any(|word| word == "S0")),
+                "{id}: the first frame move inherits its power: {gcode:?}"
+            );
+            for line in moves {
+                for word in line.split_whitespace().filter(|word| word.starts_with('S')) {
+                    assert_eq!(word, "S0", "{id}: {line} in {gcode:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wecreat_lumos_flex_and_fiber_start_with_the_makers_commands() {
+        let presets = release_presets();
+        let find = |id: &str| {
+            presets
+                .iter()
+                .find(|preset| preset.id == id)
+                .unwrap_or_else(|| panic!("missing laser {id}"))
+        };
+        let flex = find("wecreat_lumos_flex");
+        let fiber = find("wecreat_lumos_fiber_50w");
+        for preset in [flex, fiber] {
+            assert!(preset.description.starts_with("Experimental"));
+            assert_eq!(preset.default_baud_rate, 1_000_000);
+            assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (116.0, 116.0));
+            assert_eq!(preset.origin, WorkspaceOrigin::TopLeft);
+            assert_eq!(preset.transfer_mode, TransferMode::Synchronous);
+            assert!(preset.job_header_gcode.contains("M107X-58Y-58"));
+            // The job sets its own power. The start commands must not.
+            for line in preset.job_header_gcode.lines() {
+                assert!(
+                    !line.starts_with("M3S") && !line.starts_with("M4S") && !line.starts_with("G1"),
+                    "{}: {line}",
+                    preset.id
+                );
+            }
+        }
+        assert_eq!(flex.max_speed_mm_min, 600_000.0);
+        assert_eq!(fiber.max_speed_mm_min, 900_000.0);
+        assert!(!flex.job_header_gcode.contains("M18"));
+        assert_eq!(
+            flex.gcode_sources
+                .iter()
+                .map(|source| (source.select_gcode.as_str(), source.visible_for_framing))
+                .collect::<Vec<_>>(),
+            [("M18S1", true), ("M18S0", false)]
+        );
+        assert!(fiber.gcode_sources.is_empty());
+        assert!(fiber.job_header_gcode.lines().any(|line| line == "M18S0"));
+        assert!(fiber.job_header_gcode.lines().any(|line| line == "M38F48"));
     }
 
     #[test]

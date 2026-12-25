@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 4,
-  "published": "2026-12-22",
+  "serial": 5,
+  "published": "2026-12-25",
   "min_app_version": "0.0.0",
   "progress": [
     {
@@ -9375,6 +9375,863 @@
           "Manufacturer published specifications for Zbaitu M81"
         ],
         "firmware_scope": "GRBL 1.1 compatible USB firmware"
+      }
+    },
+    {
+      "id": "wizmaker_wand_mini",
+      "version": 1,
+      "name": "Wizmaker WAND Mini (2.5W / 3.5W)",
+      "manufacturer": "Wizmaker",
+      "model": "WAND Mini (2.5W / 3.5W)",
+      "description": {
+        "en": "Documentation-based GRBL 1.1 USB profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "155 x 135 mm, front-left origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 115200,
+      "bed_width_mm": 155.0,
+      "bed_height_mm": 135.0,
+      "max_speed_mm_min": 12000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "bottom_left",
+      "preferred_default_origin": "bottom_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "diode"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.wizmaker.com/products/wizmaker-wand-mini-3-5w-laser-engraver",
+          "Manufacturer published specifications for Wizmaker WAND Mini (2.5W / 3.5W)"
+        ],
+        "firmware_scope": "GRBL 1.1 compatible USB firmware"
+      }
+    },
+    {
+      "id": "wizmaker_wand_7w",
+      "version": 1,
+      "name": "Wizmaker WAND 7W",
+      "manufacturer": "Wizmaker",
+      "model": "WAND 7W",
+      "description": {
+        "en": "Documentation-based GRBL 1.1 USB profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "300 x 300 mm, front-left origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 115200,
+      "bed_width_mm": 300.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 10000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "bottom_left",
+      "preferred_default_origin": "bottom_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "diode"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.wizmaker.com/products/wizmaker-wand-7w-laser-engraver",
+          "Manufacturer published specifications for Wizmaker WAND 7W"
+        ],
+        "firmware_scope": "GRBL 1.1 compatible USB firmware"
+      }
+    },
+    {
+      "id": "wizmaker_wand_12w",
+      "version": 1,
+      "name": "Wizmaker WAND 12W",
+      "manufacturer": "Wizmaker",
+      "model": "WAND 12W",
+      "description": {
+        "en": "Documentation-based GRBL 1.1 USB profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "300 x 300 mm, front-left origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 115200,
+      "bed_width_mm": 300.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 10000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "bottom_left",
+      "preferred_default_origin": "bottom_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "diode"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.wizmaker.com/products/wizmaker-wand-12w-laser-engraver",
+          "Manufacturer published specifications for Wizmaker WAND 12W"
+        ],
+        "firmware_scope": "GRBL 1.1 compatible USB firmware"
+      }
+    },
+    {
+      "id": "wizmaker_l1",
+      "version": 1,
+      "name": "Wizmaker L1 (12W / 20W / 24W / 36W)",
+      "manufacturer": "Wizmaker",
+      "model": "L1 (12W / 20W / 24W / 36W)",
+      "description": {
+        "en": "Documentation-based GRBL 1.1 USB profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "400 x 400 mm, front-left origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 115200,
+      "bed_width_mm": 400.0,
+      "bed_height_mm": 400.0,
+      "max_speed_mm_min": 24000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "bottom_left",
+      "preferred_default_origin": "bottom_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "diode"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.wizmaker.com/blogs/buyer-guide/wizmaker-l1-12w-24w-36w-comparison",
+          "Manufacturer published specifications for Wizmaker L1 (12W / 20W / 24W / 36W)"
+        ],
+        "firmware_scope": "GRBL 1.1 compatible USB firmware"
+      }
+    },
+    {
+      "id": "onelaser_xrf",
+      "version": 1,
+      "name": "OneLaser XRF (24 x 12 in)",
+      "manufacturer": "OneLaser",
+      "model": "XRF (24 x 12 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "610 x 305 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 610.0,
+      "bed_height_mm": 305.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/onelaser-xrf-desktop-laser-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser XRF (24 x 12 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_xt",
+      "version": 1,
+      "name": "OneLaser XT (24 x 12 in)",
+      "manufacturer": "OneLaser",
+      "model": "XT (24 x 12 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "600 x 300 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 600.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 60000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/onelaser-xt-desktop-laser-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser XT (24 x 12 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_hydra_7",
+      "version": 1,
+      "name": "OneLaser Hydra 7",
+      "manufacturer": "OneLaser",
+      "model": "Hydra 7",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 500 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/onelaser-hydra-9-laser-engraving-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Hydra 7"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_hydra_9",
+      "version": 1,
+      "name": "OneLaser Hydra 9",
+      "manufacturer": "OneLaser",
+      "model": "Hydra 9",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/onelaser-hydra-9-laser-engraving-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Hydra 9"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_hydra_13",
+      "version": 1,
+      "name": "OneLaser Hydra 13",
+      "manufacturer": "OneLaser",
+      "model": "Hydra 13",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1300 x 900 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1300.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/onelaser-hydra-9-laser-engraving-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Hydra 13"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_hydra_16",
+      "version": 1,
+      "name": "OneLaser Hydra 16",
+      "manufacturer": "OneLaser",
+      "model": "Hydra 16",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1600 x 1000 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1600.0,
+      "bed_height_mm": 1000.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/onelaser-hydra-9-laser-engraving-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Hydra 16"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_hydra_7_gen2",
+      "version": 1,
+      "name": "OneLaser Hydra 7 Gen2",
+      "manufacturer": "OneLaser",
+      "model": "Hydra 7 Gen2",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 500 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 120000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/hydra-7-gen-2-70w-rf-co2-dual-laser-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Hydra 7 Gen2"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_hydra_9_gen2",
+      "version": 1,
+      "name": "OneLaser Hydra 9 Gen2",
+      "manufacturer": "OneLaser",
+      "model": "Hydra 9 Gen2",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 120000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/hydra-9-gen-2-70w-rf-co2-dual-laser-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Hydra 9 Gen2"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_hydra_13_gen2",
+      "version": 1,
+      "name": "OneLaser Hydra 13 Gen2",
+      "manufacturer": "OneLaser",
+      "model": "Hydra 13 Gen2",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1300 x 900 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1300.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 120000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/hydra-13-gen-2-70w-rf-co2-dual-laser-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Hydra 13 Gen2"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_hydra_16_gen2",
+      "version": 1,
+      "name": "OneLaser Hydra 16 Gen2",
+      "manufacturer": "OneLaser",
+      "model": "Hydra 16 Gen2",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1600 x 1000 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1600.0,
+      "bed_height_mm": 1000.0,
+      "max_speed_mm_min": 120000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/hydra-16-gen-2-70w-rf-co2-dual-laser-machine",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Hydra 16 Gen2"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_cobra_8",
+      "version": 1,
+      "name": "OneLaser Cobra 8",
+      "manufacturer": "OneLaser",
+      "model": "Cobra 8",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "800 x 500 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 800.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/cobra-8-90w-co2-laser-engraver-cutter",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Cobra 8"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_cobra_10",
+      "version": 1,
+      "name": "OneLaser Cobra 10",
+      "manufacturer": "OneLaser",
+      "model": "Cobra 10",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 600 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/cobra-10-100w-co2-laser-engraver-cutter",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Cobra 10"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "onelaser_cobra_14",
+      "version": 1,
+      "name": "OneLaser Cobra 14",
+      "manufacturer": "OneLaser",
+      "model": "Cobra 14",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1400 x 900 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1400.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.1laser.com/products/cobra-14-130w-co2-laser-engraver-cutter",
+          "https://www.1laser.com/blogs/knowledge/lightburn-software-introduction",
+          "Manufacturer published specifications for OneLaser Cobra 14"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "hansmaker_f1_pro_110mm",
+      "version": 1,
+      "name": "Hansmaker F1 Pro 20W (110 mm lens)",
+      "manufacturer": "Hansmaker",
+      "model": "F1 Pro 20W (110 mm lens)",
+      "description": {
+        "en": "Documentation-based BSL fiber galvo profile (110 x 110 mm field). Physical testing pending."
+      },
+      "advisory": {
+        "en": "110 x 110 mm field, rear-left origin, 5-150 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 110.0,
+      "bed_height_mm": 110.0,
+      "max_speed_mm_min": 600000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "fiber",
+        "frequency_min_khz": 5.0,
+        "frequency_max_khz": 150.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://hansmaker.com/products/hansmaker-f1-pro-20w-fiber-laser-engraver",
+          "Manufacturer published specifications for Hansmaker F1 Pro 20W (110 mm lens)"
+        ],
+        "firmware_scope": "BSL USB galvo controller (110 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "hansmaker_f1_pro_175mm",
+      "version": 1,
+      "name": "Hansmaker F1 Pro 20W (175 mm lens)",
+      "manufacturer": "Hansmaker",
+      "model": "F1 Pro 20W (175 mm lens)",
+      "description": {
+        "en": "Documentation-based BSL fiber galvo profile (175 x 175 mm field). Physical testing pending."
+      },
+      "advisory": {
+        "en": "175 x 175 mm field, rear-left origin, 5-150 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 175.0,
+      "bed_height_mm": 175.0,
+      "max_speed_mm_min": 600000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "fiber",
+        "frequency_min_khz": 5.0,
+        "frequency_max_khz": 150.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://hansmaker.com/products/hansmaker-f1-pro-20w-fiber-laser-engraver",
+          "Manufacturer published specifications for Hansmaker F1 Pro 20W (175 mm lens)"
+        ],
+        "firmware_scope": "BSL USB galvo controller (175 mm F-theta lens)"
       }
     }
   ]

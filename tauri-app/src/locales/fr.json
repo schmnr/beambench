@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Préréglage USB double source basé sur les paramètres publiés par le fabricant. Tests physiques en attente.",
             "advisory": "116 x 116 mm, origine arrière gauche, S1000, 1000000 bauds. Profil double source unifié (Experimental) : chaque tâche envoie les commandes de démarrage du fabricant (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), puis chaque calque sélectionne le bleu 455 nm (M18S1) ou l'infrarouge 1064 nm (M18S0) après M5. Le cadrage utilise par défaut la source bleue visible 455 nm. Le faisceau infrarouge est invisible et la sélection n'a pas été confirmée sur machine : portez des lunettes adaptées à 455 nm et 1064 nm. Les tâches sont envoyées ligne par ligne et le firmware Lumos peut signaler Idle alors que le mouvement continue. La mise à l'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration séparée."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Préréglage USB double source basé sur les paramètres publiés par le fabricant. Tests physiques en attente.",
+            "advisory": "116 x 116 mm, origine arrière gauche, S1000, 1000000 bauds. Profil double source unifié (Experimental) : chaque tâche envoie les commandes de démarrage du fabricant, puis chaque calque sélectionne le bleu 455 nm (M18S1) ou l'infrarouge 1064 nm (M18S0) après M5. Le cadrage utilise par défaut la source bleue visible 455 nm. Le faisceau infrarouge est invisible et la sélection n'a pas été confirmée sur machine : portez des lunettes adaptées à 455 nm et 1064 nm. Les tâches sont envoyées ligne par ligne et le firmware Lumos peut signaler Idle alors que le mouvement continue. La mise à l'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration séparée."
           }
         },
         "report_active_profile": "Enregistrez et activez ce profil pour joindre ses réglages à vos résultats.",

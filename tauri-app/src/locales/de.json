@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. USB-Dual-Source-Voreinstellung basierend auf den veröffentlichten Einstellungen des Herstellers. Physischer Test steht aus.",
             "advisory": "116 x 116 mm, Ursprung hinten links, S1000, 1000000 Baud. Einheitliches Dual-Source-Profil (Experimental): Jeder Auftrag sendet die Startbefehle des Herstellers (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0), danach wählt jede Ebene nach M5 455 nm Blau (M18S1) oder 1064 nm Infrarot (M18S0). Das Rahmen verwendet standardmäßig die sichtbare 455-nm-Quelle. Der Infrarotstrahl ist unsichtbar und die Quellenwahl wurde nicht an einem Gerät bestätigt: Tragen Sie Augenschutz für 455 nm und 1064 nm. Aufträge werden zeilenweise gesendet, und die Lumos-Firmware meldet möglicherweise Idle, während Bewegungen noch auslaufen. Homing und automatische Luftunterstützung sind aus. Zubehör erfordert eine separate Einrichtung."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. USB-Dual-Source-Voreinstellung basierend auf den veröffentlichten Einstellungen des Herstellers. Physischer Test steht aus.",
+            "advisory": "116 x 116 mm, Ursprung hinten links, S1000, 1000000 Baud. Einheitliches Dual-Source-Profil (Experimental): Jeder Auftrag sendet die Startbefehle des Herstellers, danach wählt jede Ebene nach M5 455 nm Blau (M18S1) oder 1064 nm Infrarot (M18S0). Das Rahmen verwendet standardmäßig die sichtbare 455-nm-Quelle. Der Infrarotstrahl ist unsichtbar und die Quellenwahl wurde nicht an einem Gerät bestätigt: Tragen Sie Augenschutz für 455 nm und 1064 nm. Aufträge werden zeilenweise gesendet, und die Lumos-Firmware meldet möglicherweise Idle, während Bewegungen noch auslaufen. Homing und automatische Luftunterstützung sind aus. Zubehör erfordert eine separate Einrichtung."
           }
         },
         "report_active_profile": "Speichern und aktivieren Sie dieses Profil, um seine Einstellungen mit den Ergebnissen zu teilen.",

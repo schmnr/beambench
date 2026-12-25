@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. Predefinição USB de fonte dupla baseada nas configurações publicadas pelo fabricante. Testes físicos pendentes.",
             "advisory": "116 x 116 mm, origem traseira esquerda, S1000, 1000000 baud. Perfil unificado de fonte dupla (Experimental): cada trabalho envia os comandos iniciais do fabricante (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0) e cada camada seleciona azul 455 nm (M18S1) ou infravermelho 1064 nm (M18S0) após M5. O enquadramento usa por padrão a fonte azul visível de 455 nm. O feixe infravermelho é invisível e a seleção não foi confirmada em máquina: use proteção ocular para 455 nm e 1064 nm. Os trabalhos são enviados linha por linha e o firmware Lumos pode relatar Idle enquanto o movimento ainda termina. Homing e assistência de ar automática estão desativados. Acessórios exigem configuração separada."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. Predefinição USB de fonte dupla baseada nas configurações publicadas pelo fabricante. Testes físicos pendentes.",
+            "advisory": "116 x 116 mm, origem traseira esquerda, S1000, 1000000 baud. Perfil unificado de fonte dupla (Experimental): cada trabalho envia os comandos iniciais do fabricante e cada camada seleciona azul 455 nm (M18S1) ou infravermelho 1064 nm (M18S0) após M5. O enquadramento usa por padrão a fonte azul visível de 455 nm. O feixe infravermelho é invisível e a seleção não foi confirmada em máquina: use proteção ocular para 455 nm e 1064 nm. Os trabalhos são enviados linha por linha e o firmware Lumos pode relatar Idle enquanto o movimento ainda termina. Homing e assistência de ar automática estão desativados. Acessórios exigem configuração separada."
           }
         },
         "report_active_profile": "Salve e ative este perfil para compartilhar as configurações com os resultados.",

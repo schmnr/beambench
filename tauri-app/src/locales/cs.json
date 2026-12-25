@@ -4656,6 +4656,10 @@
           "wecreat_lumos": {
             "description": "Experimental. USB dvouzrojová předvolba podle zveřejněných nastavení výrobce. Fyzické testování probíhá.",
             "advisory": "116 x 116 mm, zadní levý počátek, S1000, 1000000 baud. Sjednocený dvouzrojový profil (Experimental): každá úloha odešle spouštěcí příkazy výrobce (M15S1, M16, M57A130B120, M107X-60Y-60, M19S0) a každá vrstva poté po M5 zvolí 455 nm modrý (M18S1) nebo 1064 nm infračervený (M18S0) zdroj. Rámování ve výchozím nastavení používá viditelný 455 nm modrý zdroj. Infračervený paprsek je neviditelný a přepínání nebylo na stroji potvrzeno: noste ochranu očí pro 455 nm i 1064 nm. Úlohy se odesílají po jednom řádku a firmware Lumos může hlásit Idle, i když pohyb ještě dobíhá. Homing a automatický ofuk jsou vypnuty. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "wecreat_lumos_flex": {
+            "description": "Experimental. USB dvouzrojová předvolba podle zveřejněných nastavení výrobce. Fyzické testování probíhá.",
+            "advisory": "116 x 116 mm, zadní levý počátek, S1000, 1000000 baud. Sjednocený dvouzrojový profil (Experimental): každá úloha odešle spouštěcí příkazy výrobce a každá vrstva poté po M5 zvolí 455 nm modrý (M18S1) nebo 1064 nm infračervený (M18S0) zdroj. Rámování ve výchozím nastavení používá viditelný 455 nm modrý zdroj. Infračervený paprsek je neviditelný a přepínání nebylo na stroji potvrzeno: noste ochranu očí pro 455 nm i 1064 nm. Úlohy se odesílají po jednom řádku a firmware Lumos může hlásit Idle, i když pohyb ještě dobíhá. Homing a automatický ofuk jsou vypnuty. Příslušenství vyžaduje samostatné nastavení."
           }
         },
         "report_active_profile": "Uložte a aktivujte tento profil, chcete-li sdílet jeho nastavení s výsledky.",
