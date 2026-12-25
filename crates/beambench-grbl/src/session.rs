@@ -95,6 +95,20 @@ pub struct GrblSession {
     /// An alarm halted the machine in a way that may have lost its position.
     position_lost: bool,
     jog_strategy: GrblJogStrategy,
+    /// Help requests this session sent whose text has not come back yet.
+    help_requests: usize,
+    /// Something else on the laser's serial line asks GRBL for its help text.
+    line_is_shared: bool,
+    /// The next `ok` ends help this session did not ask for.
+    drop_next_ok: bool,
+}
+
+/// Room for the `$` and line ending that another sender puts in GRBL's buffer.
+const SHARED_LINE_RESERVE: usize = 4;
+
+/// The two ways to ask for the help text that GRBL answers with `[HLP:...]`.
+fn is_help_request(command: &str) -> bool {
+    command == "$" || command.eq_ignore_ascii_case("$help")
 }
 
 impl GrblSession {
@@ -129,6 +143,9 @@ impl GrblSession {
             homed_position: None,
             position_lost: false,
             jog_strategy: GrblJogStrategy::RealtimeJ,
+            help_requests: 0,
+            line_is_shared: false,
+            drop_next_ok: false,
         }
     }
 
@@ -299,6 +316,8 @@ impl GrblSession {
         self.homing_completed = false;
         self.homed_position = None;
         self.position_lost = false;
+        self.line_is_shared = false;
+        self.forget_help_requests();
 
         if let Err(e) = self.transport.open() {
             self.state_machine.force(SessionState::Error);
@@ -325,16 +344,51 @@ impl GrblSession {
     /// Read and apply one response so a job can handle it before a later read
     /// fails or a later status changes the session state again.
     pub fn poll_response(&mut self) -> Result<Option<GrblResponse>, GrblError> {
-        let Some(line) = self.transport.read_line()?.filter(|line| !line.is_empty()) else {
-            return Ok(None);
-        };
-        if line.contains('\u{FFFD}') {
-            self.saw_undecodable_data = true;
+        loop {
+            let Some(line) = self.transport.read_line()?.filter(|line| !line.is_empty()) else {
+                return Ok(None);
+            };
+            if line.contains('\u{FFFD}') {
+                self.saw_undecodable_data = true;
+            }
+            let response = parser::parse_response(&line);
+            if self.answers_another_sender(&response, &line) {
+                continue;
+            }
+            self.identity_detector.observe_line(&line);
+            self.handle_response(&response, &line);
+            return Ok(Some(response));
         }
-        self.identity_detector.observe_line(&line);
-        let response = parser::parse_response(&line);
-        self.handle_response(&response, &line);
-        Ok(Some(response))
+    }
+
+    /// True for help text this session did not ask for, and for the `ok` that
+    /// ends it. A NEJE Master 2S Max has something on its own board that asks
+    /// GRBL for help every few seconds. Taken for a job line's answer, that
+    /// `ok` lets more out than GRBL has room for, and lines arrive broken.
+    fn answers_another_sender(&mut self, response: &GrblResponse, raw_line: &str) -> bool {
+        match response {
+            GrblResponse::Feedback(text) if text.starts_with("HLP:") => {
+                if self.help_requests > 0 {
+                    self.help_requests -= 1;
+                    return false;
+                }
+                if !self.line_is_shared {
+                    warn!("The controller answered a help request Beam Bench did not send");
+                    self.log_console_entry(ConsoleDirection::Received, raw_line);
+                }
+                self.line_is_shared = true;
+                self.drop_next_ok = true;
+                true
+            }
+            GrblResponse::Ok => std::mem::take(&mut self.drop_next_ok),
+            _ => false,
+        }
+    }
+
+    /// A restart discards whatever was still unanswered.
+    fn forget_help_requests(&mut self) {
+        self.help_requests = 0;
+        self.drop_next_ok = false;
     }
 
     fn handle_response(&mut self, response: &GrblResponse, raw_line: &str) {
@@ -363,6 +417,7 @@ impl GrblSession {
         match response {
             GrblResponse::Banner(_) => {
                 self.active_alarm_code = None;
+                self.forget_help_requests();
                 // A controller restart loses the physical machine reference.
                 if self.session_state() != SessionState::WaitingForBanner {
                     self.position_lost = true;
@@ -670,8 +725,20 @@ impl GrblSession {
             return Err(GrblError::NotConnected);
         }
         self.transport.write_line(command)?;
+        if is_help_request(trimmed) {
+            self.help_requests += 1;
+        }
         self.log_console_entry(ConsoleDirection::Sent, command);
         Ok(())
+    }
+
+    /// Receive-buffer bytes to leave free for lines something else sends.
+    pub fn shared_line_reserve(&self) -> usize {
+        if self.line_is_shared {
+            SHARED_LINE_RESERVE
+        } else {
+            0
+        }
     }
 
     /// Send a real-time command (single byte, no newline).
@@ -880,6 +947,7 @@ impl GrblSession {
     pub fn soft_reset(&mut self) -> Result<(), GrblError> {
         self.send_realtime(commands::soft_reset())?;
         self.active_alarm_code = None;
+        self.forget_help_requests();
         self.identity_detector = GrblFamilyIdentityDetector::default();
         self.last_identity_probe = None;
         self.unanswered_status_since = None;
@@ -1862,6 +1930,89 @@ mod tests {
         session.clear_console_log();
 
         assert!(session.get_console_log(10).is_empty());
+    }
+
+    const HELP_TEXT: &str =
+        "[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H ~ ! ? ctrl-x]";
+
+    #[test]
+    fn help_nobody_asked_for_is_dropped_along_with_its_ok() {
+        // Something on a NEJE Master 2S Max's own board asks GRBL for its
+        // help text every few seconds. That `ok` answers no line of ours.
+        let mut transport = MockSerialTransport::new("mock");
+        for _ in 0..2 {
+            transport.enqueue_response(HELP_TEXT);
+            transport.enqueue_response("<Run|MPos:0.000,0.000,0.000|FS:0,0>");
+            transport.enqueue_response("ok");
+        }
+        transport.enqueue_response("ok");
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+
+        let replies = session.poll().unwrap();
+
+        assert!(
+            matches!(
+                replies.as_slice(),
+                [
+                    GrblResponse::Status(_),
+                    GrblResponse::Status(_),
+                    GrblResponse::Ok
+                ]
+            ),
+            "{replies:?}"
+        );
+        // Shown once, so a bug report still tells us, without filling the log.
+        let shown = session
+            .get_console_log(20)
+            .iter()
+            .filter(|entry| entry.content == HELP_TEXT)
+            .count();
+        assert_eq!(shown, 1);
+    }
+
+    #[test]
+    fn help_asked_for_keeps_its_reply_and_its_ok() {
+        for command in ["$", "$Help"] {
+            let mut transport = MockSerialTransport::new("mock");
+            transport.enqueue_response(HELP_TEXT);
+            transport.enqueue_response("ok");
+            let mut session = GrblSession::new(Box::new(transport));
+            session.connect().unwrap();
+            session.send_command(command).unwrap();
+
+            let replies = session.poll().unwrap();
+
+            assert!(
+                matches!(
+                    replies.as_slice(),
+                    [GrblResponse::Feedback(_), GrblResponse::Ok]
+                ),
+                "{command}: {replies:?}"
+            );
+            assert_eq!(session.shared_line_reserve(), 0, "{command}");
+        }
+    }
+
+    #[test]
+    fn a_restart_forgets_help_that_was_never_answered() {
+        let mut transport = MockSerialTransport::new("mock");
+        let handle = transport.handle();
+        transport.enqueue_response("Grbl 1.1h ['$' for help]");
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.poll().unwrap();
+        session.send_command("$").unwrap();
+        handle.enqueue_response("Grbl 1.1h ['$' for help]");
+        handle.enqueue_response(HELP_TEXT);
+        handle.enqueue_response("ok");
+
+        let replies = session.poll().unwrap();
+
+        assert!(
+            matches!(replies.as_slice(), [GrblResponse::Banner(_)]),
+            "{replies:?}"
+        );
     }
 
     #[test]

@@ -317,6 +317,7 @@ impl StreamingEngine {
         }
 
         let mut sent_count = 0;
+        let window = GRBL_RX_BUFFER_SIZE - session.shared_line_reserve();
 
         loop {
             let from_resend = !self.resend_queue.is_empty();
@@ -354,7 +355,8 @@ impl StreamingEngine {
                 return Err(StreamerError::JobFailed(message));
             }
 
-            if self.bytes_in_flight + cmd_size > GRBL_RX_BUFFER_SIZE {
+            // A line longer than the window still goes out on its own.
+            if self.bytes_in_flight > 0 && self.bytes_in_flight + cmd_size > window {
                 break;
             }
 

@@ -2197,6 +2197,61 @@ mod tests {
         assert_eq!(rig.flushes(), 1);
     }
 
+    const HELP_TEXT: &str =
+        "[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H ~ ! ? ctrl-x]";
+    const RUNNING: &str = "<Run|MPos:0.000,0.000,0.000|FS:1000,0>";
+
+    #[test]
+    fn help_nobody_asked_for_does_not_answer_a_job_line() {
+        // 16 bytes a line with its end, so seven fit.
+        let lines = (0..40).map(|x| format!("G1X{x:04}Y0S100F6")).collect();
+        let mut rig = Rig::buffered(lines);
+        assert_eq!(rig.wire.sent_lines().len(), 7);
+
+        for _ in 0..3 {
+            rig.reply(HELP_TEXT).unwrap();
+            rig.reply(RUNNING).unwrap();
+            rig.reply("ok").unwrap();
+        }
+        assert_eq!(rig.wire.sent_lines().len(), 7, "sent more than fits");
+        assert_eq!(rig.job.progress().acknowledged_lines, 0);
+
+        rig.reply("ok").unwrap();
+        assert_eq!(rig.wire.sent_lines().len(), 8);
+        rig.finish("<Idle|MPos:39.000,0.000,0.000|FS:0,0>");
+    }
+
+    #[test]
+    fn room_is_kept_for_a_board_that_asks_for_help() {
+        // Nine 14-byte lines leave one byte free, too little for its `$`.
+        let lines: Vec<String> = (0..40).map(|x| format!("G1X{x:04}S100F6")).collect();
+        assert_eq!(lines[0].len() + 1, 14);
+        let mut rig = Rig::buffered(lines);
+        assert_eq!(rig.wire.sent_lines().len(), 9);
+
+        rig.reply(HELP_TEXT).unwrap();
+        rig.reply("ok").unwrap();
+        rig.reply("ok").unwrap();
+
+        assert_eq!(rig.wire.sent_lines().len(), 9, "no room left for the board");
+        assert_eq!(rig.job.engine.bytes_in_flight(), 8 * 14);
+    }
+
+    #[test]
+    fn the_longest_line_is_still_sent_to_a_board_that_asks_for_help() {
+        let longest = format!("G1 X{:0>122}", 1);
+        assert_eq!(longest.len(), 126);
+        let mut rig = Rig::buffered(vec!["G90".into(), longest.clone(), "M5".into()]);
+        assert_eq!(rig.wire.sent_lines(), ["G90"]);
+
+        rig.reply(HELP_TEXT).unwrap();
+        rig.reply("ok").unwrap();
+        assert_eq!(rig.wire.sent_lines(), ["G90"]);
+        rig.reply("ok").unwrap();
+
+        assert_eq!(rig.wire.sent_lines(), ["G90".to_string(), longest]);
+    }
+
     #[test]
     fn report_108_lost_lines_are_cleared_and_resent() {
         let mut rig = Rig::buffered(job_108(&TAIL_108));
