@@ -50,6 +50,7 @@ pub struct RemoteControl {
     boot_id: Uuid,
     state: Mutex<RemoteState>,
     gate: tokio::sync::Mutex<()>,
+    desktop: Arc<tokio::sync::RwLock<()>>,
     busy: std::sync::atomic::AtomicBool,
 }
 struct Busy(Arc<RemoteControl>);
@@ -74,6 +75,7 @@ impl RemoteControl {
             boot_id: Uuid::new_v4(),
             state: Mutex::new(RemoteState::default()),
             gate: tokio::sync::Mutex::new(()),
+            desktop: Default::default(),
             busy: std::sync::atomic::AtomicBool::new(false),
         })
     }
@@ -106,7 +108,7 @@ fn active(ctx: &ServiceContext) -> bool {
 /// and the write gate so it can interrupt a slow planner or connection attempt.
 pub async fn guard(
     State(remote): State<Arc<RemoteControl>>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
     let path = request.uri().path().to_owned();
@@ -123,7 +125,27 @@ pub async fn guard(
         }
         return Ok(next.run(request).await);
     }
-    let _gate = remote.gate.lock().await;
+    let desktop = path == "/api/v1/desktop/run";
+    let gate = if desktop {
+        remote
+            .gate
+            .try_lock()
+            .map_err(|_| conflict("Another API write is in progress"))?
+    } else {
+        remote.gate.lock().await
+    };
+    // Keep a claim from changing ownership during an operation. Other calls
+    // (including cancellation, capture stop and status) remain responsive.
+    if desktop {
+        request
+            .extensions_mut()
+            .insert(Arc::new(remote.desktop.clone().read_owned().await));
+    } else if path == "/api/v1/remote/claim" {
+        let _idle = remote
+            .desktop
+            .try_write()
+            .map_err(|_| conflict("An automation command is still running"))?;
+    }
     {
         let mut state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
         let is_active = remote.active();
@@ -147,7 +169,7 @@ pub async fn guard(
                 return Err(conflict("Claim this host before controlling it"));
             }
             if let Some((owner, _)) = state.owner {
-                if caller != Some(owner) {
+                if desktop || caller != Some(owner) {
                     return Err(conflict("Another desktop controls this host"));
                 }
                 // Remote starts must consume a prepared receipt, including after completion.
@@ -165,6 +187,9 @@ pub async fn guard(
                 }
             }
         }
+    }
+    if desktop {
+        drop(gate);
     }
     Ok(next.run(request).await)
 }

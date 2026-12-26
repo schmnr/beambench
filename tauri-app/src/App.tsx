@@ -65,6 +65,7 @@ import { useWelcomeStore, shouldShowWelcome, hasActivePaidConnection } from './s
 import { useMacroStore } from './stores/macroStore';
 import { useNotificationStore } from './stores/notificationStore';
 import { localizeBackendMessage, localizeImportWarning, wrapBackendError } from './i18n/errors';
+import { handleWorkspaceRequest } from './commands/agentWorkspace';
 import { useEventListener } from './hooks/useEventListener';
 import { useAutosave } from './hooks/useAutosave';
 import { useMachinePolling } from './hooks/useMachinePolling';
@@ -632,6 +633,7 @@ function App() {
   // dismiss flag lets recoveries stay in state so they can re-surface (e.g.
   // on re-mount or next startup) without being purged like Discard All.
   const [recoveryDismissed, setRecoveryDismissed] = useState(false);
+  const [agentSetup, setAgentSetup] = useState(false);
   const [noticeSetup, setNoticeSetup] = useState<ControllerSetup>();
   const [showAboutDialog, setShowAboutDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
@@ -697,6 +699,7 @@ function App() {
   }, []);
 
   const nativeMenuDialogActions = useMemo<AppCommandDialogActions>(() => ({
+    openDeviceSettings: () => setAgentSetup(true),
     openAbout: () => setShowAboutDialog(true),
     openSettings: () => setShowSettingsDialog(true),
     openPrint: () => setShowPrintDialog(true),
@@ -1642,6 +1645,10 @@ function App() {
       // A completed job stepped a serial: show the next value and re-plan.
       void useProjectStore.getState().loadProject({ invalidatePreview: true });
     }
+    if (event.type === 'project.api.document') {
+      const { path, replaced } = event.payload as { path: string | null; replaced: boolean };
+      void useProjectStore.getState().loadProject({ invalidatePreview: replaced, document: { path, replaced } });
+    }
     if (event.type === 'project.design.transaction_applied' || event.type === 'project.workflow.applied') {
       void useProjectStore.getState().loadProject({ invalidatePreview: true });
     }
@@ -1698,6 +1705,7 @@ function App() {
       .getState()
       .push(i18n.t('notifications.backend_subscribe_failed'), 'warning');
   }, []);
+  useEventListener('agent-workspace', handleWorkspaceRequest, handleAppEventSubscriptionError);
   useEventListener('app-event', handleAppEvent, handleAppEventSubscriptionError);
 
   useEffect(() => {
@@ -2176,6 +2184,7 @@ function App() {
           {layoutReady && <AppShell />}
         </FeedbackErrorBoundary>
         {layoutReady && <OnboardingNewsNotice onSetupKnownController={setNoticeSetup} />}
+        {agentSetup && <DeviceSettingsDialog onClose={() => setAgentSetup(false)} />}
         {noticeSetup && <DeviceSettingsDialog initialSetup={noticeSetup} onClose={() => setNoticeSetup(undefined)} />}
       </OnboardingHost>
       <ToastContainer />

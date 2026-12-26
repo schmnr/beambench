@@ -1,0 +1,675 @@
+use std::sync::{Arc, atomic::Ordering};
+use std::time::Instant;
+
+use base64::Engine;
+use beambench_core::{Asset, AssetId, AssetMediaType, ObjectData, Project, ProjectObject};
+use beambench_service::ops::imports;
+use beambench_service::{ServiceContext, ServiceResult};
+use uuid::Uuid;
+
+use beambench_service::ops::workflows::project::parse_id;
+
+pub fn detect_asset_media_type(file_path: &str, bytes: &[u8]) -> Result<AssetMediaType, String> {
+    if let Some(ext) = std::path::Path::new(file_path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .and_then(AssetMediaType::from_extension)
+    {
+        return Ok(ext);
+    }
+
+    match image::guess_format(bytes).map_err(|e| format!("Failed to detect image format: {e}"))? {
+        image::ImageFormat::Png => Ok(AssetMediaType::Png),
+        image::ImageFormat::Jpeg => Ok(AssetMediaType::Jpeg),
+        image::ImageFormat::Bmp => Ok(AssetMediaType::Bmp),
+        image::ImageFormat::Gif => Ok(AssetMediaType::Gif),
+        image::ImageFormat::Tiff => Ok(AssetMediaType::Tiff),
+        image::ImageFormat::WebP => Ok(AssetMediaType::Webp),
+        image::ImageFormat::Tga => Ok(AssetMediaType::Tga),
+        other => Err(format!("Unsupported image format: {other:?}")),
+    }
+}
+
+fn absolute_source_path(file_path: &str) -> Option<String> {
+    std::fs::canonicalize(file_path)
+        .ok()
+        .and_then(|path| path.to_str().map(ToOwned::to_owned))
+}
+
+pub fn effective_raster_asset_key(project: &Project, object: &ProjectObject) -> Option<String> {
+    let data = project
+        .resolve_clone(object)
+        .map(|resolved| resolved.data)
+        .unwrap_or_else(|| object.data.clone());
+    match data {
+        ObjectData::RasterImage { asset_key, .. } => Some(asset_key),
+        _ => None,
+    }
+}
+
+fn project_references_asset_key(project: &Project, asset_key: &str) -> bool {
+    project
+        .objects
+        .iter()
+        .any(|object| effective_raster_asset_key(project, object).as_deref() == Some(asset_key))
+}
+
+pub fn looks_like_svg(bytes: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let trimmed = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    trimmed.starts_with("<svg") || (trimmed.starts_with("<?xml") && trimmed.contains("<svg"))
+}
+
+pub fn clipboard_media_type(
+    filename: &str,
+    media_type: &str,
+    bytes: &[u8],
+) -> Result<&'static str, String> {
+    if looks_like_svg(bytes) {
+        return Ok("image/svg+xml");
+    }
+
+    match media_type.trim().to_ascii_lowercase().as_str() {
+        "image/svg+xml" => return Ok("image/svg+xml"),
+        "image/png" => return Ok("image/png"),
+        "image/jpg" | "image/jpeg" => return Ok("image/jpeg"),
+        "image/gif" => return Ok("image/gif"),
+        "image/bmp" => return Ok("image/bmp"),
+        "image/webp" => return Ok("image/webp"),
+        "image/tiff" | "image/tif" => return Ok("image/tiff"),
+        "image/tga" | "image/x-tga" => return Ok("image/x-tga"),
+        _ => {}
+    }
+
+    match detect_asset_media_type(filename, bytes)? {
+        AssetMediaType::Png => Ok("image/png"),
+        AssetMediaType::Jpeg => Ok("image/jpeg"),
+        AssetMediaType::Bmp => Ok("image/bmp"),
+        AssetMediaType::Gif => Ok("image/gif"),
+        AssetMediaType::Tiff => Ok("image/tiff"),
+        AssetMediaType::Webp => Ok("image/webp"),
+        AssetMediaType::Tga => Ok("image/x-tga"),
+        AssetMediaType::Svg => Ok("image/svg+xml"),
+        other => Err(format!("Unsupported clipboard artwork format: {other:?}")),
+    }
+}
+
+fn apply_drop_position_after_import(
+    ctx: &ServiceContext,
+    mut created: Vec<ProjectObject>,
+    drop_position: Option<(f64, f64)>,
+) -> Result<Vec<ProjectObject>, String> {
+    let Some((x, y)) = drop_position else {
+        return Ok(created);
+    };
+    let Some(min_x) = created
+        .iter()
+        .map(|object| object.bounds.min.x)
+        .reduce(f64::min)
+    else {
+        return Ok(created);
+    };
+    let Some(min_y) = created
+        .iter()
+        .map(|object| object.bounds.min.y)
+        .reduce(f64::min)
+    else {
+        return Ok(created);
+    };
+    let created_ids = created.iter().map(|object| object.id).collect::<Vec<_>>();
+    let mut guard = ctx.project.lock().map_err(|e| format!("lock: {e}"))?;
+    let project = guard.as_mut().ok_or("No project open")?;
+    beambench_core::operations::nudge_objects(project, &created_ids, x - min_x, y - min_y);
+    created = created_ids
+        .iter()
+        .filter_map(|id| project.find_object(*id).cloned())
+        .collect();
+    Ok(created)
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct PdfPageRequest {
+    file_index: usize,
+    pdf_page_count: usize,
+    #[serde(skip_deserializing)]
+    document_epoch: u64,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfPageSelection {
+    pages: Vec<Option<u32>>,
+    document_epoch: u64,
+}
+
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum FileImportOutcome {
+    Imported(Vec<ProjectObject>),
+    PdfPageRequired(PdfPageRequest),
+}
+
+pub fn file_import_outcome(
+    result: ServiceResult<Vec<ProjectObject>>,
+    document_epoch: u64,
+) -> Result<FileImportOutcome, String> {
+    match result {
+        Ok(objects) => Ok(FileImportOutcome::Imported(objects)),
+        Err(error) => match error
+            .details
+            .and_then(|details| serde_json::from_value::<PdfPageRequest>(details).ok())
+        {
+            Some(request) => Ok(FileImportOutcome::PdfPageRequired(PdfPageRequest {
+                document_epoch,
+                ..request
+            })),
+            None => Err(error.message),
+        },
+    }
+}
+
+pub fn refresh_image_inner(
+    svc: &ServiceContext,
+    object_id: beambench_core::ObjectId,
+) -> Result<ProjectObject, String> {
+    let guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
+    let project = guard.as_ref().ok_or("No project open")?;
+    let obj = project
+        .find_object(object_id)
+        .ok_or("Object not found")?
+        .clone();
+    let asset_key = match &obj.data {
+        ObjectData::RasterImage { asset_key, .. } => asset_key,
+        _ => return Err("Object is not a raster image".to_string()),
+    };
+    let asset_id = AssetId::from_uuid(
+        Uuid::parse_str(asset_key).map_err(|e| format!("Invalid asset key: {e}"))?,
+    );
+    let _asset = project
+        .find_asset(asset_id)
+        .ok_or("Image asset not found")?;
+    let source_path = _asset
+        .source_path
+        .clone()
+        .ok_or("Image source path not available")?;
+    drop(guard);
+    replace_image_inner(svc, object_id, source_path, false)
+}
+
+pub fn replace_image_inner(
+    svc: &ServiceContext,
+    object_id: beambench_core::ObjectId,
+    file_path: String,
+    preserve_bounds: bool,
+) -> Result<ProjectObject, String> {
+    let bytes = std::fs::read(&file_path).map_err(|e| format!("Failed to read image: {e}"))?;
+    let decoded = beambench_raster::decode::decode_image_oriented(&bytes)
+        .map_err(|e| format!("Failed to decode image: {e}"))?;
+    let media_type = detect_asset_media_type(&file_path, &bytes)?;
+    let filename = std::path::Path::new(&file_path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("image")
+        .to_string();
+    let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
+    let project = guard.as_mut().ok_or("No project open")?;
+    let existing = project
+        .find_object(object_id)
+        .ok_or("Object not found")?
+        .clone();
+    let existing_bounds = existing.bounds;
+    let (old_asset_key, old_asset_id, adjustments) = match &existing.data {
+        ObjectData::RasterImage {
+            asset_key,
+            adjustments,
+            ..
+        } => (
+            asset_key.clone(),
+            Uuid::parse_str(asset_key).ok().map(AssetId::from_uuid),
+            adjustments.clone(),
+        ),
+        _ => return Err("Object is not a raster image".to_string()),
+    };
+    svc.push_project_undo_snapshot(project)
+        .map_err(|e| e.to_string())?;
+    let asset = Asset::new(
+        filename,
+        media_type,
+        bytes.len() as u64,
+        Some(decoded.width()),
+        Some(decoded.height()),
+    )
+    .with_source_path(absolute_source_path(&file_path));
+    let asset_id = asset.id;
+    project.add_asset(asset, bytes);
+    let layer_id = {
+        let object = project
+            .find_object_mut(object_id)
+            .ok_or("Object not found")?;
+        object.data = ObjectData::RasterImage {
+            asset_key: asset_id.to_string(),
+            original_width_px: decoded.width(),
+            original_height_px: decoded.height(),
+            adjustments,
+            masks: Vec::new(),
+        };
+        object.layer_id
+    };
+    beambench_service::ops::project::sync_passthrough_layer_objects(project, layer_id);
+    if preserve_bounds && let Some(object) = project.find_object_mut(object_id) {
+        object.bounds = existing_bounds;
+    }
+    if let Some(old_asset_id) = old_asset_id
+        && !project_references_asset_key(project, &old_asset_key)
+    {
+        project.remove_asset(old_asset_id);
+    }
+    let updated = project
+        .find_object(object_id)
+        .ok_or("Object not found")?
+        .clone();
+    drop(guard);
+    beambench_service::ops::planning::invalidate_plan_cache(svc).map_err(String::from)?;
+    Ok(updated)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn adjust_image_preview(
+    svc: Arc<ServiceContext>,
+    object_id: String,
+    brightness: f64,
+    contrast: f64,
+    gamma: f64,
+    invert: bool,
+    threshold: u8,
+    saturation: f64,
+    sharpen: f64,
+    edge_enhance: bool,
+    enhance_radius: f64,
+    enhance_amount: f64,
+    enhance_denoise: f64,
+    mode: String,
+    dpi: u32,
+    negative: bool,
+    pass_through: bool,
+    halftone_cells_per_inch: u32,
+    halftone_angle_deg: f64,
+    newsprint_angle_deg: f64,
+    newsprint_frequency: f64,
+    pixel_sample: bool,
+    request_id: u64,
+) -> Result<imports::AdjustImagePreviewOutput, String> {
+    svc.latest_adjust_preview_request_id
+        .fetch_max(request_id, std::sync::atomic::Ordering::AcqRel);
+    let input = imports::AdjustImagePreviewInput {
+        object_id: parse_id(&object_id)?,
+        preview_request_id: Some(request_id),
+        pixel_sample,
+        brightness,
+        contrast,
+        gamma,
+        invert,
+        threshold,
+        saturation,
+        sharpen,
+        edge_enhance,
+        enhance_radius,
+        enhance_amount,
+        enhance_denoise,
+        mode,
+        dpi,
+        negative,
+        pass_through,
+        halftone_cells_per_inch,
+        halftone_angle_deg,
+        newsprint_angle_deg,
+        newsprint_frequency,
+    };
+    tokio::task::spawn_blocking(move || imports::adjust_image_preview(&svc, input))
+        .await
+        .map_err(|error| format!("Image adjustment preview task failed: {error}"))?
+        .map_err(Into::into)
+}
+
+pub fn auto_adjust_image(
+    svc: Arc<ServiceContext>,
+    object_id: String,
+) -> Result<imports::AutoAdjustOutput, String> {
+    imports::auto_adjust_image(&svc, parse_id(&object_id)?).map_err(Into::into)
+}
+
+pub fn cancel_adjust_image_preview(svc: Arc<ServiceContext>, request_id: u64) {
+    svc.latest_adjust_preview_request_id
+        .fetch_max(request_id, std::sync::atomic::Ordering::AcqRel);
+}
+
+pub fn cancel_trace_image_preview(svc: Arc<ServiceContext>, request_id: u64) {
+    svc.latest_trace_preview_request_id
+        .fetch_max(request_id, std::sync::atomic::Ordering::AcqRel);
+}
+
+pub fn import_clipboard_artwork(
+    svc: Arc<ServiceContext>,
+    data_base64: String,
+    filename: String,
+    media_type: String,
+    layer_id: String,
+    drop_x: Option<f64>,
+    drop_y: Option<f64>,
+) -> Result<Vec<ProjectObject>, String> {
+    let drop_position = match (drop_x, drop_y) {
+        (Some(x), Some(y)) => Some((x, y)),
+        (None, None) => None,
+        _ => return Err("dropX and dropY must be provided together".to_string()),
+    };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64.trim())
+        .map_err(|e| format!("Failed to decode clipboard artwork: {e}"))?;
+    let normalized_media_type = clipboard_media_type(&filename, &media_type, &bytes)?;
+    let layer_id = parse_id(&layer_id)?;
+
+    let created = if normalized_media_type == "image/svg+xml" {
+        imports::import_art_library_item(
+            &svc,
+            layer_id,
+            "Clipboard SVG",
+            &filename,
+            normalized_media_type,
+            bytes,
+        )
+        .map_err(String::from)?
+    } else {
+        vec![
+            imports::import_image_from_bytes(&svc, filename, bytes, layer_id)
+                .map_err(String::from)?,
+        ]
+    };
+
+    apply_drop_position_after_import(&svc, created, drop_position)
+}
+
+pub fn import_eps_file(
+    svc: Arc<ServiceContext>,
+    file_path: String,
+    layer_id: String,
+) -> Result<Vec<ProjectObject>, String> {
+    imports::import_vector_file_from_path(
+        &svc,
+        imports::ImportVectorFileInput {
+            file_path,
+            layer_id: parse_id(&layer_id)?,
+            format: imports::VectorImportFormat::Eps,
+        },
+    )
+    .map_err(Into::into)
+}
+
+/// Import files delivered by content (HTML5 drag-drop), where the webview
+/// cannot expose OS file paths.
+pub fn import_file_data(
+    svc: Arc<ServiceContext>,
+    files: Vec<imports::ImportFileData>,
+    layer_id: String,
+    create_layer: Option<beambench_service::ops::project::AddObjectLayerInput>,
+    pdf_selection: Option<PdfPageSelection>,
+) -> Result<FileImportOutcome, String> {
+    let selected_epoch = pdf_selection
+        .as_ref()
+        .map(|selection| selection.document_epoch);
+    let epoch = selected_epoch.unwrap_or_else(|| svc.document_epoch.load(Ordering::Acquire));
+    file_import_outcome(
+        imports::import_files_from_data_selecting_pdf_pages(
+            &svc,
+            imports::ImportFilesDataInput {
+                create_layer,
+                files,
+                layer_id: parse_id(&layer_id)?,
+            },
+            pdf_selection
+                .as_ref()
+                .map_or(&[], |selection| selection.pages.as_slice()),
+            selected_epoch,
+        ),
+        epoch,
+    )
+}
+
+pub fn import_files(
+    svc: Arc<ServiceContext>,
+    file_paths: Vec<String>,
+    layer_id: String,
+    create_layer: Option<beambench_service::ops::project::AddObjectLayerInput>,
+    pdf_selection: Option<PdfPageSelection>,
+) -> Result<FileImportOutcome, String> {
+    let selected_epoch = pdf_selection
+        .as_ref()
+        .map(|selection| selection.document_epoch);
+    let epoch = selected_epoch.unwrap_or_else(|| svc.document_epoch.load(Ordering::Acquire));
+    file_import_outcome(
+        imports::import_files_from_paths_selecting_pdf_pages(
+            &svc,
+            imports::ImportFilesInput {
+                create_layer,
+                file_paths,
+                layer_id: parse_id(&layer_id)?,
+            },
+            pdf_selection
+                .as_ref()
+                .map_or(&[], |selection| selection.pages.as_slice()),
+            selected_epoch,
+        ),
+        epoch,
+    )
+}
+
+pub fn import_gcode_file(
+    svc: Arc<ServiceContext>,
+    file_path: String,
+    layer_id: String,
+) -> Result<Vec<ProjectObject>, String> {
+    imports::import_gcode_from_path(
+        &svc,
+        imports::ImportGcodeInput {
+            file_path,
+            layer_id: parse_id(&layer_id)?,
+        },
+    )
+    .map_err(Into::into)
+}
+
+pub fn refresh_image(svc: Arc<ServiceContext>, object_id: String) -> Result<ProjectObject, String> {
+    refresh_image_inner(&svc, parse_id(&object_id)?)
+}
+
+/// Generate a small dither sample preview image: a horizontal gradient
+/// (white→black) processed through the specified raster mode. Returns
+/// the result as PNG bytes that the frontend can display directly.
+///
+/// The gradient is 256×64 pixels at a nominal 254 DPI, so the
+/// round-trip is fast (~10ms) and the result clearly shows the
+/// visual difference between dither algorithms.
+pub fn render_dither_sample(mode: String) -> Result<Vec<u8>, String> {
+    use beambench_common::{RasterAdjustments, RasterMode};
+    use beambench_raster::{RasterProcessingParams, process_raster};
+    use image::{GrayImage, ImageEncoder, Luma, codecs::png::PngEncoder};
+    use std::io::Cursor;
+
+    let raster_mode: RasterMode =
+        serde_json::from_str(&format!("\"{mode}\"")).map_err(|e| format!("Invalid mode: {e}"))?;
+
+    // Build a 256×64 horizontal gradient: column 0 = white (255),
+    // column 255 = black (0). This is the standard test pattern
+    // used in the Dither Sample panel.
+    let width = 256u32;
+    let height = 64u32;
+    let mut gradient = GrayImage::new(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            let v = 255 - x as u8;
+            gradient.put_pixel(x, y, Luma([v]));
+        }
+    }
+
+    // PNG-encode the gradient so process_raster can decode it.
+    let mut gradient_png: Vec<u8> = Vec::new();
+    {
+        let encoder = PngEncoder::new(Cursor::new(&mut gradient_png));
+        encoder
+            .write_image(
+                gradient.as_raw(),
+                width,
+                height,
+                image::ExtendedColorType::L8,
+            )
+            .map_err(|e| format!("Failed to encode gradient: {e}"))?;
+    }
+
+    // Run through the raster pipeline with the specified mode.
+    let params = RasterProcessingParams {
+        source_bytes: gradient_png,
+        bounds_mm: (25.4, 6.4), // 256px at 254 DPI ≈ 25.6mm × 6.4mm
+        dpi: 254,
+        mode: raster_mode,
+        adjustments: RasterAdjustments::default(),
+        pass_through: false,
+        halftone_cells_per_inch: 10,
+        halftone_angle_deg: 0.0,
+        newsprint_angle_deg: 45.0,
+        newsprint_frequency: 10.0,
+        invert: false,
+    };
+
+    let processed = process_raster(params).map_err(|e| format!("Raster processing failed: {e}"))?;
+
+    // Convert the processed result back to a displayable PNG.
+    // Binary format → expand packed bits to 8-bit gray for the PNG.
+    let out_width = processed.width_px;
+    let out_height = processed.height_px;
+    let gray_pixels: Vec<u8> = match processed.format {
+        beambench_raster::types::RasterPixelFormat::Binary => {
+            let mut pixels = Vec::with_capacity((out_width * out_height) as usize);
+            for y in 0..out_height {
+                for x in 0..out_width {
+                    let byte_idx =
+                        (y as usize * (out_width as usize).div_ceil(8)) + (x as usize / 8);
+                    let bit_idx = 7 - (x as usize % 8);
+                    let is_burn = byte_idx < processed.data.len()
+                        && (processed.data[byte_idx] & (1 << bit_idx)) == 0;
+                    pixels.push(if is_burn { 0 } else { 255 });
+                }
+            }
+            pixels
+        }
+        beambench_raster::types::RasterPixelFormat::Grayscale8 => {
+            // Grayscale mode: invert so 0=white, 255=black (display convention)
+            processed.data.iter().map(|&v| 255 - v).collect()
+        }
+    };
+
+    let mut out_png: Vec<u8> = Vec::new();
+    {
+        let encoder = PngEncoder::new(Cursor::new(&mut out_png));
+        encoder
+            .write_image(
+                &gray_pixels,
+                out_width,
+                out_height,
+                image::ExtendedColorType::L8,
+            )
+            .map_err(|e| format!("Failed to encode output: {e}"))?;
+    }
+
+    Ok(out_png)
+}
+
+pub fn replace_image(
+    svc: Arc<ServiceContext>,
+    object_id: String,
+    file_path: String,
+) -> Result<ProjectObject, String> {
+    replace_image_inner(&svc, parse_id(&object_id)?, file_path, false)
+}
+
+pub fn replace_image_to_fit(
+    svc: Arc<ServiceContext>,
+    object_id: String,
+    file_path: String,
+) -> Result<ProjectObject, String> {
+    replace_image_inner(&svc, parse_id(&object_id)?, file_path, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn trace_image(
+    svc: Arc<ServiceContext>,
+    object_id: String,
+    threshold: u8,
+    cutoff: u8,
+    turdsize: u32,
+    alphamax: f64,
+    opttolerance: f64,
+    trace_alpha: bool,
+    sketch_trace: bool,
+    delete_source: bool,
+    boundary: Option<imports::TraceBoundaryPx>,
+) -> Result<Vec<ProjectObject>, String> {
+    let input = imports::TraceImageInput {
+        object_id: parse_id(&object_id)?,
+        threshold,
+        cutoff,
+        turdsize,
+        alphamax,
+        opttolerance,
+        trace_alpha,
+        sketch_trace,
+        delete_source,
+        preview_request_id: None,
+        boundary,
+    };
+    let started_at = Instant::now();
+    let objects = tokio::task::spawn_blocking(move || imports::trace_raster_image(&svc, input))
+        .await
+        .map_err(|e| format!("Trace task failed: {e}"))?
+        .map_err(|e| e.to_string())?;
+    tracing::info!(target: "perf", operation = "trace_image", duration_ms = started_at.elapsed().as_millis());
+    Ok(objects)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn trace_image_preview(
+    svc: Arc<ServiceContext>,
+    object_id: String,
+    threshold: u8,
+    cutoff: u8,
+    turdsize: u32,
+    alphamax: f64,
+    opttolerance: f64,
+    trace_alpha: bool,
+    sketch_trace: bool,
+    request_id: u64,
+    boundary: Option<imports::TraceBoundaryPx>,
+) -> Result<imports::TracePreviewOutput, String> {
+    svc.latest_trace_preview_request_id
+        .fetch_max(request_id, std::sync::atomic::Ordering::AcqRel);
+    let input = imports::TraceImageInput {
+        object_id: parse_id(&object_id)?,
+        threshold,
+        cutoff,
+        turdsize,
+        alphamax,
+        opttolerance,
+        trace_alpha,
+        sketch_trace,
+        delete_source: false,
+        preview_request_id: Some(request_id),
+        boundary,
+    };
+    let started_at = Instant::now();
+    let output = tokio::task::spawn_blocking(move || imports::trace_image_preview(&svc, input))
+        .await
+        .map_err(|e| format!("Trace preview task failed: {e}"))?
+        .map_err(|e| e.to_string())?;
+    tracing::info!(target: "perf", operation = "trace_image_preview", duration_ms = started_at.elapsed().as_millis());
+    Ok(output)
+}

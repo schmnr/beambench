@@ -1,4 +1,4 @@
-use std::io::Cursor;
+use beambench_api::commands::export::*;
 #[cfg(target_os = "macos")]
 use std::path::Path;
 use std::path::PathBuf;
@@ -9,24 +9,15 @@ use std::sync::mpsc;
 use beambench_core::ObjectId;
 use beambench_core::settings::RecentFile;
 use beambench_service::ServiceContext;
-use beambench_service::ops::export::{ExportDocumentInput, ExportFormat};
 use beambench_service::ops::nesting::{self, NestError, NestOptions, NestResult};
 use beambench_service::ops::offline_exporters::{
     OfflineMachineFileExportResult, OfflineMachineFileFormat,
 };
 use beambench_service::ops::planning::{self, SessionJobOptions};
-use beambench_service::persist;
 use tauri::{State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use super::project::parse_id;
-
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PrintDocumentResponse {
-    title: String,
-    svg: String,
-}
 
 // Only the macOS save panel shows the list of formats.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -334,30 +325,6 @@ pub fn export_offline_machine_file(
 // Export and recent-file commands
 // ---------------------------------------------------------------------------
 
-/// Write a design export atomically through the shared service path.
-fn export_design(
-    svc: &ServiceContext,
-    path: String,
-    selection_only: bool,
-    selected_ids: &[String],
-    format: ExportFormat,
-) -> Result<String, String> {
-    let selected_ids = selected_ids
-        .iter()
-        .map(|s| parse_id(s))
-        .collect::<Result<Vec<ObjectId>, _>>()?;
-    let output = beambench_service::ops::export::export_document(
-        svc,
-        ExportDocumentInput {
-            path: Some(path.clone()),
-            selection_only,
-            selected_ids,
-            format,
-        },
-    )?;
-    Ok(output.path.unwrap_or(path))
-}
-
 #[tauri::command(async)]
 pub fn export_svg(
     svc: State<'_, Arc<ServiceContext>>,
@@ -365,7 +332,12 @@ pub fn export_svg(
     selection_only: bool,
     selected_ids: Vec<String>,
 ) -> Result<String, String> {
-    export_design(&svc, path, selection_only, &selected_ids, ExportFormat::Svg)
+    beambench_api::commands::export::export_svg(
+        svc.inner().clone(),
+        path,
+        selection_only,
+        selected_ids,
+    )
 }
 
 #[tauri::command]
@@ -397,7 +369,12 @@ pub fn export_dxf(
     selection_only: bool,
     selected_ids: Vec<String>,
 ) -> Result<String, String> {
-    export_design(&svc, path, selection_only, &selected_ids, ExportFormat::Dxf)
+    beambench_api::commands::export::export_dxf(
+        svc.inner().clone(),
+        path,
+        selection_only,
+        selected_ids,
+    )
 }
 
 #[tauri::command(async)]
@@ -407,7 +384,12 @@ pub fn export_pdf(
     selection_only: bool,
     selected_ids: Vec<String>,
 ) -> Result<String, String> {
-    export_design(&svc, path, selection_only, &selected_ids, ExportFormat::Pdf)
+    beambench_api::commands::export::export_pdf(
+        svc.inner().clone(),
+        path,
+        selection_only,
+        selected_ids,
+    )
 }
 
 #[tauri::command(async)]
@@ -417,7 +399,12 @@ pub fn export_eps(
     selection_only: bool,
     selected_ids: Vec<String>,
 ) -> Result<String, String> {
-    export_design(&svc, path, selection_only, &selected_ids, ExportFormat::Eps)
+    beambench_api::commands::export::export_eps(
+        svc.inner().clone(),
+        path,
+        selection_only,
+        selected_ids,
+    )
 }
 
 #[tauri::command(async)]
@@ -427,7 +414,12 @@ pub fn export_ai(
     selection_only: bool,
     selected_ids: Vec<String>,
 ) -> Result<String, String> {
-    export_design(&svc, path, selection_only, &selected_ids, ExportFormat::Ai)
+    beambench_api::commands::export::export_ai(
+        svc.inner().clone(),
+        path,
+        selection_only,
+        selected_ids,
+    )
 }
 
 #[tauri::command]
@@ -436,30 +428,7 @@ pub fn render_print_document(
     mode: String,
     appearance: Option<String>,
 ) -> Result<PrintDocumentResponse, String> {
-    let mode = match mode.as_str() {
-        "black" => beambench_core::PrintMode::Black,
-        "color" => beambench_core::PrintMode::Color,
-        _ => return Err(format!("Unsupported print mode: {mode}")),
-    };
-    let appearance = match appearance.as_deref().unwrap_or("operation") {
-        "operation" => beambench_core::PrintAppearance::Operation,
-        "outline" => beambench_core::PrintAppearance::Outline,
-        value => return Err(format!("Unsupported print appearance: {value}")),
-    };
-    let guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
-    let project = guard.as_ref().ok_or("No project open")?;
-    let document = beambench_core::render_print_document_with_options(
-        project,
-        mode,
-        appearance,
-        false,
-        &[],
-        false,
-    )?;
-    Ok(PrintDocumentResponse {
-        title: document.title,
-        svg: document.svg,
-    })
+    beambench_api::commands::export::render_print_document(svc.inner().clone(), mode, appearance)
 }
 
 #[tauri::command]
@@ -471,43 +440,14 @@ pub fn export_bitmap_document(
     selected_ids: Vec<String>,
     pixels_per_mm: Option<f64>,
 ) -> Result<String, String> {
-    let parsed_ids: Vec<ObjectId> = selected_ids
-        .iter()
-        .map(|id| parse_id(id))
-        .collect::<Result<Vec<_>, _>>()?;
-    let guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
-    let project = guard.as_ref().ok_or("No project open")?;
-    let png = beambench_core::render_print_png_with_options(
-        project,
-        beambench_core::PrintMode::Color,
-        beambench_core::PrintAppearance::Operation,
+    beambench_api::commands::export::export_bitmap_document(
+        svc.inner().clone(),
+        path,
+        format,
         selection_only,
-        &parsed_ids,
-        selection_only,
-        pixels_per_mm.unwrap_or(4.0),
-    )?;
-
-    let bytes = match format.as_str() {
-        "png" => png,
-        "jpg" | "bmp" => {
-            let image = image::load_from_memory(&png)
-                .map_err(|error| format!("Failed to decode rendered bitmap: {error}"))?;
-            let image_format = if format == "jpg" {
-                image::ImageFormat::Jpeg
-            } else {
-                image::ImageFormat::Bmp
-            };
-            let mut output = Cursor::new(Vec::new());
-            image
-                .write_to(&mut output, image_format)
-                .map_err(|error| format!("Failed to encode {format} export: {error}"))?;
-            output.into_inner()
-        }
-        value => return Err(format!("Unsupported bitmap export format: {value}")),
-    };
-
-    std::fs::write(&path, bytes).map_err(|error| format!("Failed to write bitmap: {error}"))?;
-    Ok(path)
+        selected_ids,
+        pixels_per_mm,
+    )
 }
 
 #[tauri::command]
@@ -529,29 +469,17 @@ pub fn save_processed_bitmap(
     object_id: String,
     path: String,
 ) -> Result<String, String> {
-    let object_id = parse_id(&object_id)?;
-    let path_buf = PathBuf::from(&path);
-    let guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
-    let project = guard.as_ref().ok_or("No project open")?;
-    beambench_core::save_processed_bitmap(project, object_id, &path_buf)?;
-    Ok(path)
+    beambench_api::commands::export::save_processed_bitmap(svc.inner().clone(), object_id, path)
 }
 
 #[tauri::command]
 pub fn get_recent_files(svc: State<'_, Arc<ServiceContext>>) -> Result<Vec<RecentFile>, String> {
-    let settings = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
-    Ok(settings.get_recent_files().to_vec())
+    beambench_api::commands::export::get_recent_files(svc.inner().clone())
 }
 
 #[tauri::command]
 pub fn clear_recent_files(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    {
-        let _settings_edit = svc.lock_settings_edits();
-        let mut settings = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
-        settings.clear_recent_files();
-    }
-    persist::persist_settings_to_disk(&svc);
-    Ok(())
+    beambench_api::commands::export::clear_recent_files(svc.inner().clone())
 }
 
 #[cfg(test)]

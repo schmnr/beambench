@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 mod capture;
+mod desktop;
 mod host;
 mod workflows;
 
@@ -48,12 +49,24 @@ struct Cli {
     #[arg(long, global = true, default_value_t = false)]
     confirm_air_assist: bool,
 
+    /// Confirm changes to controller settings or files
+    #[arg(long, global = true)]
+    confirm_device_write: bool,
+    /// Confirm discarding recovery data or resetting saved settings
+    #[arg(long, global = true)]
+    confirm_destructive: bool,
+    /// Confirm starting a diagnostic recording
+    #[arg(long, global = true)]
+    confirm_recording: bool,
     #[command(subcommand)]
     command: Commands,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct ConfirmFlags {
+    confirm_device_write: bool,
+    confirm_destructive: bool,
+    confirm_recording: bool,
     confirm_motion: bool,
     confirm_laser_on: bool,
     confirm_raw_gcode: bool,
@@ -63,6 +76,12 @@ struct ConfirmFlags {
 #[derive(Subcommand)]
 #[allow(clippy::large_enum_variant)]
 enum Commands {
+    /// Discover, validate and run operations on the desktop or background host
+    #[command(visible_alias = "actions")]
+    Desktop {
+        #[command(subcommand)]
+        command: desktop::DesktopCmd,
+    },
     /// Run a stationary host without the desktop UI
     Host {
         #[command(subcommand)]
@@ -191,6 +210,17 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum AgentCmd {
+    /// Offline field names and enum choices for nested JSON types
+    Types { filter: Option<String> },
+    /// Check the shape of a native workflow input without running it
+    Validate {
+        group: String,
+        operation: String,
+        #[arg(long)]
+        input: Option<String>,
+    },
+    /// Offline index of CLI commands and arguments, optionally filtered by command path
+    Commands { filter: Option<String> },
     /// Discover all native workflow commands, fields, and example request shapes
     Workflows,
     /// Print the agent capability registry
@@ -207,6 +237,8 @@ enum AgentCmd {
 
 #[derive(Subcommand)]
 enum ProjectCmd {
+    /// Replace the running app's project with a blank document and starter layer
+    New { name: String },
     /// Native desktop workflows; use edit schema to discover typed inputs
     Edit {
         #[command(subcommand)]
@@ -509,6 +541,7 @@ impl ControllerDecisionArg {
 /// Laser source on a galvo machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 enum GalvoSourceArg {
+    Uv,
     Fiber,
     Co2,
 }
@@ -518,6 +551,7 @@ impl GalvoSourceArg {
         match self {
             Self::Fiber => "fiber",
             Self::Co2 => "co2",
+            Self::Uv => "uv",
         }
     }
 }
@@ -526,6 +560,8 @@ const GALVO_FIRST_USE_WARNING: &str = "JCZ galvo: we do not own every machine, s
 
 #[derive(Subcommand)]
 enum MachineCmd {
+    /// List ports on the selected API host (ports lists this computer)
+    Ports,
     /// Adjust feed rate during a job (GRBL controllers)
     FeedOverride {
         #[arg(value_enum)]
@@ -538,7 +574,7 @@ enum MachineCmd {
     },
     /// Reset feed and power overrides
     ResetOverrides,
-    /// Connect to a machine through the legacy GRBL serial path
+    /// Connect to a machine through the legacy GRBL serial path. Home on connect can move the machine
     Connect {
         /// Serial port name
         #[arg(short, long)]
@@ -547,7 +583,7 @@ enum MachineCmd {
         #[arg(short, long, default_value = "115200")]
         baud: u32,
     },
-    /// Connect to an explicitly selected or auto-detected serial controller
+    /// Connect to an explicitly selected or auto-detected serial controller. Home on connect can move the machine
     ConnectSerial {
         /// Serial port name
         #[arg(short, long)]
@@ -559,7 +595,7 @@ enum MachineCmd {
         #[arg(long, value_enum, default_value = "auto-detect")]
         controller: SerialControllerArg,
     },
-    /// Connect to an explicitly selected or auto-detected network controller
+    /// Connect to an explicitly selected or auto-detected network controller. Home on connect can move the machine
     ConnectNetwork {
         /// Controller hostname or IP address
         #[arg(long)]
@@ -571,7 +607,7 @@ enum MachineCmd {
         #[arg(long, value_enum, default_value = "auto-detect")]
         controller: NetworkControllerArg,
     },
-    /// Continue a controller-choice challenge returned by a connection command
+    /// Continue a controller-choice challenge returned by a connection command. Home on connect can move the machine
     ContinueController {
         /// Backend-owned connection attempt ID
         attempt_id: String,
@@ -582,7 +618,7 @@ enum MachineCmd {
         #[arg(long, value_enum)]
         decision: Option<ControllerDecisionArg>,
     },
-    /// Connect to a discovered candidate
+    /// Connect to a discovered candidate. Home on connect can move the machine
     ConnectCandidate {
         /// Discovery candidate id
         candidate_id: String,
@@ -811,6 +847,11 @@ enum CameraCmd {
 
 #[derive(Subcommand)]
 enum CameraOverlayCmd {
+    /// Enable or disable manual overlay adjustment
+    Adjust {
+        #[arg(action=clap::ArgAction::Set)]
+        enabled: bool,
+    },
     /// Render the current camera overlay canvas to a PNG
     Render {
         #[arg(long)]
@@ -1045,6 +1086,9 @@ enum FeedbackCmd {
     Submit {
         #[command(flatten)]
         report: FeedbackReportArgs,
+        /// Permit sending the report off this computer
+        #[arg(long)]
+        confirm_submit: bool,
         /// Feedback API endpoint. Defaults to BEAMBENCH_FEEDBACK_ENDPOINT or production.
         #[arg(long)]
         endpoint: Option<String>,
@@ -1358,6 +1402,12 @@ enum JobCmd {
         /// Frame only the specified object ids
         #[arg(long, value_delimiter = ',')]
         selected_ids: Vec<String>,
+        /// Override the framing feed rate
+        #[arg(long,value_parser=parse_finite_number)]
+        feed_rate: Option<f64>,
+        /// Select the visible source for framing where supported
+        #[arg(long,action=clap::ArgAction::Set)]
+        use_visible_source: Option<bool>,
         /// Request low-power laser-on framing
         #[arg(long, default_value_t = false)]
         laser_on: bool,
@@ -1472,7 +1522,21 @@ enum ImportCmd {
 fn main() {
     #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
     beambench_service::ops::bsl_setup::handle_reader_invocation();
-    let cli = Cli::parse();
+    let cli = Cli::try_parse().unwrap_or_else(|err| {
+        if err.use_stderr()
+            && std::env::args_os()
+                .skip(1)
+                .take_while(|a| a != "--")
+                .any(|arg| arg == "--json")
+        {
+            println!(
+                "{}",
+                serde_json::json!({"error":{"code":"invalid_arguments","message":err.to_string()}})
+            );
+            std::process::exit(2);
+        }
+        err.exit()
+    });
     let json = cli.json;
 
     if let Err(e) = run(cli) {
@@ -1532,6 +1596,9 @@ fn confirmation_required_error(missing: &[&str]) -> Box<dyn std::error::Error> {
         ["confirm_air_assist"] => {
             "This command activates air assist and requires explicit confirmation."
         }
+        ["confirm_recording"] => "Recording device traffic requires --confirm-recording.",
+        ["confirm_submit"] => "Sending a diagnostic report requires --confirm-submit.",
+        ["confirm_destructive"] => "Discarding saved data requires --confirm-destructive.",
         _ => "This command can move the machine and requires explicit confirmation.",
     };
     cli_exit_with_body(
@@ -1589,15 +1656,25 @@ fn api_file_path(raw: &str) -> Result<String, Box<dyn std::error::Error>> {
     if raw.is_empty() {
         return Err("File path cannot be empty".into());
     }
+    if let Ok(raw_url) = std::env::var("BEAMBENCH_API_URL") {
+        let url =
+            reqwest::Url::parse(&raw_url).map_err(|_| cli_exit(3, "Invalid BEAMBENCH_API_URL"))?;
+        if !matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")) {
+            // The target OS may have different drive letters and separators.
+            return Ok(raw.to_owned());
+        }
+    }
     let path = std::path::absolute(raw)?;
-    let resolved = if path.exists() {
-        path.canonicalize()?
-    } else {
-        let parent = path.parent().ok_or("File path has no parent")?;
-        parent
-            .canonicalize()?
-            .join(path.file_name().ok_or("File path has no filename")?)
-    };
+    // Canonicalize the existing portion, including symlinks, but keep a missing
+    // destination usable during validation. Avoid verbatim Windows paths.
+    let mut parent = path.as_path();
+    while !parent.exists() {
+        parent = parent.parent().ok_or("No existing parent")?;
+    }
+    let mut resolved = dunce::canonicalize(parent)?;
+    if parent != path {
+        resolved.push(path.strip_prefix(parent)?);
+    }
     resolved
         .into_os_string()
         .into_string()
@@ -1632,6 +1709,19 @@ fn parse_scanning_offset_entry(
 
 fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
+        AgentCmd::Types { filter } => println!(
+            "{}",
+            serde_json::to_string_pretty(&desktop::type_index(filter))?
+        ),
+        AgentCmd::Validate {
+            group,
+            operation,
+            input,
+        } => workflows::validate(&group, &operation, input)?,
+        AgentCmd::Commands { filter } => println!(
+            "{}",
+            serde_json::to_string_pretty(&desktop::command_index(filter))?
+        ),
         AgentCmd::Workflows => println!(
             "{}",
             serde_json::to_string_pretty(&beambench_service::ops::workflows::schema())?
@@ -1817,6 +1907,9 @@ fn handle_laser_catalog(
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let confirmations = ConfirmFlags {
+        confirm_device_write: cli.confirm_device_write,
+        confirm_destructive: cli.confirm_destructive,
+        confirm_recording: cli.confirm_recording,
         confirm_motion: cli.confirm_motion,
         confirm_laser_on: cli.confirm_laser_on,
         confirm_raw_gcode: cli.confirm_raw_gcode,
@@ -1857,16 +1950,22 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        Commands::Desktop { command } => command.run(confirmations)?,
         Commands::Agent { command } => handle_agent(command, cli.json)?,
         Commands::Project { command } => handle_project(command, cli.json)?,
         Commands::Export { command } => handle_export(command, cli.json)?,
         Commands::Machine { command } => handle_machine(command, cli.json, confirmations)?,
-        Commands::Camera { command } => handle_camera(command, cli.json)?,
+        Commands::Camera { command } => handle_camera(command, cli.json, cli.confirm_destructive)?,
         Commands::Preview { command } => handle_preview(command, cli.json)?,
         Commands::Vector { command } => handle_vector(command, cli.json)?,
         Commands::Design { command } => handle_design(command, cli.json)?,
         Commands::Diagnostics { command } => handle_diagnostics(command, cli.json)?,
-        Commands::Capture { command } => capture::handle_capture(command, cli.json)?,
+        Commands::Capture { command } => {
+            if !matches!(command, capture::CaptureCmd::Redact { .. }) && !cli.confirm_recording {
+                return Err(confirmation_required_error(&["confirm_recording"]));
+            }
+            capture::handle_capture(command, cli.json)?;
+        }
         Commands::Feedback { command } => handle_feedback(command, cli.json)?,
         Commands::LaserCatalog { command } => handle_laser_catalog(command, cli.json)?,
         Commands::Profile { command } => handle_profile(command, cli.json)?,
@@ -1883,6 +1982,11 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
 fn handle_project(cmd: ProjectCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
         ProjectCmd::Edit { command } => command.run(workflows::no_confirmations())?,
+        ProjectCmd::New { name } => workflows::request(
+            Method::POST,
+            "/api/v1/projects",
+            Some(serde_json::json!({"name":name,"starter_layer":true})),
+        )?,
         ProjectCmd::Info { path } => {
             let project = beambench_project::load_project(std::path::Path::new(&path))?;
             if json {
@@ -2887,9 +2991,15 @@ fn handle_machine(
                 println!("Machine jog requested successfully");
             }
         }
+        MachineCmd::Ports => workflows::request(Method::GET, "/api/v1/machine/ports", None)?,
         MachineCmd::SetOrigin => {
-            let response =
-                local_api_json_request(Method::POST, "/api/v1/machine/set-origin", None)?;
+            let response = local_api_json_request(
+                Method::POST,
+                "/api/v1/machine/set-origin",
+                Some(
+                    serde_json::json!({"confirm_device_write":confirmations.confirm_device_write}),
+                ),
+            )?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
@@ -2897,8 +3007,13 @@ fn handle_machine(
             }
         }
         MachineCmd::ResetOrigin => {
-            let response =
-                local_api_json_request(Method::POST, "/api/v1/machine/reset-origin", None)?;
+            let response = local_api_json_request(
+                Method::POST,
+                "/api/v1/machine/reset-origin",
+                Some(
+                    serde_json::json!({"confirm_device_write":confirmations.confirm_device_write}),
+                ),
+            )?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
@@ -3003,6 +3118,9 @@ fn handle_preview(cmd: PreviewCmd, json: bool) -> Result<(), Box<dyn std::error:
 }
 
 fn load_json_file<T: DeserializeOwned>(path: &str) -> Result<T, Box<dyn std::error::Error>> {
+    if path == "-" {
+        return Ok(serde_json::from_reader(std::io::stdin().lock())?);
+    }
     let content = std::fs::read_to_string(path)
         .map_err(|e| format!("Failed to read JSON file '{path}': {e}"))?;
     serde_json::from_str(&content)
@@ -3015,7 +3133,7 @@ fn camera_doctor_report() -> Value {
     let settings_error = settings_result.as_ref().err().map(|e| e.to_string());
     let settings = settings_result.ok().flatten();
     let effective_settings = settings.clone().unwrap_or_default();
-    let api_base_url = format!("http://127.0.0.1:{}", effective_settings.api_port);
+    let api_base_url = local_api_base_url().unwrap_or_else(|_| "invalid API configuration".into());
 
     let mut checks = Vec::new();
     let mut next_steps = Vec::new();
@@ -3242,7 +3360,11 @@ fn print_camera_doctor_summary(report: &Value) {
     }
 }
 
-fn handle_camera(cmd: CameraCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn handle_camera(
+    cmd: CameraCmd,
+    json: bool,
+    confirm_destructive: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
         CameraCmd::InspectBslPair {
             calibration,
@@ -3464,10 +3586,15 @@ fn handle_camera(cmd: CameraCmd, json: bool) -> Result<(), Box<dyn std::error::E
             }
         }
         CameraCmd::ResetCalibration { camera } => {
+            if !confirm_destructive {
+                return Err(confirmation_required_error(&["confirm_destructive"]));
+            }
             let response = local_api_json_request(
                 Method::POST,
                 "/api/v1/camera/calibration/reset",
-                Some(serde_json::json!({ "camera_id": camera })),
+                Some(
+                    serde_json::json!({ "camera_id": camera,"confirm_destructive":confirm_destructive }),
+                ),
             )?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
@@ -3476,10 +3603,15 @@ fn handle_camera(cmd: CameraCmd, json: bool) -> Result<(), Box<dyn std::error::E
             }
         }
         CameraCmd::ResetAlignment { camera } => {
+            if !confirm_destructive {
+                return Err(confirmation_required_error(&["confirm_destructive"]));
+            }
             let response = local_api_json_request(
                 Method::POST,
                 "/api/v1/camera/alignment/reset",
-                Some(serde_json::json!({ "camera_id": camera })),
+                Some(
+                    serde_json::json!({ "camera_id": camera,"confirm_destructive":confirm_destructive }),
+                ),
             )?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
@@ -3532,6 +3664,10 @@ fn handle_camera_overlay(
                 );
             }
         }
+        CameraOverlayCmd::Adjust { enabled } => print_overlay_state_response(
+            update_camera_overlay_display(None, None, Some(enabled))?,
+            json,
+        )?,
         CameraOverlayCmd::Show => {
             print_overlay_state_response(
                 update_camera_overlay_display(Some(true), None, None)?,
@@ -4352,7 +4488,14 @@ fn handle_feedback(cmd: FeedbackCmd, json: bool) -> Result<(), Box<dyn std::erro
                 );
             }
         }
-        FeedbackCmd::Submit { report, endpoint } => {
+        FeedbackCmd::Submit {
+            report,
+            endpoint,
+            confirm_submit,
+        } => {
+            if !confirm_submit {
+                return Err(confirmation_required_error(&["confirm_submit"]));
+            }
             let ctx = feedback_context(report.project.as_deref())?;
             let input = feedback_input_from_args(&report)?;
             let transport = beambench_service::ops::feedback::build_submit_request_for_transport(
@@ -5158,6 +5301,24 @@ fn parse_tcp_target(value: &str) -> Result<DiscoveryTcpTarget, Box<dyn std::erro
 }
 
 fn local_api_base_url() -> Result<String, Box<dyn std::error::Error>> {
+    if let Ok(raw) = std::env::var("BEAMBENCH_API_URL") {
+        let url =
+            reqwest::Url::parse(&raw).map_err(|_| cli_exit(3, "Invalid BEAMBENCH_API_URL"))?;
+        if !matches!(url.scheme(), "http" | "https")
+            || url.host().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.path() != "/"
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err(cli_exit(
+                3,
+                "BEAMBENCH_API_URL must be an HTTP(S) origin without credentials, path or query",
+            ));
+        }
+        return Ok(url.origin().ascii_serialization());
+    }
     let settings = load_settings()?.unwrap_or_default();
     // Treat the persisted API settings as connection hints, not as an
     // authoritative availability gate. The running app can enable/reload the
@@ -5224,7 +5385,8 @@ fn local_api_json_request_with_status(
     // Marlin and Smoothieware with bootloader sleeps and identity timeouts —
     // roughly 45s worst case. reqwest's default 30s total timeout made the
     // CLI report failure while the backend went on to connect anyway.
-    let timeout = if path.starts_with("/api/v1/workflows/")
+    let timeout = if path == "/api/v1/desktop/run"
+        || path.starts_with("/api/v1/workflows/")
         || (path.starts_with("/api/v1/macros/") && path.ends_with("/run"))
     {
         // Nesting can explicitly have no time limit, and a macro waits for
@@ -5553,6 +5715,8 @@ fn handle_job(
             mode,
             selected_ids,
             laser_on,
+            feed_rate,
+            use_visible_source,
         } => {
             if !confirmations.confirm_motion {
                 return Err(confirmation_required_error(&["confirm_motion"]));
@@ -5569,7 +5733,7 @@ fn handle_job(
                 Some(serde_json::json!({
                     "frame_mode": mode,
                     "selected_object_ids": selected_ids,
-                    "laser_on_override": laser_on,
+                    "laser_on_override": laser_on,"feed_rate":feed_rate,"use_visible_source":use_visible_source,
                     "confirm_motion": confirmations.confirm_motion,
                     "confirm_laser_on": confirmations.confirm_laser_on,
                 })),
@@ -7391,7 +7555,10 @@ mod tests {
         assert!(cli.json);
         match cli.command {
             Commands::Feedback {
-                command: FeedbackCmd::Submit { report, endpoint },
+                command:
+                    FeedbackCmd::Submit {
+                        report, endpoint, ..
+                    },
             } => {
                 assert_eq!(report.kind, CliFeedbackKind::Connectivity);
                 assert_eq!(report.notes.as_deref(), Some("Port does not answer"));
@@ -7890,6 +8057,7 @@ mod tests {
                         mode,
                         selected_ids,
                         laser_on,
+                        ..
                     },
             } => {
                 assert_eq!(input, Some("project.lzrproj".to_string()));

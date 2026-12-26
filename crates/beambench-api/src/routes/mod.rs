@@ -4,6 +4,7 @@ pub mod assets;
 pub mod camera;
 pub mod console;
 pub mod design;
+pub mod desktop;
 pub mod events;
 pub mod export;
 pub mod imports;
@@ -45,6 +46,44 @@ async fn reject_browser_origins(request: Request, next: Next) -> Result<Response
     Ok(next.run(request).await)
 }
 
+// Dedicated API mutations do not go through the webview stores that normally
+// update the canvas, document path and undo history. Notify only for API writes.
+async fn refresh_desktop(
+    axum::extract::State(ctx): axum::extract::State<Arc<ServiceContext>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let path = request.uri().path().to_owned();
+    let writing = request.method() != axum::http::Method::GET;
+    let response = next.run(request).await;
+    if writing && response.status().is_success() {
+        match path.as_str() {
+            "/api/v1/projects"
+            | "/api/v1/projects/open"
+            | "/api/v1/projects/close"
+            | "/api/v1/projects/recovery/restore"
+            | "/api/v1/projects/replace" => desktop::document_changed(&ctx, true),
+            "/api/v1/projects/save" | "/api/v1/projects/save-as" => {
+                desktop::document_changed(&ctx, false)
+            }
+            p if matches!(
+                p,
+                "/api/v1/machine/set-origin" | "/api/v1/machine/reset-origin"
+            ) || p.starts_with("/api/v1/projects/")
+                || p.starts_with("/api/v1/vector/")
+                || (p.starts_with("/api/v1/materials/") && p.ends_with("/apply")) =>
+            {
+                ctx.emit_event(
+                    "project.workflow.applied",
+                    serde_json::json!({"operation":path}),
+                );
+            }
+            _ => (),
+        }
+    }
+    response
+}
+
 /// Build the full API router with all endpoint groups.
 pub fn build_router(ctx: Arc<ServiceContext>) -> Router {
     let remote = remote::RemoteControl::new(ctx.clone());
@@ -52,6 +91,7 @@ pub fn build_router(ctx: Arc<ServiceContext>) -> Router {
         .nest("/api/v1/remote", remote::router())
         .nest("/api/v1/app", app::router())
         .nest("/api/v1/agent", agent::router())
+        .nest("/api/v1/desktop", desktop::router())
         .nest("/api/v1/camera", camera::router())
         .nest("/api/v1/projects", projects::router())
         .nest("/api/v1/projects/import", imports::router())
@@ -68,6 +108,7 @@ pub fn build_router(ctx: Arc<ServiceContext>) -> Router {
         .nest("/api/v1/macros", macros::router())
         .nest("/api/v1/export", export::router())
         .nest("/api/v1/workflows", workflows::router())
+        .layer(middleware::from_fn_with_state(ctx.clone(), refresh_desktop))
         .layer(middleware::from_fn_with_state(
             remote.clone(),
             remote::guard,

@@ -9,13 +9,18 @@ Breaking contract changes bump `schema_version`; additive fields do not.
 Run `beambench-cli --help` to discover namespaces, run `beambench-cli <namespace> --help` for command flags, run `beambench-cli agent capabilities --json` once per app binary/version, then run `beambench-cli agent state --json` before each significant action. Poll agent state around every 1000ms when monitoring broad app state, and poll job progress around every 500ms during active jobs.
 
 ```bash
-beambench-cli --help
+beambench-cli agent commands --json
+beambench-cli agent workflows --json
+beambench-cli desktop schema --json
+beambench-cli agent types SessionJobOptions --json
 beambench-cli agent capabilities --json
 beambench-cli agent state --json
 beambench-cli design schema --json
 beambench-cli design describe --json
 beambench-cli design plan plan.json --json
 ```
+
+Use `agent validate GROUP OPERATION --input FILE` offline or `desktop validate OPERATION --input FILE` against a running desktop or background host. Validation checks input types without executing the operation. Use `desktop run` to execute it. Read the [CLI guide](cli.md) for network setup and examples.
 
 ## Safety
 
@@ -24,7 +29,10 @@ beambench-cli design plan plan.json --json
 - Raw G-code commands require `--confirm-raw-gcode` or `confirm_raw_gcode: true`.
 - Air-assist diagnostics require `--confirm-air-assist` or `confirm_air_assist: true`.
 - Profile preset application requires `--confirm-diff` or `confirm_diff: true`.
-- Extra confirmation flags on non-risky commands are accepted silently.
+- Use `desktop schema` on the selected host for per-operation confirmations. Pass CLI flags separately from `--input` JSON.
+- Use `--confirm-device-write` for controller settings and files, and `--confirm-destructive` for discarded data and resets.
+- Signed-in libraries and saved remote hosts require `--confirm-external`. System clipboard access requires `--confirm-clipboard`.
+- Recording diagnostics requires `--confirm-recording`. Sending a report requires `--confirm-submit`. Manual hold-to-fire stays on the operator's screen.
 - `SELECTION_STALE` is advisory and does not block commands.
 
 ## Capabilities
@@ -33,6 +41,8 @@ beambench-cli design plan plan.json --json
 
 | ID | Status | Kind | CLI | API | Confirmations |
 | --- | --- | --- | --- | --- | --- |
+| `agent.commands` | `supported` | `observe` | `beambench-cli agent commands --json` |  |  |
+| `desktop.schema` | `supported` | `observe` | `beambench-cli desktop schema --json; beambench-cli desktop validate move_laser_to --input <plan.json> --json` | `GET /api/v1/desktop/schema` |  |
 | `agent.workflows` | `supported` | `observe` | `beambench-cli agent workflows --json` | `GET /api/v1/workflows/schema` |  |
 | `project.native_edit` | `supported` | `mutate_project` | `beambench-cli project edit schema --json` | `POST /api/v1/workflows/project` |  |
 | `vector.native_edit` | `supported` | `mutate_project` | `beambench-cli vector edit schema --json` | `POST /api/v1/workflows/vector` |  |
@@ -54,11 +64,12 @@ beambench-cli design plan plan.json --json
 | `design.schema` | `supported` | `observe` | `beambench-cli design schema --json` | `GET /api/v1/design/schema` |  |
 | `design.transaction` | `supported` | `design_transaction` | `beambench-cli design plan <plan.json> --json; beambench-cli design apply <plan.json> --json` | `POST /api/v1/design/transaction/apply` |  |
 | `design.render` | `supported` | `observe` | `beambench-cli design render --svg <path> --json` | `POST /api/v1/design/render` |  |
-| `project.file` | `partial` | `file_io` | `beambench-cli project open <project.lzrproj> --json; beambench-cli project save --json; beambench-cli project save-as <project.lzrproj> --json; beambench-cli project close --json; beambench-cli project import-svg --layer <layer-id> <file> --json; beambench-cli project import-image --layer <layer-id> <file> --json` | `POST /api/v1/projects/save` |  |
-| `app.settings` | `partial` | `machine_config` | `beambench-cli agent state --json` | `GET /api/v1/app/settings` |  |
+| `project.file` | `partial` | `file_io` | `beambench-cli project new <name> --json; beambench-cli project open <project.lzrproj> --json; beambench-cli project save --json; beambench-cli project save-as <project.lzrproj> --json; beambench-cli project close --json; beambench-cli project import-svg --layer <layer-id> <file> --json; beambench-cli project import-image --layer <layer-id> <file> --json` | `POST /api/v1/projects/save` |  |
+| `app.settings` | `partial` | `machine_config` | `beambench-cli settings show --json; beambench-cli settings update <plan.json> --json` | `GET /api/v1/app/settings` |  |
 | `project.undo_redo` | `supported` | `mutate_project` | `beambench-cli project undo --json; beambench-cli project redo --json` | `POST /api/v1/projects/undo` |  |
-| `edit.selection_and_clipboard` | `ui_only` | `ui_only` |  |  |  |
+| `edit.selection_and_clipboard` | `supported` | `mutate_project` | `beambench-cli desktop run workspace_state --json; beambench-cli desktop run workspace_select --input <plan.json> --json` | `POST /api/v1/desktop/run` |  |
 | `design.arrange` | `partial` | `design_transaction` | `beambench-cli design plan <plan.json> --json; beambench-cli design apply <plan.json> --json` | `POST /api/v1/design/transaction/apply` |  |
+| `machine.manual_fire` | `ui_only` | `ui_only` |  |  |  |
 | `machine.status` | `supported` | `observe` | `beambench-cli machine status --json` | `GET /api/v1/machine/status` |  |
 | `machine.discovery` | `supported` | `machine_config` | `beambench-cli machine discover --json; beambench-cli machine connect --port <port> --baud <baud> --json` | `POST /api/v1/machine/connect` |  |
 | `machine.controller_connection` | `supported` | `machine_config` | `beambench-cli machine connect-serial --port <port> --controller <controller> --json; beambench-cli machine connect-network --host <host> --controller <controller> --json; beambench-cli machine list-lihuiyu-usb --json; beambench-cli machine connect-lihuiyu --bus-id <bus> --device-address <address> --port-numbers <chain> --json` | `POST /api/v1/machine/connect/controller/serial` |  |
@@ -78,9 +89,9 @@ beambench-cli design plan plan.json --json
 | `macros.manage` | `supported` | `machine_config` | `beambench-cli macro list --json; beambench-cli macro add --name <name> --description <description> --commands <commands> --json; beambench-cli macro remove <id> --json` | `GET /api/v1/macros` |  |
 | `macros.run` | `supported` | `raw_gcode` | `beambench-cli macro run <id> --confirm-raw-gcode --json` | `POST /api/v1/macros/{id}/run` | confirm_raw_gcode |
 | `art_library.manage` | `supported` | `mutate_project` | `beambench-cli art-library schema --json` | `POST /api/v1/workflows/art_library` |  |
-| `window.view_controls` | `ui_only` | `ui_only` |  |  |  |
-| `view.canvas_controls` | `ui_only` | `ui_only` |  |  |  |
-| `help.menu` | `ignored` | `ui_only` |  |  |  |
+| `window.view_controls` | `supported` | `observe` | `beambench-cli desktop run workspace_state --json; beambench-cli desktop run workspace_action --input <plan.json> --json` | `POST /api/v1/desktop/run` |  |
+| `view.canvas_controls` | `supported` | `observe` | `beambench-cli desktop run workspace_state --json; beambench-cli desktop run workspace_view --input <plan.json> --json` | `POST /api/v1/desktop/run` |  |
+| `help.menu` | `supported` | `observe` | `beambench-cli desktop run workspace_state --json` | `POST /api/v1/desktop/run` |  |
 
 ## Regeneration
 

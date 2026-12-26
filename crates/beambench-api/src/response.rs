@@ -14,6 +14,9 @@ pub fn map_service_error(err: ServiceError) -> ApiError {
         ServiceErrorCode::StaleRevision => StatusCode::PRECONDITION_FAILED,
         ServiceErrorCode::MachineIo => StatusCode::BAD_GATEWAY,
         ServiceErrorCode::Persistence => StatusCode::INTERNAL_SERVER_ERROR,
+        ServiceErrorCode::DeviceWriteConfirmationRequired => {
+            return confirmation_required(&["confirm_device_write"]);
+        }
         ServiceErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
     };
     let body = serde_json::json!({
@@ -71,4 +74,22 @@ pub fn confirmation_required(missing: &[&str]) -> ApiError {
             "message": message,
         })),
     )
+}
+
+/// Desktop responses and event envelopes can nest profiles inside settings,
+/// connection results, or lists. Strip credentials wherever a profile occurs.
+pub(crate) fn redact_profiles(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            map.remove("xtool_v2_credentials");
+            if let Some(serde_json::Value::String(url)) = map.get_mut("network_camera_url") {
+                *url = beambench_core::machine_profile::redact_network_camera_url(url);
+            }
+            for v in map.values_mut() {
+                redact_profiles(v)
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(redact_profiles),
+        _ => {}
+    }
 }

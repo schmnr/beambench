@@ -113,6 +113,38 @@ fn cap(
 pub fn capabilities() -> Vec<AgentCapability> {
     vec![
         cap(
+            "agent.commands",
+            "Search CLI Commands And Arguments Offline",
+            "agent",
+            "observe",
+            "supported",
+            Some("beambench-cli agent commands --json"),
+            None,
+            None,
+            None,
+            vec![],
+            vec![],
+            vec![],
+        ),
+        cap(
+            "desktop.schema",
+            "Discover And Validate Live Operations",
+            "agent",
+            "observe",
+            "supported",
+            Some(
+                "beambench-cli desktop schema --json; beambench-cli desktop validate move_laser_to --input <plan.json> --json",
+            ),
+            Some(("GET", "/api/v1/desktop/schema")),
+            None,
+            None,
+            vec![],
+            vec![],
+            vec![
+                "Inspect the live catalog for arguments and per-operation confirmations before desktop run.",
+            ],
+        ),
+        cap(
             "agent.workflows",
             "Discover Native Workflows",
             "agent",
@@ -423,13 +455,13 @@ pub fn capabilities() -> Vec<AgentCapability> {
             "file_io",
             "partial",
             Some(
-                "beambench-cli project open <project.lzrproj> --json; beambench-cli project save --json; beambench-cli project save-as <project.lzrproj> --json; beambench-cli project close --json; beambench-cli project import-svg --layer <layer-id> <file> --json; beambench-cli project import-image --layer <layer-id> <file> --json",
+                "beambench-cli project new <name> --json; beambench-cli project open <project.lzrproj> --json; beambench-cli project save --json; beambench-cli project save-as <project.lzrproj> --json; beambench-cli project close --json; beambench-cli project import-svg --layer <layer-id> <file> --json; beambench-cli project import-image --layer <layer-id> <file> --json",
             ),
             Some(("POST", "/api/v1/projects/save")),
             Some("file.*"),
             None,
             vec![],
-            vec!["Some desktop file-picker flows remain UI-only."],
+            vec!["Desktop pickers wait for a person. Use direct file paths for unattended runs."],
             vec![
                 "Project open/save/import/export commands are available through existing project/export groups.",
             ],
@@ -440,12 +472,16 @@ pub fn capabilities() -> Vec<AgentCapability> {
             "app",
             "machine_config",
             "partial",
-            Some("beambench-cli agent state --json"),
+            Some(
+                "beambench-cli settings show --json; beambench-cli settings update <plan.json> --json",
+            ),
             Some(("GET", "/api/v1/app/settings")),
             Some("app.preferences"),
             None,
             vec![],
-            vec!["Interactive settings dialogs remain UI-led in V1."],
+            vec![
+                "The desktop can open a settings dialog. Apply unattended changes with settings update.",
+            ],
             vec!["Agent state exposes settings summary and API bind mode."],
         ),
         cap(
@@ -466,15 +502,19 @@ pub fn capabilities() -> Vec<AgentCapability> {
             "edit.selection_and_clipboard",
             "Selection And Clipboard Actions",
             "edit",
-            "ui_only",
-            "ui_only",
-            None,
-            None,
+            "mutate_project",
+            "supported",
+            Some(
+                "beambench-cli desktop run workspace_state --json; beambench-cli desktop run workspace_select --input <plan.json> --json",
+            ),
+            Some(("POST", "/api/v1/desktop/run")),
             Some("edit.*"),
             None,
             vec![],
-            vec!["Clipboard is frontend-owned in V1."],
-            vec!["Agents can inspect last-known selection through agent state."],
+            vec![],
+            vec![
+                "Requires a running desktop window. Read workspace_state for current IDs and enabled actions.",
+            ],
         ),
         cap(
             "design.arrange",
@@ -490,11 +530,25 @@ pub fn capabilities() -> Vec<AgentCapability> {
             None,
             vec![],
             vec![
-                "Some interactive arrange helpers depend on frontend selection or live laser position.",
+                "Use workspace_select and workspace_action for interactive arrangement tools. Hardware position requires a connected laser.",
             ],
             vec![
                 "Use design transactions for align, distribute, transforms, arrays, grouping, and mirror-across-line where possible.",
             ],
+        ),
+        cap(
+            "machine.manual_fire",
+            "Manual Hold-To-Fire",
+            "machine",
+            "ui_only",
+            "ui_only",
+            None,
+            None,
+            None,
+            Some("laser_fire_start"),
+            vec![],
+            vec!["Manual fire requires the operator to hold the control in the desktop app."],
+            vec!["To stop manual fire use beambench-cli actions run laser_fire_stop --json."],
         ),
         cap(
             "machine.status",
@@ -801,43 +855,53 @@ pub fn capabilities() -> Vec<AgentCapability> {
             "window.view_controls",
             "Window And View Controls",
             "window",
-            "ui_only",
-            "ui_only",
-            None,
-            None,
+            "observe",
+            "supported",
+            Some(
+                "beambench-cli desktop run workspace_state --json; beambench-cli desktop run workspace_action --input <plan.json> --json",
+            ),
+            Some(("POST", "/api/v1/desktop/run")),
             Some("window.*"),
             None,
             vec![],
-            vec!["View state is frontend-owned in V1."],
             vec![],
+            vec![
+                "Requires a running desktop window. Read workspace_state for current IDs and enabled actions.",
+            ],
         ),
         cap(
             "view.canvas_controls",
             "Canvas View Controls",
             "view",
-            "ui_only",
-            "ui_only",
-            None,
-            None,
+            "observe",
+            "supported",
+            Some(
+                "beambench-cli desktop run workspace_state --json; beambench-cli desktop run workspace_view --input <plan.json> --json",
+            ),
+            Some(("POST", "/api/v1/desktop/run")),
             Some("view.*"),
             None,
             vec![],
-            vec!["Grid and snapping state is frontend-owned in V1."],
             vec![],
+            vec![
+                "Requires a running desktop window. Read workspace_state for current IDs and enabled actions.",
+            ],
         ),
         cap(
             "help.menu",
             "Help And Support Menu",
             "help",
-            "ui_only",
-            "ignored",
-            None,
-            None,
+            "observe",
+            "supported",
+            Some("beambench-cli desktop run workspace_state --json"),
+            Some(("POST", "/api/v1/desktop/run")),
             Some("help.*"),
             None,
             vec![],
             vec![],
-            vec!["Not useful as an agent-facing automation surface."],
+            vec![
+                "Use workspace_action to open Help or a feedback dialog. Sending a report requires --confirm-submit.",
+            ],
         ),
     ]
 }
@@ -899,7 +963,11 @@ pub fn guide_response() -> Value {
             { "step": 3, "command": "beambench-cli agent state --json", "purpose": "Inspect current project, selection, profile, machine, job, API, and warnings before acting." },
             { "step": 4, "command": "beambench-cli design schema --json", "purpose": "Load the design transaction operation schema before creating or editing canvas content." },
             { "step": 5, "command": "beambench-cli design describe --json", "purpose": "Inspect the current canvas and render/design command hints." },
-            { "step": 6, "command": "beambench-cli design plan plan.json --json", "purpose": "Dry-run a one-shot design transaction before applying it." }
+            { "step": 6, "command": "beambench-cli design plan plan.json --json", "purpose": "Dry-run a one-shot design transaction before applying it." },
+            { "step": 7, "command": "beambench-cli agent commands --json", "purpose": "Search all CLI command paths and arguments offline." },
+            { "step": 8, "command": "beambench-cli agent workflows --json", "purpose": "Inspect native editing inputs and examples." },
+            { "step": 9, "command": "beambench-cli desktop schema --json", "purpose": "Find live operations, input fields, and confirmations." },
+            { "step":10,"command":"beambench-cli agent types SessionJobOptions --json","purpose":"Look up fields and allowed values inside a named input type." }
         ],
         "examples": [
             {
@@ -939,7 +1007,14 @@ pub fn guide_response() -> Value {
             "laser_flag": "--confirm-laser-on",
             "raw_gcode_flag": "--confirm-raw-gcode",
             "air_assist_flag": "--confirm-air-assist",
-            "diff_flag": "--confirm-diff"
+            "diff_flag": "--confirm-diff",
+            "device_write_flag":"--confirm-device-write",
+            "destructive_flag":"--confirm-destructive",
+            "external_flag":"--confirm-external",
+            "clipboard_flag":"--confirm-clipboard",
+            "recording_flag":"--confirm-recording",
+            "submit_flag":"--confirm-submit",
+            "manual_fire":"operator_only"
         },
         "polling": {
             "state_ms": 1000,
@@ -960,13 +1035,17 @@ pub fn guide_markdown() -> String {
     out.push_str("## Bootstrap\n\n");
     out.push_str("Run `beambench-cli --help` to discover namespaces, run `beambench-cli <namespace> --help` for command flags, run `beambench-cli agent capabilities --json` once per app binary/version, then run `beambench-cli agent state --json` before each significant action. Poll agent state around every 1000ms when monitoring broad app state, and poll job progress around every 500ms during active jobs.\n\n");
     out.push_str("```bash\n");
-    out.push_str("beambench-cli --help\n");
+    out.push_str("beambench-cli agent commands --json\n");
+    out.push_str("beambench-cli agent workflows --json\n");
+    out.push_str("beambench-cli desktop schema --json\n");
+    out.push_str("beambench-cli agent types SessionJobOptions --json\n");
     out.push_str("beambench-cli agent capabilities --json\n");
     out.push_str("beambench-cli agent state --json\n");
     out.push_str("beambench-cli design schema --json\n");
     out.push_str("beambench-cli design describe --json\n");
     out.push_str("beambench-cli design plan plan.json --json\n");
     out.push_str("```\n\n");
+    out.push_str("Use `agent validate GROUP OPERATION --input FILE` offline or `desktop validate OPERATION --input FILE` against a running desktop or background host. Validation checks input types without executing the operation. Use `desktop run` to execute it. Read the [CLI guide](cli.md) for network setup and examples.\n\n");
     out.push_str("## Safety\n\n");
     out.push_str("- Motion commands require `--confirm-motion` or `confirm_motion: true`.\n");
     out.push_str(
@@ -981,7 +1060,10 @@ pub fn guide_markdown() -> String {
     out.push_str(
         "- Profile preset application requires `--confirm-diff` or `confirm_diff: true`.\n",
     );
-    out.push_str("- Extra confirmation flags on non-risky commands are accepted silently.\n");
+    out.push_str("- Use `desktop schema` on the selected host for per-operation confirmations. Pass CLI flags separately from `--input` JSON.\n");
+    out.push_str("- Use `--confirm-device-write` for controller settings and files, and `--confirm-destructive` for discarded data and resets.\n");
+    out.push_str("- Signed-in libraries and saved remote hosts require `--confirm-external`. System clipboard access requires `--confirm-clipboard`.\n");
+    out.push_str("- Recording diagnostics requires `--confirm-recording`. Sending a report requires `--confirm-submit`. Manual hold-to-fire stays on the operator's screen.\n");
     out.push_str("- `SELECTION_STALE` is advisory and does not block commands.\n\n");
     out.push_str("## Capabilities\n\n");
     out.push_str("`debug_refs` in the JSON registry are human traceability metadata only. Agents should use the CLI and API fields, not Tauri or menu command names, as invokable interfaces.\n\n");

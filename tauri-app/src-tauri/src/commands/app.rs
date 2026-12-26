@@ -1,5 +1,5 @@
+use beambench_api::commands::app::*;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use beambench_common::RasterAdjustments;
@@ -9,27 +9,13 @@ use beambench_core::{
 };
 use beambench_service::ServiceContext;
 use beambench_service::ops::app::{self, UpdateAppSettingsInput};
-use beambench_service::ops::preferences::{
-    KeptSettingsCopy, RestoredSettings, export_preferences_to_path, import_preferences_from_path,
-    latest_kept_settings_copy, reset_preferences_to_defaults as reset_preferences_to_defaults_op,
-    restore_kept_settings as restore_kept_settings_op,
-};
+use beambench_service::ops::preferences::{KeptSettingsCopy, RestoredSettings};
 use beambench_service::persist;
 use tauri::{State, WebviewWindow};
 
-async fn run_settings_update<T, F>(svc: Arc<ServiceContext>, operation: F) -> Result<T, String>
-where
-    T: Send + 'static,
-    F: FnOnce(&ServiceContext) -> beambench_service::ServiceResult<T> + Send + 'static,
-{
-    tauri::async_runtime::spawn_blocking(move || operation(&svc).map_err(String::from))
-        .await
-        .map_err(|e| format!("Settings update worker failed: {e}"))?
-}
-
 #[tauri::command]
 pub fn get_app_status(svc: State<'_, Arc<ServiceContext>>) -> Result<AppStatus, String> {
-    app::get_app_status(&svc).map_err(Into::into)
+    beambench_api::commands::app::get_app_status(svc.inner().clone())
 }
 
 /// Called by the frontend after the user resolves the unsaved-changes prompt
@@ -112,7 +98,7 @@ pub fn mark_frontend_ready(state: State<'_, crate::state::FrontendReady>) -> Res
 
 #[tauri::command]
 pub fn get_build_info() -> Result<BuildInfo, String> {
-    Ok(app::get_build_info())
+    beambench_api::commands::app::get_build_info()
 }
 
 /// Why the in-app updater cannot swap the app bundle on this machine, if
@@ -288,7 +274,7 @@ pub fn export_preferences(
     svc: State<'_, Arc<ServiceContext>>,
     path: String,
 ) -> Result<String, String> {
-    export_preferences_to_path(&svc, &PathBuf::from(path)).map_err(Into::into)
+    beambench_api::commands::app::export_preferences(svc.inner().clone(), path)
 }
 
 #[tauri::command]
@@ -296,28 +282,25 @@ pub async fn import_preferences(
     svc: State<'_, Arc<ServiceContext>>,
     path: String,
 ) -> Result<AppSettings, String> {
-    run_settings_update(svc.inner().clone(), move |svc| {
-        import_preferences_from_path(svc, &PathBuf::from(path))
-    })
-    .await
+    beambench_api::commands::app::import_preferences(svc.inner().clone(), path).await
 }
 
 #[tauri::command]
 pub async fn reset_preferences(svc: State<'_, Arc<ServiceContext>>) -> Result<AppSettings, String> {
-    run_settings_update(svc.inner().clone(), reset_preferences_to_defaults_op).await
+    beambench_api::commands::app::reset_preferences(svc.inner().clone()).await
 }
 
 /// The settings file kept aside after a read failure, if there is one.
 #[tauri::command(async)]
 pub fn get_kept_settings_copy() -> Option<KeptSettingsCopy> {
-    latest_kept_settings_copy()
+    beambench_api::commands::app::get_kept_settings_copy()
 }
 
 #[tauri::command]
 pub async fn restore_kept_settings(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<RestoredSettings, String> {
-    run_settings_update(svc.inner().clone(), restore_kept_settings_op).await
+    beambench_api::commands::app::restore_kept_settings(svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -336,7 +319,7 @@ pub fn open_preferences_folder(app: tauri::AppHandle) -> Result<(), String> {
 /// A future version may use platform-specific APIs for live enumeration.
 #[tauri::command]
 pub fn get_system_fonts() -> Result<Vec<String>, String> {
-    Ok(beambench_core::vector::text_to_path::available_font_families())
+    beambench_api::commands::app::get_system_fonts()
 }
 
 /// Update display-related settings fields.
@@ -358,7 +341,8 @@ pub async fn update_display_settings(
     scroll_zoom: Option<bool>,
     debug_log_enabled: Option<bool>,
 ) -> Result<AppSettings, String> {
-    let input = UpdateAppSettingsInput {
+    beambench_api::commands::app::update_display_settings(
+        svc.inner().clone(),
         ui_theme,
         dark_mode,
         antialiasing,
@@ -372,11 +356,7 @@ pub async fn update_display_settings(
         snap_threshold_px,
         scroll_zoom,
         debug_log_enabled,
-        ..UpdateAppSettingsInput::default()
-    };
-    run_settings_update(svc.inner().clone(), move |svc| {
-        app::update_app_settings(svc, input)
-    })
+    )
     .await
 }
 
@@ -386,8 +366,7 @@ pub async fn update_display_settings(
 
 #[tauri::command]
 pub fn get_image_presets(svc: State<'_, Arc<ServiceContext>>) -> Result<Vec<ImagePreset>, String> {
-    let settings = svc.settings.lock().map_err(|e| format!("{e}"))?;
-    Ok(settings.image_presets.clone())
+    beambench_api::commands::app::get_image_presets(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -396,16 +375,7 @@ pub fn save_image_preset(
     name: String,
     adjustments: RasterAdjustments,
 ) -> Result<(), String> {
-    {
-        let _settings_edit = svc.lock_settings_edits();
-        let mut settings = svc.settings.lock().map_err(|e| format!("{e}"))?;
-        settings.image_presets.retain(|p| p.name != name);
-        settings
-            .image_presets
-            .push(ImagePreset { name, adjustments });
-    }
-    persist::persist_settings_to_disk(&svc);
-    Ok(())
+    beambench_api::commands::app::save_image_preset(svc.inner().clone(), name, adjustments)
 }
 
 #[tauri::command]
@@ -413,13 +383,7 @@ pub fn delete_image_preset(
     svc: State<'_, Arc<ServiceContext>>,
     name: String,
 ) -> Result<(), String> {
-    {
-        let _settings_edit = svc.lock_settings_edits();
-        let mut settings = svc.settings.lock().map_err(|e| format!("{e}"))?;
-        settings.image_presets.retain(|p| p.name != name);
-    }
-    persist::persist_settings_to_disk(&svc);
-    Ok(())
+    beambench_api::commands::app::delete_image_preset(svc.inner().clone(), name)
 }
 
 #[cfg(all(test, target_os = "macos"))]

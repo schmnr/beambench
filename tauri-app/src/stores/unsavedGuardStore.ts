@@ -30,11 +30,11 @@ export const useUnsavedGuardStore = create<UnsavedGuardState>((set, get) => ({
  * Run `execute` immediately when the open project has no unsaved changes,
  * otherwise park it behind the unsaved-changes dialog.
  */
-export function guardUnsavedChanges(execute: () => void | Promise<void>): void {
+export function guardUnsavedChanges(execute: () => void | Promise<void>, cancel?: () => void): void {
   const dirty = useProjectStore.getState().project?.dirty ?? false;
   if (!dirty) {
     void execute();
     return;
   }
-  useUnsavedGuardStore.getState().request({ execute });
+  useUnsavedGuardStore.getState().request({ execute, cancel });
 }

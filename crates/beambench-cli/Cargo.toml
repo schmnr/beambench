@@ -21,6 +21,7 @@ base64 = { workspace = true }
 clap = { version = "4", features = ["derive", "string"] }
 chrono = { workspace = true }
 dirs = { workspace = true }
+dunce = "1"
 uuid = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 
@@ -32,3 +33,9 @@ tempfile = { workspace = true }
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
+
+[build-dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+serde_derive_internals = "0.29"
+serde_json = { workspace = true }

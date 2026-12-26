@@ -1,0 +1,256 @@
+# Shared command policies. See desktop-commands.txt in the desktop app.
+app::delete_image_preset run destructive
+app::export_preferences run
+app::get_app_status run
+app::get_build_info run
+app::get_image_presets run
+app::get_kept_settings_copy run
+app::get_system_fonts run
+app::import_preferences run destructive
+app::reset_preferences run destructive
+app::restore_kept_settings run destructive
+app::save_image_preset run
+app::update_display_settings run
+camera::capture_camera_frame run
+camera::commit_camera_overlay_transform run
+camera::get_camera_alignment run
+camera::get_camera_calibration run
+camera::get_camera_overlay_state run
+camera::load_camera_frame custom
+camera::place_camera_pattern edit
+camera::reset_camera_alignment run destructive
+camera::reset_camera_calibration run destructive
+camera::save_camera_calibration run
+camera::select_camera_device run
+camera::set_camera_material_thickness run
+camera::set_network_camera_url run
+camera::solve_camera_alignment run
+camera::solve_camera_calibration run
+camera::solve_pattern_alignment run
+camera::test_network_camera_url run
+camera::update_camera_alignment run
+connected_library::connected_library_cancel run destructive external
+connected_library::connected_library_collections run external
+connected_library::connected_library_disconnect run destructive external
+connected_library::connected_library_files run external
+connected_library::connected_library_insert edit external
+connected_library::connected_library_prepare_insert run external
+connected_library::connected_library_search run external
+connected_library::connected_library_status run external
+connected_library::connected_library_thumbnail run external
+export::clear_recent_files run destructive
+export::export_ai run
+export::export_bitmap_document run
+export::export_dxf run
+export::export_eps run
+export::export_offline_machine_file run
+export::export_pdf run
+export::export_ruida_rd run
+export::export_svg run
+export::get_recent_files run
+export::render_print_document run
+export::save_processed_bitmap run
+feedback::first_use_console run
+feedback::get_connection_diagnostics run
+feedback::get_protocol_capture_status run
+feedback::preview_feedback_report run
+feedback::preview_onboarding_report run
+feedback::save_feedback_report run
+feedback::start_protocol_capture run recording
+feedback::stop_protocol_capture run
+feedback::submit_discovery_report run submit
+feedback::submit_feedback_report run submit
+galvo_config::apply_galvo_config_import run
+galvo_config::import_galvo_config_file run
+galvo_field_cal::galvo_field_cal_analyze_photo run
+galvo_field_cal::galvo_field_cal_export_bsl_lens_map run
+galvo_field_cal::galvo_field_cal_export_jcz_cor run
+galvo_field_cal::galvo_field_cal_plan_sheet run
+galvo_field_cal::galvo_field_cal_save_burn_svg run
+galvo_field_cal::galvo_field_cal_save_sheet_pdf run
+galvo_field_cal::galvo_field_cal_save_sheet_png run
+galvo_field_cal::galvo_field_cal_solve_photo run
+galvo_field_cal::galvo_field_cal_solve_ruler run
+import::adjust_image_preview run
+import::auto_adjust_image run
+import::cancel_adjust_image_preview run
+import::cancel_trace_image_preview run
+import::import_clipboard_artwork edit
+import::import_eps_file edit
+import::import_file_data edit
+import::import_files edit
+import::import_gcode_file edit
+import::refresh_image edit
+import::render_dither_sample run
+import::replace_image edit
+import::replace_image_to_fit edit
+import::trace_image edit
+import::trace_image_preview run
+machine::add_basic_bsl run
+machine::align_bsl_camera run motion laser_on
+machine::allow_usb_access run
+machine::apply_bsl_import run
+machine::apply_device_file_import run
+machine::apply_material_preset_to_seed run
+machine::autofocus_bsl run motion laser_on
+machine::backup_bsl_board_to custom
+machine::begin_usb_controller_connection run
+machine::bsl_focus_reference run
+machine::bsl_height_action custom motion laser_on
+machine::bsl_height_points run
+machine::bsl_status_available run
+machine::bsl_work_light_configured run
+machine::cancel_machine_discovery run
+machine::capture_aliencell_camera run
+machine::capture_xtool_v2_camera run
+machine::check_bsl_stop run
+machine::check_job_continue run
+machine::clear_console_log run
+machine::confirm_bsl_focus_controller run
+machine::connect_machine_candidate run
+machine::connect_serial_manually run
+machine::delete_galvo_lens_slot run destructive
+machine::delete_saved_position run destructive
+machine::detect_galvo_input_pin run
+machine::discard_job_recovery run destructive
+machine::discover_bsl_setup run
+machine::export_machine_profile run
+machine::finish_framing run
+machine::frame_galvo_rotary_centerline run motion laser_on
+machine::frame_job run motion laser_on
+machine::frame_job_continue_remainder run motion laser_on
+machine::galvo_burn_field_cal_pattern run motion laser_on
+machine::galvo_burn_red_dot_test_square run motion laser_on
+machine::galvo_frame_center_crosshair run motion laser_on
+machine::galvo_frame_field_cal_pattern run motion laser_on
+machine::galvo_frame_red_dot_test_square run motion laser_on
+machine::galvo_rotary_turn run motion
+machine::gcode_rotary_test_turn run motion
+machine::get_controller_info run
+machine::get_grbl_settings run
+machine::get_job_recovery run
+machine::get_machine_coordinates_valid run
+machine::get_machine_discovery_state run
+machine::get_machine_runtime_state run
+machine::get_saved_positions run
+machine::get_session_state run
+machine::import_machine_profile run
+machine::import_reviewed_material_presets run
+machine::inspect_bsl_import run
+machine::inspect_bsl_usb run
+machine::laser_fire_stop run
+machine::list_jcz_usb_devices run
+machine::machine_jog run motion
+machine::machine_jog_cancel run
+machine::machine_probe_autofocus run motion
+machine::move_galvo_z_axis run motion
+machine::move_laser_to run motion
+machine::move_laser_to_machine run motion
+machine::move_laser_to_project_point run motion
+machine::observe_bsl_cover run
+machine::pair_xtool_v2 run device_write
+machine::preview_bsl_frame run motion laser_on
+machine::preview_clb_material_library run
+machine::preview_custom_gcode_dialect run
+machine::preview_device_file_import run
+machine::quality_test_bsl_frame run motion laser_on
+machine::read_bsl_axes run
+machine::read_bsl_board_status run
+machine::read_bsl_from_board run
+machine::read_bsl_inputs run
+machine::read_ruida_settings run
+machine::rehearse_bsl_artwork run
+machine::rehearse_bsl_frame run
+machine::return_to_homed_xy run motion
+machine::ruida_apply_rotary_settings run device_write
+machine::ruida_rotary_test_turn run motion
+machine::save_bsl_focus run motion laser_on
+machine::save_galvo_lens_slot run
+machine::save_machine_profile run
+machine::save_macro run
+machine::save_material_preset run
+machine::save_position run
+machine::select_galvo_lens_slot run
+machine::set_bsl_door_check run
+machine::set_bsl_pointer run
+machine::set_bsl_timing run
+machine::set_bsl_work_light run
+machine::set_galvo_foot_pedal_armed run motion laser_on
+machine::set_galvo_io_config run
+machine::set_galvo_pointer run
+machine::set_galvo_source_limits run
+machine::set_galvo_timing run
+machine::set_grbl_setting run device_write
+machine::set_jcz_hardware_params run
+machine::start_job_continue run motion laser_on
+machine::start_machine_discovery run
+machine::step_bsl_lift run motion
+machine::update_bsl_frame run motion laser_on
+machine::update_frame run motion laser_on
+machine::write_ruida_settings run device_write
+machine::xtool_v2_measure edit motion laser_on
+onboarding::laser_catalog_presets run
+onboarding::laser_catalog_refresh run
+onboarding::onboarding_capture_attached run
+onboarding::onboarding_capture_baseline run
+onboarding::onboarding_clear_session run destructive
+onboarding::onboarding_create_draft_profile run
+onboarding::onboarding_discovery_details run
+onboarding::onboarding_dismiss_notice run
+onboarding::onboarding_enable_discovery run recording
+onboarding::onboarding_finish_recording run
+onboarding::onboarding_forget_laser run destructive
+onboarding::onboarding_galvo_setup run
+onboarding::onboarding_list_lasers run
+onboarding::onboarding_news run
+onboarding::onboarding_observe run recording
+onboarding::onboarding_remember_laser run
+onboarding::onboarding_run_safe_probe run
+onboarding::onboarding_set_excluded_devices run
+onboarding::onboarding_stage_dossier run
+onboarding::onboarding_stage_galvo_review run
+onboarding::record_usb custom recording
+payload::inspect_onboarding_settings custom
+payload::onboarding_adapters run
+payload::onboarding_network_lasers run
+payload::record_transfers custom recording
+payload::save_recording custom
+persistence::autosave_project run
+persistence::check_recovery_files run
+persistence::discard_recovery_file run destructive
+persistence::get_asset_data run
+persistence::restore_recovery edit destructive
+pin_point::apply_pin_point_boundary edit
+pin_point::capture_pin_point_position run
+planner::cancel_planning run
+planner::cylinder_status run
+planner::generate_plan run
+planner::get_plan_stats run
+print_and_cut::activate_print_and_cut edit
+print_and_cut::capture_print_and_cut_machine_position edit
+print_and_cut::clear_print_and_cut edit
+print_and_cut::get_print_and_cut_state run
+print_and_cut::set_print_and_cut_target edit
+remote_host::remote_cancel custom external
+remote_host::remote_claim custom external
+remote_host::remote_connect custom external motion
+remote_host::remote_emergency_stop custom external
+remote_host::remote_frame custom external motion
+remote_host::remote_home custom external motion
+remote_host::remote_host_configure run external
+remote_host::remote_host_prepare run external
+remote_host::remote_host_settings run external
+remote_host::remote_origin custom external
+remote_host::remote_pause custom external
+remote_host::remote_ports custom external
+remote_host::remote_release custom external
+remote_host::remote_resume custom external
+remote_host::remote_review custom external
+remote_host::remote_start custom external motion laser_on
+remote_host::remote_status custom external
+remote_host::remote_unlock custom external
+ruida_files::ruida_delete_files run device_write destructive
+ruida_files::ruida_list_files run
+ruida_files::ruida_run_file run motion laser_on
+ruida_files::ruida_send_job run device_write
+ruida_files::ruida_upload_rd_file run device_write

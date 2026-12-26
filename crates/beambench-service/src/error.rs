@@ -7,6 +7,7 @@ pub enum ServiceErrorCode {
     NotFound,
     InvalidInput,
     InvalidState,
+    DeviceWriteConfirmationRequired,
     Busy,
     Conflict,
     StaleRevision,

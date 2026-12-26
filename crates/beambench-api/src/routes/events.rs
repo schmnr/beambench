@@ -20,6 +20,15 @@ async fn ws_handler(
     ws.on_upgrade(move |socket| handle_socket(socket, ctx))
 }
 
+fn public_event(message: String) -> String {
+    if !message.contains("xtool_v2_credentials") && !message.contains("network_camera_url") {
+        return message;
+    }
+    let mut value = serde_json::from_str(&message).unwrap_or_default();
+    crate::response::redact_profiles(&mut value);
+    value.to_string()
+}
+
 async fn handle_socket(mut socket: WebSocket, ctx: Arc<ServiceContext>) {
     let mut rx = ctx.events.subscribe();
     let mut heartbeat = interval(Duration::from_secs(10));
@@ -31,7 +40,11 @@ async fn handle_socket(mut socket: WebSocket, ctx: Arc<ServiceContext>) {
             events::system_warning_payload(format!("Failed to build snapshot: {err}")),
         ),
     };
-    if socket.send(Message::Text(snapshot.into())).await.is_err() {
+    if socket
+        .send(Message::Text(public_event(snapshot).into()))
+        .await
+        .is_err()
+    {
         return;
     }
 
@@ -41,7 +54,7 @@ async fn handle_socket(mut socket: WebSocket, ctx: Arc<ServiceContext>) {
             result = rx.recv() => {
                 match result {
                     Ok(msg) => {
-                        if socket.send(Message::Text(msg.into())).await.is_err() {
+                        if socket.send(Message::Text(public_event(msg).into())).await.is_err() {
                             // Client disconnected
                             break;
                         }

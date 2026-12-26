@@ -14,8 +14,26 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/guide", get(get_guide))
 }
 
-async fn get_capabilities() -> Result<Json<serde_json::Value>, ApiError> {
-    Ok(Json(agent::capabilities_response()))
+async fn get_capabilities(
+    desktop: Option<axum::Extension<super::desktop::Desktop>>,
+    local_only: Option<axum::Extension<super::desktop::LocalAutomationOnly>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let mut result = agent::capabilities_response();
+    let mut groups = std::collections::BTreeMap::<_, usize>::new();
+    if local_only.is_none() {
+        for op in super::desktop::shared_operations()
+            .iter()
+            .chain(desktop.iter().flat_map(|d| d.operations))
+        {
+            *groups.entry(op.group).or_default() += 1;
+        }
+    }
+    result["automation"] = serde_json::json!({
+        "available":local_only.is_none(),"desktop":desktop.is_some(),"groups":groups,
+        "schema":"/api/v1/desktop/schema","cli":"beambench-cli desktop schema --json",
+        "platform":std::env::consts::OS,
+    });
+    Ok(Json(result))
 }
 
 async fn get_state(

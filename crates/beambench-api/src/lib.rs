@@ -1,6 +1,7 @@
 //! Local HTTP API for Beam Bench.
 //! Exposes the app's functionality via REST endpoints backed by `ServiceContext`.
 
+pub mod commands;
 pub mod config;
 pub mod response;
 pub mod routes;

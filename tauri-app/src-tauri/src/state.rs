@@ -36,6 +36,7 @@ struct RunningApiServer {
 
 #[derive(Clone, Default)]
 pub struct ApiRuntime {
+    pub desktop: Option<beambench_api::routes::desktop::Desktop>,
     server: Arc<Mutex<Option<RunningApiServer>>>,
 }
 
@@ -112,6 +113,7 @@ impl ApiRuntime {
                                     previous.config.clone(),
                                     ctx.clone(),
                                     listener,
+                                    self.desktop.clone(),
                                 ));
                             })
                             .is_ok();
@@ -130,7 +132,12 @@ impl ApiRuntime {
             running.handle.abort();
             tracing::info!("API server stopped");
         }
-        *guard = Some(spawn_api_server(config, ctx, listener));
+        *guard = Some(spawn_api_server(
+            config,
+            ctx,
+            listener,
+            self.desktop.clone(),
+        ));
         tracing::info!("API server started");
 
         Ok(())
@@ -168,8 +175,9 @@ fn spawn_api_server(
     config: ApiConfig,
     ctx: Arc<ServiceContext>,
     std_listener: std::net::TcpListener,
+    desktop: Option<beambench_api::routes::desktop::Desktop>,
 ) -> RunningApiServer {
-    let server = ApiServer::new(config.clone(), ctx);
+    let server = ApiServer::new(config.clone(), ctx).with_desktop(desktop);
     let task_config = config.clone();
     let handle = tauri::async_runtime::spawn(async move {
         let listener = match tokio::net::TcpListener::from_std(std_listener) {

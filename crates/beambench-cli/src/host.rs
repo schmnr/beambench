@@ -18,6 +18,9 @@ pub enum HostCmd {
         /// Listen on the LAN; requires BEAMBENCH_API_TOKEN (32+ ASCII characters)
         #[arg(long)]
         network: bool,
+        /// Also allow authenticated network clients to run all automation commands
+        #[arg(long, requires = "network")]
+        network_automation: bool,
     },
 }
 impl HostCmd {
@@ -29,7 +32,11 @@ impl HostCmd {
                 println!("Imported host profile '{}' ({})", profile.name, profile.id);
                 Ok(())
             }
-            Self::Serve { port, network } => {
+            Self::Serve {
+                port,
+                network,
+                network_automation,
+            } => {
                 let token = std::env::var("BEAMBENCH_API_TOKEN").ok();
                 let token_required = token.as_deref().is_some_and(|token| !token.is_empty());
                 let server = ApiServer::new(
@@ -40,7 +47,20 @@ impl HostCmd {
                     },
                     ctx.clone(),
                 );
+                let network_automation = network_automation
+                    || std::env::var("BEAMBENCH_NETWORK_AUTOMATION").as_deref() == Ok("1");
+                let server = server.with_network_automation(network_automation);
                 server.validate_config()?;
+                if network {
+                    println!(
+                        "Extended automation access is {}",
+                        if network_automation {
+                            "enabled for authenticated network clients"
+                        } else {
+                            "local only"
+                        }
+                    );
+                }
                 beambench_service::watch_for_system_sleep(&ctx);
                 let runtime = tokio::runtime::Builder::new_multi_thread()
                     .enable_all()

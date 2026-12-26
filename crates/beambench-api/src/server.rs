@@ -17,17 +17,38 @@ use crate::routes;
 pub struct ApiServer {
     config: ApiConfig,
     ctx: Arc<ServiceContext>,
+    desktop: Option<routes::desktop::Desktop>,
+    network_automation: bool,
 }
 
 impl ApiServer {
     pub fn new(config: ApiConfig, ctx: Arc<ServiceContext>) -> Self {
-        Self { config, ctx }
+        Self {
+            config,
+            ctx,
+            desktop: None,
+            network_automation: std::env::var("BEAMBENCH_NETWORK_AUTOMATION").as_deref() == Ok("1"),
+        }
+    }
+
+    pub fn with_desktop(mut self, desktop: Option<routes::desktop::Desktop>) -> Self {
+        self.desktop = desktop;
+        self
+    }
+
+    pub fn with_network_automation(mut self, enabled: bool) -> Self {
+        self.network_automation = enabled;
+        self
     }
 
     /// Build the Axum router (useful for testing with `oneshot`).
     pub fn router(&self) -> Router {
-        routes::build_router(self.ctx.clone()).layer(middleware::from_fn_with_state(
-            self.config.clone(),
+        let mut router = routes::build_router(self.ctx.clone());
+        if let Some(desktop) = self.desktop.clone() {
+            router = router.layer(axum::Extension(desktop));
+        }
+        router.layer(middleware::from_fn_with_state(
+            (self.config.clone(), self.network_automation),
             guard_request,
         ))
     }
@@ -74,7 +95,12 @@ impl ApiServer {
     ) -> Result<(), Box<dyn std::error::Error>> {
         self.validate_config()?;
         tracing::info!("API server listening on {}", self.listen_addr());
-        axum::serve(listener, self.router()).await?;
+        axum::serve(
+            listener,
+            self.router()
+                .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await?;
         Ok(())
     }
 
@@ -124,8 +150,8 @@ fn bearer_matches(request: &Request, token: &str) -> bool {
 }
 
 async fn guard_request(
-    State(config): State<ApiConfig>,
-    request: Request,
+    State((config, network_automation)): State<(ApiConfig, bool)>,
+    mut request: Request,
     next: Next,
 ) -> Result<Response, StatusCode> {
     let token = configured_token(&config);
@@ -165,6 +191,21 @@ async fn guard_request(
             return Err(StatusCode::UNAUTHORIZED);
         }
     }
+    // Always trust the accepted socket for locality, never a client header.
+    if !config.localhost_only
+        && !network_automation
+        && !request
+            .extensions()
+            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+            .is_some_and(|peer| peer.ip().is_loopback())
+    {
+        if request.uri().path().starts_with("/api/v1/desktop/") {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        request
+            .extensions_mut()
+            .insert(routes::desktop::LocalAutomationOnly);
+    }
     Ok(next.run(request).await)
 }
 
@@ -172,6 +213,45 @@ async fn guard_request(
 mod tests {
     use super::*;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn full_network_access_requires_a_separate_opt_in() {
+        let token = "0123456789abcdef0123456789abcdef";
+        for (peer, enabled, expected) in [
+            ("192.0.2.5:1234", false, 403),
+            ("127.0.0.1:1234", false, 200),
+            ("192.0.2.5:1234", true, 200),
+        ] {
+            let server = ApiServer::new(
+                ApiConfig {
+                    localhost_only: false,
+                    bearer_token: Some(token.into()),
+                    ..Default::default()
+                },
+                Arc::new(ServiceContext::new()),
+            )
+            .with_network_automation(enabled);
+            let req = axum::http::Request::builder()
+                .uri("/api/v1/desktop/schema")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header("x-forwarded-for", "127.0.0.1")
+                .extension(axum::extract::ConnectInfo(
+                    peer.parse::<std::net::SocketAddr>().unwrap(),
+                ))
+                .body(axum::body::Body::empty())
+                .unwrap();
+            assert_eq!(
+                server
+                    .router()
+                    .oneshot(req)
+                    .await
+                    .unwrap()
+                    .status()
+                    .as_u16(),
+                expected
+            );
+        }
+    }
 
     async fn status(
         config: ApiConfig,

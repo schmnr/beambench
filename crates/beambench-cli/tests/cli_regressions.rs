@@ -131,6 +131,7 @@ impl Sandbox {
             // This is the shipped CLI, not a nextest test process. It must use
             // the deliberately supplied application sandbox below.
             .env_remove("NEXTEST_EXECUTION_MODE")
+            .env_remove("BEAMBENCH_API_URL")
             .current_dir(self.0.path())
             .env("BEAMBENCH_CONFIG_DIR", self.0.path())
             .env("BEAMBENCH_DATA_DIR", self.0.path().join("data"))
@@ -289,6 +290,49 @@ fn shipped_cli_edits_previews_exports_and_undoes_against_real_api() {
         ctx.project.lock().unwrap().as_ref().unwrap().objects,
         project.objects
     );
+    let schema = json_output(
+        &sandbox.run(&["actions", "schema", "pin_point", "--json"]),
+        0,
+    );
+    assert_eq!(schema["desktop"], false);
+    assert!(
+        schema["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|op| op["name"] == "apply_pin_point_boundary")
+    );
+    std::fs::write(
+        sandbox.0.path().join("guide.json"),
+        r#"{"mode":"rectangle","points":[[5,5],[50,50]]}"#,
+    )
+    .unwrap();
+    for verb in ["validate", "run"] {
+        let result = json_output(
+            &sandbox.run(&[
+                "desktop",
+                verb,
+                "apply_pin_point_boundary",
+                "--input",
+                "guide.json",
+                "--json",
+            ]),
+            0,
+        );
+        if verb == "validate" {
+            assert_eq!(result["valid"], true);
+            assert_eq!(
+                ctx.project.lock().unwrap().as_ref().unwrap().objects,
+                project.objects
+            );
+        } else {
+            assert!(result["layer_id"].is_string());
+            assert_eq!(
+                ctx.project.lock().unwrap().as_ref().unwrap().objects.len(),
+                project.objects.len() + 1
+            );
+        }
+    }
     server.abort();
 }
 
@@ -2507,4 +2551,70 @@ fn laser_catalog_validate_profile_accepts_valid_and_rejects_unsafe_profiles() {
     .unwrap();
     let rejected_evidence = sandbox.run(&["laser-catalog", "validate-profile", "supported.json"]);
     assert!(!rejected_evidence.status.success());
+}
+
+#[test]
+fn recording_and_report_submission_are_separate_confirmations() {
+    let sandbox = Sandbox::new();
+    for (args, expected) in [
+        (
+            vec![
+                "capture",
+                "tcp",
+                "--target",
+                "127.0.0.1:1",
+                "--output",
+                "recording.zip",
+                "--json",
+            ],
+            "confirm_recording",
+        ),
+        (
+            vec![
+                "feedback",
+                "submit",
+                "--description",
+                "example",
+                "--endpoint",
+                "http://127.0.0.1:1",
+                "--json",
+            ],
+            "confirm_submit",
+        ),
+    ] {
+        assert_eq!(
+            json_output(&sandbox.run(&args), 4)["missing"],
+            json!([expected])
+        );
+    }
+}
+
+#[test]
+fn offline_agent_reference_and_validation_use_wire_field_names() {
+    let sandbox = Sandbox::new();
+    let result = json_output(
+        &sandbox.run(&["agent", "types", "PdfPageSelection", "--json"]),
+        0,
+    );
+    assert!(
+        result["types"][0]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["name"] == "documentEpoch")
+    );
+    let input = sandbox.0.path().join("height.json");
+    let args = [
+        "agent",
+        "validate",
+        "project",
+        "set-material-height",
+        "--input",
+        "height.json",
+        "--json",
+    ];
+    std::fs::write(&input, r#"{"value":3}"#).unwrap();
+    assert_eq!(json_output(&sandbox.run(&args), 0)["valid"], true);
+    std::fs::write(input, r#"{"value":"wrong"}"#).unwrap();
+    json_output(&sandbox.run(&args), 3);
 }

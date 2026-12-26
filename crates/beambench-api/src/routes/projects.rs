@@ -70,13 +70,20 @@ async fn get_current(
 #[derive(Deserialize)]
 struct CreateBody {
     name: String,
+    #[serde(default)]
+    starter_layer: bool,
 }
 
 async fn create_project(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<CreateBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let new_project = project::create_project(&ctx, &body.name).map_err(map_service_error)?;
+    let new_project = if body.starter_layer {
+        beambench_service::ops::workflows::project::create_project(&ctx, body.name)
+            .map_err(|e| map_service_error(beambench_service::ServiceError::invalid_state(e)))?
+    } else {
+        project::create_project(&ctx, &body.name).map_err(map_service_error)?
+    };
     Ok(Json(serde_json::to_value(new_project).unwrap_or_default()))
 }
 
@@ -156,6 +163,8 @@ async fn list_recovery(
 
 #[derive(Deserialize)]
 struct RecoveryBody {
+    #[serde(default)]
+    confirm_destructive: bool,
     path: String,
 }
 
@@ -163,6 +172,11 @@ async fn restore_recovery(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<RecoveryBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if !body.confirm_destructive {
+        return Err(crate::response::confirmation_required(&[
+            "confirm_destructive",
+        ]));
+    }
     let project =
         persistence::restore_recovery_file(&ctx, &body.path).map_err(map_service_error)?;
     Ok(Json(serde_json::to_value(project).unwrap_or_default()))
@@ -172,6 +186,11 @@ async fn discard_recovery(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<RecoveryBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if !body.confirm_destructive {
+        return Err(crate::response::confirmation_required(&[
+            "confirm_destructive",
+        ]));
+    }
     persistence::discard_recovery_file(&ctx, &body.path).map_err(map_service_error)?;
     Ok(Json(
         serde_json::json!({ "discarded": true, "path": body.path }),
@@ -568,7 +587,8 @@ mod tests {
                         .uri("/api/v1/projects/recovery/discard")
                         .header("content-type", "application/json")
                         .body(axum::body::Body::from(
-                            serde_json::json!({ "path": path }).to_string(),
+                            serde_json::json!({ "path": path,"confirm_destructive":true })
+                                .to_string(),
                         ))
                         .unwrap(),
                 )

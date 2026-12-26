@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Agents can discover CLI commands, inspect nested JSON fields and validate
+  inputs before running them. The live catalog covers desktop and background
+  workflows for artwork, exports, calibration, machine setup and recovery.
+- The CLI can select artwork, control the view, use editor tools and open
+  desktop dialogs. Changes from the API refresh the open document.
+- Added explicit confirmations for controller writes, destructive changes,
+  signed-in libraries, remote-host operations, clipboard access, diagnostic
+  recording and report submission. Existing capture and feedback commands
+  now require the matching flags. See the [CLI guide](docs/cli.md).
+- Added host selection with `BEAMBENCH_API_URL` and a separate opt-in for
+  network access to the extended commands. Machine and job commands now
+  include host port listing, UV galvos, framing options and layer pauses.
+
 - Corrected 108 tool and menu names across the 22 translations. Many had been
   translated with the wrong meaning, such as Draw as a tied game, Save as saving
   money and Snap as a photo.

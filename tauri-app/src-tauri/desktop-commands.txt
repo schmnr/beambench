@@ -1,0 +1,121 @@
+# Every registered command outside the shared native workflow groups needs a decision.
+# Only run and edit generate callable operations. Edit also invalidates the plan and
+# refreshes the project. Remaining columns are mandatory confirmation flags.
+# Existing uses dedicated CLI routes. Internal is IPC plumbing. Interactive needs
+# user presence, OS consent or a native picker. Adapter has its own typed entry.
+
+agent::agent_sync_selection internal
+app::confirm_window_close internal
+app::get_app_settings existing
+app::get_update_environment_blocker run
+app::mark_frontend_ready internal
+app::open_external_url run
+app::open_preferences_folder run
+app::request_window_attention run
+app::request_window_close run
+app::set_window_title internal
+app::take_pending_notices internal
+app::update_app_settings existing
+camera::complete_bsl_focus_frame internal
+camera::complete_camera_capture_request internal
+camera::complete_camera_overlay_render_request internal
+camera::discard_camera_overlay_draft existing
+camera::fail_bsl_focus_frame internal
+camera::fit_camera_overlay_to_bed existing
+camera::get_camera_agent_state existing
+camera::list_camera_devices existing
+camera::register_camera_agent_bridge internal
+camera::save_camera_frame_bytes adapter
+camera::save_camera_overlay_alignment existing
+camera::unregister_camera_agent_bridge internal
+camera::update_camera_overlay_display existing
+connected_library::connected_library_connect run external
+connected_library::connected_library_open_website run external
+desktop_instance::begin_instance_update internal
+desktop_instance::check_instance_update internal
+desktop_instance::end_instance_update internal
+desktop_instance::get_laser_window_number run
+desktop_instance::open_laser_window run
+export::export_gcode existing
+export::nest_selected existing
+export::pick_artwork_export_path run
+export::print_current_webview run
+export::write_export_bytes internal
+feedback::reveal_feedback_report run
+import::import_ai_file existing
+import::import_dxf_file existing
+import::import_image_file existing
+import::import_pdf_file existing
+import::import_svg_file existing
+import::pick_and_import_files edit
+import::read_clipboard_artwork run clipboard
+import::read_clipboard_text run clipboard
+import::write_clipboard_text run clipboard
+machine::apply_machine_profile_preset existing
+machine::apply_material_preset existing
+machine::backup_bsl_board run
+machine::begin_controller_connection existing
+machine::begin_network_controller_connection existing
+machine::bootstrap_machine_profile existing
+machine::bsl_height_action adapter
+machine::cancel_job existing
+machine::connect_machine existing
+machine::continue_controller_connection existing
+machine::delete_machine_profile existing
+machine::delete_macro existing
+machine::delete_material_preset existing
+machine::disconnect_machine existing
+machine::emergency_stop existing
+machine::export_macros existing
+machine::export_material_presets existing
+machine::get_console_log existing
+machine::get_job_progress existing
+machine::get_machine_profile_preset_diff existing
+machine::get_machine_profile_presets existing
+machine::get_machine_profiles existing
+machine::get_machine_status existing
+machine::get_macros existing
+machine::get_material_presets existing
+machine::import_macros existing
+machine::import_material_presets existing
+machine::laser_fire_keepalive interactive
+machine::laser_fire_start interactive
+machine::list_lihuiyu_usb_devices existing
+machine::list_serial_ports existing
+machine::machine_home existing
+machine::machine_unlock existing
+machine::pause_job existing
+machine::resume_job existing
+machine::run_macro existing
+machine::run_preflight_check existing
+machine::send_gcode_line existing
+machine::set_active_profile existing
+machine::set_feed_override existing
+machine::set_spindle_override existing
+machine::start_job existing
+machine::suggest_machine_profile_preset existing
+onboarding::onboarding_passive_usb run recording
+payload::onboarding_payload run recording
+payload::onboarding_save_payload run
+payload::onboarding_settings run
+persistence::open_project_cmd existing
+persistence::open_project_from_path existing
+persistence::save_project_as_cmd existing
+persistence::save_project_cmd existing
+preview::generate_preview existing
+remote_host::remote_host_request adapter
+test_center::save_virtual_machine_report run
+test_center::virtual_machine_catalog run
+test_center::virtual_machine_matrix run
+test_center::virtual_machine_trace run
+
+native_menu::update_native_menu_state internal
+native_menu::rebuild_native_menu internal
+
+agent::workspace_state custom
+agent::workspace_select custom
+agent::workspace_view custom
+agent::workspace_action custom
+
+machine::set_work_origin existing
+machine::reset_work_origin existing

@@ -1,9 +1,8 @@
-//! Machine connection and job control Tauri commands.
+use beambench_api::commands::machine::*;
+// Machine connection and job control Tauri commands.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use beambench_common::console::ConsoleEntry;
 use beambench_common::controller_choice::{
@@ -15,13 +14,10 @@ use beambench_common::machine::{
 };
 use beambench_core::{CutEntry, MachineProfile, MachineProfileId, MacroDefinition, MaterialPreset};
 use beambench_grbl::GrblSettingId;
-use beambench_service::ops::job_recovery::continue_job::{
-    self, JobContinuePlan, JobRecoverySummary,
-};
+use beambench_service::ops::job_recovery::continue_job::{JobContinuePlan, JobRecoverySummary};
 use beambench_service::ops::planning::SessionJobOptions;
 use beambench_service::ops::{
-    bsl_setup, discovery, galvo_field_cal_ops, galvo_io, galvo_lens_slots, galvo_red_dot, machine,
-    profiles,
+    bsl_setup, discovery, galvo_field_cal_ops, galvo_io, machine, profiles,
 };
 use beambench_service::persist;
 use beambench_service::{ServiceContext, ServiceError};
@@ -29,78 +25,6 @@ use tauri::State;
 use uuid::Uuid;
 
 use super::project::parse_id;
-
-const CONTROLLER_CONNECTION_CHALLENGE_EXPIRY: Duration = Duration::from_secs(121);
-
-fn schedule_controller_connection_expiry(
-    svc: Arc<ServiceContext>,
-    result: &ControllerConnectionResult,
-) {
-    let ControllerConnectionResult::Challenge { attempt_id, .. } = result else {
-        return;
-    };
-    let attempt_id = attempt_id.clone();
-    let _ = std::thread::spawn(move || {
-        std::thread::sleep(CONTROLLER_CONNECTION_CHALLENGE_EXPIRY);
-        if let Err(error) = machine::expire_controller_connection(&svc, &attempt_id) {
-            tracing::warn!(%error, "Failed to expire controller connection challenge");
-        }
-    });
-}
-
-fn merge_imported_materials(
-    existing: &[MaterialPreset],
-    imported: Vec<MaterialPreset>,
-) -> Vec<MaterialPreset> {
-    let mut merged = existing.to_vec();
-    merged.extend(imported.into_iter().map(|mut preset| {
-        preset.id = Uuid::new_v4();
-        preset
-    }));
-    merged
-}
-
-fn import_materials_atomic<F>(
-    svc: &ServiceContext,
-    imported: Vec<MaterialPreset>,
-    persist_materials: F,
-) -> Result<Vec<MaterialPreset>, String>
-where
-    F: FnOnce(&[MaterialPreset]) -> Result<(), String>,
-{
-    let existing = svc.get_materials()?;
-    let merged = merge_imported_materials(&existing, imported);
-    persist_materials(&merged)?;
-    svc.replace_materials(merged.clone())?;
-    Ok(merged)
-}
-
-fn merge_imported_macros(
-    existing: &[MacroDefinition],
-    imported: Vec<MacroDefinition>,
-) -> Vec<MacroDefinition> {
-    let mut merged = existing.to_vec();
-    merged.extend(imported.into_iter().map(|mut macro_def| {
-        macro_def.id = Uuid::new_v4();
-        macro_def
-    }));
-    merged
-}
-
-fn import_macros_atomic<F>(
-    svc: &ServiceContext,
-    imported: Vec<MacroDefinition>,
-    persist_macros: F,
-) -> Result<Vec<MacroDefinition>, String>
-where
-    F: FnOnce(&[MacroDefinition]) -> Result<(), String>,
-{
-    let existing = svc.get_macros()?;
-    let merged = merge_imported_macros(&existing, imported);
-    persist_macros(&merged)?;
-    svc.replace_macros(merged.clone())?;
-    Ok(merged)
-}
 
 #[tauri::command]
 pub fn list_serial_ports(svc: State<'_, Arc<ServiceContext>>) -> Result<Vec<PortInfo>, String> {
@@ -143,16 +67,11 @@ pub fn connect_machine_candidate(
     record_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<SessionState, String> {
-    let state = machine::connect_machine_with_record_id(
-        &svc,
-        machine::ConnectMachineInput {
-            target: MachineConnectionTarget::DiscoveryCandidate { candidate_id },
-        },
-        record_id.as_deref(),
+    beambench_api::commands::machine::connect_machine_candidate(
+        candidate_id,
+        record_id,
+        svc.inner().clone(),
     )
-    .map_err(String::from)?;
-    galvo_io::ensure_monitor_if_stop_configured(svc.inner());
-    Ok(state)
 }
 
 /// Connect at exactly the chosen port and speed, with no detection. Offered
@@ -165,21 +84,14 @@ pub async fn connect_serial_manually(
     confirmed_s_value_max: u32,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<ControllerConnectionResult, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::connect_serial_manually(
-            &svc,
-            machine::ManualSerialConnectionInput {
-                port_name,
-                baud_rate,
-                controller,
-                confirmed_s_value_max,
-            },
-        )
-        .map_err(String::from)
-    })
+    beambench_api::commands::machine::connect_serial_manually(
+        port_name,
+        baud_rate,
+        controller,
+        confirmed_s_value_max,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|error| format!("Controller connection task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -240,12 +152,7 @@ pub async fn pair_xtool_v2(
     port: u16,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<ControllerConnectionResult, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::pair_xtool_v2(&svc, host, port).map_err(String::from)
-    })
-    .await
-    .map_err(|error| format!("xTool V2 pairing task failed: {error}"))?
+    beambench_api::commands::machine::pair_xtool_v2(host, port, svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -254,14 +161,7 @@ pub async fn xtool_v2_measure(
     y_mm: Option<f64>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<serde_json::Value, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let measured = machine::xtool_v2_measure(&svc, x_mm, y_mm).map_err(String::from)?;
-        serde_json::to_value(measured)
-            .map_err(|error| format!("Serializing xTool V2 measurement failed: {error}"))
-    })
-    .await
-    .map_err(|error| format!("xTool V2 measure task failed: {error}"))?
+    beambench_api::commands::machine::xtool_v2_measure(x_mm, y_mm, svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -269,24 +169,15 @@ pub async fn capture_xtool_v2_camera(
     camera_kind: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_common::CameraFrameHandle, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::capture_xtool_v2_camera_by_name(&svc, camera_kind.as_deref()).map_err(String::from)
-    })
-    .await
-    .map_err(|error| format!("xTool V2 camera capture task failed: {error}"))?
+    beambench_api::commands::machine::capture_xtool_v2_camera(camera_kind, svc.inner().clone())
+        .await
 }
 
 #[tauri::command]
 pub async fn capture_aliencell_camera(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_common::CameraFrameHandle, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::capture_aliencell_camera(&svc).map_err(String::from)
-    })
-    .await
-    .map_err(|error| format!("Aliencell camera capture task failed: {error}"))?
+    beambench_api::commands::machine::capture_aliencell_camera(svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -303,22 +194,19 @@ pub async fn list_lihuiyu_usb_devices() -> Result<serde_json::Value, String> {
 /// True where a status read can work: everywhere, directly over USB.
 #[tauri::command]
 pub fn bsl_status_available() -> bool {
-    discovery::bsl_status_available()
+    beambench_api::commands::machine::bsl_status_available()
 }
 
 #[tauri::command]
 pub fn bsl_work_light_configured() -> bool {
-    discovery::bsl_work_light_configured()
+    beambench_api::commands::machine::bsl_work_light_configured()
 }
 
 /// Linux: install the rule that lets this user open laser controllers over
 /// USB. The desktop asks for the administrator password.
 #[tauri::command]
 pub async fn allow_usb_access() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(beambench_service::ops::usb_access::allow_usb_access)
-        .await
-        .map_err(|e| format!("USB access task failed: {e}"))?
-        .map_err(String::from)
+    beambench_api::commands::machine::allow_usb_access().await
 }
 
 #[tauri::command]
@@ -326,40 +214,21 @@ pub async fn set_bsl_work_light(
     svc: State<'_, Arc<ServiceContext>>,
     level: discovery::BslWorkLight,
 ) -> Result<(), String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || discovery::set_session_bsl_work_light(&svc, level))
-        .await
-        .map_err(|e| format!("Work-light task failed: {e}"))?
-        .map_err(String::from)
+    beambench_api::commands::machine::set_bsl_work_light(svc.inner().clone(), level).await
 }
 
 #[tauri::command]
 pub async fn rehearse_bsl_artwork(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_service::ops::planning::BslArtworkSummary, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-        let project =
-            beambench_service::ops::project::require_project(&svc).map_err(String::from)?;
-        beambench_service::ops::planning::summarize_active_bsl_job(&svc, project)
-            .map_err(String::from)
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    beambench_api::commands::machine::rehearse_bsl_artwork(svc.inner().clone()).await
 }
 
 #[tauri::command]
 pub async fn rehearse_bsl_frame(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_service::ops::planning::BslFrameRehearsal, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        let project = beambench_service::ops::project::require_project(&svc)?;
-        beambench_service::ops::planning::BslFramePlanner::active(&svc)?.rehearse(project)
-    })
-    .await
-    .map_err(|error| error.to_string())?
-    .map_err(String::from)
+    beambench_api::commands::machine::rehearse_bsl_frame(svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -370,22 +239,14 @@ pub async fn preview_bsl_frame(
     selected_object_ids: Option<Vec<String>>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
-    let selection = machine::frame_selection(selected_object_ids)?;
-    let shape = beambench_service::ops::planning::FrameShape::from_mode(
-        frame_mode.as_deref().unwrap_or("rectangular"),
-    );
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::planning::preview_bsl_frame(
-            &svc, project_id, shape, generation, frame_id, &selection,
-        )
-    })
+    beambench_api::commands::machine::preview_bsl_frame(
+        project_id,
+        frame_mode,
+        frame_id,
+        selected_object_ids,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|error| error.to_string())?
-    .map_err(String::from)
 }
 
 /// Have the running frame `frame_id` follow the artwork as it is now. `false`
@@ -399,19 +260,14 @@ pub async fn update_bsl_frame(
     selected_object_ids: Option<Vec<String>>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bool, String> {
-    let selection = machine::frame_selection(selected_object_ids)?;
-    let shape = beambench_service::ops::planning::FrameShape::from_mode(
-        frame_mode.as_deref().unwrap_or("rectangular"),
-    );
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::planning::update_bsl_frame(
-            &svc, frame_id, project_id, shape, &selection,
-        )
-    })
+    beambench_api::commands::machine::update_bsl_frame(
+        frame_id,
+        project_id,
+        frame_mode,
+        selected_object_ids,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|error| error.to_string())?
-    .map_err(String::from)
 }
 
 /// Frame a generated material or interval test on the laser with its
@@ -423,42 +279,21 @@ pub async fn quality_test_bsl_frame(
     request: beambench_core::QualityTestRequest,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), beambench_core::QualityTestError> {
-    let svc = Arc::clone(svc.inner());
-    let launch = beambench_service::ops::quality_test::QualityTestLaunch::capture(&svc);
-    tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::workflows::quality_test::quality_test_bsl_frame(
-            &svc, request, launch,
-        )
-    })
-    .await
-    .map_err(|error| beambench_core::QualityTestError::Internal {
-        message: format!("Framing task failed: {error}"),
-    })?
+    beambench_api::commands::machine::quality_test_bsl_frame(request, svc.inner().clone()).await
 }
 
 #[tauri::command]
 pub async fn check_bsl_stop(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<discovery::WaitOutcome, String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || discovery::check_bsl_stop(&svc, generation))
-        .await
-        .map_err(|e| format!("Stop check failed: {e}"))?
-        .map_err(String::from)
+    beambench_api::commands::machine::check_bsl_stop(svc.inner().clone()).await
 }
 
 #[tauri::command]
 pub async fn read_bsl_axes(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<discovery::AxisReadback, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || discovery::read_session_bsl_axes(&svc))
-        .await
-        .map_err(|error| format!("Axis read failed: {error}"))?
-        .map_err(String::from)
+    beambench_api::commands::machine::read_bsl_axes(svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -487,12 +322,7 @@ pub async fn autofocus_bsl(
     svc: State<'_, Arc<ServiceContext>>,
     source: String,
 ) -> Result<discovery::FocusResult, String> {
-    let svc = Arc::clone(svc.inner());
-    let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
-    tauri::async_runtime::spawn_blocking(move || discovery::autofocus_bsl(&svc, &source, request))
-        .await
-        .map_err(|e| format!("Autofocus failed: {e}"))?
-        .map_err(String::from)
+    beambench_api::commands::machine::autofocus_bsl(svc.inner().clone(), source).await
 }
 
 /// Save where the focus spot is now as one source's focus position.
@@ -502,14 +332,7 @@ pub async fn save_bsl_focus(
     svc: State<'_, Arc<ServiceContext>>,
     source: String,
 ) -> Result<discovery::FocusReferenceStatus, String> {
-    let svc = Arc::clone(svc.inner());
-    let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        discovery::save_bsl_focus(paired.unwrap_or(false), &svc, &source, request)
-    })
-    .await
-    .map_err(|e| format!("Saving the focus position failed: {e}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::save_bsl_focus(paired, svc.inner().clone(), source).await
 }
 
 /// Place the laser's own camera picture on the bed by framing one outline and
@@ -518,14 +341,7 @@ pub async fn save_bsl_focus(
 pub async fn align_bsl_camera(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_common::CameraAlignment, String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || discovery::align_bsl_camera(&svc, generation))
-        .await
-        .map_err(|e| format!("Aligning the laser's own camera failed: {e}"))?
-        .map_err(String::from)
+    beambench_api::commands::machine::align_bsl_camera(svc.inner().clone()).await
 }
 
 /// Confirm the saved focus data belongs to this laser without moving it.
@@ -534,13 +350,7 @@ pub async fn confirm_bsl_focus_controller(
     svc: State<'_, Arc<ServiceContext>>,
     key: String,
 ) -> Result<discovery::FocusReferenceStatus, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        discovery::confirm_bsl_focus_controller(&svc, &key)
-    })
-    .await
-    .map_err(|e| format!("Confirming the focus controller failed: {e}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::confirm_bsl_focus_controller(svc.inner().clone(), key).await
 }
 
 /// Which sources of the active laser have a saved focus position.
@@ -549,13 +359,7 @@ pub async fn bsl_focus_reference(
     svc: State<'_, Arc<ServiceContext>>,
     retry: Option<bool>,
 ) -> Result<discovery::FocusReferenceStatus, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        discovery::bsl_focus_reference(&svc, retry.unwrap_or(false))
-    })
-    .await
-    .map_err(|error| format!("Focus read failed: {error}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::bsl_focus_reference(svc.inner().clone(), retry).await
 }
 
 #[tauri::command]
@@ -564,17 +368,12 @@ pub async fn galvo_rotary_turn(
     steps: i64,
     steps_per_rotation: Option<f64>,
 ) -> Result<bool, String> {
-    let svc = Arc::clone(svc.inner());
-    let epoch = svc.session_epoch.load(std::sync::atomic::Ordering::Acquire);
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::galvo_rotary_turn(&svc, steps, steps_per_rotation, generation, epoch)
-    })
+    beambench_api::commands::machine::galvo_rotary_turn(
+        svc.inner().clone(),
+        steps,
+        steps_per_rotation,
+    )
     .await
-    .map_err(|e| format!("Galvo rotary turn failed: {e}"))?
-    .map_err(String::from)
 }
 
 #[tauri::command]
@@ -587,22 +386,16 @@ pub async fn galvo_burn_red_dot_test_square(
     pulse_width_ns: Option<u32>,
     source_id: Option<String>,
 ) -> Result<JobProgress, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_red_dot::galvo_burn_red_dot_test_square(
-            &svc,
-            size_mm,
-            speed_mm_s,
-            power_pct,
-            frequency_khz,
-            pulse_width_ns,
-            source_id,
-        )
-        .inspect(|_| machine::spawn_job_tick_loop(Arc::clone(&svc)))
-    })
+    beambench_api::commands::machine::galvo_burn_red_dot_test_square(
+        svc.inner().clone(),
+        size_mm,
+        speed_mm_s,
+        power_pct,
+        frequency_khz,
+        pulse_width_ns,
+        source_id,
+    )
     .await
-    .map_err(|e| format!("Galvo red-dot test square burn failed: {e}"))?
-    .map_err(String::from)
 }
 
 #[tauri::command]
@@ -612,23 +405,13 @@ pub async fn galvo_frame_red_dot_test_square(
     offset_mm: [f64; 2],
     scale_pct: [f64; 2],
 ) -> Result<Option<JobProgress>, String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_red_dot::galvo_frame_red_dot_test_square(
-            &svc, size_mm, offset_mm, scale_pct, generation,
-        )
-        .inspect(|progress| {
-            if progress.is_some() {
-                machine::spawn_job_tick_loop(Arc::clone(&svc));
-            }
-        })
-    })
+    beambench_api::commands::machine::galvo_frame_red_dot_test_square(
+        svc.inner().clone(),
+        size_mm,
+        offset_mm,
+        scale_pct,
+    )
     .await
-    .map_err(|e| format!("Galvo red-dot test square framing failed: {e}"))?
-    .map_err(String::from)
 }
 
 #[tauri::command]
@@ -641,22 +424,16 @@ pub async fn galvo_burn_field_cal_pattern(
     pulse_width_ns: Option<u32>,
     source_id: Option<String>,
 ) -> Result<JobProgress, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_field_cal_ops::galvo_burn_field_cal_pattern(
-            &svc,
-            size_mm,
-            speed_mm_s,
-            power_pct,
-            frequency_khz,
-            pulse_width_ns,
-            source_id,
-        )
-        .inspect(|_| machine::spawn_job_tick_loop(Arc::clone(&svc)))
-    })
+    beambench_api::commands::machine::galvo_burn_field_cal_pattern(
+        svc.inner().clone(),
+        size_mm,
+        speed_mm_s,
+        power_pct,
+        frequency_khz,
+        pulse_width_ns,
+        source_id,
+    )
     .await
-    .map_err(|e| format!("Galvo field calibration grid burn failed: {e}"))?
-    .map_err(String::from)
 }
 
 #[tauri::command]
@@ -664,22 +441,8 @@ pub async fn galvo_frame_field_cal_pattern(
     svc: State<'_, Arc<ServiceContext>>,
     size_mm: f64,
 ) -> Result<Option<JobProgress>, String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_field_cal_ops::galvo_frame_field_cal_pattern(&svc, size_mm, generation).inspect(
-            |progress| {
-                if progress.is_some() {
-                    machine::spawn_job_tick_loop(Arc::clone(&svc));
-                }
-            },
-        )
-    })
-    .await
-    .map_err(|e| format!("Galvo field calibration grid framing failed: {e}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::galvo_frame_field_cal_pattern(svc.inner().clone(), size_mm)
+        .await
 }
 
 #[tauri::command]
@@ -688,41 +451,19 @@ pub async fn galvo_frame_center_crosshair(
     arm_length_mm: Option<f64>,
     target: galvo_field_cal_ops::CrosshairTarget,
 ) -> Result<Option<JobProgress>, String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_field_cal_ops::galvo_frame_center_crosshair(&svc, arm_length_mm, target, generation)
-            .inspect(|progress| {
-                if progress.is_some() {
-                    machine::spawn_job_tick_loop(Arc::clone(&svc));
-                }
-            })
-    })
+    beambench_api::commands::machine::galvo_frame_center_crosshair(
+        svc.inner().clone(),
+        arm_length_mm,
+        target,
+    )
     .await
-    .map_err(|e| format!("Galvo center crosshair framing failed: {e}"))?
-    .map_err(String::from)
 }
 
 #[tauri::command]
 pub async fn frame_galvo_rotary_centerline(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<JobProgress>, String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::frame_galvo_rotary_centerline(&svc, generation).inspect(|progress| {
-            if progress.is_some() {
-                machine::spawn_job_tick_loop(Arc::clone(&svc));
-            }
-        })
-    })
-    .await
-    .map_err(|e| format!("Galvo rotary centerline framing failed: {e}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::frame_galvo_rotary_centerline(svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -730,17 +471,7 @@ pub async fn move_galvo_z_axis(
     svc: State<'_, Arc<ServiceContext>>,
     delta_mm: f64,
 ) -> Result<machine::GalvoZMoveResult, String> {
-    let svc = Arc::clone(svc.inner());
-    let epoch = svc.session_epoch.load(std::sync::atomic::Ordering::Acquire);
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::move_galvo_z_axis(&svc, delta_mm, generation, epoch)
-    })
-    .await
-    .map_err(|e| format!("Galvo Z-axis move failed: {e}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::move_galvo_z_axis(svc.inner().clone(), delta_mm).await
 }
 
 #[tauri::command]
@@ -751,13 +482,14 @@ pub async fn gcode_rotary_test_turn(
     mm_per_rotation: Option<f64>,
     reverse_direction: Option<bool>,
 ) -> Result<(), String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::gcode_rotary_test_turn(&svc, direction, axis, mm_per_rotation, reverse_direction)
-    })
+    beambench_api::commands::machine::gcode_rotary_test_turn(
+        svc.inner().clone(),
+        direction,
+        axis,
+        mm_per_rotation,
+        reverse_direction,
+    )
     .await
-    .map_err(|e| format!("G-code rotary test turn failed: {e}"))?
-    .map_err(String::from)
 }
 
 #[tauri::command]
@@ -765,14 +497,7 @@ pub async fn ruida_apply_rotary_settings(
     svc: State<'_, Arc<ServiceContext>>,
     input: Option<beambench_service::ops::ruida_rotary::RuidaRotaryApplyInput>,
 ) -> Result<beambench_service::ops::ruida_rotary::RuidaRotaryApplyResult, String> {
-    let svc = Arc::clone(svc.inner());
-    let input = input.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::ruida_rotary::ruida_apply_rotary_settings(&svc, input)
-    })
-    .await
-    .map_err(|e| format!("Ruida rotary setup apply failed: {e}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::ruida_apply_rotary_settings(svc.inner().clone(), input).await
 }
 
 #[tauri::command]
@@ -780,14 +505,7 @@ pub async fn ruida_rotary_test_turn(
     svc: State<'_, Arc<ServiceContext>>,
     input: Option<beambench_service::ops::ruida_rotary::RuidaRotaryTestTurnInput>,
 ) -> Result<beambench_service::ops::ruida_rotary::RuidaRotaryTestTurnResult, String> {
-    let svc = Arc::clone(svc.inner());
-    let input = input.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::ruida_rotary::ruida_rotary_test_turn(&svc, input)
-    })
-    .await
-    .map_err(|e| format!("Ruida rotary test turn failed: {e}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::ruida_rotary_test_turn(svc.inner().clone(), input).await
 }
 
 #[tauri::command]
@@ -796,17 +514,7 @@ pub async fn step_bsl_lift(
     up: bool,
     distance_mm: f64,
 ) -> Result<discovery::AxisReadback, String> {
-    let svc = Arc::clone(svc.inner());
-    let epoch = svc.session_epoch.load(std::sync::atomic::Ordering::Acquire);
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        discovery::step_bsl_lift(&svc, up, distance_mm, generation, epoch)
-    })
-    .await
-    .map_err(|e| format!("Focus lift step failed: {e}"))?
-    .map_err(String::from)
+    beambench_api::commands::machine::step_bsl_lift(svc.inner().clone(), up, distance_mm).await
 }
 
 #[tauri::command]
@@ -816,56 +524,37 @@ pub async fn observe_bsl_cover(
     input_bit: u8,
     comparison_id: Option<uuid::Uuid>,
 ) -> Result<discovery::CoverObservation, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        discovery::observe_cover(&svc, position, input_bit, comparison_id)
-    })
+    beambench_api::commands::machine::observe_bsl_cover(
+        svc.inner().clone(),
+        position,
+        input_bit,
+        comparison_id,
+    )
     .await
-    .map_err(|e| format!("Cover reading failed: {e}"))?
-    .map_err(String::from)
 }
 
 #[tauri::command]
 pub async fn read_bsl_inputs(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<discovery::InputReading, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || discovery::read_bsl_inputs(&svc))
-        .await
-        .map_err(|e| format!("Input read failed: {e}"))?
-        .map_err(String::from)
+    beambench_api::commands::machine::read_bsl_inputs(svc.inner().clone()).await
 }
 
 #[tauri::command]
 pub async fn read_bsl_board_status(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<discovery::BoardStatus, String> {
-    let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || discovery::read_session_bsl_board_status(&svc))
-        .await
-        .map_err(|error| format!("BSL status task failed: {error}"))?
-        .map_err(String::from)
+    beambench_api::commands::machine::read_bsl_board_status(svc.inner().clone()).await
 }
 
 #[tauri::command]
 pub async fn inspect_bsl_usb() -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let boards = discovery::inspect_bsl_usb()?;
-        Ok(boards.iter().map(ToString::to_string).collect())
-    })
-    .await
-    .map_err(|error| format!("BSL USB inspection task failed: {error}"))?
+    beambench_api::commands::machine::inspect_bsl_usb().await
 }
 
 #[tauri::command]
 pub async fn list_jcz_usb_devices() -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let devices = machine::list_jcz_usb_devices().map_err(String::from)?;
-        serde_json::to_value(devices)
-            .map_err(|error| format!("Serializing JCZ USB devices failed: {error}"))
-    })
-    .await
-    .map_err(|error| format!("USB controller enumeration task failed: {error}"))?
+    beambench_api::commands::machine::list_jcz_usb_devices().await
 }
 
 #[tauri::command]
@@ -877,26 +566,15 @@ pub async fn begin_usb_controller_connection(
     galvo: Option<machine::GalvoConnectionOptions>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<ControllerConnectionResult, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let result = machine::begin_usb_controller_connection(
-            &svc,
-            machine::BeginUsbControllerConnectionInput {
-                bus_id,
-                device_address,
-                port_numbers,
-                selection,
-                galvo,
-            },
-        )
-        .map_err(String::from)?;
-        if matches!(result, ControllerConnectionResult::Connected { .. }) {
-            galvo_io::ensure_monitor_if_stop_configured(&svc);
-        }
-        Ok(result)
-    })
+    beambench_api::commands::machine::begin_usb_controller_connection(
+        bus_id,
+        device_address,
+        port_numbers,
+        selection,
+        galvo,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|error| format!("USB controller connection task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -943,17 +621,17 @@ pub fn get_machine_status(svc: State<'_, Arc<ServiceContext>>) -> Result<Machine
 pub fn get_machine_runtime_state(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<machine::MachineRuntimeState, String> {
-    machine::runtime_state(&svc).map_err(Into::into)
+    beambench_api::commands::machine::get_machine_runtime_state(svc.inner().clone())
 }
 
 #[tauri::command]
 pub fn get_machine_coordinates_valid(svc: State<'_, Arc<ServiceContext>>) -> bool {
-    machine::machine_coordinates_valid(&svc)
+    beambench_api::commands::machine::get_machine_coordinates_valid(svc.inner().clone())
 }
 
 #[tauri::command(async)]
 pub fn get_session_state(svc: State<'_, Arc<ServiceContext>>) -> Result<SessionState, String> {
-    machine::session_state(&svc).map_err(Into::into)
+    beambench_api::commands::machine::get_session_state(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -964,7 +642,7 @@ pub fn machine_home(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
 // Off the main thread: it returns when the laser head has finished moving.
 #[tauri::command(async)]
 pub fn machine_probe_autofocus(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    machine::probe_autofocus(&svc).map_err(Into::into)
+    beambench_api::commands::machine::machine_probe_autofocus(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -982,25 +660,20 @@ pub fn machine_jog(
     previous_step: Option<Uuid>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<Uuid>, String> {
-    let input = machine::JogMachineInput {
+    beambench_api::commands::machine::machine_jog(
         x_mm,
         y_mm,
         z_mm,
         feed_rate,
-        continuous: continuous.unwrap_or(false),
-    };
-    if input.continuous {
-        machine::held_jog_step(&svc, input, previous_step)
-            .map(Some)
-            .map_err(Into::into)
-    } else {
-        machine::jog(&svc, input).map(|_| None).map_err(Into::into)
-    }
+        continuous,
+        previous_step,
+        svc.inner().clone(),
+    )
 }
 
 #[tauri::command]
 pub fn machine_jog_cancel(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    machine::jog_cancel(&svc).map_err(Into::into)
+    beambench_api::commands::machine::machine_jog_cancel(svc.inner().clone())
 }
 
 // Off the main thread so this slow command neither freezes the window
@@ -1074,12 +747,12 @@ pub fn cancel_job(
 pub fn get_job_recovery(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<JobRecoverySummary>, ServiceError> {
-    continue_job::get_job_recovery(&svc)
+    beambench_api::commands::machine::get_job_recovery(svc.inner().clone())
 }
 
 #[tauri::command]
 pub fn discard_job_recovery(svc: State<'_, Arc<ServiceContext>>) -> Result<(), ServiceError> {
-    continue_job::discard_job_recovery(&svc)
+    beambench_api::commands::machine::discard_job_recovery(svc.inner().clone())
 }
 
 /// Returns the structured error so the refusal details (`blocker`,
@@ -1088,10 +761,7 @@ pub fn discard_job_recovery(svc: State<'_, Arc<ServiceContext>>) -> Result<(), S
 pub async fn check_job_continue(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<JobContinuePlan, ServiceError> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || continue_job::check_job_continue(&svc))
-        .await
-        .map_err(|error| ServiceError::internal(format!("Continue check task failed: {error}")))?
+    beambench_api::commands::machine::check_job_continue(svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -1099,15 +769,7 @@ pub async fn start_job_continue(
     svc: State<'_, Arc<ServiceContext>>,
     restart_line: usize,
 ) -> Result<JobProgress, ServiceError> {
-    let svc = svc.inner().clone();
-    let tick_svc = svc.clone();
-    let progress = tauri::async_runtime::spawn_blocking(move || {
-        continue_job::start_job_continue(&svc, restart_line)
-    })
-    .await
-    .map_err(|error| ServiceError::internal(format!("Continue start task failed: {error}")))??;
-    machine::spawn_job_tick_loop(tick_svc);
-    Ok(progress)
+    beambench_api::commands::machine::start_job_continue(svc.inner().clone(), restart_line).await
 }
 
 /// Frames the part of the stopped job that is still to burn. Returns the
@@ -1117,15 +779,11 @@ pub async fn frame_job_continue_remainder(
     svc: State<'_, Arc<ServiceContext>>,
     restart_line: usize,
 ) -> Result<JobProgress, ServiceError> {
-    let svc = svc.inner().clone();
-    let tick_svc = svc.clone();
-    let progress = tauri::async_runtime::spawn_blocking(move || {
-        continue_job::frame_job_continue_remainder(&svc, restart_line)
-    })
+    beambench_api::commands::machine::frame_job_continue_remainder(
+        svc.inner().clone(),
+        restart_line,
+    )
     .await
-    .map_err(|error| ServiceError::internal(format!("Continue frame task failed: {error}")))??;
-    machine::spawn_job_tick_loop(tick_svc);
-    Ok(progress)
 }
 
 /// Have the continuous galvo frame `frame_id` follow the artwork as it is
@@ -1140,19 +798,20 @@ pub async fn update_frame(
     selected_object_ids: Option<Vec<String>>,
     feed_rate: Option<f64>,
 ) -> Result<bool, ServiceError> {
-    let svc = svc.inner().clone();
-    let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
-    let ids = machine::frame_selection(selected_object_ids)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        machine::update_frame(&svc, frame_id, project_id, &mode, &ids, feed_rate)
-    })
+    beambench_api::commands::machine::update_frame(
+        svc.inner().clone(),
+        frame_id,
+        project_id,
+        frame_mode,
+        selected_object_ids,
+        feed_rate,
+    )
     .await
-    .map_err(|error| ServiceError::internal(format!("Frame update task failed: {error}")))?
 }
 
 #[tauri::command(async)]
 pub fn finish_framing(svc: State<'_, Arc<ServiceContext>>, frame_id: Uuid) -> Result<(), String> {
-    machine::finish_framing(&svc, frame_id).map_err(Into::into)
+    beambench_api::commands::machine::finish_framing(svc.inner().clone(), frame_id)
 }
 
 #[tauri::command]
@@ -1167,88 +826,7 @@ pub fn save_machine_profile(
     profile: MachineProfile,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    profiles::save_profile(
-        &svc,
-        profiles::SaveProfileInput {
-            profile_id: Some(profile.id),
-            name: profile.name,
-            preset_id: profile.preset_id,
-            preset_version: profile.preset_version,
-            bed_width_mm: profile.bed_width_mm,
-            bed_height_mm: profile.bed_height_mm,
-            max_speed_mm_min: profile.max_speed_mm_min,
-            acceleration_mm_s2: profile.acceleration_mm_s2,
-            max_power_percent: profile.max_power_percent,
-            s_value_max: profile.s_value_max,
-            homing_enabled: profile.homing_enabled,
-            home_on_connect: profile.home_on_connect,
-            default_baud_rate: profile.default_baud_rate,
-            firmware_type: profile.firmware_type,
-            notes: profile.notes,
-            connection_preference: profile.connection_preference,
-            selected_camera_id: profile.selected_camera_id,
-            selected_camera_name: profile.selected_camera_name,
-            camera_calibration: profile.camera_calibration,
-            camera_alignment: profile.camera_alignment,
-            origin: profile.origin,
-            laser_offset_x: profile.laser_offset_x,
-            laser_offset_y: profile.laser_offset_y,
-            enable_laser_offset: profile.enable_laser_offset,
-            swap_xy: profile.swap_xy,
-            job_checklist: profile.job_checklist,
-            frame_continuously: profile.frame_continuously,
-            laser_on_when_framing: profile.laser_on_when_framing,
-            tab_pulse_width_ms: profile.tab_pulse_width_ms,
-            cnc_machine: profile.cnc_machine,
-            use_constant_power: profile.use_constant_power,
-            emit_s_every_g1: profile.emit_s_every_g1,
-            use_g0_for_overscan: profile.use_g0_for_overscan,
-            air_assist_on_gcode: profile.air_assist_on_gcode,
-            air_assist_off_gcode: profile.air_assist_off_gcode,
-            air_assist_on_delay_ms: profile.air_assist_on_delay_ms,
-            job_header_gcode: profile.job_header_gcode,
-            job_footer_gcode: profile.job_footer_gcode,
-            transfer_mode: profile.transfer_mode,
-            serial_dtr_mode: profile.serial_dtr_mode,
-            grbl_jog_mode: profile.grbl_jog_mode,
-            preferred_default_origin: profile.preferred_default_origin,
-            scanning_offsets: profile.scanning_offsets,
-            enable_scanning_offset: profile.enable_scanning_offset,
-            dot_width_mm: profile.dot_width_mm,
-            enable_dot_width: profile.enable_dot_width,
-            supports_z_moves: profile.supports_z_moves,
-            z_move_feed_mm_min: profile.z_move_feed_mm_min,
-            z_mode: profile.z_mode,
-            z_reverse_direction: profile.z_reverse_direction,
-            optimize_z_moves: profile.optimize_z_moves,
-            ruida_table_axis: profile.ruida_table_axis,
-            ruida_magic_key: profile.ruida_magic_key,
-            ruida_rotary_axis: profile.ruida_rotary_axis,
-            ruida_rotary_steps_per_rotation: profile.ruida_rotary_steps_per_rotation,
-            marlin_laser_command_mode: profile.marlin_laser_command_mode,
-            enable_laser_fire_button: profile.enable_laser_fire_button,
-            default_fire_power_percent: profile.default_fire_power_percent,
-            speed_time_unit: profile.speed_time_unit,
-            quality_test_settings: profile.quality_test_settings,
-            rotary_enabled: profile.rotary_enabled,
-            rotary_type: profile.rotary_type,
-            rotary_axis: profile.rotary_axis,
-            rotary_mm_per_rotation: profile.rotary_mm_per_rotation,
-            rotary_roller_diameter_mm: profile.rotary_roller_diameter_mm,
-            rotary_object_diameter_mm: profile.rotary_object_diameter_mm,
-            rotary_reverse_direction: profile.rotary_reverse_direction,
-            galvo_rotary_steps_per_rotation: profile.galvo_rotary_steps_per_rotation,
-            galvo_rotary_strip_width_mm: profile.galvo_rotary_strip_width_mm,
-            galvo_rotary_front_to_back: profile.galvo_rotary_front_to_back,
-            galvo_rotary_overlap_mm: profile.galvo_rotary_overlap_mm,
-            galvo_rotary_run_whole_shapes: profile.galvo_rotary_run_whole_shapes,
-            galvo_rotary_max_shape_size_mm: profile.galvo_rotary_max_shape_size_mm,
-            galvo_z_axis: profile.galvo.as_ref().map(|g| g.z_axis),
-            gcode_sources: profile.gcode_sources,
-            custom_gcode_dialect: profile.custom_gcode_dialect,
-        },
-    )
-    .map_err(Into::into)
+    beambench_api::commands::machine::save_machine_profile(profile, svc.inner().clone())
 }
 
 #[tauri::command]
@@ -1256,7 +834,7 @@ pub fn preview_custom_gcode_dialect(
     dialect: beambench_core::CustomGcodeDialect,
     s_value_max: Option<u32>,
 ) -> beambench_grbl::CustomGcodePreview {
-    beambench_grbl::preview_custom_gcode_dialect(&dialect, s_value_max.unwrap_or(1000))
+    beambench_api::commands::machine::preview_custom_gcode_dialect(dialect, s_value_max)
 }
 
 #[tauri::command]
@@ -1265,8 +843,7 @@ pub fn export_machine_profile(
     path: String,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
-    profiles::export_machine_profile_to_path(&svc, profile_id, &PathBuf::from(path))
-        .map_err(Into::into)
+    beambench_api::commands::machine::export_machine_profile(profile_id, path, svc.inner().clone())
 }
 
 #[tauri::command]
@@ -1274,18 +851,14 @@ pub fn import_machine_profile(
     path: String,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    profiles::import_machine_profile_from_path(&svc, &PathBuf::from(path)).map_err(Into::into)
+    beambench_api::commands::machine::import_machine_profile(path, svc.inner().clone())
 }
 
 #[tauri::command]
 pub async fn preview_device_file_import(
     path: String,
 ) -> Result<beambench_core::import_lbdev::DeviceFileImportReport, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        profiles::preview_device_file_import(&PathBuf::from(path)).map_err(Into::into)
-    })
-    .await
-    .map_err(|e| format!("Device file preview failed: {e}"))?
+    beambench_api::commands::machine::preview_device_file_import(path).await
 }
 
 #[tauri::command]
@@ -1293,7 +866,7 @@ pub fn apply_device_file_import(
     profiles: Vec<MachineProfile>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Vec<MachineProfile>, String> {
-    crate::commands::machine::profiles::apply_device_file_import(&svc, profiles).map_err(Into::into)
+    beambench_api::commands::machine::apply_device_file_import(profiles, svc.inner().clone())
 }
 
 #[tauri::command]
@@ -1304,40 +877,12 @@ pub fn delete_machine_profile(
     profiles::delete_profile(&svc, profile_id).map_err(Into::into)
 }
 
-/// Runs a galvo setup step off the main thread: the steps read files and wait
-/// for the settings lock.
-async fn bsl_setup_task<T: Send + 'static>(
-    svc: &State<'_, Arc<ServiceContext>>,
-    step: impl FnOnce(&ServiceContext) -> Result<T, ServiceError> + Send + 'static,
-) -> Result<T, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || step(&svc).map_err(Into::into))
-        .await
-        .map_err(|error| format!("Galvo setup failed: {error}"))?
-}
-
-fn log_bsl_added(saved: &Result<MachineProfile, String>, kind: &str) {
-    match saved {
-        Ok(profile) => tracing::info!(profile = %profile.id, kind, "Galvo setup added a machine"),
-        Err(error) => tracing::warn!(%error, kind, "Galvo setup could not add a machine"),
-    }
-}
-
 /// Look for a galvo laser's saved settings on this computer.
 #[tauri::command]
 pub async fn discover_bsl_setup(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bsl_setup::BslSetupCandidates, String> {
-    let found = bsl_setup_task(&svc, bsl_setup::discover_bsl_setup).await;
-    match &found {
-        Ok(found) => tracing::info!(
-            import_supported = found.import_supported,
-            saved_settings = found.parameter_roots.len(),
-            "Galvo setup opened"
-        ),
-        Err(error) => tracing::warn!(%error, "Galvo setup could not start"),
-    }
-    found
+    beambench_api::commands::machine::discover_bsl_setup(svc.inner().clone()).await
 }
 
 /// Read one laser's saved settings into a draft. Nothing is saved.
@@ -1347,10 +892,8 @@ pub async fn inspect_bsl_import(
     record_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bsl_setup::BslSetupDraft, String> {
-    bsl_setup_task(&svc, move |ctx| {
-        bsl_setup::inspect_bsl_import_with_record_id(ctx, selection, record_id.as_deref())
-    })
-    .await
+    beambench_api::commands::machine::inspect_bsl_import(selection, record_id, svc.inner().clone())
+        .await
 }
 
 /// The user chooses the destination in a native dialog before any USB read.
@@ -1382,22 +925,8 @@ pub async fn read_bsl_from_board(
     record_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bsl_setup::BslSetupDraft, String> {
-    let read = bsl_setup_task(&svc, move |ctx| {
-        bsl_setup::read_bsl_from_board_with_record_id(
-            ctx,
-            usb_path.as_deref(),
-            record_id.as_deref(),
-        )
-    })
-    .await;
-    match &read {
-        Ok(draft) => tracing::info!(
-            sources = draft.galvo.sources.len(),
-            "Galvo setup read the laser's own settings"
-        ),
-        Err(error) => tracing::warn!(%error, "Galvo setup could not read the laser's own settings"),
-    }
-    read
+    beambench_api::commands::machine::read_bsl_from_board(usb_path, record_id, svc.inner().clone())
+        .await
 }
 
 /// Save a reviewed draft as a new, active galvo machine.
@@ -1408,13 +937,13 @@ pub async fn apply_bsl_import(
     other_machine: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let other = other_machine.unwrap_or(false);
-    let saved = bsl_setup_task(&svc, move |svc| {
-        bsl_setup::apply_bsl_import(svc, draft, name, other)
-    })
-    .await;
-    log_bsl_added(&saved, "imported");
-    saved
+    beambench_api::commands::machine::apply_bsl_import(
+        draft,
+        name,
+        other_machine,
+        svc.inner().clone(),
+    )
+    .await
 }
 
 /// Add a named galvo laser with standard values and make it the active machine.
@@ -1424,10 +953,7 @@ pub async fn add_basic_bsl(
     other_machine: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let other = other_machine.unwrap_or(false);
-    let saved = bsl_setup_task(&svc, move |svc| bsl_setup::add_basic_bsl(svc, name, other)).await;
-    log_bsl_added(&saved, "standard values");
-    saved
+    beambench_api::commands::machine::add_basic_bsl(name, other_machine, svc.inner().clone()).await
 }
 
 /// Runs off the main thread: it waits for the settings lock.
@@ -1437,12 +963,8 @@ pub async fn set_bsl_door_check(
     enabled: bool,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        profiles::set_bsl_door_check(&svc, profile_id, enabled).map_err(Into::into)
-    })
-    .await
-    .map_err(|error| format!("Saving the door check setting failed: {error}"))?
+    beambench_api::commands::machine::set_bsl_door_check(profile_id, enabled, svc.inner().clone())
+        .await
 }
 
 #[tauri::command]
@@ -1451,17 +973,7 @@ pub async fn set_galvo_io_config(
     io: beambench_core::galvo::GalvoIoConfig,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let profile = profiles::set_galvo_io_config(&svc, profile_id, io)?;
-        if io.stop_input_bit.is_some() || io.door_input_bit.is_some() {
-            galvo_io::ensure_galvo_io_monitor(&svc);
-        }
-        Ok::<_, ServiceError>(profile)
-    })
-    .await
-    .map_err(|error| format!("Saving galvo IO settings failed: {error}"))?
-    .map_err(Into::into)
+    beambench_api::commands::machine::set_galvo_io_config(profile_id, io, svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -1469,12 +981,7 @@ pub async fn detect_galvo_input_pin(
     timeout_ms: Option<u64>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<galvo_io::DetectedGalvoPin, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_io::detect_galvo_input_pin(&svc, timeout_ms).map_err(Into::into)
-    })
-    .await
-    .map_err(|error| format!("Detecting galvo input pin failed: {error}"))?
+    beambench_api::commands::machine::detect_galvo_input_pin(timeout_ms, svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -1482,11 +989,7 @@ pub async fn set_galvo_foot_pedal_armed(
     armed: bool,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bool, String> {
-    let svc = svc.inner().clone();
-    let request = galvo_io::PedalRequest::capture(&svc, armed).map_err(String::from)?;
-    tauri::async_runtime::spawn_blocking(move || request.apply(&svc).map_err(String::from))
-        .await
-        .map_err(|error| format!("Updating foot pedal arm state failed: {error}"))?
+    beambench_api::commands::machine::set_galvo_foot_pedal_armed(armed, svc.inner().clone()).await
 }
 
 /// Runs off the main thread: it waits for the settings and session locks.
@@ -1496,12 +999,12 @@ pub async fn set_galvo_source_limits(
     sources: Vec<profiles::GalvoSourceLimitsInput>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        profiles::set_galvo_source_limits(&svc, profile_id, sources).map_err(Into::into)
-    })
+    beambench_api::commands::machine::set_galvo_source_limits(
+        profile_id,
+        sources,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|error| format!("Saving laser source limits failed: {error}"))?
 }
 
 #[tauri::command]
@@ -1511,12 +1014,13 @@ pub async fn set_galvo_pointer(
     scale_pct: Option<[f64; 2]>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        profiles::set_galvo_pointer(&svc, profile_id, offset, scale_pct).map_err(Into::into)
-    })
+    beambench_api::commands::machine::set_galvo_pointer(
+        profile_id,
+        offset,
+        scale_pct,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|e| format!("Saving pointer settings failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1525,21 +1029,12 @@ pub async fn set_bsl_pointer(
     offset: [f64; 2],
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        profiles::set_bsl_pointer(&svc, profile_id, offset).map_err(Into::into)
-    })
-    .await
-    .map_err(|e| format!("Saving pointer offset failed: {e}"))?
+    beambench_api::commands::machine::set_bsl_pointer(profile_id, offset, svc.inner().clone()).await
 }
 
 #[tauri::command]
 pub async fn bsl_height_points(profile_id: MachineProfileId) -> Result<Vec<[f64; 3]>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        bsl_setup::bsl_height_points(profile_id).map_err(Into::into)
-    })
-    .await
-    .map_err(|e| format!("Reading height calibration failed: {e}"))?
+    beambench_api::commands::machine::bsl_height_points(profile_id).await
 }
 
 #[tauri::command]
@@ -1548,12 +1043,8 @@ pub async fn set_galvo_timing(
     timing: beambench_core::galvo::GalvoTiming,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        profiles::set_galvo_timing(&svc, profile_id, timing).map_err(Into::into)
-    })
-    .await
-    .map_err(|e| format!("Saving scanner timing failed: {e}"))?
+    beambench_api::commands::machine::set_galvo_timing(profile_id, timing, svc.inner().clone())
+        .await
 }
 
 #[tauri::command]
@@ -1562,12 +1053,7 @@ pub async fn set_bsl_timing(
     timing: beambench_core::galvo::GalvoTiming,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        profiles::set_bsl_timing(&svc, profile_id, timing).map_err(Into::into)
-    })
-    .await
-    .map_err(|e| format!("Saving scanner timing failed: {e}"))?
+    beambench_api::commands::machine::set_bsl_timing(profile_id, timing, svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -1576,12 +1062,12 @@ pub async fn set_jcz_hardware_params(
     params: profiles::JczHardwareParamsInput,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        profiles::set_jcz_hardware_params(&svc, profile_id, params).map_err(Into::into)
-    })
+    beambench_api::commands::machine::set_jcz_hardware_params(
+        profile_id,
+        params,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|e| format!("Saving JCZ hardware parameters failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1590,12 +1076,8 @@ pub async fn save_galvo_lens_slot(
     slot: beambench_core::GalvoLensSlot,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_lens_slots::save_galvo_lens_slot(&svc, profile_id, slot).map_err(Into::into)
-    })
-    .await
-    .map_err(|e| format!("Saving galvo lens slot failed: {e}"))?
+    beambench_api::commands::machine::save_galvo_lens_slot(profile_id, slot, svc.inner().clone())
+        .await
 }
 
 #[tauri::command]
@@ -1604,12 +1086,12 @@ pub async fn select_galvo_lens_slot(
     slot_id: String,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_lens_slots::select_galvo_lens_slot(&svc, profile_id, &slot_id).map_err(Into::into)
-    })
+    beambench_api::commands::machine::select_galvo_lens_slot(
+        profile_id,
+        slot_id,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|e| format!("Switching galvo lens slot failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1618,12 +1100,12 @@ pub async fn delete_galvo_lens_slot(
     slot_id: String,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_lens_slots::delete_galvo_lens_slot(&svc, profile_id, &slot_id).map_err(Into::into)
-    })
+    beambench_api::commands::machine::delete_galvo_lens_slot(
+        profile_id,
+        slot_id,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|e| format!("Deleting galvo lens slot failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1677,28 +1159,25 @@ pub fn start_machine_discovery(
     usb_targets: Option<Vec<DiscoveryUsbTarget>>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<DiscoveryScanState, String> {
-    discovery::start_discovery(
-        &svc,
-        discovery::StartDiscoveryInput {
-            tcp_targets: tcp_targets.unwrap_or_default(),
-            usb_targets: usb_targets.unwrap_or_default(),
-        },
+    beambench_api::commands::machine::start_machine_discovery(
+        tcp_targets,
+        usb_targets,
+        svc.inner().clone(),
     )
-    .map_err(Into::into)
 }
 
 #[tauri::command]
 pub fn get_machine_discovery_state(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<DiscoveryScanState, String> {
-    discovery::get_discovery_state(&svc).map_err(Into::into)
+    beambench_api::commands::machine::get_machine_discovery_state(svc.inner().clone())
 }
 
 #[tauri::command]
 pub fn cancel_machine_discovery(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<DiscoveryScanState, String> {
-    discovery::cancel_discovery(&svc).map_err(Into::into)
+    beambench_api::commands::machine::cancel_machine_discovery(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -1728,24 +1207,15 @@ pub async fn frame_job(
     feed_rate: Option<f64>,
     use_visible_source: Option<bool>,
 ) -> Result<JobProgress, ServiceError> {
-    let svc = svc.inner().clone();
-    let tick_svc = svc.clone();
-    let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
-    let ids = machine::frame_selection(selected_object_ids)?;
-    let progress = tauri::async_runtime::spawn_blocking(move || {
-        machine::frame_job_with_visible_source(
-            &svc,
-            &mode,
-            &ids,
-            laser_on_override.unwrap_or(false),
-            feed_rate,
-            use_visible_source,
-        )
-    })
+    beambench_api::commands::machine::frame_job(
+        svc.inner().clone(),
+        frame_mode,
+        selected_object_ids,
+        laser_on_override,
+        feed_rate,
+        use_visible_source,
+    )
     .await
-    .map_err(|error| ServiceError::internal(format!("Frame start task failed: {error}")))??;
-    machine::spawn_job_tick_loop(tick_svc);
-    Ok(progress)
 }
 
 #[tauri::command]
@@ -1801,7 +1271,7 @@ pub fn get_console_log(
 
 #[tauri::command]
 pub fn clear_console_log(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    svc.clear_console_log()
+    beambench_api::commands::machine::clear_console_log(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -1816,11 +1286,7 @@ pub fn save_material_preset(
     svc: State<'_, Arc<ServiceContext>>,
     preset: MaterialPreset,
 ) -> Result<(), String> {
-    svc.save_material(preset)?;
-    // Persist to disk
-    let presets = svc.get_materials()?;
-    persist::save_material_presets(&presets)
-        .map_err(|e| format!("Failed to persist materials: {e}"))
+    beambench_api::commands::machine::save_material_preset(svc.inner().clone(), preset)
 }
 
 #[tauri::command]
@@ -1867,8 +1333,11 @@ pub fn apply_material_preset_to_seed(
     preset_id: String,
     seed: CutEntry,
 ) -> Result<(CutEntry, Vec<beambench_service::MaterialApplyWarning>), String> {
-    let pid = Uuid::parse_str(&preset_id).map_err(|e| format!("Invalid UUID: {e}"))?;
-    svc.apply_preset_to_seed(pid, seed)
+    beambench_api::commands::machine::apply_material_preset_to_seed(
+        svc.inner().clone(),
+        preset_id,
+        seed,
+    )
 }
 
 #[tauri::command]
@@ -1902,18 +1371,7 @@ pub fn import_material_presets(
 pub async fn preview_clb_material_library(
     path: String,
 ) -> Result<beambench_core::import_clb::ClbImportReport, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        use beambench_core::import_clb::{MAX_CLB_BYTES, parse_clb_library};
-        use std::io::Read;
-        let file = std::fs::File::open(path).map_err(|e| format!("Read failed: {e}"))?;
-        let mut data = String::new();
-        file.take(MAX_CLB_BYTES as u64 + 1)
-            .read_to_string(&mut data)
-            .map_err(|e| format!("Read failed: {e}"))?;
-        parse_clb_library(&data)
-    })
-    .await
-    .map_err(|e| format!("Import preview failed: {e}"))?
+    beambench_api::commands::machine::preview_clb_material_library(path).await
 }
 
 /// Commit exactly the converted presets shown in the preview, even if the
@@ -1923,10 +1381,7 @@ pub fn import_reviewed_material_presets(
     svc: State<'_, Arc<ServiceContext>>,
     presets: Vec<MaterialPreset>,
 ) -> Result<Vec<MaterialPreset>, String> {
-    import_materials_atomic(&svc, presets, |presets| {
-        persist::save_material_presets(presets)
-            .map_err(|e| format!("Failed to persist materials: {e}"))
-    })
+    beambench_api::commands::machine::import_reviewed_material_presets(svc.inner().clone(), presets)
 }
 
 #[tauri::command]
@@ -1939,9 +1394,7 @@ pub fn save_macro(
     svc: State<'_, Arc<ServiceContext>>,
     macro_def: MacroDefinition,
 ) -> Result<(), String> {
-    svc.save_macro(macro_def)?;
-    let macros = svc.get_macros()?;
-    persist::save_macros(&macros).map_err(|e| format!("Failed to persist macros: {e}"))
+    beambench_api::commands::machine::save_macro(svc.inner().clone(), macro_def)
 }
 
 #[tauri::command]
@@ -1992,18 +1445,7 @@ pub fn import_macros(
 pub fn get_controller_info(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<HashMap<String, String>, String> {
-    let mut guard = svc.session.lock().map_err(|e| format!("lock: {e}"))?;
-    let session = guard.as_mut().ok_or("No active machine session")?;
-    match session {
-        beambench_service::runtime::MachineSessionHandle::Grbl(grbl) => {
-            grbl.get_controller_info()
-                .map_err(|e| format!("Failed to get controller info: {e}"))?;
-            grbl.poll()
-                .map_err(|e| format!("Failed to read controller info: {e}"))?;
-            Ok(grbl.controller_info().clone())
-        }
-        _ => Err("Only GRBL sessions support controller info query".to_string()),
-    }
+    beambench_api::commands::machine::get_controller_info(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -2014,16 +1456,7 @@ pub fn move_laser_to(
     z: Option<f64>,
     feed_rate: Option<f64>,
 ) -> Result<(), String> {
-    machine::move_laser_to(
-        &svc,
-        machine::MoveLaserInput {
-            x,
-            y,
-            z,
-            feed_rate: feed_rate.unwrap_or(3000.0),
-        },
-    )
-    .map_err(Into::into)
+    beambench_api::commands::machine::move_laser_to(svc.inner().clone(), x, y, z, feed_rate)
 }
 
 #[tauri::command]
@@ -2034,16 +1467,13 @@ pub fn move_laser_to_project_point(
     z: Option<f64>,
     feed_rate: Option<f64>,
 ) -> Result<(), String> {
-    machine::move_laser_to_project_point(
-        &svc,
-        machine::MoveLaserInput {
-            x,
-            y,
-            z,
-            feed_rate: feed_rate.unwrap_or(3000.0),
-        },
+    beambench_api::commands::machine::move_laser_to_project_point(
+        svc.inner().clone(),
+        x,
+        y,
+        z,
+        feed_rate,
     )
-    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -2051,7 +1481,7 @@ pub fn return_to_homed_xy(
     svc: State<'_, Arc<ServiceContext>>,
     feed_rate: Option<f64>,
 ) -> Result<(), String> {
-    machine::return_to_homed_xy(&svc, feed_rate.unwrap_or(3000.0)).map_err(Into::into)
+    beambench_api::commands::machine::return_to_homed_xy(svc.inner().clone(), feed_rate)
 }
 
 #[tauri::command]
@@ -2062,16 +1492,7 @@ pub fn move_laser_to_machine(
     z: Option<f64>,
     feed_rate: Option<f64>,
 ) -> Result<(), String> {
-    machine::move_laser_to_machine(
-        &svc,
-        machine::MoveLaserInput {
-            x,
-            y,
-            z,
-            feed_rate: feed_rate.unwrap_or(3000.0),
-        },
-    )
-    .map_err(Into::into)
+    beambench_api::commands::machine::move_laser_to_machine(svc.inner().clone(), x, y, z, feed_rate)
 }
 
 #[tauri::command]
@@ -2103,39 +1524,21 @@ pub fn laser_fire_stop(
     svc: State<'_, Arc<ServiceContext>>,
     token: Option<String>,
 ) -> Result<(), String> {
-    if let Some(token) = token {
-        return machine::laser_fire_stop(&svc, &token).map_err(Into::into);
-    }
-    // Pointer release while fire-on still owns the transport. The UI also
-    // sends a tokened stop if acknowledgement won the race.
-    svc.fire_stop_generation
-        .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-    Ok(())
+    beambench_api::commands::machine::laser_fire_stop(svc.inner().clone(), token)
 }
 
 #[tauri::command]
 pub fn get_grbl_settings(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<HashMap<String, String>, String> {
-    let mut guard = svc.session.lock().map_err(|e| format!("lock: {e}"))?;
-    let session = guard.as_mut().ok_or("No active machine session")?;
-    match session {
-        beambench_service::runtime::MachineSessionHandle::Grbl(grbl) => {
-            grbl.query_settings()
-                .map_err(|e| format!("Failed to query settings: {e}"))?;
-            grbl.poll()
-                .map_err(|e| format!("Failed to read settings: {e}"))?;
-            Ok(grbl.settings().as_string_map())
-        }
-        _ => Err("Only GRBL sessions support settings query".to_string()),
-    }
+    beambench_api::commands::machine::get_grbl_settings(svc.inner().clone())
 }
 
 #[tauri::command]
 pub fn read_ruida_settings(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Vec<beambench_service::ops::ruida_settings::RuidaSettingValue>, String> {
-    beambench_service::ops::ruida_settings::read_ruida_settings(&svc).map_err(Into::into)
+    beambench_api::commands::machine::read_ruida_settings(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -2143,7 +1546,7 @@ pub fn write_ruida_settings(
     svc: State<'_, Arc<ServiceContext>>,
     writes: Vec<beambench_service::ops::ruida_settings::RuidaSettingWriteItem>,
 ) -> Result<beambench_service::ops::ruida_settings::RuidaSettingsWriteResult, String> {
-    beambench_service::ops::ruida_settings::write_ruida_settings(&svc, writes).map_err(Into::into)
+    beambench_api::commands::machine::write_ruida_settings(svc.inner().clone(), writes)
 }
 
 #[cfg(test)]
@@ -2263,22 +1666,14 @@ pub fn set_grbl_setting(
     key: GrblSettingId,
     value: f64,
 ) -> Result<(), String> {
-    let mut guard = svc.session.lock().map_err(|e| format!("lock: {e}"))?;
-    let session = guard.as_mut().ok_or("No active machine session")?;
-    match session {
-        beambench_service::runtime::MachineSessionHandle::Grbl(grbl) => grbl
-            .send_setting(key, value)
-            .map_err(|e| format!("Failed to set GRBL setting: {e}")),
-        _ => Err("Only GRBL sessions support setting configuration".to_string()),
-    }
+    beambench_api::commands::machine::set_grbl_setting(svc.inner().clone(), key, value)
 }
 
 #[tauri::command]
 pub fn get_saved_positions(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Vec<beambench_core::SavedPosition>, String> {
-    let guard = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
-    Ok(guard.saved_positions.clone())
+    beambench_api::commands::machine::get_saved_positions(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -2289,24 +1684,7 @@ pub fn save_position(
     y: f64,
     z: Option<f64>,
 ) -> Result<Vec<beambench_core::SavedPosition>, String> {
-    let _settings_edit = svc.lock_settings_edits();
-    let mut guard = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
-    guard.saved_positions.push(beambench_core::SavedPosition {
-        id: Uuid::new_v4().to_string(),
-        name,
-        x,
-        y,
-        z,
-    });
-    // Keep max 10 saved positions
-    if guard.saved_positions.len() > 10 {
-        guard.saved_positions.remove(0);
-    }
-    let positions = guard.saved_positions.clone();
-    let settings = guard.clone();
-    drop(guard);
-    persist::save_settings(&settings).map_err(|e| format!("Failed to persist settings: {e}"))?;
-    Ok(positions)
+    beambench_api::commands::machine::save_position(svc.inner().clone(), name, x, y, z)
 }
 
 #[tauri::command]
@@ -2315,27 +1693,7 @@ pub fn delete_saved_position(
     id: Option<String>,
     index: Option<usize>,
 ) -> Result<Vec<beambench_core::SavedPosition>, String> {
-    let _settings_edit = svc.lock_settings_edits();
-    let mut guard = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
-    if let Some(id) = id {
-        let before = guard.saved_positions.len();
-        guard.saved_positions.retain(|position| position.id != id);
-        if guard.saved_positions.len() == before {
-            return Err("Position not found".to_string());
-        }
-    } else if let Some(index) = index {
-        if index >= guard.saved_positions.len() {
-            return Err("Position index out of bounds".to_string());
-        }
-        guard.saved_positions.remove(index);
-    } else {
-        return Err("Position id or index is required".to_string());
-    }
-    let positions = guard.saved_positions.clone();
-    let settings = guard.clone();
-    drop(guard);
-    persist::save_settings(&settings).map_err(|e| format!("Failed to persist settings: {e}"))?;
-    Ok(positions)
+    beambench_api::commands::machine::delete_saved_position(svc.inner().clone(), id, index)
 }
 
 // Optimization is project-scoped. The former machine-scoped compatibility

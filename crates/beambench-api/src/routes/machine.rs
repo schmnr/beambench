@@ -153,6 +153,8 @@ struct JogBody {
 #[derive(Deserialize, Default)]
 struct ConfirmationBody {
     #[serde(default)]
+    confirm_device_write: bool,
+    #[serde(default)]
     confirm_motion: bool,
 }
 
@@ -255,6 +257,7 @@ async fn connect(
     let state = machine::connect_machine(&ctx, ConnectMachineInput { target })
         .map_err(map_service_error)?;
 
+    beambench_service::ops::galvo_io::ensure_monitor_if_stop_configured(&ctx);
     let runtime = machine::runtime_state(&ctx).map_err(map_service_error)?;
 
     Ok(Json(serde_json::json!({
@@ -267,10 +270,10 @@ async fn connect(
     })))
 }
 
-fn schedule_controller_connection_expiry(
-    ctx: Arc<ServiceContext>,
-    result: &ControllerConnectionResult,
-) {
+fn finish_controller_connection(ctx: Arc<ServiceContext>, result: &ControllerConnectionResult) {
+    if matches!(result, ControllerConnectionResult::Connected { .. }) {
+        beambench_service::ops::galvo_io::ensure_monitor_if_stop_configured(&ctx);
+    }
     let ControllerConnectionResult::Challenge { attempt_id, .. } = result else {
         return;
     };
@@ -315,7 +318,7 @@ async fn connect_controller_serial(
         )))
     })?
     .map_err(map_service_error)?;
-    schedule_controller_connection_expiry(ctx, &result);
+    finish_controller_connection(ctx, &result);
     controller_connection_json(result)
 }
 
@@ -359,7 +362,7 @@ async fn connect_controller_network(
         )))
     })?
     .map_err(map_service_error)?;
-    schedule_controller_connection_expiry(ctx, &result);
+    finish_controller_connection(ctx, &result);
     controller_connection_json(result)
 }
 
@@ -385,7 +388,7 @@ async fn continue_controller_connection(
         )))
     })?
     .map_err(map_service_error)?;
-    schedule_controller_connection_expiry(ctx, &result);
+    finish_controller_connection(ctx, &result);
     controller_connection_json(result)
 }
 
@@ -405,9 +408,10 @@ async fn connect_usb(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<UsbConnectBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let connection_ctx = ctx.clone();
     let result = tokio::task::spawn_blocking(move || {
         machine::begin_usb_controller_connection(
-            &ctx,
+            &connection_ctx,
             machine::BeginUsbControllerConnectionInput {
                 bus_id: body.bus_id,
                 device_address: body.device_address,
@@ -426,6 +430,7 @@ async fn connect_usb(
         )))
     })?
     .map_err(map_service_error)?;
+    finish_controller_connection(ctx, &result);
     controller_connection_json(result)
 }
 
@@ -509,8 +514,11 @@ async fn emergency_stop(
 
 async fn set_origin(
     State(ctx): State<Arc<ServiceContext>>,
+    body: Option<Json<ConfirmationBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let pos = machine::set_work_origin(&ctx).map_err(map_service_error)?;
+    let pos =
+        machine::set_work_origin_confirmed(&ctx, body.is_some_and(|b| b.confirm_device_write))
+            .map_err(map_service_error)?;
     Ok(Json(
         serde_json::json!({ "origin_set": true, "position": pos }),
     ))
@@ -518,8 +526,10 @@ async fn set_origin(
 
 async fn reset_origin(
     State(ctx): State<Arc<ServiceContext>>,
+    body: Option<Json<ConfirmationBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    machine::reset_work_origin(&ctx).map_err(map_service_error)?;
+    machine::reset_work_origin_confirmed(&ctx, body.is_some_and(|b| b.confirm_device_write))
+        .map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "origin_reset": true })))
 }
 

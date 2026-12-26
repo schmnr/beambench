@@ -1,0 +1,439 @@
+//! Typed operations shared with the background host, plus optional desktop integrations.
+use crate::response::{ApiError, confirmation_required, map_service_error, validate_output_path};
+use axum::{
+    Extension, Json, Router,
+    extract::{DefaultBodyLimit, State},
+    routing::{get, post},
+};
+use beambench_service::{ServiceContext, ServiceError, ServiceResult};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value, json};
+use std::sync::Arc;
+
+include!(concat!(env!("OUT_DIR"), "/desktop.rs"));
+pub fn shared_operations() -> &'static [Operation] {
+    OPERATIONS
+}
+pub fn argument<T: DeserializeOwned>(
+    input: &mut Map<String, Value>,
+    key: &str,
+) -> ServiceResult<T> {
+    serde_json::from_value(input.remove(key).unwrap_or(Value::Null))
+        .map_err(|e| ServiceError::invalid_input(format!("{key}: {e}")))
+}
+
+pub fn encode<T: Serialize>(value: T) -> ServiceResult<Value> {
+    serde_json::to_value(value).map_err(|e| ServiceError::internal(e.to_string()))
+}
+
+pub fn command_error<T: Serialize>(error: T) -> ServiceError {
+    let details = serde_json::to_value(error).unwrap_or_default();
+    let message = details
+        .as_str()
+        .or_else(|| details["message"].as_str())
+        .unwrap_or("Desktop operation failed");
+    ServiceError::invalid_state(message).with_details(details)
+}
+
+#[derive(Serialize)]
+pub struct Field {
+    pub name: &'static str,
+    #[serde(rename = "type")]
+    pub ty: &'static str,
+    pub required: bool,
+    pub file: bool,
+}
+
+#[derive(Serialize)]
+pub struct Operation {
+    pub name: &'static str,
+    pub group: &'static str,
+    pub description: &'static str,
+    pub fields: &'static [Field],
+    pub confirmation: &'static [&'static str],
+    pub result: &'static str,
+    pub edits_project: bool,
+}
+
+type Dispatch = dyn Fn(&str, Map<String, Value>, bool) -> ServiceResult<Value> + Send + Sync;
+
+#[derive(Clone)]
+pub struct Desktop {
+    pub focus_camera: Arc<dyn Fn() -> ServiceResult<Box<dyn Send>> + Send + Sync>,
+    pub services: Arc<crate::commands::Integrations>,
+    pub operations: &'static [Operation],
+    pub dispatch: Arc<Dispatch>,
+}
+
+pub(super) fn document_changed(ctx: &ServiceContext, replaced: bool) {
+    let path = ctx.project_path.lock().ok().and_then(|p| p.clone());
+    ctx.emit_event(
+        "project.api.document",
+        json!({"path":path,"replaced":replaced}),
+    );
+}
+
+pub fn router() -> Router<Arc<ServiceContext>> {
+    Router::new()
+        .route("/schema", get(schema))
+        .route(
+            "/run",
+            post(run).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .layer(Extension(
+            Arc::new(crate::commands::Integrations::default()),
+        ))
+}
+
+/// File inputs inside structured arguments. The client resolves these in the
+/// caller's directory before the host checks the resulting path.
+pub fn nested_paths(operation: &str) -> &'static [&'static str] {
+    match operation {
+        "start_protocol_capture" => &["/config/output_path"],
+        "inspect_bsl_import" => &["/selection/parameter_root"],
+        "save_machine_profile" => &["/profile/galvo/correction_file"],
+        "save_galvo_lens_slot" => &["/slot/cor_file_path", "/slot/bsl_area_profile"],
+        "begin_usb_controller_connection" => &["/galvo/correction_file"],
+        "apply_bsl_import" => &[
+            "/draft/galvo/correction_file",
+            "/draft/area/red/grid_path",
+            "/draft/area/blue/grid_path",
+            "/draft/height_table/path",
+            "/draft/camera_calibration/path",
+        ],
+        _ => &[],
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct LocalAutomationOnly;
+
+async fn schema(extension: Option<Extension<Desktop>>) -> Json<Value> {
+    let desktop = extension.is_some();
+    let mut ops = OPERATIONS.iter().collect::<Vec<_>>();
+    let mut desktop_only = Vec::new();
+    if let Some(ext) = extension {
+        desktop_only.extend(ext.operations.iter().map(|op| op.name));
+        ops.extend(ext.operations);
+    }
+    ops.sort_unstable_by_key(|op| op.name);
+    Json(
+        json!({"schema_version":1,"desktop":desktop,"desktop_only":desktop_only,"platform":std::env::consts::OS,"version":env!("CARGO_PKG_VERSION"),"operations":ops}),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    operation: String,
+    #[serde(default)]
+    input: Map<String, Value>,
+    #[serde(default)]
+    validate_only: bool,
+    #[serde(default)]
+    confirmations: Vec<String>,
+}
+
+async fn run(
+    State(ctx): State<Arc<ServiceContext>>,
+    extension: Option<Extension<Desktop>>,
+    Extension(services): Extension<Arc<crate::commands::Integrations>>,
+    Extension(permit): Extension<Arc<tokio::sync::OwnedRwLockReadGuard<()>>>,
+    Json(req): Json<Request>,
+) -> Result<Json<Value>, ApiError> {
+    let desktop = extension.map(|e| e.0);
+    let invalid = |message: String| map_service_error(ServiceError::invalid_input(message));
+    let op = OPERATIONS
+        .iter()
+        .chain(desktop.iter().flat_map(|d| d.operations))
+        .find(|op| op.name == req.operation)
+        .ok_or_else(|| {
+            invalid(format!(
+                "Unknown or unavailable operation on this host '{}'",
+                req.operation
+            ))
+        })?;
+    for key in req.input.keys() {
+        if !op.fields.iter().any(|f| f.name == key) {
+            return Err(invalid(format!("Unknown input field '{key}'")));
+        }
+    }
+    for field in op.fields {
+        let value = req.input.get(field.name).unwrap_or(&Value::Null);
+        if field.required && value.is_null() {
+            return Err(invalid(format!("Missing input field '{}'", field.name)));
+        }
+        if field.file {
+            for path in value
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(std::slice::from_ref(value))
+            {
+                if let Some(path) = path.as_str() {
+                    validate_output_path(path)?;
+                }
+            }
+        }
+    }
+    for pointer in nested_paths(op.name) {
+        let (root, tail) = pointer[1..].split_at(pointer[1..].find('/').expect("nested path"));
+        if let Some(path) = req
+            .input
+            .get(root)
+            .and_then(|v| v.pointer(tail))
+            .and_then(Value::as_str)
+        {
+            validate_output_path(path)?;
+        }
+    }
+    // The height command is a tagged union. Status reads and resets do
+    // not take pictures. ResetTest centers the mirrors before deleting its file.
+    let (confirmation, needs_camera): (&[&str], bool) = match op.name {
+        "bsl_height_action" => match req.input.get("action").and_then(|v| v["kind"].as_str()) {
+            Some("status" | "test_status") => (&[], false),
+            Some("restore") => (&["confirm_destructive"], false),
+            Some("reset_test") => (&["confirm_motion", "confirm_destructive"], false),
+            _ => (op.confirmation, true),
+        },
+        "align_bsl_camera" | "autofocus_bsl" | "save_bsl_focus" => (op.confirmation, true),
+        "onboarding_enable_discovery" if req.input.get("enable") == Some(&Value::Bool(false)) => {
+            (&[], false)
+        }
+        _ => (op.confirmation, false),
+    };
+    let needs_window = needs_camera && cfg!(target_os = "macos") && desktop.is_none();
+    if !req.validate_only {
+        let missing: Vec<_> = confirmation
+            .iter()
+            .copied()
+            .filter(|key| !req.confirmations.iter().any(|given| given == key))
+            .collect();
+        if !missing.is_empty() {
+            return Err(confirmation_required(&missing));
+        }
+    }
+    // Keep the same transaction boundary and refresh event as native workflows.
+    // The desktop callback may synchronously wait for blocking controller IO.
+    tokio::task::spawn_blocking(move || {
+        // Keep the lease exclusion alive even if the HTTP client disconnects.
+        let _permit = permit;
+        let edit = op.edits_project && !req.validate_only;
+        let _guard = if edit {
+            Some(
+                ctx.design_transaction_lock
+                    .try_lock()
+                    .map_err(|_| ServiceError::busy("Another design operation is running"))?,
+            )
+        } else {
+            None
+        };
+        if needs_window && !req.validate_only {
+            return Err(ServiceError::invalid_state(
+                "On macOS the BSL camera uses the Beam Bench window. Run this command against the desktop host.",
+            ));
+        }
+        let _focus = if !req.validate_only && needs_camera {
+            desktop.as_ref().map(|d| (d.focus_camera)()).transpose()?
+        } else {
+            None
+        };
+        let mut result = if let Some(d) = desktop
+            .as_ref()
+            .filter(|d| d.operations.iter().any(|e| e.name == op.name))
+        {
+            (d.dispatch)(op.name, req.input, req.validate_only)
+        } else {
+            execute(
+                &ctx,
+                desktop
+                    .as_ref()
+                    .map(|d| d.services.as_ref())
+                    .unwrap_or(&services),
+                req.confirmations.iter().any(|k| k == "confirm_advisories"),
+                op.name,
+                req.input,
+                req.validate_only,
+            )
+        }
+        .map_err(|mut e| {
+            if let Some(details) = e.details.as_mut() {
+                crate::response::redact_profiles(details);
+            }
+            e
+        })?;
+        if req.validate_only {
+            return Ok(Json(
+                json!({"operation":op.name,"valid":true,"confirmation":confirmation,"needs_desktop":needs_window}),
+            ));
+        }
+        crate::response::redact_profiles(&mut result);
+        if edit {
+            beambench_service::ops::planning::invalidate_plan_cache(&ctx)?;
+            if op.name == "restore_recovery" {
+                document_changed(&ctx, true)
+            } else {
+                ctx.emit_event("project.workflow.applied", json!({"operation": op.name}));
+            }
+        }
+        Ok(Json(result))
+    })
+    .await
+    .map_err(|e| map_service_error(ServiceError::internal(e.to_string())))?
+    .map_err(map_service_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::Body,
+        http::{Request as HttpRequest, StatusCode},
+    };
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    const TEST_OPS: &[Operation] = &[Operation {
+        name: "test",
+        group: "test",
+        description: "test",
+        edits_project: false,
+        fields: &[Field {
+            name: "path",
+            ty: "String",
+            required: true,
+            file: true,
+        }],
+        confirmation: &["confirm_motion", "confirm_laser_on"],
+        result: "Value",
+    }];
+
+    fn app() -> Router {
+        crate::routes::build_router(Arc::new(ServiceContext::new())).layer(Extension(Desktop{
+            focus_camera:Arc::new(||Ok(Box::new(()))),services:Default::default(),operations:TEST_OPS,
+            dispatch:Arc::new(|_,_,validate|Ok(json!({"valid":validate,"profiles":[{
+                "xtool_v2_credentials":{"token":"secret"},"network_camera_url":"http://user:secret@laser.local/camera?password=secret"
+            }]}))),
+        }))
+    }
+
+    async fn post(app: Router, body: Value) -> (StatusCode, Value) {
+        let response = app
+            .oneshot(
+                HttpRequest::post("/api/v1/desktop/run")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn typed_validation_and_confirmations_are_separate_and_results_are_redacted() {
+        let mut request = json!({"operation":"test","input":{"path": std::env::temp_dir()}});
+        let (status, body) = post(app(), request.clone()).await;
+        assert_eq!(status, StatusCode::PRECONDITION_REQUIRED);
+        assert_eq!(
+            body["missing"],
+            json!(["confirm_motion", "confirm_laser_on"])
+        );
+        request["validate_only"] = true.into();
+        assert_eq!(post(app(), request.clone()).await.1["valid"], true);
+        request["validate_only"] = false.into();
+        request["confirmations"] = json!(["confirm_motion"]);
+        assert_eq!(
+            post(app(), request.clone()).await.1["missing"],
+            json!(["confirm_laser_on"])
+        );
+        request["confirmations"] = json!(["confirm_motion", "confirm_laser_on"]);
+        let (status, body) = post(app(), request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["valid"], false);
+        assert!(!body.to_string().contains("secret"));
+    }
+
+    #[tokio::test]
+    async fn headless_validation_checks_real_types_without_dispatching() {
+        let ctx = Arc::new(ServiceContext::new());
+        let host = crate::routes::build_router(ctx);
+        let mut request =
+            json!({"operation":"move_laser_to","input":{"x":1,"y":2},"validate_only":true});
+        assert_eq!(
+            post(host.clone(), request.clone()).await.1["confirmation"],
+            json!(["confirm_motion"])
+        );
+        request["input"]["x"] = "abc".into();
+        assert_eq!(post(host.clone(), request).await.0, StatusCode::BAD_REQUEST);
+        for (kind, expected) in [
+            ("status", json!([])),
+            ("test_status", json!([])),
+            ("restore", json!(["confirm_destructive"])),
+            (
+                "reset_test",
+                json!(["confirm_motion", "confirm_destructive"]),
+            ),
+            ("measure", json!(["confirm_motion", "confirm_laser_on"])),
+        ] {
+            let body = json!({"operation":"bsl_height_action","input":{
+                "profile_id":uuid::Uuid::nil(),"action":{"kind":kind,"source":"test"}
+            },"validate_only":true});
+            let (status, result) = post(host.clone(), body).await;
+            assert_eq!(status, StatusCode::OK, "{result}");
+            assert_eq!(result["confirmation"], expected);
+            assert_eq!(
+                result["needs_desktop"],
+                cfg!(target_os = "macos") && kind == "measure"
+            );
+        }
+        let missing = std::env::temp_dir()
+            .join("missing-frame")
+            .join("no-image.jpg");
+        let request =
+            json!({"operation":"load_camera_frame","input":{"camera_id":"test","path":missing}});
+        assert_ne!(post(host.clone(), request).await.0, StatusCode::OK);
+        for name in [
+            "workspace_state",
+            "laser_fire_start",
+            "laser_fire_keepalive",
+        ] {
+            assert_eq!(
+                post(host.clone(), json!({"operation":name})).await.0,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        for (name, flag) in [
+            ("reset_preferences", "confirm_destructive"),
+            ("reset_camera_alignment", "confirm_destructive"),
+            ("remote_status", "confirm_external"),
+            ("discard_job_recovery", "confirm_destructive"),
+        ] {
+            let (status, error) = post(host.clone(), json!({"operation":name})).await;
+            assert_eq!(status, StatusCode::PRECONDITION_REQUIRED, "{name}");
+            assert_eq!(error["missing"], json!([flag]));
+        }
+        for body in [
+            json!({"operation":"start_protocol_capture","input":{"config":{"output_path":"relative.zip"}}}),
+            json!({"operation":"save_galvo_lens_slot","input":{"profile_id":uuid::Uuid::nil(),"slot":{"cor_file_path":"relative.cor"}}}),
+            json!({"operation":"apply_bsl_import","input":{"name":"test","draft":{"height_table":{"path":"relative.txt"}}}}),
+        ] {
+            let (status, error) = post(host.clone(), body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert!(error.to_string().contains("absolute"), "{error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn bad_fields_paths_and_unregistered_names_never_dispatch() {
+        for body in [
+            json!({"operation":"test","input":{"path":"relative"}}),
+            json!({"operation":"test","input":{"path":std::env::temp_dir().join("../other")}}),
+            json!({"operation":"test","input":{}}),
+            json!({"operation":"test","input":{"path":std::env::temp_dir(),"confirm_motion":true}}),
+            json!({"operation":"other","input":{}}),
+        ] {
+            assert_eq!(post(app(), body).await.0, StatusCode::BAD_REQUEST);
+        }
+    }
+}

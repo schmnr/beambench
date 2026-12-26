@@ -2,6 +2,9 @@ use super::*;
 
 #[derive(Args)]
 pub(super) struct SelectionArgs {
+    /// Pause between layers for manual power adjustment on supported controllers
+    #[arg(long)]
+    pause_between_layers: bool,
     /// Use only these object IDs (independent of GUI selection)
     #[arg(long, value_delimiter = ',')]
     selected_ids: Vec<String>,
@@ -12,11 +15,15 @@ pub(super) struct SelectionArgs {
 
 impl SelectionArgs {
     pub(super) fn body(self) -> Value {
-        serde_json::json!({
+        let mut options = serde_json::json!({
             "cut_selected_graphics": !self.selected_ids.is_empty(),
             "selected_object_ids": self.selected_ids,
             "use_selection_origin": self.use_selection_origin,
-        })
+        });
+        if self.pause_between_layers {
+            options["pause_between_layers"] = true.into();
+        }
+        options
     }
 }
 
@@ -56,6 +63,9 @@ impl SettingsCmd {
 
 pub(super) fn no_confirmations() -> ConfirmFlags {
     ConfirmFlags {
+        confirm_device_write: false,
+        confirm_destructive: false,
+        confirm_recording: false,
         confirm_motion: false,
         confirm_laser_on: false,
         confirm_raw_gcode: false,
@@ -307,6 +317,49 @@ native_group!(VectorCmd, "vector");
 native_group!(ArtLibraryCmd, "art_library");
 native_group!(VariableTextCmd, "variable_text");
 native_group!(QualityTestCmd, "quality_test");
+pub(super) fn validate(
+    group: &str,
+    operation: &str,
+    input: Option<String>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use beambench_service::ops::workflows::*;
+    let group = group.replace('-', "_");
+    let mut body = match input {
+        Some(path) => load_json_file::<Value>(&path)?,
+        None => serde_json::json!({}),
+    };
+    let object = body
+        .as_object_mut()
+        .ok_or_else(|| cli_exit(3, "Expected an input object"))?;
+    if object.contains_key("command") {
+        return Err(cli_exit(3, "Pass the command separately"));
+    }
+    let name = operation.replace('-', "_");
+    let parse: fn(Value) -> serde_json::Result<()> = match group.as_str() {
+        "project" => |v| serde_json::from_value::<project::Command>(v).map(drop),
+        "vector" => |v| serde_json::from_value::<vector::Command>(v).map(drop),
+        "art_library" => |v| serde_json::from_value::<art_library::Command>(v).map(drop),
+        "quality_test" => |v| serde_json::from_value::<quality_test::Command>(v).map(drop),
+        "variable_text" => |v| serde_json::from_value::<variable_text::Command>(v).map(drop),
+        _ => return Err(cli_exit(3, "Unknown workflow group. See agent workflows.")),
+    };
+    let catalog = catalog(&group);
+    let actual = catalog
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|op| op["operation"].as_str())
+        .find(|op| *op == name || command_name(op) == operation)
+        .ok_or_else(|| cli_exit(3, "Unknown workflow operation"))?;
+    object.insert("command".into(), actual.into());
+    parse(body).map_err(|err| cli_exit(3, err.to_string()))?;
+    println!(
+        "{}",
+        serde_json::json!({"valid":true,"group":group,"operation":actual})
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

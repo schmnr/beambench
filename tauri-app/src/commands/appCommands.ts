@@ -71,6 +71,7 @@ export const QUICK_HELP_DOCS_URL = 'https://beambench.com/docs';
 export const TUTORIALS_URL = 'https://beambench.com/learn';
 
 export interface AppCommandDialogActions {
+  openDeviceSettings?: () => void;
   openAbout?: () => void;
   openSettings?: () => void;
   openNotes?: () => void;
@@ -122,7 +123,7 @@ export interface NativeMenuStateUpdate {
 
 export interface AppCommandContext {
   filePath?: string;
-  source?: 'native-menu' | 'shortcut' | 'menu';
+  source?: 'native-menu' | 'shortcut' | 'menu' | 'agent';
 }
 
 let registeredDialogActions: AppCommandDialogActions = {};
@@ -316,6 +317,10 @@ function activeElementAcceptsTextInput(): boolean {
   return active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable;
 }
 
+export function requiresDesignMode(id: string) {
+  return DESIGN_ONLY_EDIT_COMMANDS.has(id) || DESIGN_ONLY_TOOL_COMMANDS.has(id) || DESIGN_ONLY_ARRANGE_COMMANDS.has(id);
+}
+
 function shouldIgnoreNativeFocusGuardedCommand(commandId: string, context: AppCommandContext): boolean {
   return context.source === 'native-menu'
     && NATIVE_FOCUS_GUARDED_COMMANDS.has(commandId)
@@ -381,7 +386,7 @@ function frameSelection(): void {
 }
 
 async function persistArtworkDisplayMode(mode: ArtworkDisplayMode): Promise<void> {
-  await runCommand(() => useAppStore.getState().updateSettings({
+  await notifyOnCommandError(() => useAppStore.getState().updateSettings({
     artwork_display_mode: mode,
   }));
 }
@@ -438,7 +443,7 @@ function exportArtworkFromCurrentSelection(): Promise<string> {
   });
 }
 
-async function runCommand(action: () => Promise<unknown> | unknown): Promise<void> {
+async function notifyOnCommandError(action: () => Promise<unknown> | unknown): Promise<void> {
   try {
     await action();
   } catch (error) {
@@ -465,6 +470,14 @@ export async function executeAppCommand(
   context: AppCommandContext = {},
 ): Promise<void> {
   const dialogActions = { ...registeredDialogActions, ...dialogs };
+  const runCommand = context.source === 'agent'
+    ? async (action: () => Promise<unknown> | unknown) => { await action(); }
+    : notifyOnCommandError;
+  if (commandId === 'machine.setup') {
+    if (!dialogActions.openDeviceSettings) throw new Error('Device settings are unavailable.');
+    dialogActions.openDeviceSettings();
+    return;
+  }
   const ps = useProjectStore.getState();
   const ui = useUiStore.getState();
   const preview = usePreviewStore.getState();
@@ -504,9 +517,7 @@ export async function executeAppCommand(
   if (shouldIgnoreNativeFocusGuardedCommand(commandId, context)) return;
   // Delete pressed while a dialog is open must not touch the artwork behind it.
   if (commandId === APP_COMMANDS.EDIT_DELETE && isModalDialogOpen()) return;
-  if (ui.workspaceMode !== 'design' && DESIGN_ONLY_EDIT_COMMANDS.has(commandId)) return;
-  if (ui.workspaceMode !== 'design' && DESIGN_ONLY_TOOL_COMMANDS.has(commandId)) return;
-  if (ui.workspaceMode !== 'design' && DESIGN_ONLY_ARRANGE_COMMANDS.has(commandId)) return;
+  if (ui.workspaceMode !== 'design' && requiresDesignMode(commandId)) return;
   if (RUN_ONLY_LASER_POSITION_COMMANDS.has(commandId)) {
     const machine = useMachineStore.getState();
     if (
@@ -579,14 +590,21 @@ export async function executeAppCommand(
         );
       }
       return;
-    case APP_COMMANDS.FILE_OPEN:
-      guardUnsavedChanges(() =>
-        runCommand(async () => {
-          await ps.openProject();
-          await useAppStore.getState().fetchSettings();
-        }),
-      );
+    case APP_COMMANDS.FILE_OPEN: {
+      const open = () => runCommand(async () => {
+        await ps.openProject();
+        await useAppStore.getState().fetchSettings();
+      });
+      if (context.source === 'agent') {
+        await new Promise<void>((resolve, reject) => guardUnsavedChanges(
+          () => open().then(() => resolve(), reject),
+          () => reject(new Error('Open cancelled.')),
+        ));
+      } else {
+        guardUnsavedChanges(open);
+      }
       return;
+    }
     case APP_COMMANDS.FILE_SAVE:
       await runCommand(async () => {
         await ps.saveProject();
@@ -672,10 +690,10 @@ export async function executeAppCommand(
       return;
     }
     case APP_COMMANDS.EDIT_UNDO:
-      useUndoStore.getState().undo();
+      await useUndoStore.getState().undo();
       return;
     case APP_COMMANDS.EDIT_REDO:
-      useUndoStore.getState().redo();
+      await useUndoStore.getState().redo();
       return;
     case APP_COMMANDS.EDIT_SELECT_ALL:
       if (ui.activeTool === 'node') {

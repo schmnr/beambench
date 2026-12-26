@@ -39,6 +39,8 @@ pub fn router() -> Router<Arc<ServiceContext>> {
 #[derive(Debug, Deserialize)]
 struct CameraQuery {
     #[serde(default)]
+    confirm_destructive: bool,
+    #[serde(default)]
     camera_id: Option<String>,
 }
 
@@ -306,6 +308,11 @@ async fn reset_calibration(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<CameraQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if !body.confirm_destructive {
+        return Err(crate::response::confirmation_required(&[
+            "confirm_destructive",
+        ]));
+    }
     camera::reset_camera_calibration(&ctx, body.camera_id).map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "reset": true })))
 }
@@ -346,6 +353,11 @@ async fn reset_alignment(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<CameraQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if !body.confirm_destructive {
+        return Err(crate::response::confirmation_required(&[
+            "confirm_destructive",
+        ]));
+    }
     camera::reset_camera_alignment(&ctx, body.camera_id).map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "reset": true })))
 }

@@ -21,7 +21,7 @@ pub fn select_camera_device(
     camera_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<String>, String> {
-    camera::select_camera(&svc, camera_id).map_err(Into::into)
+    beambench_api::commands::camera::select_camera_device(camera_id, svc.inner().clone())
 }
 
 #[tauri::command]
@@ -30,16 +30,12 @@ pub fn set_network_camera_url(
     select: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<CameraDeviceInfo>, String> {
-    camera::set_network_camera_url(&svc, url, select.unwrap_or(true)).map_err(Into::into)
+    beambench_api::commands::camera::set_network_camera_url(url, select, svc.inner().clone())
 }
 
 #[tauri::command]
 pub async fn test_network_camera_url(url: String) -> Result<NetworkCameraProbeResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        camera::test_network_camera_url(url).map_err(String::from)
-    })
-    .await
-    .map_err(|error| format!("Network camera test task failed: {error}"))?
+    beambench_api::commands::camera::test_network_camera_url(url).await
 }
 
 #[tauri::command]
@@ -47,7 +43,7 @@ pub fn get_camera_calibration(
     camera_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<CameraCalibration>, String> {
-    camera::get_camera_calibration(&svc, camera_id).map_err(Into::into)
+    beambench_api::commands::camera::get_camera_calibration(camera_id, svc.inner().clone())
 }
 
 #[tauri::command]
@@ -56,8 +52,11 @@ pub fn solve_camera_calibration(
     points: CalibrationPointSet,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CalibrationSolveResult, String> {
-    camera::solve_camera_calibration(&svc, camera::CameraCalibrationInput { camera_id, points })
-        .map_err(Into::into)
+    beambench_api::commands::camera::solve_camera_calibration(
+        camera_id,
+        points,
+        svc.inner().clone(),
+    )
 }
 
 #[tauri::command]
@@ -66,14 +65,11 @@ pub fn save_camera_calibration(
     calibration: CameraCalibration,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CameraCalibration, String> {
-    camera::save_camera_calibration(
-        &svc,
-        camera::SaveCameraCalibrationInput {
-            camera_id,
-            calibration,
-        },
+    beambench_api::commands::camera::save_camera_calibration(
+        camera_id,
+        calibration,
+        svc.inner().clone(),
     )
-    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -81,7 +77,7 @@ pub fn reset_camera_calibration(
     camera_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
-    camera::reset_camera_calibration(&svc, camera_id).map_err(Into::into)
+    beambench_api::commands::camera::reset_camera_calibration(camera_id, svc.inner().clone())
 }
 
 #[tauri::command]
@@ -89,12 +85,7 @@ pub async fn capture_camera_frame(
     camera_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CameraFrameHandle, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        camera::capture_camera_frame(&svc, camera_id).map_err(String::from)
-    })
-    .await
-    .map_err(|error| format!("Camera capture task failed: {error}"))?
+    beambench_api::commands::camera::capture_camera_frame(camera_id, svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -170,7 +161,7 @@ pub fn save_camera_frame_bytes(
 pub fn get_camera_alignment(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<CameraAlignment>, String> {
-    camera::get_camera_alignment(&svc).map_err(Into::into)
+    beambench_api::commands::camera::get_camera_alignment(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -180,15 +171,12 @@ pub fn solve_camera_alignment(
     points: AlignmentPointSet,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CameraAlignment, String> {
-    camera::solve_camera_alignment(
-        &svc,
-        camera::CameraAlignmentInput {
-            physical_bed: physical_bed.unwrap_or(false),
-            camera_id,
-            points,
-        },
+    beambench_api::commands::camera::solve_camera_alignment(
+        physical_bed,
+        camera_id,
+        points,
+        svc.inner().clone(),
     )
-    .map_err(Into::into)
 }
 
 /// Lists camera devices, so it runs off the main thread.
@@ -199,13 +187,13 @@ pub async fn place_camera_pattern(
     camera_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<camera::pattern_lineup::CameraPatternPlaced, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        camera::pattern_lineup::place_camera_pattern(&svc, camera_id, width_mm, height_mm)
-            .map_err(String::from)
-    })
+    beambench_api::commands::camera::place_camera_pattern(
+        width_mm,
+        height_mm,
+        camera_id,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|error| format!("Placing the camera pattern failed: {error}"))?
 }
 
 /// Decodes full-size pictures and fits the camera, which takes seconds, so
@@ -218,19 +206,14 @@ pub async fn solve_pattern_alignment(
     marks: Option<[(f64, f64); 3]>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<camera::pattern_lineup::PatternSolution, String> {
-    let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        camera::pattern_lineup::solve_pattern_alignment(
-            &svc,
-            camera_id,
-            after_frame_id,
-            before_frame_id,
-            marks,
-        )
-        .map_err(String::from)
-    })
+    beambench_api::commands::camera::solve_pattern_alignment(
+        after_frame_id,
+        before_frame_id,
+        camera_id,
+        marks,
+        svc.inner().clone(),
+    )
     .await
-    .map_err(|error| format!("Lining up the camera failed: {error}"))?
 }
 
 #[tauri::command]
@@ -239,7 +222,11 @@ pub fn update_camera_alignment(
     camera_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CameraAlignment, String> {
-    camera::save_camera_alignment(&svc, camera_id, alignment).map_err(Into::into)
+    beambench_api::commands::camera::update_camera_alignment(
+        alignment,
+        camera_id,
+        svc.inner().clone(),
+    )
 }
 
 #[tauri::command(async)]
@@ -247,7 +234,10 @@ pub fn set_camera_material_thickness(
     thickness_mm: f64,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CameraAlignment, String> {
-    camera::set_camera_material_thickness(&svc, thickness_mm).map_err(Into::into)
+    beambench_api::commands::camera::set_camera_material_thickness(
+        thickness_mm,
+        svc.inner().clone(),
+    )
 }
 
 #[tauri::command]
@@ -255,14 +245,14 @@ pub fn reset_camera_alignment(
     camera_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
-    camera::reset_camera_alignment(&svc, camera_id).map_err(Into::into)
+    beambench_api::commands::camera::reset_camera_alignment(camera_id, svc.inner().clone())
 }
 
 #[tauri::command]
 pub fn get_camera_overlay_state(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CameraOverlayState, String> {
-    camera::get_overlay_state(&svc).map_err(Into::into)
+    beambench_api::commands::camera::get_camera_overlay_state(svc.inner().clone())
 }
 
 #[tauri::command]
@@ -316,21 +306,7 @@ pub fn commit_camera_overlay_transform(
     transform: SimilarityTransform,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CameraAgentState, String> {
-    camera::update_overlay_transform(
-        &svc,
-        camera::CameraOverlayTransformCommand {
-            set: Some(camera::CameraOverlayTransformPatch {
-                x: Some(transform.translation_x),
-                y: Some(transform.translation_y),
-                scale: Some(transform.scale),
-                rotation_deg: Some(transform.rotation_deg),
-            }),
-            nudge: None,
-            scale_factor: None,
-            rotate_deg: None,
-        },
-    )
-    .map_err(Into::into)
+    beambench_api::commands::camera::commit_camera_overlay_transform(transform, svc.inner().clone())
 }
 
 #[tauri::command]

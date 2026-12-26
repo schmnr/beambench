@@ -4,18 +4,129 @@ For current-session machine controls and the native editing, nesting, quality-te
 
 The CLI combines local file commands with a client for the running Beam Bench app. Use the CLI binary from the same release as the app. Run `beambench-cli --help` and `beambench-cli <command> --help` for the complete command and option lists.
 
+## Agent quick start
+
+Use the CLI from the same release as the host. A host can be a running desktop
+with Local API enabled or a background process started with
+`beambench-cli host serve`. Leave that process running. Each host owns a
+separate in-memory project and machine session. By default the CLI uses the
+port in local settings. To select a specific host, set `BEAMBENCH_API_URL`
+to its HTTP or HTTPS origin, such as `http://127.0.0.1:5900`.
+
+Start with discovery. The first three commands work offline. The remaining
+commands report what the selected host supports and what is open there.
+
+```sh
+beambench-cli agent commands "project edit" --json
+beambench-cli agent workflows --json
+beambench-cli agent types SessionJobOptions --json
+beambench-cli agent capabilities --json
+beambench-cli agent state --json
+beambench-cli desktop schema pin_point --json
+```
+
+`desktop` and `actions` are aliases. Both work with a background host.
+The live schema includes the platform, build version, operation names,
+fields, result types, project effects and required confirmations. Use
+`agent types NAME` to look up nested fields, Serde enum names and tags.
+The reference covers public types derived from the source at build time.
+A custom deserializer can impose additional rules. The live host checks
+the actual JSON types on validation. It also checks the project, files,
+machine and operating system when executing.
+
+For example, on a fresh background host, create an outline and save it.
+Use a disposable session for this example because `project new` replaces
+the current document.
+
+```sh
+beambench-cli project new "Registration example" --json
+printf '%s\n' '{"mode":"rectangle","points":[[5,5],[80,80]],"lock_object":false}' > boundary.json
+beambench-cli actions validate apply_pin_point_boundary --input boundary.json --json
+beambench-cli actions run apply_pin_point_boundary --input boundary.json --json
+beambench-cli design describe --json
+beambench-cli project save-as registration.lzrproj --json
+```
+
+For native workflows, use `agent validate project set-material-height --input height.json`
+before `project edit set-material-height --input height.json`, with
+`{"value":3}` in the file. Use `--input -` to read one JSON object from stdin.
+`actions run` also accepts `--output FILE` for byte arrays such as a dither
+sample. For a sequence of edits that must succeed together, use
+`design plan` and `design apply`.
+
+### Working with a visible desktop
+
+Read `desktop run workspace_state --json` for the live project ID, selection,
+view, tool, clipboard availability and enabled actions. Pass `project_id` and
+`object_ids` to `workspace_select`. For `workspace_action`, pass the current
+`project_id`, `selected_ids` and an enabled `action` such as `edit.copy`,
+`file.print_black` or `machine.setup`. If the document or selection changed,
+read the state again before deciding whether to retry. Use `workspace_view`
+to set zoom, offset, grid, snapping, panels or workspace mode. A desktop
+refresh can arrive just after a command returns. Check the new document ID
+and busy state before sending a selection.
+
+Opening a dialog may require a person to finish it. For unattended work,
+use operations such as `import_files`, `render_print_document`,
+`export_bitmap_document`, `export_ruida_rd` and `export_offline_machine_file`.
+Native dialogs, browser sign-in, system clipboard and interactive workspace
+actions require the desktop. Some camera operations need a live camera bridge.
+For BSL height, use `actions validate bsl_height_action` with the intended
+input for exact confirmations. Reading status needs none. Restoring calibration
+requires destructive confirmation. Resetting a test also centers the mirrors
+and requires motion confirmation. BSL camera measurements on macOS require
+the desktop camera bridge. Validation reports this as `needs_desktop` when
+the selected host lacks the window.
+A listed operation can also depend on hardware, a supported OS, or a credential
+store. Manual hold-to-fire stays with the operator. Stop remains available.
+
+### Confirmations
+
+Use the flag corresponding to each name in the host's `confirmation` array.
+For example, `confirm_device_write` means `--confirm-device-write`. Confirm
+each intended effect explicitly. A JSON input file cannot set these flags.
+
+| Flag | What it approves |
+| --- | --- |
+| `--confirm-device-write` | Writing laser settings or files to the controller. Setting or resetting an origin requires this on Marlin and Smoothieware. |
+| `--confirm-destructive` | Discarding recovery data, removing controller files, replacing preferences or resetting saved camera settings. |
+| `--confirm-external` | Using a connected library or configured remote host, including starting browser sign-in. Browser consent still applies. |
+| `--confirm-clipboard` | Reading or replacing the system clipboard. The editor's internal artwork clipboard is separate. |
+| `--confirm-recording` | Starting diagnostic recordings, including the standalone TCP, UDP and serial capture commands. |
+| `--confirm-submit` | Submitting feedback or a discovery report, including `feedback submit`. |
+
+Check the machine profile before connecting. If **Home on connect** is enabled,
+a successful connection can move the machine automatically. This includes
+manually selected serial connections, discovered machines and completion of
+a controller selection. Keep the work area clear before connecting.
+
+Existing motion, laser, air assist, raw G-code and advisory confirmations
+still apply. For example, deleting a file from the laser requires both
+`--confirm-device-write` and `--confirm-destructive`. Exit 4 lists missing
+confirmations. Check the result and machine state before retrying a command
+after a timeout or disconnect.
+
+### Maintaining coverage
+
+Use `crates/beambench-api/commands.txt` for portable operations and
+`tauri-app/src-tauri/desktop-commands.txt` for native integrations and
+dedicated CLI equivalents. The build checks registered commands against
+these lists and generates direct typed calls. Native workflow groups have
+a separate signature test. When adding a feature, classify its effects,
+test it through the CLI and update the agent guide.
+
 ## App connection and state
 
-Enable Local API in Beam Bench's General settings and leave the app running for API commands. The CLI reads the shared settings file to discover the port, connects to `127.0.0.1`, and bypasses HTTP proxies and redirects. `BEAMBENCH_CONFIG_DIR` selects the same alternate settings directory used by the service. A saved disabled flag does not prevent a request to an already running API.
+For desktop control, enable Local API in Beam Bench's General settings and leave the app running. The CLI reads the shared settings file to discover the port, connects to `127.0.0.1`, and bypasses HTTP proxies and redirects. `BEAMBENCH_CONFIG_DIR` selects the same alternate settings directory used by the service. A saved disabled flag does not prevent a request to an already running API.
 
 | Commands | State they use |
 | --- | --- |
 | `project create`, `project info`, `asset` | Local project files |
 | `export gcode`, `job dry-run` | Local project and saved machine profile for G-code, or an exported profile for an offline galvo dry run |
 | `preview generate`, `preview stats` | Local project and saved planning settings; no live machine position |
-| `agent guide --markdown`, `version`, `ports`, `diagnostics export` | Local build information, generated guide, or port enumeration |
+| `agent commands`, `agent types`, `agent workflows`, `agent validate`, `agent guide --markdown`, `version`, `ports`, `diagnostics export` | Local build information, generated guide, or port enumeration |
 | `feedback save`, `feedback diagnostics` | Local diagnostic context and optional project file |
-| `feedback submit` | Sends a report to the configured feedback endpoint |
+| `feedback submit --confirm-submit` | Sends a report to the configured feedback endpoint |
 | Other `project` commands, `profile`, `import`, vector-format `export`, `machine`, `vector`, `design`, `job`, `console`, `material`, `macro`, other `agent` commands | Running app's local API and current project/session |
 | `camera` | App API; capture and overlay rendering also need the app's frontend bridge |
 
@@ -90,12 +201,6 @@ Coordinates accept negative numbers. Floating-point arguments must be finite; `N
 
 `camera inspect-bsl-height <hcalib.cfg> --json` reads a saved height calibration offline. Add `--row-px <y>` to interpolate the factory reference X coordinate and table height at a native camera pixel row. Interpolation is limited to the recorded range. A workpiece height measurement requires a matching reference spot and a physical height check.
 
-## Audit and release checks
-
-See the [September 6 CLI audit](./reviews/2026-09-06-cli-audit.md) for confirmed defects, regression coverage, and remaining platform and physical-controller verification.
-
-The CLI does not expose every desktop feature. See the [feature coverage check](./reviews/2026-09-06-cli-feature-coverage.md) for API-only operations and missing automation workflows.
-
 ## API access
 
 The API defaults to disabled and binds to loopback when enabled. Requests in
@@ -119,8 +224,29 @@ and restarting the app. Keep it out of URLs, shell history and shared logs.
 Network mode uses HTTP. Use it only on a trusted network or through an encrypted
 tunnel. Token authentication does not encrypt project data or traffic.
 
+The extended operations at `/api/v1/desktop/schema` and
+`/api/v1/desktop/run` default to this computer even when the existing
+network API is enabled. To let authenticated network clients run these
+operations too, start the host with `BEAMBENCH_NETWORK_AUTOMATION=1` or
+use `host serve --network --network-automation`. Network mode still
+requires the token. A client with this access can read and write files on
+the host, control the connected laser and interact with the signed-in
+desktop. Grant it only to trusted clients. Pass absolute paths on the host
+for remote operations. Input JSON files and byte-array downloads are local
+to the CLI.
+
 ## Stationary remote host
 
 `beambench host serve` runs the shared machine API without the desktop UI.
 Use `--network` with `BEAMBENCH_API_TOKEN` for a trusted LAN, or tunnel its default
 loopback listener. See [remote host setup and desktop workflow](remote-host.md).
+
+
+To control the remote host saved in Beam Bench, inspect `desktop schema remote`.
+Use `remote_host_configure` with credentials from stdin or a private file,
+then `remote_claim`, `remote_host_prepare`, `remote_review` and
+`remote_start` with the reviewed transfer ID. Use `remote_release` when
+finished. Each of these operations requires `--confirm-external`. Preparing
+a transfer uses the current project on the sending host. Starting it also
+requires motion and laser confirmation. `machine ports` lists devices on
+the selected API host, while `ports` lists devices beside the CLI.

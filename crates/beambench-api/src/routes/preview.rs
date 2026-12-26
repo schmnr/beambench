@@ -42,6 +42,8 @@ struct ExportGcodeBody {
     use_selection_origin: bool,
     #[serde(default)]
     selected_object_ids: Vec<String>,
+    #[serde(default)]
+    pause_between_layers: bool,
 }
 
 async fn export_gcode(
@@ -53,7 +55,7 @@ async fn export_gcode(
         cut_selected_graphics: body.cut_selected_graphics,
         use_selection_origin: body.use_selection_origin,
         selected_object_ids: body.selected_object_ids,
-        pause_between_layers: false,
+        pause_between_layers: body.pause_between_layers,
     };
     let path = planning::export_gcode_to_path_with_options(&ctx, &output_path, &options)
         .map_err(map_service_error)?;

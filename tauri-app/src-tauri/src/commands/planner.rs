@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Instant;
 
 use beambench_planner::{ExecutionPlan, PlanStats};
 use beambench_service::ServiceContext;
@@ -13,17 +12,7 @@ pub async fn generate_plan(
     svc: State<'_, Arc<ServiceContext>>,
     job_options: Option<SessionJobOptions>,
 ) -> Result<ExecutionPlan, String> {
-    let svc = svc.inner().clone();
-    let job_options = job_options.unwrap_or_default();
-    let started_at = Instant::now();
-    let plan = tokio::task::spawn_blocking(move || {
-        planning::generate_plan_with_options(&svc, &job_options)
-    })
-    .await
-    .map_err(|e| format!("Plan task failed: {e}"))?
-    .map_err(|e| e.to_string())?;
-    tracing::info!(target: "perf", operation = "generate_plan", duration_ms = started_at.elapsed().as_millis());
-    Ok(plan)
+    beambench_api::commands::planner::generate_plan(svc.inner().clone(), job_options).await
 }
 
 /// Get stats for the current plan.
@@ -31,12 +20,7 @@ pub async fn generate_plan(
 /// Otherwise generates a fresh plan.
 #[tauri::command]
 pub async fn get_plan_stats(svc: State<'_, Arc<ServiceContext>>) -> Result<PlanStats, String> {
-    let svc = svc.inner().clone();
-    let stats = tokio::task::spawn_blocking(move || planning::get_plan_stats(&svc))
-        .await
-        .map_err(|e| format!("Plan stats task failed: {e}"))?
-        .map_err(|e| e.to_string())?;
-    Ok(stats)
+    beambench_api::commands::planner::get_plan_stats(svc.inner().clone()).await
 }
 
 /// What the Laser panel shows beside cylinder correction: the usable reach
@@ -45,11 +29,11 @@ pub async fn get_plan_stats(svc: State<'_, Arc<ServiceContext>>) -> Result<PlanS
 pub fn cylinder_status(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<planning::CylinderStatus>, beambench_service::ServiceError> {
-    planning::cylinder_status(&svc)
+    beambench_api::commands::planner::cylinder_status(svc.inner().clone())
 }
 #[tauri::command]
 pub fn cancel_planning(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    planning::cancel_planning(&svc).map_err(Into::into)
+    beambench_api::commands::planner::cancel_planning(svc.inner().clone())
 }
 
 #[cfg(test)]

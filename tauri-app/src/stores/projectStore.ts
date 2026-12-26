@@ -478,7 +478,7 @@ interface ProjectStoreState {
   error: string | null;
 
   createProject: (name: string) => Promise<void>;
-  loadProject: (options?: { invalidatePreview?: boolean }) => Promise<void>;
+  loadProject: (options?: { invalidatePreview?: boolean; document?: { path: string | null; replaced: boolean } }) => Promise<void>;
   closeProject: () => Promise<void>;
   addLayer: (name: string, operation: CutEntry['operation']) => Promise<void>;
   updateLayer: (layerId: string, updates: LayerPatch) => Promise<boolean>;
@@ -838,6 +838,15 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
 
   loadProject: async (options) => {
     try {
+      if (options?.document?.replaced) {
+        beginNewDocument();
+        revokeCachedAssetUrls(get().assetCache);
+        set({ project: null, selectedObjectIds: [], selectedLayerId: null, assetCache: new Map(), assetLoadErrors: new Map() });
+        useUiStore.getState().setLayerSettingsClipboard(null);
+        usePreviewStore.getState().clearPreview();
+        clearUndo();
+      }
+      if (options?.document) set({ projectPath: options.document.path });
       set({ loading: true, error: null });
       const previousSelectedLayerId = get().selectedLayerId;
       const previousSelectedObjectIds = get().selectedObjectIds;

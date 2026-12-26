@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod desktop;
 mod events;
 mod host_opener;
 mod logging;
@@ -222,8 +223,7 @@ fn main() {
         .manage(CloseConfirmed::default())
         .manage(CloseShutdown::default())
         .manage(FrontendReady::default())
-        .manage(commands::connected_library::ConnectedLibrary::default())
-        .manage(commands::remote_host::RemoteHost::default())
+
         .on_window_event({
             let ctx = ctx.clone();
             move |window, event| {
@@ -884,10 +884,15 @@ fn main() {
             commands::art_library::insert_art_library_item_to_project,
         ])
         .setup(move |app| {
-            app.state::<commands::connected_library::ConnectedLibrary>().bind_events(app.handle());
+            let handle=app.handle().clone();
+            let services=beambench_api::commands::Integrations{alive:Some(Arc::new(move ||handle.get_webview_window("main").is_some())),..Default::default()};
+            let handle=app.handle().clone();
+            services.library.bind_events(Arc::new(move |change|{let _=tauri::Emitter::emit(&handle,"connected-library-changed",change);}));
+            app.manage(Arc::new(services));
             native_menu::install(app)?;
             let ctx = app.state::<Arc<ServiceContext>>();
-            let api_runtime = app.state::<ApiRuntime>().inner().clone();
+            let mut api_runtime = app.state::<ApiRuntime>().inner().clone();
+            api_runtime.desktop = Some(desktop::dispatcher(app.handle().clone()));
             ctx.set_settings_applier({
                 let ctx = ctx.inner().clone();
                 let app_handle = app.handle().clone();

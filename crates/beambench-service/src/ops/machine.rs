@@ -12641,6 +12641,14 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
 /// Capture the current work position and store it as user_origin on the project.
 /// Returns the captured (x, y) coordinates.
 pub fn set_work_origin(ctx: &ServiceContext) -> ServiceResult<(f64, f64)> {
+    set_work_origin_confirmed(ctx, true)
+}
+
+/// Only controllers that actually change their origin need write confirmation.
+pub fn set_work_origin_confirmed(
+    ctx: &ServiceContext,
+    confirm_device_write: bool,
+) -> ServiceResult<(f64, f64)> {
     ctx.atomic_edit(|| {
         // Capture a position reported after the button press. A cached status can
         // predate the user's most recent jog on controllers that report slowly.
@@ -12649,6 +12657,19 @@ pub fn set_work_origin(ctx: &ServiceContext) -> ServiceResult<(f64, f64)> {
             let session = session_lock
                 .as_mut()
                 .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+            // Check under the same session lock that protects the write, so
+            // reconnecting a different controller cannot change this decision.
+            if !confirm_device_write
+                && matches!(
+                    session,
+                    MachineSessionHandle::Marlin(_) | MachineSessionHandle::Smoothieware(_)
+                )
+            {
+                return Err(ServiceError::new(
+                    crate::ServiceErrorCode::DeviceWriteConfirmationRequired,
+                    "This controller changes its work origin on the device.",
+                ));
+            }
             match session {
                 session @ MachineSessionHandle::Grbl(_) => {
                     let position = session
@@ -12733,6 +12754,14 @@ pub fn set_work_origin(ctx: &ServiceContext) -> ServiceResult<(f64, f64)> {
 }
 
 pub fn reset_work_origin(ctx: &ServiceContext) -> ServiceResult<()> {
+    reset_work_origin_confirmed(ctx, true)
+}
+
+/// Only controllers that actually change their origin need write confirmation.
+pub fn reset_work_origin_confirmed(
+    ctx: &ServiceContext,
+    confirm_device_write: bool,
+) -> ServiceResult<()> {
     ctx.atomic_edit(|| {
         // Verify connected (release lock before touching project)
         {
@@ -12740,6 +12769,19 @@ pub fn reset_work_origin(ctx: &ServiceContext) -> ServiceResult<()> {
             let session = session_lock
                 .as_mut()
                 .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+            // Check under the same session lock that protects the write, so
+            // reconnecting a different controller cannot change this decision.
+            if !confirm_device_write
+                && matches!(
+                    session,
+                    MachineSessionHandle::Marlin(_) | MachineSessionHandle::Smoothieware(_)
+                )
+            {
+                return Err(ServiceError::new(
+                    crate::ServiceErrorCode::DeviceWriteConfirmationRequired,
+                    "This controller changes its work origin on the device.",
+                ));
+            }
             match session {
                 MachineSessionHandle::Grbl(_) | MachineSessionHandle::Dsp(_) => {}
                 MachineSessionHandle::Marlin(session) => {
@@ -19743,6 +19785,21 @@ pub(crate) mod tests {
         );
         assert!(ctx.session.lock().unwrap().is_none());
         assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn controller_origin_writes_require_confirmation_before_changing_the_device() {
+        let ctx = ServiceContext::new();
+        let (session, _handle) = ready_marlin_session();
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Marlin(session));
+        assert_eq!(
+            set_work_origin_confirmed(&ctx, false).unwrap_err().code,
+            crate::ServiceErrorCode::DeviceWriteConfirmationRequired
+        );
+        assert_eq!(
+            reset_work_origin_confirmed(&ctx, false).unwrap_err().code,
+            crate::ServiceErrorCode::DeviceWriteConfirmationRequired
+        );
     }
 
     fn ready_marlin_session() -> (MarlinRuntimeSession, beambench_serial::MockSerialHandle) {
