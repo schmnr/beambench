@@ -773,7 +773,53 @@ pub fn require_current_plan(ctx: &ServiceContext) -> ServiceResult<ExecutionPlan
 }
 
 pub fn get_plan_stats(ctx: &ServiceContext) -> ServiceResult<PlanStats> {
-    Ok(ensure_shared_plan_with_options(ctx, &SessionJobOptions::default())?.stats())
+    let plan = ensure_shared_plan_with_options(ctx, &SessionJobOptions::default())?;
+    let mut stats = plan.stats();
+    if let Ok(Some(seconds)) =
+        galvo_job_seconds(&plan, &current_project(ctx)?, &active_profile(ctx)?)
+    {
+        stats.duration_secs = seconds;
+    }
+    Ok(stats)
+}
+
+/// How long a galvo laser takes over `plan`, from the job Start would build.
+/// The plan's own figure is made for a laser head that has to be moved, which
+/// is far too long for mirrors. `None` on any other laser, and where the job
+/// cannot be built.
+pub(crate) fn galvo_job_seconds(
+    plan: &ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> ServiceResult<Option<f64>> {
+    if profile.firmware_type.eq_ignore_ascii_case("jcz") {
+        return Ok(jcz_job_seconds(plan, project, profile));
+    }
+    bsl_job::preview_seconds(plan, project, profile)
+}
+
+fn jcz_job_seconds(
+    plan: &ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> Option<f64> {
+    use crate::jcz_runtime::{JczJobInputs, build_jcz_mark_job, build_jcz_rotary_mark_job};
+    if !plan.failed_entries.is_empty() {
+        return None;
+    }
+    let settings = profile.galvo.as_ref()?;
+    let inputs = JczJobInputs {
+        settings: settings.clone(),
+        start: beambench_galvo::FieldPoint::CENTRE,
+    };
+    let built = if profile.rotary_enabled {
+        let rotary = beambench_galvo::GalvoRotaryConfig::from_profile(profile, settings).ok()?;
+        build_jcz_rotary_mark_job(&inputs, plan, project, &rotary)
+    } else {
+        let cylinder = cylinder_warp(project, settings, CylinderCentre::Field).ok()?;
+        build_jcz_mark_job(&inputs, plan, project, cylinder.as_ref())
+    };
+    built.ok().map(|job| job.estimated_secs)
 }
 
 pub fn generate_preview(ctx: &ServiceContext) -> ServiceResult<PreviewData> {
@@ -813,10 +859,10 @@ pub fn generate_preview_with_options(
             .check_plan(&plan)
             .map_err(|err| ServiceError::invalid_input(err.to_string()))?;
     }
-    let bsl_seconds = bsl_job::depth_preview_seconds(&plan, &project, &profile)?;
+    let galvo_seconds = galvo_job_seconds(&plan, &project, &profile)?;
     let mut preview = distill_preview(&display_plan);
-    if let Some(seconds) = bsl_seconds {
-        preview.stats.estimated_duration_secs = preview.stats.estimated_duration_secs.max(seconds);
+    if let Some(seconds) = galvo_seconds {
+        preview.stats.estimated_duration_secs = seconds;
     }
     ctx.emit_event(
         "preview.generated",
@@ -2625,6 +2671,42 @@ mod tests {
         }
         warp.check_plan(&plan).unwrap();
         lower_galvo_artwork(&plan, &project, &settings, false, centre_of(false)).unwrap();
+    }
+
+    #[test]
+    fn a_jcz_preview_shows_the_time_the_job_will_count_down_from() {
+        use crate::jcz_runtime::{JczJobInputs, build_jcz_mark_job};
+        let ctx = create_test_ctx_with_project();
+        let general = generate_preview(&ctx)
+            .unwrap()
+            .stats
+            .estimated_duration_secs;
+        let galvo = beambench_core::galvo::GalvoProfileSettings {
+            field_width_mm: 400.0,
+            field_height_mm: 400.0,
+            sources: vec![beambench_core::galvo::GalvoSource::default()],
+            ..Default::default()
+        };
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.firmware_type = "jcz".to_owned();
+            profile.galvo = Some(galvo.clone());
+        }
+        let shown = generate_preview(&ctx)
+            .unwrap()
+            .stats
+            .estimated_duration_secs;
+        let plan = generate_plan(&ctx).unwrap();
+        let project = current_project(&ctx).unwrap();
+        let inputs = JczJobInputs {
+            settings: galvo,
+            start: beambench_galvo::FieldPoint::CENTRE,
+        };
+        let job = build_jcz_mark_job(&inputs, &plan, &project, None).unwrap();
+        assert!((shown - job.estimated_secs).abs() < 1e-9, "{shown}");
+        assert!(shown < general, "{shown} {general}");
+        assert_eq!(get_plan_stats(&ctx).unwrap().duration_secs, shown);
     }
 
     #[test]

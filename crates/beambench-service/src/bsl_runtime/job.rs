@@ -119,6 +119,18 @@ pub struct BslRuntimeJob {
     progress: JobProgress,
 }
 
+/// How long to say the job will take, and how long to let it run.
+///
+/// The lists' own time is the one the laser keeps. The plan's figure is made
+/// for a laser head that has to be moved: too long for mirrors between many
+/// small shapes, and too short where the settling delays are most of the run.
+/// The limit still allows for the longer of the two.
+fn expected_time_and_limit(plan_secs: f64, list_secs: f64) -> ServiceResult<(f64, Duration)> {
+    let limit = Duration::try_from_secs_f64(plan_secs.max(list_secs) * 2.0 + 10.0)
+        .map_err(|_| ServiceError::invalid_input("Invalid galvo job time estimate."))?;
+    Ok((list_secs, limit))
+}
+
 impl BslStatusSession {
     pub(crate) fn start_marking_job(
         &mut self,
@@ -150,12 +162,7 @@ impl BslStatusSession {
         let returning_lift = Arc::new(AtomicBool::new(false));
         let leave_lift = Arc::new(AtomicBool::new(false));
         let (lift_returning, lift_left) = (Arc::clone(&returning_lift), Arc::clone(&leave_lift));
-        // The plan's figure leaves out the galvo's settling delays, which are
-        // most of the run at high mark speeds. Never allow less than the
-        // lists themselves take.
-        let estimated = estimated.max(prepared.estimated_secs());
-        let timeout = Duration::try_from_secs_f64(estimated * 2.0 + 10.0)
-            .map_err(|_| ServiceError::invalid_input("Invalid galvo job time estimate."))?;
+        let (estimated, timeout) = expected_time_and_limit(estimated, prepared.estimated_secs())?;
         let port = self.port_path.clone();
         let estop = Arc::clone(&ctx.emergency_stop_generation);
         let shutdown = Arc::clone(&ctx.shutting_down);
@@ -668,6 +675,19 @@ mod tests {
             &|_, payload| assert!(payload["below_start_mm"].as_f64().unwrap() >= 0.0),
         );
         assert_eq!(moves.into_inner(), [1920]);
+    }
+
+    #[test]
+    fn the_countdown_uses_the_lists_and_the_time_limit_the_longer_figure() {
+        // Many short jumps: the plan's figure is far too long for mirrors.
+        let (shown, limit) = expected_time_and_limit(2.0, 0.7).unwrap();
+        assert_eq!(shown, 0.7);
+        assert_eq!(limit, Duration::from_secs(14));
+        // Fast marks: the plan's figure leaves out the settling delays.
+        let (shown, limit) = expected_time_and_limit(1.0, 3.0).unwrap();
+        assert_eq!(shown, 3.0);
+        assert_eq!(limit, Duration::from_secs(16));
+        assert!(expected_time_and_limit(f64::NAN, f64::NAN).is_err());
     }
 
     #[test]

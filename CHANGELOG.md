@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.66
+
 - The preview now shows the job where your artwork is when a Ruida laser starts
   from its own origin. It used to draw the job in the corner of the bed.
 - The Pen tool shows a ring on the exact spot a point will snap to, before you
@@ -15,6 +17,9 @@
 - Galvo lasers no longer pause at every small step along a curve, which burned
   small round letters too deep. They now pause only at real corners. This covers
   text, imported DXF files, welded and offset shapes, on every galvo laser.
+- The time shown for a galvo job is now close to how long it takes. A small job
+  with many letters could show more than twice its real time, in the preview
+  and while it ran.
 - UV and CO₂ galvo lasers with the same BSL board as the Gweike G3 can now frame
   and run jobs. They used to offer status and Stop only.
 - Galvo lasers with that board, other than the Gweike G3, now have their laser

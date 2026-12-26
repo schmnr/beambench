@@ -399,9 +399,10 @@ pub enum BslJobStep {
     EndList,
 }
 
-/// Preview the same command list that Start will build. Only a configured
-/// galvo laser has the local calibration needed for this additional check.
-pub(super) fn depth_preview_seconds(
+/// The time of the same command list that Start will build. Only a configured
+/// galvo laser has the local calibration needed for it. A depth job that Start
+/// would refuse is refused here too; other artwork previews without the figure.
+pub(super) fn preview_seconds(
     plan: &beambench_planner::ExecutionPlan,
     project: &Project,
     profile: &MachineProfile,
@@ -414,20 +415,21 @@ pub(super) fn depth_preview_seconds(
             .any(|layer| layer.enabled && layer.focus_step_mm != 0.0 && layer.global_passes > 1);
     if !profile.firmware_type.eq_ignore_ascii_case("bsl")
         || !plan.failed_entries.is_empty()
-        || !(plan.has_depth_passes()
-            || steps_focus
-            || plan
-                .segments
-                .iter()
-                .any(|s| matches!(s, beambench_planner::PlanSegment::GalvoPath { .. })))
+        || lens_grids(None, profile).is_err()
     {
         return Ok(None);
     }
-    if lens_grids(None, profile).is_err() {
-        return Ok(None);
+    let refuse = plan.has_depth_passes()
+        || steps_focus
+        || plan
+            .segments
+            .iter()
+            .any(|s| matches!(s, beambench_planner::PlanSegment::GalvoPath { .. }));
+    match PreparedBslRun::from_execution_plan(plan, project, profile, None) {
+        Ok(prepared) => Ok(Some(prepared.estimated_secs())),
+        Err(error) if refuse => Err(error),
+        Err(_) => Ok(None),
     }
-    let prepared = PreparedBslRun::from_execution_plan(plan, project, profile, None)?;
-    Ok(Some(prepared.estimated_secs()))
 }
 
 fn charge_commands(remaining: &mut usize, count: usize) -> ServiceResult<()> {
@@ -1630,21 +1632,43 @@ mod tests {
         let layer = depth_layer();
         let (project, plan) = depth_plan(&layer, vec![hatch(&layer, Some((1, 2, false)))]);
         profile.galvo.as_mut().unwrap().g3_area_profile = Some(area.to_string_lossy().into_owned());
-        assert_eq!(
-            depth_preview_seconds(&plan, &project, &profile).unwrap(),
-            None
-        );
+        assert_eq!(preview_seconds(&plan, &project, &profile).unwrap(), None);
         profile.firmware_type = "bsl".into();
         let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, None).unwrap();
         assert_eq!(
-            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            preview_seconds(&plan, &project, &profile).unwrap(),
             Some(run.estimated_secs())
         );
+    }
+
+    #[test]
+    fn every_bsl_preview_shows_the_time_of_the_list_start_will_send() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_bsl(temp.path());
+        profile.firmware_type = "bsl".into();
+        let layer = depth_layer();
         let (project, plan) = depth_plan(&layer, vec![hatch(&layer, None)]);
+        // The laser's own lens files are not set up yet.
+        assert_eq!(preview_seconds(&plan, &project, &profile).unwrap(), None);
+        profile.galvo.as_mut().unwrap().g3_area_profile = Some(area.to_string_lossy().into_owned());
+        let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, None).unwrap();
         assert_eq!(
-            depth_preview_seconds(&plan, &project, &profile).unwrap(),
-            None
+            preview_seconds(&plan, &project, &profile).unwrap(),
+            Some(run.estimated_secs())
         );
+        // Artwork the laser would refuse still previews, as it did before.
+        // Only a depth job is refused here.
+        let mut far = hatch(&layer, None);
+        let mut far_depth = hatch(&layer, Some((1, 2, false)));
+        for segment in [&mut far, &mut far_depth] {
+            if let beambench_planner::PlanSegment::Raster { scanlines, .. } = segment {
+                scanlines.iter_mut().for_each(|line| line.y_mm += 5_000.0);
+            }
+        }
+        let (project, plan) = depth_plan(&layer, vec![far]);
+        assert_eq!(preview_seconds(&plan, &project, &profile).unwrap(), None);
+        let (project, plan) = depth_plan(&layer, vec![far_depth]);
+        assert!(preview_seconds(&plan, &project, &profile).is_err());
     }
 
     fn depth_layer() -> beambench_core::Layer {
@@ -2296,17 +2320,15 @@ mod tests {
         let mut layer = depth_layer();
         layer.global_passes = 3;
         let (project, plan) = depth_plan(&layer, in_rounds(hatch(&layer, None), 3));
-        assert_eq!(
-            depth_preview_seconds(&plan, &project, &profile).unwrap(),
-            None
-        );
+        let without_lift = preview_seconds(&plan, &project, &profile).unwrap().unwrap();
         layer.focus_step_mm = 0.1;
         let (project, plan) = depth_plan(&layer, in_rounds(hatch(&layer, None), 3));
         let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, None).unwrap();
         assert_eq!(
-            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            preview_seconds(&plan, &project, &profile).unwrap(),
             Some(run.estimated_secs())
         );
+        assert!(run.estimated_secs() > without_lift);
     }
 
     #[test]

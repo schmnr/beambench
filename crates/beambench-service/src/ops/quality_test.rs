@@ -1465,6 +1465,10 @@ pub fn quality_test_preview(
         preview.bounds = calculate_work_bounds(&plan.segments);
         preview.stats.estimated_duration_secs += focus_test_lift_seconds(&profile, step)?;
     }
+    // This figure already has a focus test's lift moves in it.
+    if let Ok(Some(seconds)) = planning::galvo_job_seconds(&plan, &synthetic, &profile) {
+        preview.stats.estimated_duration_secs = seconds;
+    }
     let cell_layer_ids = grid_layer_ids(&synthetic, request);
     let source = test_source(
         profile.galvo.as_ref(),
