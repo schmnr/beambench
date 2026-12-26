@@ -89,7 +89,7 @@ it('asks no question about which laser this is', async () => {
   show(nothing);
   expect(await screen.findByLabelText('Name')).toBeTruthy();
   expect(screen.queryByRole('checkbox')).toBeNull();
-  expect(screen.queryByText(/has been run on a Gweike G3 only/)).toBeNull();
+  expect(screen.queryByText(/only been tested on a real Gweike G3/)).toBeNull();
   expect(nameValue()).toBe('Galvo laser');
 });
 
@@ -107,7 +107,7 @@ it('names a laser it cannot identify in the app language', async () => {
 it('saves a laser chosen from the presets as another laser, under that name', async () => {
   vi.mocked(machineService.addBasicBsl).mockResolvedValue(saved);
   show(nothing, 'ACMER PM');
-  expect(await screen.findByText(/has been run on a Gweike G3 only.*use Send laser details\./)).toBeTruthy();
+  expect(await screen.findByText(/only been tested on a real Gweike G3.*use Send laser details to tell us/)).toBeTruthy();
   expect(nameValue()).toBe('ACMER PM');
   fireEvent.click(screen.getByRole('button', { name: 'Add laser (status only)' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -130,7 +130,7 @@ it('saves a laser whose board is not a Gweike G3 board as another laser, even wi
   vi.mocked(machineService.applyBslImport).mockResolvedValue(saved);
   show({ ...nothing, board_read_supported: true, other_board: true });
   expect(await screen.findByTestId('bsl-setup-values')).toBeTruthy();
-  expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
+  expect(screen.getByText(/only been tested on a real Gweike G3/)).toBeTruthy();
   expect(nameValue()).toBe('Galvo laser');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -179,7 +179,7 @@ it('shows what it read from the laser and saves it as a machine', async () => {
   expect(screen.getByText('A made-up warning from the reader.')).toBeTruthy();
   // Two sources: a Gweike G3, named as one and not Experimental.
   expect(nameValue()).toBe('Gweike G3');
-  expect(screen.queryByText(/has been run on a Gweike G3 only/)).toBeNull();
+  expect(screen.queryByText(/only been tested on a real Gweike G3/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(machineService.applyBslImport).toHaveBeenCalledExactlyOnceWith(
@@ -211,7 +211,7 @@ it('treats settings with one laser source as another laser and saves them as one
   expect(values.textContent).toContain('Door inputNot found');
   expect(values.textContent).toContain('Source switchNot found');
   // What was read decides it, and the owner is told what to expect.
-  expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
+  expect(screen.getByText(/only been tested on a real Gweike G3/)).toBeTruthy();
   expect(nameValue()).toBe('Galvo laser');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -234,7 +234,7 @@ it('treats two laser sources without a door input or switch as another laser', a
       parameter_roots: [{ dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] }],
     });
     await screen.findByTestId('bsl-setup-values');
-    expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
+    expect(screen.getByText(/only been tested on a real Gweike G3/)).toBeTruthy();
     expect(nameValue()).toBe('Galvo laser');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -258,7 +258,7 @@ it('calls a laser with an unknown laser type another laser', async () => {
     parameter_roots: [{ dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] }],
   });
   await screen.findByTestId('bsl-setup-values');
-  expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
+  expect(screen.getByText(/only been tested on a real Gweike G3/)).toBeTruthy();
   expect(nameValue()).toBe('Galvo laser');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));

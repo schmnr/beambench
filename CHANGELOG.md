@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Corrected 108 tool and menu names across the 22 translations. Many had been
+  translated with the wrong meaning, such as Draw as a tied game, Save as saving
+  money and Snap as a photo.
+- **Set up galvo laser** now says when a laser other than the Gweike G3 can run
+  jobs: once setup has read its settings, or for most preset lasers, with
+  standard values.
+
 ## 0.2.66
 
 - The preview now shows the job where your artwork is when a Ruida laser starts

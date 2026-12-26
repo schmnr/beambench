@@ -1486,7 +1486,7 @@
       "bsl_setup_read_failed": "These settings could not be read. You can try again, or add the laser now with standard values. Framing and jobs need the laser's own settings.",
       "bsl_setup_name": "Name",
       "bsl_setup_default_name": "Galvo laser",
-      "bsl_setup_other_laser_note": "Beam Bench has been run on a Gweike G3 only. A different laser with this board may connect and show its status. Jobs work only if setup can read that laser's own settings. To tell us what happens, use {menu}.",
+      "bsl_setup_other_laser_note": "So far, Beam Bench has only been tested on a real Gweike G3. Other lasers with this board can run jobs once setup has read their settings. Most lasers picked from the machine presets can also start with standard values. Start with a test piece, then use {menu} to tell us how it went.",
       "bsl_setup_add_status_only": "Add laser (status only)",
       "bsl_setup_added": "{name} added",
       "bsl_setup_lens_field": "Lens field",

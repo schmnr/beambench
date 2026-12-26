@@ -696,7 +696,7 @@ describe('Devices dialog parity: Profiles tab', () => {
     await act(async () => { fireEvent.click(within(screen.getByTestId('machine-preset-panel')).getByRole('button', { name: 'Set up this laser' })); });
     const setup = await screen.findByTestId('bsl-setup');
     expect(await within(setup).findByRole('textbox', { name: 'Name' })).toHaveValue('ACMER PM');
-    expect(within(setup).getByText(/has been run on a Gweike G3 only/)).toBeInTheDocument();
+    expect(within(setup).getByText(/only been tested on a real Gweike G3/)).toBeInTheDocument();
     // Opened again from the profile list, it is a plain setup with no preset name.
     fireEvent.click(within(setup).getByRole('button', { name: 'Cancel' }));
     await act(async () => { fireEvent.click(button('Set up galvo laser')); });
