@@ -786,9 +786,13 @@ pub fn generate_preview_with_options(
 ) -> ServiceResult<PreviewData> {
     let plan = ensure_shared_plan_with_options(ctx, options)?;
     let project = current_project(ctx)?;
-    let offset = trusted_gcode_work_to_machine_offset(ctx)?;
-    let display_plan = plan_in_machine_coordinates(&plan, &project, offset);
     let profile = active_profile(ctx)?;
+    let display_plan = if only_the_controller_knows_the_start(ctx, &project, &profile)? {
+        plan_where_drawn(&plan, &project, &profile, options)?
+    } else {
+        let offset = trusted_gcode_work_to_machine_offset(ctx)?;
+        plan_in_machine_coordinates(&plan, &project, offset)
+    };
     if profile
         .custom_gcode_dialect
         .as_ref()
@@ -1344,6 +1348,64 @@ pub(crate) fn plan_in_machine_coordinates<'a>(
     Cow::Borrowed(plan)
 }
 
+/// Whether the job starts at a point the controller keeps to itself: a Ruida
+/// or xTool D1 laser head, or the origin set on a Ruida keypad. Such a plan is
+/// anchored at zero, which says nothing about where on the bed it lands.
+fn only_the_controller_knows_the_start(
+    ctx: &ServiceContext,
+    project: &Project,
+    profile: &MachineProfile,
+) -> ServiceResult<bool> {
+    Ok(match project.start_from {
+        StartFromMode::AbsoluteCoords => false,
+        StartFromMode::UserOrigin => is_ruida_active(ctx, profile)?,
+        StartFromMode::CurrentPosition => {
+            is_ruida_active(ctx, profile)?
+                || matches!(
+                    ctx.session
+                        .lock()
+                        .map_err(|e| lock_err("session", e))?
+                        .as_ref(),
+                    Some(MachineSessionHandle::XToolD1(_))
+                )
+        }
+    })
+}
+
+/// Undo the planner's move to a zero start point, for display only.
+fn plan_where_drawn<'a>(
+    plan: &'a ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+    options: &SessionJobOptions,
+) -> ServiceResult<Cow<'a, ExecutionPlan>> {
+    let (project, selection_bounds) = apply_session_job_options(project.clone(), options)?;
+    let Some(canvas_bounds) =
+        selection_bounds.or_else(|| beambench_planner::calculate_job_origin_bounds(&project))
+    else {
+        return Ok(Cow::Borrowed(plan));
+    };
+    let workspace = &project.workspace;
+    let anchor = beambench_planner::job_anchor_point_for_origin(
+        project.job_origin,
+        &beambench_planner::transform_bounds_for_origin(
+            &canvas_bounds,
+            workspace.origin,
+            workspace.bed_width_mm,
+            workspace.bed_height_mm,
+        ),
+        workspace.origin,
+    );
+    // The planner put this point where the beam lands when the red dot is at
+    // zero.
+    let beam = profile.active_laser_offset_mm().unwrap_or((0.0, 0.0));
+    Ok(Cow::Owned(translated_plan(
+        plan,
+        anchor.0 - beam.0,
+        anchor.1 - beam.1,
+    )))
+}
+
 pub(crate) fn plan_in_grbl_coordinates<'a>(
     plan: &'a ExecutionPlan,
     project: &Project,
@@ -1542,6 +1604,96 @@ mod tests {
             ctx.plan_cache.lock().unwrap().as_ref().unwrap(),
             &first
         ));
+    }
+
+    /// The controller holds the origin, so the app cannot say where on the bed
+    /// the job will land. The preview shows it where it is drawn.
+    #[test]
+    fn preview_stays_on_the_artwork_when_only_the_controller_knows_the_origin() {
+        let preview_of = |start_from, job_origin, origin, selection_only: bool| {
+            let ctx = create_test_ctx_with_project();
+            {
+                let mut settings = ctx.settings.lock().unwrap();
+                let profile = &mut settings.machine_profiles[0];
+                profile.firmware_type = "ruida".into();
+                profile.enable_laser_offset = true;
+                profile.laser_offset_x = 5.0;
+                profile.laser_offset_y = 7.0;
+            }
+            {
+                let mut guard = ctx.project.lock().unwrap();
+                let project = guard.as_mut().unwrap();
+                project.workspace.bed_width_mm = 400.0;
+                project.workspace.bed_height_mm = 400.0;
+                project.workspace.origin = origin;
+                project.start_from = start_from;
+                project.job_origin = job_origin;
+            }
+            let options = selection_options(&ctx, selection_only);
+            let preview = generate_preview_with_options(&ctx, &options).unwrap();
+            let plan = ensure_shared_plan_with_options(&ctx, &options).unwrap();
+            (preview.bounds, plan.bounds)
+        };
+        for origin in [
+            WorkspaceOrigin::TopLeft,
+            WorkspaceOrigin::BottomLeft,
+            WorkspaceOrigin::TopRight,
+        ] {
+            for job_origin in [
+                AnchorPoint::TopLeft,
+                AnchorPoint::Center,
+                AnchorPoint::BottomRight,
+            ] {
+                for selection_only in [false, true] {
+                    let (drawn, _) = preview_of(
+                        StartFromMode::AbsoluteCoords,
+                        job_origin,
+                        origin,
+                        selection_only,
+                    );
+                    for start_from in [StartFromMode::UserOrigin, StartFromMode::CurrentPosition] {
+                        let (shown, output) =
+                            preview_of(start_from, job_origin, origin, selection_only);
+                        let context =
+                            format!("{origin:?} {job_origin:?} {start_from:?} {selection_only}");
+                        assert_bounds_near(&shown, &drawn, &context);
+                        // The job itself still starts at the controller's origin.
+                        assert!(
+                            (output.min.x - drawn.min.x).abs() > 1.0,
+                            "{context}: {output:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn selection_options(ctx: &ServiceContext, selection_only: bool) -> SessionJobOptions {
+        let guard = ctx.project.lock().unwrap();
+        SessionJobOptions {
+            cut_selected_graphics: selection_only,
+            use_selection_origin: selection_only,
+            selected_object_ids: if selection_only {
+                vec![guard.as_ref().unwrap().objects[1].id.to_string()]
+            } else {
+                Vec::new()
+            },
+            pause_between_layers: false,
+        }
+    }
+
+    fn assert_bounds_near(actual: &Bounds, expected: &Bounds, context: &str) {
+        for (a, e) in [
+            (actual.min.x, expected.min.x),
+            (actual.min.y, expected.min.y),
+            (actual.max.x, expected.max.x),
+            (actual.max.y, expected.max.y),
+        ] {
+            assert!(
+                (a - e).abs() < 0.001,
+                "{context}: {actual:?} instead of {expected:?}"
+            );
+        }
     }
 
     /// Helper: mutate the currently-open project's `optimization` block

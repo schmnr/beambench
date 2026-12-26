@@ -100,7 +100,7 @@ import {
   type AppCommandDialogActions,
 } from './commands/appCommands';
 import { APP_COMMANDS } from './commands/appCommandIds';
-import { defaultHotkeyIsOverriddenByEvent, findCommandForKeyboardEvent } from './commands/commandRegistry';
+import { defaultHotkeyIsOverriddenByEvent, findCommandForKeyboardEvent, zoomCommandForPlainKey } from './commands/commandRegistry';
 import { appService } from './services/appService';
 import { feedbackService } from './services/feedbackService';
 import { machineService } from './services/machineService';
@@ -1757,6 +1757,12 @@ function App() {
         }
         if (defaultHotkeyIsOverriddenByEvent(e, customHotkeys)) {
           e.preventDefault();
+          return;
+        }
+        const zoomCommand = zoomCommandForPlainKey(e);
+        if (zoomCommand) {
+          e.preventDefault();
+          void executeAppCommand(zoomCommand, nativeMenuDialogActions, { source: 'shortcut' });
           return;
         }
       }

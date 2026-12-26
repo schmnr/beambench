@@ -9,6 +9,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useNotificationStore } from '../stores/notificationStore';
 import { makeLayer, makeProjectObject } from '../test-utils/projectFixtures';
 import { resetTransformedPath2DProbeForTests } from './drawObjects';
+import { worldToScreen } from './ViewportTransform';
 import { stubTransformedPath2DSupport } from '../test-utils/transformedPath2D';
 import { renderOptionsFromArtworkDisplayMode } from '../stores/uiStore';
 
@@ -1762,29 +1763,48 @@ describe('CanvasRenderer', () => {
 
   // --- Pen preview overlay test ---
 
-  it('pen-preview overlay renders without error', () => {
-    expect(() =>
+  describe('pen preview', () => {
+    const renderPen = (overlay: Partial<Extract<ToolOverlay, { type: 'pen-preview' }>>, vp = baseParams.vp) =>
       renderer.render({
         ...baseParams,
+        vp,
         toolOverlay: {
           type: 'pen-preview',
-          points: [
-            { anchor: { x: 10, y: 10 }, handleOut: { x: 20, y: 10 } },
-            { anchor: { x: 50, y: 50 }, handleIn: { x: 40, y: 50 } },
-          ],
-          screenPoints: [
-            { anchor: { x: 100, y: 100 }, handleOut: { x: 150, y: 100 } },
-            { anchor: { x: 300, y: 300 }, handleIn: { x: 250, y: 300 } },
-          ],
-          currentScreen: { x: 400, y: 200 },
+          points: [],
+          current: { x: 60, y: 40 },
+          snapped: false,
           dragging: false,
           closed: false,
+          ...overlay,
         },
-      }),
-    ).not.toThrow();
+      });
 
-    // bezierCurveTo should have been called for the curve segments
-    expect(ctx.beginPath).toHaveBeenCalled();
-    expect(ctx.stroke).toHaveBeenCalled();
+    it('draws the path at its bed position in the current view', () => {
+      const vp = { ...baseParams.vp, zoom: 250, offset: { x: 30, y: 30 } };
+      renderPen({
+        points: [
+          { anchor: { x: 10, y: 10 }, handleOut: { x: 20, y: 10 } },
+          { anchor: { x: 50, y: 50 }, handleIn: { x: 40, y: 50 } },
+        ],
+      }, vp);
+      const at = (x: number, y: number) => {
+        const p = worldToScreen({ x, y }, vp);
+        return [p.x, p.y] as const;
+      };
+      expect(ctx.bezierCurveTo).toHaveBeenCalledWith(...at(20, 10), ...at(40, 50), ...at(50, 50));
+      expect(ctx.bezierCurveTo).toHaveBeenCalledWith(...at(50, 50), ...at(60, 40), ...at(60, 40));
+    });
+
+    it('rings the snapped point, also before the first point is placed', () => {
+      const ring = worldToScreen({ x: 60, y: 40 }, baseParams.vp);
+      renderPen({ snapped: true });
+      expect(ctx.arc).toHaveBeenCalledWith(ring.x, ring.y, 5, 0, Math.PI * 2);
+    });
+
+    it('draws no ring where the pointer itself is the point', () => {
+      const ring = worldToScreen({ x: 60, y: 40 }, baseParams.vp);
+      renderPen({ snapped: false });
+      expect(ctx.arc).not.toHaveBeenCalledWith(ring.x, ring.y, 5, 0, Math.PI * 2);
+    });
   });
 });

@@ -19,6 +19,7 @@ import { useConnectedLibraryStore, usePrintcutcarveLibraryStore } from './stores
 import { suppressProfileEvent } from './stores/machineStore';
 import { previewService } from './services/previewService';
 import * as systemClipboard from './utils/systemClipboard';
+import * as platform from './utils/platform';
 import { persistenceService } from './services/persistenceService';
 import { appService } from './services/appService';
 import * as serviceInvoke from './services/invoke';
@@ -1372,6 +1373,69 @@ describe('Keyboard shortcuts', () => {
     await renderApp();
     await dispatchKeyDown(window, { key: 'j', altKey: true });
     expect(autoJoinShapes).toHaveBeenCalledWith(['o1', 'o2'], 0.05);
+  });
+
+  describe('zooming with + and - alone', () => {
+    const zoom = () => useUiStore.getState().zoom;
+    beforeEach(() => {
+      useUiStore.setState({ zoom: 100, activeTool: 'select', textEditObjectId: null });
+      useMacroStore.setState({ macros: [] });
+    });
+
+    it.each([
+      ['+', { key: '+', shiftKey: true }],
+      ['=, the same key without Shift', { key: '=' }],
+      ['+ on the number pad', { key: '+', code: 'NumpadAdd' }],
+    ])('%s zooms in', async (_name, init) => {
+      await renderApp();
+      await dispatchKeyDown(window, init);
+      expect(zoom()).toBeGreaterThan(100);
+    });
+
+    it.each([
+      ['-', { key: '-' }],
+      ['- on the number pad', { key: '-', code: 'NumpadSubtract' }],
+    ])('%s zooms out', async (_name, init) => {
+      await renderApp();
+      await dispatchKeyDown(window, init);
+      expect(zoom()).toBeLessThan(100);
+    });
+
+    it('zooms when the system menu bar owns the shortcuts with a modifier', async () => {
+      const nativeMenu = vi.spyOn(platform, 'isNativeMenuActive').mockReturnValue(true);
+      await renderApp();
+      await dispatchKeyDown(window, { key: '+', shiftKey: true });
+      nativeMenu.mockRestore();
+      expect(zoom()).toBeGreaterThan(100);
+    });
+
+    it('leaves the keys alone while a number is being typed', async () => {
+      await renderApp();
+      const input = document.body.appendChild(document.createElement('input'));
+      input.focus();
+      await dispatchKeyDown(input, { key: '-' });
+      await dispatchKeyDown(input, { key: '+', shiftKey: true });
+      input.remove();
+      expect(zoom()).toBe(100);
+    });
+
+    it('leaves the keys to a macro that uses them', async () => {
+      const runMacro = vi.fn();
+      await renderApp();
+      act(() => useMacroStore.setState({
+        runMacro,
+        macros: [{ id: 'z', name: 'Lower', commands: [], description: '', hotkey: '-' }],
+      }));
+      await dispatchKeyDown(window, { key: '-' });
+      expect(runMacro).toHaveBeenCalledWith('z');
+      expect(zoom()).toBe(100);
+    });
+
+    it('does nothing with Alt held', async () => {
+      await renderApp();
+      await dispatchKeyDown(window, { key: '=', altKey: true });
+      expect(zoom()).toBe(100);
+    });
   });
 
   describe('keys that would change artwork', () => {

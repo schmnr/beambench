@@ -1079,6 +1079,7 @@
       "pan_hint": "Ziehen, um einen Bereich zum Nachzeichnen auszuwählen. Leertaste halten und ziehen, um zu verschieben."
     },
     "preview": {
+      "fit_artwork": "Motiv anpassen",
       "options_help": "Leerfahrten sind Bewegungen bei ausgeschaltetem Laser. Fortschritt zeigt die bereits ausgeführte Bearbeitung. Overscan zeigt die Rasterbeschleunigung außerhalb des Motivs. Leistungsschattierung und Invertieren betreffen nur diese Anzeige.",
       "title": "Vorschaufenster",
       "stale_refresh_required": "Veraltet – Aktualisierung erforderlich",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Ebeneneinstellungen kopiert"
     },
     "move": {
+      "autofocus_hint": "Experimentell. Bringe zuerst den Fokusstift über das Material.",
       "step_mm": "Schritt",
       "positions": {
         "top_left": "OL",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Einige Werte in diesen Maschinenprofilen konnten nicht gelesen werden und wurden auf die Standardwerte zurückgesetzt: {profiles}. Prüfen Sie sie, bevor Sie einen Auftrag starten.",
     "project_file_damaged": "Diese Projektdatei ist beschädigt und kann nicht geöffnet werden.",
     "settings_folder_unusable": "Beam Bench konnte seinen Einstellungsordner nicht reservieren und wurde deshalb als einzelnes Fenster gestartet. Einstellungen werden möglicherweise nicht gespeichert, und ein weiteres Laserfenster kann nicht geöffnet werden.",
+    "autofocus_failed": "Der Autofokus wurde nicht abgeschlossen. Der Laser antwortete mit {reason}.",
+    "autofocus_unfinished": "Der Autofokus wurde nicht abgeschlossen.",
     "macro_running": "Ein Makro wird ausgeführt. Warten Sie, bis es fertig ist, oder halten Sie es mit Not-Halt an.",
     "macro_line_failed": "Das Makro wurde in Zeile {line} ({command}) angehalten: Die Steuerung antwortete mit {reason}. Die folgenden Zeilen wurden nicht gesendet.",
     "macro_no_reply": "Die Steuerung hat Zeile {line} ({command}) des Makros nicht innerhalb von {seconds} Sekunden beantwortet. Die folgenden Zeilen wurden nicht gesendet.",

@@ -2,6 +2,8 @@ import type { MachineProfile } from '../../types/machine';
 
 type FocusCapabilities =
   | { method: 'manual'; zMoves: boolean }
+  /** A pin under the laser head finds the material, driven by the laser itself. */
+  | { method: 'focus_pin'; zMoves: boolean }
   | {
       method: 'saved_camera_height';
       zMoves: true;
@@ -9,6 +11,9 @@ type FocusCapabilities =
       verification: 'repeated_height';
       reference: 'per_source';
     };
+
+/** Same list as FOCUS_PIN_PRESETS in the backend, which has the final say. */
+const FOCUS_PIN_PRESETS = new Set(['twotrees_ts2_10w', 'twotrees_ts2_20w']);
 
 /** Select controls from calibrated hardware. A motorized Z axis by itself
  * doesn't provide a height measurement or permission to move automatically. */
@@ -27,7 +32,8 @@ export function focusCapabilities(profile?: MachineProfile | null): FocusCapabil
       reference: 'per_source',
     };
   }
-  return { method: 'manual', zMoves: !!profile?.supports_z_moves };
+  const method = FOCUS_PIN_PRESETS.has(profile?.preset_id ?? '') ? 'focus_pin' : 'manual';
+  return { method, zMoves: !!profile?.supports_z_moves };
 }
 
 export function focusCalibration(

@@ -361,6 +361,7 @@ interface MachineStoreState {
   refreshSessionState: () => Promise<void>;
   hydrateSession: () => Promise<void>;
   home: () => Promise<void>;
+  probeAutofocus: () => Promise<void>;
   unlock: () => Promise<void>;
   jog: (
     xMm: number,
@@ -1161,6 +1162,19 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       set({ error: msg });
       notifyError(msg);
     }
+  },
+
+  probeAutofocus: async () => {
+    try {
+      await machineService.probeAutofocus();
+      set({ error: null });
+    } catch (e) {
+      const msg = String(e);
+      set({ error: msg });
+      notifyError(msg);
+    }
+    await get().refreshStatus();
+    await get().refreshSessionState();
   },
 
   unlock: async () => {

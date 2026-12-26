@@ -394,6 +394,7 @@ pub(crate) mod tests {
             plan_id: Uuid::new_v4(),
             revision_hash: "rev".into(),
             bounds: Bounds::new(Point2D { x: 0.0, y: 0.0 }, Point2D { x: 10.0, y: 10.0 }),
+            artwork_bounds: None,
             layers: vec![],
             travel_moves: vec![],
             frame: None,

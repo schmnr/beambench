@@ -53,6 +53,11 @@ describe('wrapBackendError', () => {
           { line: '2', command: 'G999 (test)', reason: 'error:20' },
         ],
         [
+          '[autofocus_failed] Autofocus did not finish. The laser answered error:5.',
+          'errors.autofocus_failed',
+          { reason: 'error:5' },
+        ],
+        [
           '[macro_no_reply] The controller did not answer line 3 ($H) of the macro within 120 seconds. Later lines were not sent.',
           'errors.macro_no_reply',
           { line: '3', command: '$H', seconds: '120' },
@@ -113,6 +118,7 @@ describe('wrapBackendError', () => {
         'settings_folder_unusable',
         'project_file_damaged',
         'macro_running',
+        'autofocus_unfinished',
         'project_changed_on_disk',
         'update_needs_first_window',
         'update_close_other_windows',

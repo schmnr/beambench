@@ -33,6 +33,7 @@ vi.mock('../../../services/machineService', () => ({
     getSessionState: vi.fn().mockResolvedValue('ready'),
     home: vi.fn().mockResolvedValue(undefined),
     unlock: vi.fn().mockResolvedValue(undefined),
+    probeAutofocus: vi.fn().mockResolvedValue(undefined),
     getSavedPositions: vi.fn().mockResolvedValue([]),
     savePosition: vi.fn().mockResolvedValue([]),
     deleteSavedPosition: vi.fn().mockResolvedValue([]),
@@ -123,6 +124,59 @@ function connectMachine() {
 }
 
 describe('MovePanel', () => {
+  describe('autofocus on a laser with a focus pin', () => {
+    const HINT = 'Experimental. Put the focus pin over the material first.';
+    const button = () => screen.queryByRole('button', { name: 'Autofocus' }) as HTMLButtonElement | null;
+
+    async function renderWith(preset_id: string | null, status = makeMachineStatus({ run_state: 'idle' })) {
+      connectMachine();
+      useMachineStore.setState({ profiles: [makeMachineProfile({ preset_id })], machineStatus: status });
+      render(<MovePanel />);
+      await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+    }
+
+    it('is shown as experimental, with what to do first', async () => {
+      await renderWith('twotrees_ts2_20w');
+      expect(button()).toBeEnabled();
+      expect(screen.getByText(HINT)).toBeInTheDocument();
+    });
+
+    it('is not shown for other lasers', async () => {
+      await renderWith('twotrees_ts2_40w');
+      expect(button()).toBeNull();
+      expect(screen.queryByText(HINT)).toBeNull();
+    });
+
+    it('waits for an idle laser', async () => {
+      await renderWith('twotrees_ts2_20w', makeMachineStatus({ run_state: 'jog' }));
+      expect(button()).toBeDisabled();
+    });
+
+    it('stays busy until the laser is done', async () => {
+      let finish = () => {};
+      vi.mocked(machineService.probeAutofocus).mockImplementationOnce(
+        () => new Promise<void>((resolve) => { finish = resolve; }),
+      );
+      await renderWith('twotrees_ts2_20w');
+      fireEvent.click(button()!);
+      await waitFor(() => expect(button()).toHaveAttribute('aria-busy', 'true'));
+      await act(async () => finish());
+      await waitFor(() => expect(button()).toBeEnabled());
+      expect(machineService.probeAutofocus).toHaveBeenCalledTimes(1);
+    });
+
+    it('says what the laser answered when it fails', async () => {
+      vi.mocked(machineService.probeAutofocus).mockRejectedValueOnce(
+        '[autofocus_failed] Autofocus did not finish. The laser answered ALARM:8.',
+      );
+      await renderWith('twotrees_ts2_20w');
+      fireEvent.click(button()!);
+      await waitFor(() => expect(useNotificationStore.getState().notifications.map((n) => n.message))
+        .toContain('Autofocus did not finish. The laser answered ALARM:8.'));
+      expect(button()).toBeEnabled();
+    });
+  });
+
   it('lets users clear and replace the move feed rate without storing an empty value as zero', async () => {
     useUiStore.setState({ moveWindowJogFeedRateMmMin: 1000 });
     render(<MovePanel />);

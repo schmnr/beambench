@@ -7,26 +7,34 @@ import { constrainAngle } from './modifierGeometry';
 
 const CLOSE_THRESHOLD_PX = 8;
 
+// Everything is kept in bed coordinates. The view can zoom or pan while a path
+// is being drawn, and points can land away from the pointer that placed them.
 interface PenPoint {
   anchor: Point2D;
   handleIn?: Point2D;
   handleOut?: Point2D;
-  screenAnchor: Point2D;
-  screenHandleIn?: Point2D;
-  screenHandleOut?: Point2D;
+}
+
+/** Where the next point would land. */
+interface PenTarget {
+  point: Point2D;
+  /** The point is not where the pointer is: grid, artwork or Shift moved it. */
+  snapped: boolean;
+  /** A click here closes the path. */
+  closes: boolean;
 }
 
 type PenState =
-  | { type: 'idle' }
+  | { type: 'idle'; hover?: PenTarget }
   | {
       type: 'placing';
       points: PenPoint[];
-      currentScreen: Point2D;
+      target: PenTarget;
     }
   | {
       type: 'dragging';
       points: PenPoint[];
-      currentScreen: Point2D;
+      target: PenTarget;
       dragIndex: number;
       lastPointer: Point2D;
     };
@@ -36,107 +44,65 @@ export class PenTool implements CanvasTool {
   private state: PenState = { type: 'idle' };
 
   onMouseDown(e: CanvasMouseEvent, ctx: ToolContext): void {
-    let worldPt: Point2D = { x: e.snappedX, y: e.snappedY };
-    const screenPt: Point2D = { x: e.screenX, y: e.screenY };
+    if (this.state.type === 'dragging') return;
+    const points = this.state.type === 'placing' ? this.state.points : [];
+    const target = penTarget(e, points, ctx);
 
     if (this.state.type === 'idle') {
-      const point: PenPoint = {
-        anchor: worldPt,
-        screenAnchor: screenPt,
-      };
-      this.state = {
-        type: 'dragging',
-        points: [point],
-        currentScreen: screenPt,
-        lastPointer: screenPt,
-        dragIndex: 0,
-      };
       // Backspace takes back pen points from here on. With other artwork still
       // selected, the same key would delete that artwork too.
       if (ctx.selectedObjectIds.length > 0) ctx.selectObjects([]);
-      ctx.requestRender();
+    } else if (target.closes) {
+      this.finalize(ctx, true);
       return;
     }
 
-    if (this.state.type === 'placing') {
-      const { points } = this.state;
-
-      if (e.shiftKey && points.length > 0) {
-        worldPt = constrainAngle(points[points.length - 1].anchor, worldPt);
-      }
-      const constrainedScreenPt = e.shiftKey && points.length > 0 ? worldToScreen(worldPt, ctx.vp) : screenPt;
-
-      // Close detection: if clicking near first point, close path
-      if (points.length >= 2) {
-        const first = points[0].screenAnchor;
-        const dx = screenPt.x - first.x;
-        const dy = screenPt.y - first.y;
-        if (Math.sqrt(dx * dx + dy * dy) < CLOSE_THRESHOLD_PX) {
-          this.finalize(ctx, true);
-          return;
-        }
-      }
-
-      const point: PenPoint = {
-        anchor: worldPt,
-        screenAnchor: constrainedScreenPt,
-      };
-      points.push(point);
-      this.state = {
-        type: 'dragging',
-        points,
-        currentScreen: constrainedScreenPt,
-        lastPointer: screenPt,
-        dragIndex: points.length - 1,
-      };
-      ctx.requestRender();
-    }
+    points.push({ anchor: target.point });
+    this.state = {
+      type: 'dragging',
+      points,
+      target,
+      lastPointer: { x: e.screenX, y: e.screenY },
+      dragIndex: points.length - 1,
+    };
+    ctx.requestRender();
   }
 
   onMouseMove(e: CanvasMouseEvent, ctx: ToolContext): void {
-    const screenPt: Point2D = { x: e.screenX, y: e.screenY };
-    let worldPt: Point2D = { x: e.snappedX, y: e.snappedY };
-    let previewScreenPt = screenPt;
-
     if (this.state.type === 'dragging') {
       const pt = this.state.points[this.state.dragIndex];
-      this.state.lastPointer = screenPt;
-      const anchor = pt.anchor;
-      const screenAnchor = pt.screenAnchor;
+      this.state.lastPointer = { x: e.screenX, y: e.screenY };
+      const { anchor } = pt;
+      let handle: Point2D = { x: e.snappedX, y: e.snappedY };
+      if (e.shiftKey) handle = constrainAngle(anchor, handle);
 
-      if (e.shiftKey) {
-        worldPt = constrainAngle(anchor, worldPt);
-        previewScreenPt = worldToScreen(worldPt, ctx.vp);
-      }
-
-      // handleOut = cursor
-      pt.handleOut = worldPt;
-      pt.screenHandleOut = previewScreenPt;
-
-      // handleIn = mirror of handleOut through anchor
+      // handleOut = cursor, handleIn = its mirror through the anchor
+      pt.handleOut = handle;
       pt.handleIn = {
-        x: anchor.x + (anchor.x - worldPt.x),
-        y: anchor.y + (anchor.y - worldPt.y),
+        x: anchor.x + (anchor.x - handle.x),
+        y: anchor.y + (anchor.y - handle.y),
       };
-      pt.screenHandleIn = {
-        x: screenAnchor.x + (screenAnchor.x - previewScreenPt.x),
-        y: screenAnchor.y + (screenAnchor.y - previewScreenPt.y),
-      };
-
-      this.state.currentScreen = previewScreenPt;
+      this.state.target = { point: handle, snapped: false, closes: false };
       ctx.requestRender();
       return;
     }
 
     if (this.state.type === 'placing') {
-      const points = this.state.points;
-      if (e.shiftKey && points.length > 0) {
-        worldPt = constrainAngle(points[points.length - 1].anchor, worldPt);
-        previewScreenPt = worldToScreen(worldPt, ctx.vp);
-      }
-      this.state.currentScreen = previewScreenPt;
+      this.state.target = penTarget(e, this.state.points, ctx);
       ctx.requestRender();
+      return;
     }
+
+    const hover = penTarget(e, [], ctx);
+    const wasShown = this.state.hover?.snapped ?? false;
+    this.state.hover = hover;
+    if (hover.snapped || wasShown) ctx.requestRender();
+  }
+
+  onMouseLeave(ctx: ToolContext): void {
+    if (this.state.type !== 'idle' || !this.state.hover) return;
+    this.state = { type: 'idle' };
+    ctx.requestRender();
   }
 
   onMouseUp(e: CanvasMouseEvent, ctx: ToolContext): void {
@@ -154,15 +120,13 @@ export class PenTool implements CanvasTool {
           // Negligible drag — remove handles
           pt.handleOut = undefined;
           pt.handleIn = undefined;
-          pt.screenHandleOut = undefined;
-          pt.screenHandleIn = undefined;
         }
       }
 
       this.state = {
         type: 'placing',
         points: this.state.points,
-        currentScreen: this.state.currentScreen,
+        target: this.state.target,
       };
       ctx.requestRender();
     }
@@ -190,7 +154,7 @@ export class PenTool implements CanvasTool {
         this.state = {
           type: 'placing',
           points: this.state.points,
-          currentScreen: this.state.currentScreen,
+          target: this.state.target,
         };
         ctx.requestRender();
       } else {
@@ -207,33 +171,26 @@ export class PenTool implements CanvasTool {
 
   getOverlay(): ToolOverlay {
     if (this.state.type === 'idle') {
-      return { type: 'none' };
+      const { hover } = this.state;
+      if (!hover?.snapped) return { type: 'none' };
+      return {
+        type: 'pen-preview',
+        points: [],
+        current: hover.point,
+        snapped: true,
+        dragging: false,
+        closed: false,
+      };
     }
 
-    const { points, currentScreen } = this.state;
-    let closed = false;
-    if (this.state.type === 'placing' && points.length >= 2) {
-      const first = points[0].screenAnchor;
-      const dx = currentScreen.x - first.x;
-      const dy = currentScreen.y - first.y;
-      closed = Math.sqrt(dx * dx + dy * dy) < CLOSE_THRESHOLD_PX;
-    }
-
+    const { points, target } = this.state;
     return {
       type: 'pen-preview',
-      points: points.map((p) => ({
-        anchor: p.anchor,
-        handleIn: p.handleIn,
-        handleOut: p.handleOut,
-      })),
-      screenPoints: points.map((p) => ({
-        anchor: p.screenAnchor,
-        handleIn: p.screenHandleIn,
-        handleOut: p.screenHandleOut,
-      })),
-      currentScreen,
+      points: points.map((p) => ({ ...p })),
+      current: target.point,
+      snapped: target.snapped,
       dragging: this.state.type === 'dragging',
-      closed,
+      closed: target.closes,
     };
   }
 
@@ -266,6 +223,29 @@ export class PenTool implements CanvasTool {
     this.state = { type: 'idle' };
     ctx.requestRender();
   }
+}
+
+function penTarget(e: CanvasMouseEvent, points: PenPoint[], ctx: ToolContext): PenTarget {
+  const landing: Point2D = { x: e.snappedX, y: e.snappedY };
+  const point = e.shiftKey && points.length > 0
+    ? constrainAngle(points[points.length - 1].anchor, landing)
+    : landing;
+
+  // Near the first point by hand, or pulled onto it from further away.
+  let closes = false;
+  if (points.length >= 2) {
+    const first = worldToScreen(points[0].anchor, ctx.vp);
+    const pointer: Point2D = { x: e.screenX, y: e.screenY };
+    closes = [pointer, worldToScreen(landing, ctx.vp)].some(
+      (p) => Math.hypot(p.x - first.x, p.y - first.y) < CLOSE_THRESHOLD_PX,
+    );
+  }
+
+  return {
+    point,
+    snapped: Math.hypot(point.x - e.worldX, point.y - e.worldY) > 1e-6,
+    closes,
+  };
 }
 
 function buildPenPathData(points: PenPoint[], closed: boolean): string {

@@ -325,6 +325,19 @@ export function findCommandForKeyboardEvent(e: KeyboardEvent, customHotkeys: Cus
   return null;
 }
 
+/**
+ * + and - on their own zoom too. They are read by the character typed, so they
+ * work on every keyboard layout and on the number pad. Kept apart from the
+ * default shortcuts: a macro or a shortcut of the user's own comes first, and
+ * the system menu bar does not handle keys without a modifier.
+ */
+export function zoomCommandForPlainKey(e: KeyboardEvent): AppCommandId | null {
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.key === '+' || e.key === '=') return APP_COMMANDS.WINDOW_ZOOM_IN;
+  if (e.key === '-' || e.key === '_') return APP_COMMANDS.WINDOW_ZOOM_OUT;
+  return null;
+}
+
 export function defaultHotkeyIsOverriddenByEvent(e: KeyboardEvent, customHotkeys: CustomHotkeys): boolean {
   const eventHotkey = hotkeyFromKeyboardEvent(e);
   if (!eventHotkey) return false;

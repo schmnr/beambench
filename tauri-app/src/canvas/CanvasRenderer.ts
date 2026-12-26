@@ -149,9 +149,12 @@ export type ToolOverlay =
   | { type: 'trim-preview'; segmentScreenPoints: Point2D[] }
   | {
       type: 'pen-preview';
+      /** Bed positions, so the path stays put when the view changes. */
       points: { anchor: Point2D; handleIn?: Point2D; handleOut?: Point2D }[];
-      screenPoints: { anchor: Point2D; handleIn?: Point2D; handleOut?: Point2D }[];
-      currentScreen: Point2D;
+      /** Where the next point would land. */
+      current: Point2D;
+      /** Snapping moved that point away from the pointer, so it needs a marker. */
+      snapped: boolean;
       dragging: boolean;
       closed: boolean;
     }
@@ -2247,13 +2250,7 @@ export class CanvasRenderer {
         drawTrimPreview(ctx, toolOverlay.segmentScreenPoints);
         break;
       case 'pen-preview':
-        drawPenPreview(
-          ctx,
-          toolOverlay.screenPoints,
-          toolOverlay.currentScreen,
-          toolOverlay.dragging,
-          toolOverlay.closed,
-        );
+        drawPenPreview(ctx, toolOverlay, vp);
         break;
       case 'tab-markers':
         drawTabMarkers(
@@ -2563,13 +2560,7 @@ export class CanvasRenderer {
         drawTrimPreview(ctx, toolOverlay.segmentScreenPoints);
         break;
       case 'pen-preview':
-        drawPenPreview(
-          ctx,
-          toolOverlay.screenPoints,
-          toolOverlay.currentScreen,
-          toolOverlay.dragging,
-          toolOverlay.closed,
-        );
+        drawPenPreview(ctx, toolOverlay, vp);
         break;
       case 'tab-markers':
         drawTabMarkers(

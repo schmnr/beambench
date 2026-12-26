@@ -961,6 +961,12 @@ pub fn machine_home(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
     machine::home(&svc).map_err(Into::into)
 }
 
+// Off the main thread: it returns when the laser head has finished moving.
+#[tauri::command(async)]
+pub fn machine_probe_autofocus(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
+    machine::probe_autofocus(&svc).map_err(Into::into)
+}
+
 #[tauri::command]
 pub fn machine_unlock(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
     machine::unlock(&svc).map_err(Into::into)

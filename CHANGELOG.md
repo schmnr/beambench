@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The preview now shows the job where your artwork is when a Ruida laser starts
+  from its own origin. It used to draw the job in the corner of the bed.
+- The Pen tool shows a ring on the exact spot a point will snap to, before you
+  click. A path you are still drawing also stays in place when you zoom or pan.
+- The Preview window has two new buttons: one zooms to your artwork, the other
+  shows the whole bed.
+- Plain + and - zoom the canvas, without Ctrl or Cmd. A macro that uses one of
+  those keys keeps it.
+- Two Trees TS2 10W and 20W lasers have an Autofocus button in the Move panel.
+  It is experimental. Put the focus pin over the material before you use it.
+
 ## 0.2.65
 
 - Feed and power during a job are now sliders. Drag to a value and let go, or

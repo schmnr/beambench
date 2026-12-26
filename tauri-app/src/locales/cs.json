@@ -1079,6 +1079,7 @@
       "pan_hint": "Tažením vyberte oblast vektorizace. Podržte mezerník a tažením posouvejte."
     },
     "preview": {
+      "fit_artwork": "Přizpůsobit kresbě",
       "options_help": "Přesuny jsou pohyby s vypnutým laserem. Průběh ukazuje dokončené pálení. Přesah ukazuje zrychlování rastru za hranicemi grafiky. Stínování podle výkonu a Inverze ovlivňují pouze toto zobrazení.",
       "title": "Okno náhledu",
       "stale_refresh_required": "Zastaralé – je vyžadováno obnovení",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Nastavení vrstvy zkopírováno"
     },
     "move": {
+      "autofocus_hint": "Experimentální. Nejprve umístěte ostřicí kolík nad materiál.",
       "step_mm": "Krok",
       "positions": {
         "top_left": "LH",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Některé hodnoty v těchto profilech strojů nešlo načíst, a proto byly obnoveny na výchozí: {profiles}. Před spuštěním úlohy je zkontrolujte.",
     "project_file_damaged": "Tento soubor projektu je poškozený a nelze jej otevřít.",
     "settings_folder_unusable": "Aplikaci Beam Bench se nepodařilo vyhradit složku nastavení, a proto se spustila jen s jedním oknem. Nastavení se nemusí uložit a další okno laseru nelze otevřít.",
+    "autofocus_failed": "Automatické ostření se nedokončilo. Laser odpověděl {reason}.",
+    "autofocus_unfinished": "Automatické ostření se nedokončilo.",
     "macro_running": "Právě běží makro. Počkejte na jeho dokončení, nebo ho zastavte nouzovým zastavením.",
     "macro_line_failed": "Makro se zastavilo na řádku {line} ({command}): řídicí jednotka odpověděla {reason}. Další řádky nebyly odeslány.",
     "macro_no_reply": "Řídicí jednotka neodpověděla na řádek {line} ({command}) makra do {seconds} sekund. Další řádky nebyly odeslány.",

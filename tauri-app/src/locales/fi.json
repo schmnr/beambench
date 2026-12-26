@@ -1079,6 +1079,7 @@
       "pan_hint": "Valitse jäljitysalue vetämällä. Panoroi pitämällä välilyöntiä pohjassa ja vetämällä."
     },
     "preview": {
+      "fit_artwork": "Sovita kuvaan",
       "options_help": "Siirtymä on liikettä laser sammutettuna. Edistyminen näyttää valmiin työstön. Ylipyyhkäisy näyttää rasterikiihdytyksen kuvan ulkopuolella. Tehon mukaan varjostus ja Käänteinen vaikuttavat vain tähän näkymään.",
       "title": "Esikatseluikkuna",
       "stale_refresh_required": "Vanhentunut - päivitys vaaditaan",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Tason asetukset kopioitu"
     },
     "move": {
+      "autofocus_hint": "Kokeellinen. Vie tarkennustappi ensin materiaalin päälle.",
       "step_mm": "Askel",
       "positions": {
         "top_left": "YV",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Joitakin näiden koneprofiilien arvoja ei voitu lukea, joten ne palautettiin oletuksiin: {profiles}. Tarkista ne ennen työn ajamista.",
     "project_file_damaged": "Tämä projektitiedosto on vioittunut, eikä sitä voi avata.",
     "settings_folder_unusable": "Beam Bench ei voinut varata asetuskansiotaan, joten se käynnistyi yhdellä ikkunalla. Asetuksia ei ehkä tallenneta, eikä toista laserikkunaa voi avata.",
+    "autofocus_failed": "Automaattitarkennus ei valmistunut. Laser vastasi {reason}.",
+    "autofocus_unfinished": "Automaattitarkennus ei valmistunut.",
     "macro_running": "Makro on käynnissä. Odota sen valmistumista tai pysäytä se hätäpysäytyksellä.",
     "macro_line_failed": "Makro pysähtyi rivillä {line} ({command}): ohjain vastasi {reason}. Myöhempiä rivejä ei lähetetty.",
     "macro_no_reply": "Ohjain ei vastannut makron riviin {line} ({command}) {seconds} sekunnin kuluessa. Myöhempiä rivejä ei lähetetty.",

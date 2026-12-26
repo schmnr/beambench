@@ -1079,6 +1079,7 @@
       "pan_hint": "Povlecite, da izberete območje sledenja. Držite preslednico in povlecite za premikanje."
     },
     "preview": {
+      "fit_artwork": "Prilagodi risbi",
       "options_help": "Premik je gibanje z izklopljenim laserjem. Napredek prikazuje dokončano žganje. Overscan prikazuje rastrski pospešek zunaj grafike. Senčenje glede na moč in Obrni vplivata samo na ta prikaz.",
       "title": "Okno za predogled",
       "stale_refresh_required": "Zastarelo – potrebna je osvežitev",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Nastavitve plasti kopirane"
     },
     "move": {
+      "autofocus_hint": "Eksperimentalno. Najprej postavite zatič za ostrenje nad material.",
       "step_mm": "Korak",
       "positions": {
         "top_left": "ZL",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Nekaterih vrednosti v teh profilih strojev ni bilo mogoče prebrati, zato so bile ponastavljene na privzete: {profiles}. Preverite jih pred zagonom opravila.",
     "project_file_damaged": "Ta projektna datoteka je poškodovana in je ni mogoče odpreti.",
     "settings_folder_unusable": "Beam Bench ni mogel rezervirati mape z nastavitvami, zato se je zagnal z enim oknom. Nastavitve se morda ne bodo shranile, dodatnega laserskega okna pa ni mogoče odpreti.",
+    "autofocus_failed": "Samodejno ostrenje se ni dokončalo. Laser je odgovoril {reason}.",
+    "autofocus_unfinished": "Samodejno ostrenje se ni dokončalo.",
     "macro_running": "Makro se izvaja. Počakajte, da se konča, ali ga ustavite z zaustavitvijo v sili.",
     "macro_line_failed": "Makro se je ustavil v vrstici {line} ({command}): krmilnik je odgovoril {reason}. Naslednje vrstice niso bile poslane.",
     "macro_no_reply": "Krmilnik v {seconds} sekundah ni odgovoril na vrstico {line} ({command}) makra. Naslednje vrstice niso bile poslane.",

@@ -8580,6 +8580,9 @@ pub const MACRO_RUNNING_CODE: &str = "macro_running";
 pub const MACRO_LINE_FAILED_CODE: &str = "macro_line_failed";
 pub const MACRO_NO_REPLY_CODE: &str = "macro_no_reply";
 pub const MACRO_INTERRUPTED_CODE: &str = "macro_interrupted";
+/// Stable codes the frontend localizes for autofocus failures.
+pub const AUTOFOCUS_FAILED_CODE: &str = "autofocus_failed";
+pub const AUTOFOCUS_UNFINISHED_CODE: &str = "autofocus_unfinished";
 
 /// Send a macro to the controller one line at a time, waiting for each line
 /// to be acknowledged before sending the next. Returns how many lines were
@@ -8591,6 +8594,52 @@ pub const MACRO_INTERRUPTED_CODE: &str = "macro_interrupted";
 /// homing and settings writes.
 pub fn run_macro_commands(ctx: &ServiceContext, commands: &[String]) -> ServiceResult<usize> {
     run_macro_commands_within(ctx, commands, MACRO_LINE_TIMEOUT)
+}
+
+/// Presets with a focus pin under the laser head, and the command their
+/// firmware runs it with. Two Trees supplies `$HZ` for the TS2: the head goes
+/// down until the pin touches the material, then up to the focus height. Only
+/// the height moves. Without a pin nothing would stop the head, so a model is
+/// listed only when it is known to have one: the 40 W is focused by hand.
+const FOCUS_PIN_PRESETS: [&str; 2] = ["twotrees_ts2_10w", "twotrees_ts2_20w"];
+const FOCUS_PIN_COMMAND: &str = "$HZ";
+
+/// Focus with the pin under the laser head. Returns when the laser says it is
+/// done.
+pub fn probe_autofocus(ctx: &ServiceContext) -> ServiceResult<()> {
+    let profile = active_profile(ctx)?;
+    if !profile
+        .preset_id
+        .as_deref()
+        .is_some_and(|id| FOCUS_PIN_PRESETS.contains(&id))
+    {
+        return Err(ServiceError::invalid_state(
+            "Autofocus is not available on this laser",
+        ));
+    }
+    {
+        let _fire_guard = refuse_motion_during_test_fire(ctx)?;
+        let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        let session = session_lock
+            .as_mut()
+            .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+        if let MachineSessionHandle::Grbl(grbl) = session {
+            grbl.poll()
+                .map_err(|e| ServiceError::machine(e.to_string()))?;
+        }
+        require_idle_ready_for_motion(session, "Autofocus")?;
+    }
+    send_lines_in_turn(ctx, &[FOCUS_PIN_COMMAND.to_string()], MACRO_LINE_TIMEOUT)
+        .map(|_| ())
+        .map_err(|failure| match failure {
+            LineFailure::Rejected { reason, .. } => ServiceError::machine(format!(
+                "[{AUTOFOCUS_FAILED_CODE}] Autofocus did not finish. The laser answered {reason}."
+            )),
+            LineFailure::NoReply { .. } | LineFailure::Interrupted { .. } => ServiceError::machine(
+                format!("[{AUTOFOCUS_UNFINISHED_CODE}] Autofocus did not finish."),
+            ),
+            LineFailure::Other(error) => error,
+        })
 }
 
 /// Clears the "macro running" mark when the macro ends, however it ends.
@@ -8657,8 +8706,56 @@ fn run_macro_commands_within(
     commands: &[String],
     line_timeout: Duration,
 ) -> ServiceResult<usize> {
+    let command = |line: usize| commands[line - 1].trim();
+    send_lines_in_turn(ctx, commands, line_timeout).map_err(|failure| match failure {
+        LineFailure::Rejected { line, reason } => ServiceError::machine(format!(
+            "[{MACRO_LINE_FAILED_CODE}] The macro stopped at line {line} ({}): the controller answered {reason}. Later lines were not sent.",
+            command(line)
+        )),
+        LineFailure::NoReply { line } => ServiceError::machine(format!(
+            "[{MACRO_NO_REPLY_CODE}] The controller did not answer line {line} ({}) of the macro within {} seconds. Later lines were not sent.",
+            command(line),
+            line_timeout.as_secs().max(1)
+        )),
+        LineFailure::Interrupted { line } => ServiceError::invalid_state(format!(
+            "[{MACRO_INTERRUPTED_CODE}] The macro was interrupted before line {line} was acknowledged. Later lines were not sent."
+        )),
+        LineFailure::Other(error) => error,
+    })
+}
+
+/// Why lines sent one at a time stopped, and at which line (from 1).
+enum LineFailure {
+    /// The controller answered with an error or an alarm.
+    Rejected {
+        line: usize,
+        reason: String,
+    },
+    NoReply {
+        line: usize,
+    },
+    /// Emergency Stop, Disconnect or closing the app ended the wait.
+    Interrupted {
+        line: usize,
+    },
+    Other(ServiceError),
+}
+
+impl From<ServiceError> for LineFailure {
+    fn from(error: ServiceError) -> Self {
+        Self::Other(error)
+    }
+}
+
+/// Send each line once the one before it is acknowledged. Nothing else can
+/// use the machine meanwhile, except to stop it.
+fn send_lines_in_turn(
+    ctx: &ServiceContext,
+    commands: &[String],
+    line_timeout: Duration,
+) -> Result<usize, LineFailure> {
     if ctx.macro_running.swap(true, Ordering::AcqRel) {
-        return Err(macro_running_error());
+        return Err(macro_running_error().into());
     }
     let running = MacroRunning(ctx);
     let interrupt_requests = ctx.macro_interrupt_requests.load(Ordering::Acquire);
@@ -8669,7 +8766,8 @@ fn run_macro_commands_within(
     if job_lock.is_some() {
         return Err(ServiceError::invalid_state(
             "Cannot run a macro while a job is active. Cancel the job or wait for it to finish first.",
-        ));
+        )
+        .into());
     }
     let stop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
@@ -8678,11 +8776,7 @@ fn run_macro_commands_within(
             || ctx.session_epoch.load(Ordering::Acquire) != session_epoch
             || ctx.macro_interrupt_requests.load(Ordering::Acquire) != interrupt_requests
             || ctx.shutting_down.load(Ordering::Acquire))
-        .then(|| {
-            ServiceError::invalid_state(format!(
-                "[{MACRO_INTERRUPTED_CODE}] The macro was interrupted before line {line} was acknowledged. Later lines were not sent."
-            ))
-        })
+        .then_some(LineFailure::Interrupted { line })
     };
     // The session lock is taken only for one write or one read at a time, so
     // Emergency Stop never waits behind a slow line.
@@ -8712,12 +8806,7 @@ fn run_macro_commands_within(
             return Err(error);
         }
         with_grbl(&mut |grbl| grbl.send_command(command).map(|()| Vec::new()))?;
-        let failed = |reason: String| {
-            ServiceError::machine(format!(
-                "[{MACRO_LINE_FAILED_CODE}] The macro stopped at line {line} ({}): the controller answered {reason}. Later lines were not sent.",
-                command.trim()
-            ))
-        };
+        let failed = |reason: String| LineFailure::Rejected { line, reason };
         let deadline = Instant::now() + line_timeout;
         'reply: loop {
             if let Some(error) = interrupted(line) {
@@ -8734,11 +8823,7 @@ fn run_macro_commands_within(
                 }
             }
             if Instant::now() >= deadline {
-                return Err(ServiceError::machine(format!(
-                    "[{MACRO_NO_REPLY_CODE}] The controller did not answer line {line} ({}) of the macro within {} seconds. Later lines were not sent.",
-                    command.trim(),
-                    line_timeout.as_secs().max(1)
-                )));
+                return Err(LineFailure::NoReply { line });
             }
             std::thread::sleep(MACRO_REPLY_POLL_INTERVAL);
         }
@@ -18638,6 +18723,102 @@ pub(crate) mod tests {
         let error = running.join().unwrap().unwrap_err();
         assert!(error.message.starts_with("[macro_interrupted]"), "{error}");
         assert!(!sent_lines(&transport).iter().any(|line| line == "M9"));
+    }
+
+    fn ts2_profile() -> MachineProfile {
+        MachineProfile {
+            preset_id: Some("twotrees_ts2_20w".to_string()),
+            ..MachineProfile::default()
+        }
+    }
+
+    /// Start autofocus on its own thread and wait until its command is sent.
+    fn autofocus_in_background(
+        ctx: &Arc<ServiceContext>,
+        transport: &Arc<Mutex<RecordingTransportState>>,
+    ) -> std::thread::JoinHandle<ServiceResult<()>> {
+        let lines_before = sent_lines(transport).len();
+        let running = {
+            let ctx = Arc::clone(ctx);
+            std::thread::spawn(move || probe_autofocus(&ctx))
+        };
+        let lines = wait_until_lines_sent(transport, lines_before + 1);
+        assert_eq!(lines[lines_before..], ["$HZ".to_string()]);
+        running
+    }
+
+    #[test]
+    fn autofocus_probes_only_the_height_and_waits_for_the_laser() {
+        let (ctx, transport) = ready_grbl_context(ts2_profile());
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        let running = autofocus_in_background(&ctx, &transport);
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(!running.is_finished(), "it must wait for the laser");
+
+        controller_replies(&transport, "ok");
+        running.join().unwrap().unwrap();
+
+        // The sideways position was not touched, and nothing was homed.
+        assert!(ctx.machine_coordinates_valid.load(Ordering::Acquire));
+        assert!(ctx.job.try_lock().is_ok());
+    }
+
+    #[test]
+    fn autofocus_is_only_sent_to_lasers_known_to_have_the_focus_pin() {
+        for preset in [
+            None,
+            Some("twotrees_ts2_40w"),
+            Some("twotrees_ts2_20w_max"),
+            Some("twotrees_ts2_40w_max"),
+            Some("twotrees_tts_55_pro"),
+        ] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile {
+                preset_id: preset.map(str::to_string),
+                ..MachineProfile::default()
+            });
+            assert!(probe_autofocus(&ctx).is_err(), "{preset:?}");
+            assert!(!sent_lines(&transport).iter().any(|line| line == "$HZ"));
+        }
+    }
+
+    #[test]
+    fn autofocus_waits_for_an_idle_laser() {
+        let (ctx, transport) = ready_grbl_context_with_status(
+            ts2_profile(),
+            "<Run|MPos:10.000,20.000,0.000|WCO:0.000,0.000,0.000|FS:0,0>",
+        );
+        let error = probe_autofocus(&ctx).unwrap_err();
+        assert!(error.message.starts_with("[machine_not_idle]"), "{error}");
+        assert!(!sent_lines(&transport).iter().any(|line| line == "$HZ"));
+    }
+
+    #[test]
+    fn autofocus_says_what_the_laser_answered_when_it_fails() {
+        for reply in ["error:5", "ALARM:8"] {
+            let (ctx, transport) = ready_grbl_context(ts2_profile());
+            let running = autofocus_in_background(&ctx, &transport);
+            controller_replies(&transport, reply);
+            let error = running.join().unwrap().unwrap_err();
+            assert!(error.message.starts_with("[autofocus_failed]"), "{error}");
+            assert!(error.message.contains(reply), "{error}");
+        }
+    }
+
+    #[test]
+    fn emergency_stop_ends_autofocus() {
+        let (ctx, transport) = ready_grbl_context(ts2_profile());
+        let running = autofocus_in_background(&ctx, &transport);
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+        emergency_stop(&ctx).unwrap();
+        let error = running.join().unwrap().unwrap_err();
+        assert!(
+            error.message.starts_with("[autofocus_unfinished]"),
+            "{error}"
+        );
     }
 
     #[test]

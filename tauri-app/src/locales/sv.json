@@ -1079,6 +1079,7 @@
       "pan_hint": "Dra för att välja ett kalkeringsområde. Håll ned mellanslag och dra för att panorera."
     },
     "preview": {
+      "fit_artwork": "Anpassa till motiv",
       "options_help": "Förflyttning är rörelse med lasern avstängd. Förlopp visar slutförd bränning. Överskanning visar rasteracceleration utanför motivet. Skuggning efter effekt och Invertera påverkar bara denna vy.",
       "title": "Förhandsgranskningsfönster",
       "stale_refresh_required": "Inaktuell - uppdatering krävs",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Lagerinställningar kopierade"
     },
     "move": {
+      "autofocus_hint": "Experimentell. Placera först fokusstiftet över materialet.",
       "step_mm": "Steg",
       "positions": {
         "top_left": "ÖV",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Vissa värden i de här maskinprofilerna kunde inte läsas och återställdes till standard: {profiles}. Kontrollera dem innan du kör ett jobb.",
     "project_file_damaged": "Den här projektfilen är skadad och kan inte öppnas.",
     "settings_folder_unusable": "Beam Bench kunde inte reservera sin inställningsmapp och startade därför med ett enda fönster. Inställningar kanske inte sparas och det går inte att öppna ett till laserfönster.",
+    "autofocus_failed": "Autofokus slutfördes inte. Lasern svarade {reason}.",
+    "autofocus_unfinished": "Autofokus slutfördes inte.",
     "macro_running": "Ett makro körs. Vänta tills det är klart eller stoppa det med nödstopp.",
     "macro_line_failed": "Makrot stannade på rad {line} ({command}): styrenheten svarade {reason}. Efterföljande rader skickades inte.",
     "macro_no_reply": "Styrenheten svarade inte på rad {line} ({command}) i makrot inom {seconds} sekunder. Efterföljande rader skickades inte.",

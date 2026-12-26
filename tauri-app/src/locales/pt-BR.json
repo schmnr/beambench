@@ -1079,6 +1079,7 @@
       "pan_hint": "Arraste para selecionar uma área de traçado. Segure a barra de espaço e arraste para mover a visualização."
     },
     "preview": {
+      "fit_artwork": "Ajustar à arte",
       "options_help": "Deslocamento é o movimento com o laser desligado. Progresso mostra a gravação concluída. Overscan mostra a aceleração raster além da arte. Sombrear por potência e Inverter afetam apenas esta visualização.",
       "title": "Janela de visualização",
       "stale_refresh_required": "Obsoleto - atualização necessária",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Configurações da camada copiadas"
     },
     "move": {
+      "autofocus_hint": "Experimental. Primeiro coloque o pino de foco sobre o material.",
       "step_mm": "Passo",
       "positions": {
         "top_left": "SE",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Alguns valores destes perfis de máquina não puderam ser lidos e foram redefinidos para o padrão: {profiles}. Verifique-os antes de executar um trabalho.",
     "project_file_damaged": "Este arquivo de projeto está danificado e não pode ser aberto.",
     "settings_folder_unusable": "O Beam Bench não conseguiu reservar sua pasta de configurações, por isso iniciou com uma única janela. As configurações podem não ser salvas e não é possível abrir outra janela de laser.",
+    "autofocus_failed": "O foco automático não foi concluído. O laser respondeu {reason}.",
+    "autofocus_unfinished": "O foco automático não foi concluído.",
     "macro_running": "Uma macro está em execução. Aguarde o término ou interrompa-a com a parada de emergência.",
     "macro_line_failed": "A macro parou na linha {line} ({command}): o controlador respondeu {reason}. As linhas seguintes não foram enviadas.",
     "macro_no_reply": "O controlador não respondeu à linha {line} ({command}) da macro em {seconds} segundos. As linhas seguintes não foram enviadas.",

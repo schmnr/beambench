@@ -1079,6 +1079,7 @@
       "pan_hint": "拖曳以選取描圖區域。按住空白鍵並拖曳可平移檢視。"
     },
     "preview": {
+      "fit_artwork": "適合圖稿",
       "options_help": "「行程」表示雷射關閉時的移動。「進度」顯示已完成的加工。「過掃描」顯示圖稿範圍外的點陣加速區段。「依功率著色」和「反轉」只影響此處的顯示。",
       "title": "預覽視窗",
       "stale_refresh_required": "陳舊 - 需要刷新",
@@ -3527,6 +3528,7 @@
       "settings_copied": "已複製圖層設定"
     },
     "move": {
+      "autofocus_hint": "實驗性。請先將對焦針移到材料上方。",
       "step_mm": "步長",
       "positions": {
         "top_left": "左上",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "以下機器設定檔中的部分值無法讀取，已重設為預設值：{profiles}。執行工作前請先檢查。",
     "project_file_damaged": "此專案檔已損壞，無法開啟。",
     "settings_folder_unusable": "Beam Bench 無法保留其設定資料夾，因此以單一視窗啟動。設定可能無法儲存，也無法開啟另一個雷射視窗。",
+    "autofocus_failed": "自動對焦未完成。雷射回覆 {reason}。",
+    "autofocus_unfinished": "自動對焦未完成。",
     "macro_running": "巨集正在執行。請等待其完成，或使用緊急停止將其停止。",
     "macro_line_failed": "巨集在第 {line} 行（{command}）停止：控制器回覆 {reason}。後續行未傳送。",
     "macro_no_reply": "控制器未在 {seconds} 秒內回覆巨集的第 {line} 行（{command}）。後續行未傳送。",

@@ -1079,6 +1079,7 @@
       "pan_hint": "Træk for at vælge et sporingsområde. Hold mellemrumstasten nede, og træk for at panorere."
     },
     "preview": {
+      "fit_artwork": "Tilpas til motiv",
       "options_help": "Flytning er bevægelse med laseren slukket. Fremskridt viser den udførte brænding. Overscan viser rasteracceleration uden for motivet. Skygge efter effekt og Inverter påvirker kun denne visning.",
       "title": "Forhåndsvisningsvindue",
       "stale_refresh_required": "Forældet - opdatering påkrævet",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Lagindstillinger kopieret"
     },
     "move": {
+      "autofocus_hint": "Eksperimentel. Placer først fokusstiften over materialet.",
       "step_mm": "Trin",
       "positions": {
         "top_left": "ØV",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Nogle værdier i disse maskinprofiler kunne ikke læses og blev nulstillet til standard: {profiles}. Kontrollér dem, før du kører et job.",
     "project_file_damaged": "Denne projektfil er beskadiget og kan ikke åbnes.",
     "settings_folder_unusable": "Beam Bench kunne ikke reservere sin indstillingsmappe og startede derfor med et enkelt vindue. Indstillinger bliver muligvis ikke gemt, og der kan ikke åbnes endnu et laservindue.",
+    "autofocus_failed": "Autofokus blev ikke færdig. Laseren svarede {reason}.",
+    "autofocus_unfinished": "Autofokus blev ikke færdig.",
     "macro_running": "En makro kører. Vent, til den er færdig, eller stop den med nødstop.",
     "macro_line_failed": "Makroen stoppede ved linje {line} ({command}): controlleren svarede {reason}. Senere linjer blev ikke sendt.",
     "macro_no_reply": "Controlleren svarede ikke på linje {line} ({command}) i makroen inden for {seconds} sekunder. Senere linjer blev ikke sendt.",

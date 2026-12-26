@@ -52,6 +52,8 @@ const MACRO_LINE_FAILED =
   /\[macro_line_failed\] The macro stopped at line (\d+) \((.*)\): the controller answered (.+?)\. Later lines/u;
 const MACRO_NO_REPLY =
   /\[macro_no_reply\] The controller did not answer line (\d+) \((.*)\) of the macro within (\d+) seconds/u;
+const AUTOFOCUS_FAILED = /\[autofocus_failed\] Autofocus did not finish\. The laser answered (.+)\.$/u;
+const AUTOFOCUS_UNFINISHED = '[autofocus_unfinished]';
 const MACRO_INTERRUPTED = /\[macro_interrupted\] The macro was interrupted before line (\d+) /u;
 const PROJECT_CHANGED_ON_DISK = '[project_changed_on_disk]';
 const UPDATE_NEEDS_FIRST_WINDOW = '[update_needs_first_window]';
@@ -424,6 +426,13 @@ export function wrapBackendError(detail: string): string {
       command: macroLineFailed[2],
       reason: macroLineFailed[3],
     });
+  }
+  const autofocusFailed = normalized.match(AUTOFOCUS_FAILED);
+  if (autofocusFailed) {
+    return i18n.t('errors.autofocus_failed', { reason: autofocusFailed[1] });
+  }
+  if (normalized.includes(AUTOFOCUS_UNFINISHED)) {
+    return i18n.t('errors.autofocus_unfinished');
   }
   const macroNoReply = normalized.match(MACRO_NO_REPLY);
   if (macroNoReply) {

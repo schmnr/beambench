@@ -1079,6 +1079,7 @@
       "pan_hint": "拖动以选择描摹区域。按住空格键并拖动可平移视图。"
     },
     "preview": {
+      "fit_artwork": "适合图稿",
       "options_help": "“行程”表示激光关闭时的移动。“进度”显示已完成的加工。“过扫描”显示图稿范围外的栅格加速段。“按功率着色”和“反转”只影响此处的显示。",
       "title": "预览窗口",
       "stale_refresh_required": "陈旧 - 需要刷新",
@@ -3527,6 +3528,7 @@
       "settings_copied": "已复制图层设置"
     },
     "move": {
+      "autofocus_hint": "实验性。请先将对焦针移到材料上方。",
       "step_mm": "步长",
       "positions": {
         "top_left": "左上",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "以下机器配置文件中的部分值无法读取，已重置为默认值：{profiles}。运行任务前请先检查。",
     "project_file_damaged": "此项目文件已损坏，无法打开。",
     "settings_folder_unusable": "Beam Bench 无法保留其设置文件夹，因此以单窗口方式启动。设置可能无法保存，也无法打开另一个激光窗口。",
+    "autofocus_failed": "自动对焦未完成。激光器回复 {reason}。",
+    "autofocus_unfinished": "自动对焦未完成。",
     "macro_running": "宏正在运行。请等待其完成，或使用紧急停止将其停止。",
     "macro_line_failed": "宏在第 {line} 行（{command}）停止：控制器回复 {reason}。后续行未发送。",
     "macro_no_reply": "控制器未在 {seconds} 秒内回复宏的第 {line} 行（{command}）。后续行未发送。",

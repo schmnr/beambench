@@ -15,6 +15,17 @@ it('reserves camera focus for a calibrated flat galvo laser', () => {
     .toEqual({ method: 'manual', zMoves: true });
 });
 
+it('offers the focus pin only on the Two Trees TS2 models that have one', () => {
+  const profile = (preset_id: string | null) =>
+    ({ firmware_type: 'grbl', supports_z_moves: false, preset_id }) as MachineProfile;
+  for (const id of ['twotrees_ts2_10w', 'twotrees_ts2_20w']) {
+    expect(focusCapabilities(profile(id)).method, id).toBe('focus_pin');
+  }
+  for (const id of ['twotrees_ts2_40w', 'twotrees_ts2_20w_max', 'twotrees_ts2_40w_max', 'twotrees_ts1_mini', null]) {
+    expect(focusCapabilities(profile(id)).method, String(id)).toBe('manual');
+  }
+});
+
 it('requires a table and a reference for the requested source', () => {
   expect(focusCalibration(null, 'fiber')).toBe('unknown');
   const data = { height_table: true, sources: ['fiber'] };

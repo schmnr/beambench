@@ -9,6 +9,7 @@ import {
   Crosshair,
   Flag,
   Flame,
+  Focus,
   Group,
   MachineHome,
   MapPin,
@@ -46,6 +47,7 @@ import { ControllerInputs } from './ControllerStatus';
 import { MachineStateBanner } from './MachineStateBanner';
 import { JogDial, type JogDirection } from './JogDial';
 import { STATE_TONE_DOT_CLASS, useMachineTone } from './stateColors';
+import { focusCapabilities } from './focusCapabilities';
 import { moveLaserToSelection } from '../../commands/arrangeActions';
 import {
   backendErrorMessage,
@@ -189,6 +191,7 @@ export function MovePanel(): React.ReactElement {
   const loadProfiles = useMachineStore((s) => s.loadProfiles);
   const home = useMachineStore((s) => s.home);
   const unlock = useMachineStore((s) => s.unlock);
+  const probeAutofocus = useMachineStore((s) => s.probeAutofocus);
   const setWorkOrigin = useMachineStore((s) => s.setWorkOrigin);
   const resetWorkOrigin = useMachineStore((s) => s.resetWorkOrigin);
   const setConnectionPreview = useMachineStore((s) => s.setConnectionPreview);
@@ -259,6 +262,17 @@ export function MovePanel(): React.ReactElement {
     && !activeJob
     && activeProfile?.rotary_enabled !== true
     && (readyIdle || (sessionState === 'alarm' && machineStatus?.run_state === 'alarm'));
+
+  const hasFocusPin = focusCapabilities(activeProfile).method === 'focus_pin';
+  const [focusing, setFocusing] = useState(false);
+  const runAutofocus = async () => {
+    setFocusing(true);
+    try {
+      await probeAutofocus();
+    } finally {
+      setFocusing(false);
+    }
+  };
 
   const [goX, setGoX] = useState(0);
   const [goY, setGoY] = useState(0);
@@ -840,6 +854,20 @@ export function MovePanel(): React.ReactElement {
             {t('panels.machine.jog.unlock')}
           </Button>
         </div>
+        {hasFocusPin && (
+          <div className="flex flex-col gap-1">
+            <Button
+              fill
+              icon={<Focus size={14} />}
+              onClick={() => void runAutofocus()}
+              disabled={!readyIdle || activeJob}
+              busy={focusing}
+            >
+              {t('panels.machine.camera.autofocus')}
+            </Button>
+            <p className="m-0 text-hint text-bb-text-muted">{t('panels.move.autofocus_hint')}</p>
+          </div>
+        )}
       </Section>
 
       {/* Wide layout: the feed field keeps its own bottom-bar group. */}

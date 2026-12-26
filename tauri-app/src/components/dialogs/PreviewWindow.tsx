@@ -5,10 +5,12 @@ import {
   Clock3,
   Flame,
   ListTree,
+  Maximize2,
   Pause,
   Play,
   RefreshCw,
   Route,
+  Scan,
   ScanLine,
   SkipBack,
   SkipForward,
@@ -275,6 +277,27 @@ export function PreviewWindow({
       : (timeline?.jobBounds ?? { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } });
     return zoomToFitBounds(bounds, canvasSize.width, canvasSize.height, 30);
   }, [workspace, g3FocusTest, timeline, canvasSize]);
+
+  const fitArtwork = () => {
+    const area = data?.artwork_bounds ?? data?.bounds;
+    if (!area) return;
+    // A straight line or a dot has no width or height to fit by itself.
+    const span = (min: number, max: number) => {
+      const spare = Math.max(0, 1 - (max - min)) / 2;
+      return [min - spare, max + spare];
+    };
+    const [minX, maxX] = span(area.min.x, area.max.x);
+    const [minY, maxY] = span(area.min.y, area.max.y);
+    const { width, height } = canvasSize;
+    const fit = zoomToFitBounds({ min: { x: minX, y: minY }, max: { x: maxX, y: maxY } }, width, height, 30);
+    // The preview is in machine coordinates; the view is kept in bed ones.
+    // The same flip converts either way.
+    const { offset, zoom } = previewViewportForWorkspace(
+      { ...fit, canvasWidth: width, canvasHeight: height },
+      workspace,
+    );
+    setVpOverride({ offset, zoom });
+  };
 
   const panTo = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
@@ -705,6 +728,22 @@ export function PreviewWindow({
             }}
             onDoubleClick={() => setVpOverride(null)}
           />
+          <div className="absolute right-2 top-2 flex gap-0.5 rounded-bb-control bg-bb-panel/90 p-0.5 shadow-bb-panel">
+            <IconButton
+              size="xs"
+              icon={<Scan size={16} aria-hidden />}
+              label={t('dialog.preview.fit_artwork')}
+              onClick={fitArtwork}
+              disabled={!data}
+            />
+            <IconButton
+              size="xs"
+              icon={<Maximize2 size={16} aria-hidden />}
+              label={t('toolbars.main.fit_page')}
+              onClick={() => setVpOverride(null)}
+              disabled={!data}
+            />
+          </div>
         </div>
 
         {machine && data && previewState !== 'stale' && (

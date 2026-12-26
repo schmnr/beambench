@@ -15,7 +15,12 @@ use uuid::Uuid;
 pub struct PreviewData {
     pub plan_id: Uuid,
     pub revision_hash: String,
+    /// Everywhere the head goes, laser-off moves included.
     pub bounds: Bounds,
+    /// Only what gets marked. Absent in previews saved by older versions and
+    /// when nothing is marked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork_bounds: Option<Bounds>,
     pub layers: Vec<PreviewLayer>,
     pub travel_moves: Vec<TravelMove>,
     pub frame: Option<PreviewFrame>,

@@ -561,6 +561,11 @@ export const machineService = {
     return invoke<void>('machine_home');
   },
 
+  /** Focus with the pin under the laser head. Resolves when the head is done moving. */
+  async probeAutofocus(): Promise<void> {
+    return invoke<void>('machine_probe_autofocus');
+  },
+
   async unlock(): Promise<void> {
     return invoke<void>('machine_unlock');
   },

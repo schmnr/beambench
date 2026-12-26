@@ -1079,6 +1079,7 @@
       "pan_hint": "Faites glisser pour sélectionner une zone de vectorisation. Maintenez la barre d'espace et faites glisser pour vous déplacer."
     },
     "preview": {
+      "fit_artwork": "Ajuster au dessin",
       "options_help": "Déplacement indique un mouvement laser éteint. Progression montre la gravure terminée. Le surbalayage montre l’accélération raster au-delà du motif. Ombrage par puissance et Inverser n’affectent que cet affichage.",
       "title": "Fenêtre d'aperçu",
       "stale_refresh_required": "Obsolète – actualisation requise",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Paramètres du calque copiés"
     },
     "move": {
+      "autofocus_hint": "Expérimental. Placez d’abord la tige de mise au point au-dessus du matériau.",
       "step_mm": "Pas",
       "positions": {
         "top_left": "HG",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Certaines valeurs de ces profils de machine n’ont pas pu être lues et ont été réinitialisées : {profiles}. Vérifiez-les avant de lancer un travail.",
     "project_file_damaged": "Ce fichier de projet est endommagé et ne peut pas être ouvert.",
     "settings_folder_unusable": "Beam Bench n’a pas pu réserver son dossier de réglages et a donc démarré avec une seule fenêtre. Les réglages risquent de ne pas être enregistrés et il est impossible d’ouvrir une autre fenêtre laser.",
+    "autofocus_failed": "La mise au point automatique n’a pas abouti. Le laser a répondu {reason}.",
+    "autofocus_unfinished": "La mise au point automatique n’a pas abouti.",
     "macro_running": "Une macro est en cours. Attendez qu’elle se termine ou arrêtez-la avec l’arrêt d’urgence.",
     "macro_line_failed": "La macro s’est arrêtée à la ligne {line} ({command}) : le contrôleur a répondu {reason}. Les lignes suivantes n’ont pas été envoyées.",
     "macro_no_reply": "Le contrôleur n’a pas répondu à la ligne {line} ({command}) de la macro en {seconds} secondes. Les lignes suivantes n’ont pas été envoyées.",

@@ -1079,6 +1079,7 @@
       "pan_hint": "Przeciągnij, aby zaznaczyć obszar wektoryzacji. Przytrzymaj spację i przeciągnij, aby przesunąć widok."
     },
     "preview": {
+      "fit_artwork": "Dopasuj do grafiki",
       "options_help": "Przejazd to ruch z wyłączonym laserem. Postęp pokazuje ukończone wypalanie. Overscan pokazuje przyspieszenie rastra poza grafiką. Cieniowanie według mocy i Odwróć wpływają tylko na ten widok.",
       "title": "Okno podglądu",
       "stale_refresh_required": "Nieaktualne - wymagane odświeżenie",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Skopiowano ustawienia warstwy"
     },
     "move": {
+      "autofocus_hint": "Eksperymentalne. Najpierw ustaw kołek ostrości nad materiałem.",
       "step_mm": "Krok",
       "positions": {
         "top_left": "LG",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Niektórych wartości w tych profilach maszyn nie udało się odczytać i przywrócono im wartości domyślne: {profiles}. Sprawdź je przed uruchomieniem zadania.",
     "project_file_damaged": "Ten plik projektu jest uszkodzony i nie można go otworzyć.",
     "settings_folder_unusable": "Beam Bench nie mógł zarezerwować folderu ustawień, dlatego uruchomił się w jednym oknie. Ustawienia mogą nie zostać zapisane i nie można otworzyć kolejnego okna lasera.",
+    "autofocus_failed": "Automatyczne ustawianie ostrości nie zostało ukończone. Laser odpowiedział {reason}.",
+    "autofocus_unfinished": "Automatyczne ustawianie ostrości nie zostało ukończone.",
     "macro_running": "Trwa wykonywanie makra. Poczekaj na jego zakończenie albo zatrzymaj je zatrzymaniem awaryjnym.",
     "macro_line_failed": "Makro zatrzymało się w wierszu {line} ({command}): kontroler odpowiedział {reason}. Kolejne wiersze nie zostały wysłane.",
     "macro_no_reply": "Kontroler nie odpowiedział na wiersz {line} ({command}) makra w ciągu {seconds} sekund. Kolejne wiersze nie zostały wysłane.",

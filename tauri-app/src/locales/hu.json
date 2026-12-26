@@ -1079,6 +1079,7 @@
       "pan_hint": "Húzással jelölje ki a vektorizálandó területet. Tartsa lenyomva a szóközt, és húzással mozgassa a nézetet."
     },
     "preview": {
+      "fit_artwork": "Igazítás a rajzhoz",
       "options_help": "Az Útvonal a kikapcsolt lézerrel végzett mozgást jelzi. Az Előrehaladás az elkészült égetést mutatja. Az Overscan a grafikán túli rasztergyorsítást mutatja. A Teljesítmény szerinti árnyalás és az Invertálás csak ezt a nézetet érinti.",
       "title": "Előnézet ablak",
       "stale_refresh_required": "Elavult – frissítés szükséges",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Rétegbeállítások másolva"
     },
     "move": {
+      "autofocus_hint": "Kísérleti. Először vigye a fókusztüskét az anyag fölé.",
       "step_mm": "Lépés",
       "positions": {
         "top_left": "BF",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Ezekben a gépprofilokban néhány értéket nem sikerült beolvasni, ezért visszaálltak alapértékre: {profiles}. Feladat futtatása előtt ellenőrizze őket.",
     "project_file_damaged": "Ez a projektfájl sérült, és nem nyitható meg.",
     "settings_folder_unusable": "A Beam Bench nem tudta lefoglalni a beállítások mappáját, ezért egyetlen ablakkal indult el. Előfordulhat, hogy a beállítások nem mentődnek, és nem nyitható másik lézerablak.",
+    "autofocus_failed": "Az autofókusz nem fejeződött be. A lézer válasza: {reason}.",
+    "autofocus_unfinished": "Az autofókusz nem fejeződött be.",
     "macro_running": "Egy makró fut. Várja meg, amíg befejeződik, vagy állítsa le a vészleállítással.",
     "macro_line_failed": "A makró megállt a(z) {line}. sornál ({command}): a vezérlő válasza {reason}. A további sorok nem lettek elküldve.",
     "macro_no_reply": "A vezérlő {seconds} másodpercen belül nem válaszolt a makró {line}. sorára ({command}). A további sorok nem lettek elküldve.",

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PenTool } from '../PenTool';
 import type { CanvasMouseEvent, ToolContext } from '../types';
-import type { ViewportParams } from '../../ViewportTransform';
+import { screenToWorld, worldToScreen, type ViewportParams } from '../../ViewportTransform';
 
 const defaultVp: ViewportParams = {
   offset: { x: 200, y: 200 },
@@ -66,8 +66,8 @@ describe('PenTool', () => {
     const overlay = tool.getOverlay();
     expect(overlay.type).toBe('pen-preview');
     if (overlay.type === 'pen-preview') {
-      expect(overlay.screenPoints).toHaveLength(1);
-      expect(overlay.screenPoints[0].anchor).toEqual({ x: 100, y: 200 });
+      expect(overlay.points).toHaveLength(1);
+      expect(overlay.points[0].anchor).toEqual({ x: 10, y: 20 });
     }
   });
 
@@ -130,7 +130,7 @@ describe('PenTool', () => {
 
     const overlay = tool.getOverlay();
     if (overlay.type === 'pen-preview') {
-      expect(overlay.screenPoints).toHaveLength(3);
+      expect(overlay.points).toHaveLength(3);
     }
   });
 
@@ -196,14 +196,14 @@ describe('PenTool', () => {
 
     const overlay1 = tool.getOverlay();
     if (overlay1.type === 'pen-preview') {
-      expect(overlay1.screenPoints).toHaveLength(3);
+      expect(overlay1.points).toHaveLength(3);
     }
 
     tool.onKeyDown!(new KeyboardEvent('keydown', { key: 'Backspace' }), ctx);
 
     const overlay2 = tool.getOverlay();
     if (overlay2.type === 'pen-preview') {
-      expect(overlay2.screenPoints).toHaveLength(2);
+      expect(overlay2.points).toHaveLength(2);
     }
   });
 
@@ -311,5 +311,90 @@ describe('PenTool', () => {
       expect(overlay.points[0].handleOut).toBeUndefined();
       expect(overlay.points[0].handleIn).toBeUndefined();
     }
+  });
+
+  describe('snapping', () => {
+    const GRID_MM = 10;
+
+    /** A pointer at this bed position, snapped to a 10 mm grid. */
+    function pointerAt(x: number, y: number, vp = defaultVp): CanvasMouseEvent {
+      const screen = worldToScreen({ x, y }, vp);
+      return makeMouseEvent({
+        screenX: screen.x, screenY: screen.y,
+        worldX: x, worldY: y,
+        snappedX: Math.round(x / GRID_MM) * GRID_MM,
+        snappedY: Math.round(y / GRID_MM) * GRID_MM,
+      });
+    }
+
+    function click(x: number, y: number, ctx: ToolContext) {
+      tool.onMouseDown(pointerAt(x, y), ctx);
+      tool.onMouseUp(pointerAt(x, y), ctx);
+    }
+
+    it('shows where the first point will land before the click', () => {
+      const ctx = makeToolContext();
+      tool.onMouseMove(pointerAt(13, 24), ctx);
+      expect(tool.getOverlay()).toMatchObject({
+        type: 'pen-preview', points: [], current: { x: 10, y: 20 }, snapped: true,
+      });
+      expect(ctx.requestRender).toHaveBeenCalled();
+    });
+
+    it('shows no marker when nothing pulls the point away from the pointer', () => {
+      const ctx = makeToolContext();
+      tool.onMouseMove(makeMouseEvent({ worldX: 13, worldY: 24, snappedX: 13, snappedY: 24 }), ctx);
+      expect(tool.getOverlay().type).toBe('none');
+    });
+
+    it('takes the marker away when the pointer leaves the canvas', () => {
+      const ctx = makeToolContext();
+      tool.onMouseMove(pointerAt(13, 24), ctx);
+      tool.onMouseLeave(ctx);
+      expect(tool.getOverlay().type).toBe('none');
+    });
+
+    it('draws the next stretch to the snapped point, not to the pointer', () => {
+      const ctx = makeToolContext();
+      click(13, 24, ctx);
+      tool.onMouseMove(pointerAt(37, 41), ctx);
+      expect(tool.getOverlay()).toMatchObject({
+        points: [{ anchor: { x: 10, y: 20 } }], current: { x: 40, y: 40 }, snapped: true,
+      });
+    });
+
+    it('mirrors a pulled handle through the snapped point', () => {
+      const ctx = makeToolContext();
+      tool.onMouseDown(pointerAt(13, 24), ctx);
+      tool.onMouseMove(pointerAt(31, 22), ctx);
+      expect(tool.getOverlay()).toMatchObject({
+        points: [{ anchor: { x: 10, y: 20 }, handleOut: { x: 30, y: 20 }, handleIn: { x: -10, y: 20 } }],
+      });
+    });
+
+    it('closes the path when the pointer snaps onto the first point', () => {
+      const addObject = vi.fn().mockResolvedValue(undefined);
+      const ctx = makeToolContext({ addObject });
+      click(10, 20, ctx);
+      click(50, 20, ctx);
+      click(50, 60, ctx);
+      tool.onMouseMove(pointerAt(14, 23), ctx);
+      expect(tool.getOverlay()).toMatchObject({ closed: true });
+      click(14, 23, ctx);
+      expect(addObject.mock.calls[0][2]).toMatchObject({ closed: true });
+    });
+
+    it('still finds the first point after the view is zoomed', () => {
+      const addObject = vi.fn().mockResolvedValue(undefined);
+      const ctx = makeToolContext({ addObject });
+      click(10, 20, ctx);
+      click(50, 20, ctx);
+      click(50, 60, ctx);
+      const zoomed = { ...defaultVp, zoom: 400, offset: { x: 30, y: 40 } };
+      const near = worldToScreen({ x: 10, y: 20 }, zoomed);
+      const world = screenToWorld({ x: near.x + 4, y: near.y }, zoomed);
+      tool.onMouseDown(pointerAt(world.x, world.y, zoomed), makeToolContext({ addObject, vp: zoomed }));
+      expect(addObject.mock.calls[0][2]).toMatchObject({ closed: true });
+    });
   });
 });

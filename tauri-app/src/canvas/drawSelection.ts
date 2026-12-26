@@ -815,16 +815,33 @@ export function drawHoveredSegment(
 /** Draw a pen-tool bezier preview (cubic curves through placed points + handles) */
 export function drawPenPreview(
   ctx: CanvasRenderingContext2D,
-  screenPoints: { anchor: Point2D; handleIn?: Point2D; handleOut?: Point2D }[],
-  currentScreen: Point2D,
-  dragging: boolean,
-  closed: boolean,
+  pen: {
+    points: { anchor: Point2D; handleIn?: Point2D; handleOut?: Point2D }[];
+    current: Point2D;
+    snapped: boolean;
+    dragging: boolean;
+    closed: boolean;
+  },
+  vp: ViewportParams,
 ): void {
-  if (screenPoints.length === 0) return;
+  const { dragging, closed } = pen;
+  const currentScreen = worldToScreen(pen.current, vp);
+  const screenPoints = pen.points.map((p) => ({
+    anchor: worldToScreen(p.anchor, vp),
+    handleIn: p.handleIn && worldToScreen(p.handleIn, vp),
+    handleOut: p.handleOut && worldToScreen(p.handleOut, vp),
+  }));
 
   ctx.save();
   ctx.strokeStyle = LINE_PREVIEW_STROKE;
   ctx.lineWidth = 1.5;
+
+  // 0. Ring where the next point lands when that is not under the pointer
+  if (pen.snapped && !closed) {
+    ctx.beginPath();
+    ctx.arc(currentScreen.x, currentScreen.y, 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // 1. Draw committed cubic bezier segments
   if (screenPoints.length >= 2) {

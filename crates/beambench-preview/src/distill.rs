@@ -759,6 +759,11 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
         plan_id: plan.id,
         revision_hash: plan.revision_hash.clone(),
         bounds: plan.bounds,
+        artwork_bounds: plan
+            .segments
+            .iter()
+            .any(|segment| !matches!(segment, PlanSegment::Travel { .. }))
+            .then(|| beambench_planner::calculate_work_bounds(&plan.segments)),
         layers,
         travel_moves,
         frame,
@@ -1135,6 +1140,40 @@ mod tests {
             warnings: vec![],
             failed_entries: vec![],
         }
+    }
+
+    #[test]
+    fn artwork_bounds_leave_out_laser_off_moves() {
+        let travel = PlanSegment::Travel {
+            start: Point2D::new(0.0, 0.0),
+            end: Point2D::new(90.0, 95.0),
+        };
+        let vector = PlanSegment::Vector {
+            wait: Default::default(),
+            polyline: vec![Point2D::new(30.0, 40.0), Point2D::new(50.0, 45.0)],
+            closed: false,
+            power_percent: 80.0,
+            speed_mm_min: 1000.0,
+            layer_id: "layer1".to_string(),
+            cut_entry_id: "cut".into(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        };
+        let marked = distill_preview(&make_plan(vec![travel.clone(), vector])).artwork_bounds;
+        assert_eq!(
+            marked,
+            Some(Bounds::new(
+                Point2D::new(30.0, 40.0),
+                Point2D::new(50.0, 45.0)
+            ))
+        );
+        assert_eq!(
+            distill_preview(&make_plan(vec![travel])).artwork_bounds,
+            None
+        );
     }
 
     #[test]

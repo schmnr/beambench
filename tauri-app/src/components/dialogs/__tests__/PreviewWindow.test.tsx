@@ -415,6 +415,65 @@ describe('PreviewWindow', () => {
       expect(bed.mock.calls[bed.mock.calls.length - 1][1]).toBeCloseTo(startY);
     });
 
+    describe('fitting the view', () => {
+      const bedRect = (spy: { mock: { calls: number[][] } }) => {
+        const [x, y, w, h] = spy.mock.calls[spy.mock.calls.length - 1];
+        return { x, y, w, h };
+      };
+
+      /** Where a spot on the bed (machine mm) is drawn, read off the bed outline. */
+      function onScreen(bed: ReturnType<typeof bedRect>, origin: string, x: number, y: number) {
+        const fx = x / 400;
+        const fy = y / 300;
+        return {
+          x: bed.x + (origin === 'top_right' ? 1 - fx : fx) * bed.w,
+          y: bed.y + (origin === 'bottom_left' ? 1 - fy : fy) * bed.h,
+        };
+      }
+
+      it.each(['top_left', 'bottom_left', 'top_right'] as const)(
+        'Fit Artwork centers the design and fills the view (%s)',
+        (origin) => {
+          const ctx = document.createElement('canvas').getContext('2d')!;
+          const bed = vi.spyOn(ctx, 'strokeRect');
+          const data = twoPaths();
+          // The whole job also takes in the laser-off move back to the corner.
+          data.bounds = { min: { x: 0, y: 0 }, max: { x: 340, y: 60 } };
+          data.artwork_bounds = { min: { x: 300, y: 40 }, max: { x: 340, y: 60 } };
+          renderPreview({
+            data,
+            workspace: makeWorkspace({ bed_width_mm: 400, bed_height_mm: 300, origin }),
+          });
+          const whole = bedRect(bed as never);
+          fireEvent.click(screen.getByRole('button', { name: 'Fit Artwork' }));
+          const zoomed = bedRect(bed as never);
+          expect(zoomed.w).toBeGreaterThan(whole.w * 4);
+          const middle = onScreen(zoomed, origin, 320, 50);
+          expect(middle.x).toBeCloseTo(whole.x + whole.w / 2, 3);
+          expect(middle.y).toBeCloseTo(whole.y + whole.h / 2, 3);
+
+          fireEvent.click(screen.getByRole('button', { name: 'Fit Page' }));
+          expect(bedRect(bed as never)).toEqual(whole);
+        },
+      );
+
+      it('Fit Artwork works on a design that is one straight line', () => {
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        const bed = vi.spyOn(ctx, 'strokeRect');
+        const data = twoPaths();
+        data.artwork_bounds = { min: { x: 100, y: 50 }, max: { x: 300, y: 50 } };
+        renderPreview({ data, workspace: makeWorkspace({ bed_width_mm: 1000, bed_height_mm: 700 }) });
+        fireEvent.click(screen.getByRole('button', { name: 'Fit Artwork' }));
+        // The 200 mm line spans the 800 px view less a 30 px margin each side.
+        expect((bedRect(bed as never).w / 1000) * 200).toBeCloseTo(740, 3);
+      });
+
+      it('has nothing to fit before there is a preview', () => {
+        renderPreview({ data: null, previewState: 'idle' });
+        expect((screen.getByRole('button', { name: 'Fit Artwork' }) as HTMLButtonElement).disabled).toBe(true);
+      });
+    });
+
     const playback = () => screen.getByText(/^Playback: /).textContent;
     const playButton = () => screen.getByTestId('preview-play-pause');
     const isPlaying = () => playButton().getAttribute('aria-pressed') === 'true';

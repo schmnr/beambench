@@ -6,7 +6,10 @@ import type { DirectionMode, PowerMode, ScanAxis } from './plan';
 export interface PreviewData {
   plan_id: string;
   revision_hash: string;
+  /** Everywhere the head goes, laser-off moves included. */
   bounds: Bounds;
+  /** Only what gets marked. Absent when nothing is, and in older saved previews. */
+  artwork_bounds?: Bounds;
   layers: PreviewLayer[];
   travel_moves: TravelMove[];
   frame: PreviewFrame | null;

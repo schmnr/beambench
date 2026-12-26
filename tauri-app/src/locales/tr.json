@@ -1079,6 +1079,7 @@
       "pan_hint": "İzleme alanı seçmek için sürükleyin. Görünümü kaydırmak için boşluk tuşunu basılı tutup sürükleyin."
     },
     "preview": {
+      "fit_artwork": "Çizimi Sığdır",
       "options_help": "Hareket, lazer kapalıyken yapılan harekettir. İlerleme tamamlanan yakmayı gösterir. Aşırı Tarama, çalışmanın dışındaki raster hızlanmasını gösterir. Güce Göre Gölge ve Ters Çevir yalnızca bu görünümü etkiler.",
       "title": "Önizleme Penceresi",
       "stale_refresh_required": "Eski - yenileme gerekli",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Katman ayarları kopyalandı"
     },
     "move": {
+      "autofocus_hint": "Deneysel. Önce odak pimini malzemenin üzerine getirin.",
       "step_mm": "Adım",
       "positions": {
         "top_left": "SL",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Bu makine profillerindeki bazı değerler okunamadı ve varsayılana sıfırlandı: {profiles}. Bir iş çalıştırmadan önce bunları kontrol edin.",
     "project_file_damaged": "Bu proje dosyası hasarlı ve açılamıyor.",
     "settings_folder_unusable": "Beam Bench ayarlar klasörünü ayıramadığı için tek pencere olarak başlatıldı. Ayarlar kaydedilmeyebilir ve başka bir lazer penceresi açılamaz.",
+    "autofocus_failed": "Otomatik odaklama tamamlanmadı. Lazer {reason} yanıtını verdi.",
+    "autofocus_unfinished": "Otomatik odaklama tamamlanmadı.",
     "macro_running": "Bir makro çalışıyor. Bitmesini bekleyin veya Acil Durdurma ile durdurun.",
     "macro_line_failed": "Makro {line}. satırda durdu ({command}): denetleyici {reason} yanıtını verdi. Sonraki satırlar gönderilmedi.",
     "macro_no_reply": "Denetleyici, makronun {line}. satırına ({command}) {seconds} saniye içinde yanıt vermedi. Sonraki satırlar gönderilmedi.",

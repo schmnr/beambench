@@ -745,6 +745,7 @@ fn main() {
             commands::machine::get_machine_coordinates_valid,
             commands::machine::get_session_state,
             commands::machine::machine_home,
+            commands::machine::machine_probe_autofocus,
             commands::machine::machine_unlock,
             commands::machine::machine_jog,
             commands::machine::machine_jog_cancel,

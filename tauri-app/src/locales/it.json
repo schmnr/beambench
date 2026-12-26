@@ -1079,6 +1079,7 @@
       "pan_hint": "Trascina per selezionare un'area da ricalcare. Tieni premuta la barra spaziatrice e trascina per spostarti."
     },
     "preview": {
+      "fit_artwork": "Adatta al disegno",
       "options_help": "Spostamento indica il movimento con laser spento. Avanzamento mostra la lavorazione completata. La sovrascansione mostra l’accelerazione raster oltre il disegno. Ombreggia per potenza e Inverti modificano solo questa vista.",
       "title": "Finestra di anteprima",
       "stale_refresh_required": "Non aggiornato: è necessario aggiornare",
@@ -3527,6 +3528,7 @@
       "settings_copied": "Impostazioni livello copiate"
     },
     "move": {
+      "autofocus_hint": "Sperimentale. Porta prima il perno di messa a fuoco sopra il materiale.",
       "step_mm": "Passo",
       "positions": {
         "top_left": "AS",
@@ -5366,6 +5368,8 @@
     "machine_profiles_repaired": "Alcuni valori di questi profili macchina non sono stati letti e sono stati ripristinati ai valori predefiniti: {profiles}. Controllali prima di avviare un lavoro.",
     "project_file_damaged": "Questo file di progetto è danneggiato e non può essere aperto.",
     "settings_folder_unusable": "Beam Bench non è riuscito a riservare la cartella delle impostazioni, quindi si è avviato con una sola finestra. Le impostazioni potrebbero non essere salvate e non è possibile aprire un’altra finestra laser.",
+    "autofocus_failed": "La messa a fuoco automatica non è terminata. Il laser ha risposto {reason}.",
+    "autofocus_unfinished": "La messa a fuoco automatica non è terminata.",
     "macro_running": "È in esecuzione una macro. Attendi che termini oppure fermala con l’arresto di emergenza.",
     "macro_line_failed": "La macro si è fermata alla riga {line} ({command}): il controller ha risposto {reason}. Le righe successive non sono state inviate.",
     "macro_no_reply": "Il controller non ha risposto alla riga {line} ({command}) della macro entro {seconds} secondi. Le righe successive non sono state inviate.",
