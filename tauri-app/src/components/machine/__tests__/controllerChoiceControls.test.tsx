@@ -163,7 +163,7 @@ describe('ControllerChoiceControls', () => {
       'Original xTool M1',
       'xTool V2',
       'Ruida',
-      'Aliencell Wi-Fi (Experimental)',
+      'Aliencell Wi-Fi',
     ]);
   });
 

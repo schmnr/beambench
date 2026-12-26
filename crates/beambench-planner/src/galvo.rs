@@ -57,13 +57,14 @@ pub struct GalvoStroke {
     pub motion: Option<Box<MotionStroke>>,
 }
 
-/// A contour after ordering. BSL distinguishes smooth points before the
+/// A contour after ordering. Smooth points are told from corners before the
 /// cylinder warp. Splitting a chord must never introduce a corner delay.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MotionStroke {
     pub path: crate::wobble::MotionPath,
     pub(crate) cylinder: Option<crate::CylinderWarp>,
-    bsl: bool,
+    /// Whether smooth points were looked for.
+    curves: bool,
     flags: std::sync::Arc<Vec<bool>>,
 }
 
@@ -73,7 +74,7 @@ impl MotionStroke {
         (
             self.path.identity(),
             self.cylinder.map(|w| w.projection_key()),
-            self.bsl,
+            self.curves,
             std::sync::Arc::as_ptr(&self.flags) as usize,
         )
     }
@@ -87,9 +88,9 @@ impl MotionStroke {
                 return Some(p);
             }
             let (i, p) = input.next()?;
-            let smooth = if self.bsl && self.path.per_loop() > 0 {
+            let smooth = if self.curves && self.path.per_loop() > 0 {
                 match (previous, input.peek()) {
-                    (Some(a), Some((_, c))) => bsl_curves::smooth_loop(a, p, *c),
+                    (Some(a), Some((_, c))) => curves::smooth_loop(a, p, *c),
                     _ => false,
                 }
             } else {
@@ -325,15 +326,23 @@ pub fn lower_plan_to_galvo_with_grayscale(
 /// stroke to keep command counts bounded.
 pub fn lower_plan_to_galvo_with_grayscale_buckets(
     plan: &ExecutionPlan,
-    layers: &[Layer],
+    project: &beambench_core::Project,
     settings: &GalvoProfileSettings,
     max_strokes: usize,
     buckets: u8,
 ) -> Result<GalvoProgram, GalvoPlanError> {
-    lower_plan(plan, layers, settings, Some(max_strokes), buckets, None)
+    let curves = curves::Curves::new(project);
+    lower_plan(
+        plan,
+        &project.layers,
+        settings,
+        Some(max_strokes),
+        buckets,
+        Some(&curves),
+    )
 }
 
-mod bsl_curves;
+mod curves;
 
 /// Lower BSL artwork while the original objects and entry settings are
 /// available to distinguish curve samples from polygon vertices.
@@ -343,7 +352,7 @@ pub fn lower_plan_to_bsl(
     settings: &GalvoProfileSettings,
     max_strokes: usize,
 ) -> Result<GalvoProgram, GalvoPlanError> {
-    let curves = bsl_curves::Curves::new(project);
+    let curves = curves::Curves::new(project);
     lower_plan(
         plan,
         &project.layers,
@@ -494,7 +503,7 @@ fn lower_plan(
     settings: &GalvoProfileSettings,
     grayscale_stroke_limit: Option<usize>,
     grayscale_buckets: u8,
-    curves: Option<&bsl_curves::Curves>,
+    curves: Option<&curves::Curves>,
 ) -> Result<GalvoProgram, GalvoPlanError> {
     settings.validate()?;
     let mut program = GalvoProgram::default();
@@ -559,7 +568,7 @@ fn lower_plan(
                 let motion = MotionStroke {
                     path: path.clone(),
                     cylinder: None,
-                    bsl: curves.is_some(),
+                    curves: curves.is_some(),
                     flags,
                 };
                 program.strokes.push(GalvoStroke {
@@ -845,7 +854,7 @@ pub fn estimate_galvo_duration_secs(
                 micros += f64::from(timing.laser_on_delay_us.max(0));
                 let (length, corners, last) = if let Some(m) = &stroke.motion
                     && m.cylinder.is_none()
-                    && !m.bsl
+                    && !m.curves
                 {
                     (m.path.distance(), m.path.count() - 2, m.path.ends()[3])
                 } else {
@@ -1141,6 +1150,7 @@ mod tests {
     use crate::plan::{DirectionMode, ScanRun};
     use beambench_core::galvo::{GalvoSource, GalvoSourceKind};
     use beambench_core::layer::OperationType;
+    use beambench_core::{ObjectData, Project, ProjectObject, ShapeKind};
     use chrono::Utc;
     use uuid::Uuid;
 
@@ -1688,6 +1698,97 @@ mod tests {
     }
 
     #[test]
+    fn every_galvo_board_pauses_at_real_corners_and_not_along_a_curve() {
+        let round = |sides: u32| -> Vec<(f64, f64)> {
+            (0..sides)
+                .map(|i| {
+                    let (sin, cos) =
+                        (f64::from(i) * std::f64::consts::TAU / f64::from(sides)).sin_cos();
+                    (50.0 + 5.0 * cos, 50.0 + 5.0 * sin)
+                })
+                .collect()
+        };
+        let path = |points: &[(f64, f64)]| {
+            let steps: Vec<_> = points.iter().map(|(x, y)| format!("{x} {y}")).collect();
+            ObjectData::VectorPath {
+                path_data: format!("M {} Z", steps.join(" L ")),
+                closed: true,
+                ruler_guide_axis: None,
+            }
+        };
+        // How often each outline pauses, read back from the time it takes.
+        let pauses = |points: &[(f64, f64)], data: Option<ObjectData>| {
+            let layer = line_layer();
+            let mut segment = vector(&layer, points, true);
+            let mut project = Project::new("Outline");
+            project.layers = vec![layer.clone()];
+            if let Some(data) = data {
+                let bounds = Bounds::new(Point2D::new(45., 45.), Point2D::new(55., 55.));
+                let object = ProjectObject::new("Outline", layer.id, bounds, data);
+                let PlanSegment::Vector {
+                    source_object_id, ..
+                } = &mut segment
+                else {
+                    unreachable!()
+                };
+                *source_object_id = Some(object.id.to_string());
+                project.objects.push(object);
+            }
+            let job = plan(vec![segment]);
+            [true, false].map(|bsl| {
+                let secs = |polygon_delay_us| {
+                    let mut settings = settings();
+                    settings.timing.polygon_delay_us = polygon_delay_us;
+                    let program = if bsl {
+                        lower_plan_to_bsl(&job, &project, &settings, 1000)
+                    } else {
+                        lower_plan_to_galvo_with_grayscale_buckets(
+                            &job, &project, &settings, 1000, 64,
+                        )
+                    }
+                    .unwrap();
+                    estimate_galvo_duration_secs(&program, &settings.timing, Point2D::zero())
+                };
+                ((secs(100) - secs(0)) * 1.0e4).round() as usize
+            })
+        };
+        let ring = round(48);
+        // A curve saved as short straight lines, from a file or a weld, and
+        // artwork the plan no longer ties to one object.
+        assert_eq!(pauses(&ring, Some(path(&ring))), [0, 0]);
+        assert_eq!(pauses(&ring, None), [0, 0]);
+        let ellipse = ObjectData::Shape {
+            kind: ShapeKind::Ellipse,
+            width: 10.,
+            height: 10.,
+            corner_radius: 0.,
+        };
+        assert_eq!(pauses(&ring, Some(ellipse)), [0, 0]);
+        // Squares, octagons and cut corners keep every one. The point where
+        // an outline starts and ends has none.
+        let (square, octagon) = (round(4), round(8));
+        assert_eq!(pauses(&square, Some(path(&square))), [3, 3]);
+        assert_eq!(pauses(&octagon, Some(path(&octagon))), [7, 7]);
+        let chamfered = [(45., 45.), (54., 45.), (55., 46.), (55., 55.), (45., 55.)];
+        assert_eq!(pauses(&chamfered, Some(path(&chamfered))), [4, 4]);
+        // Sides somebody asked for are corners, however many there are.
+        let many = round(20);
+        let polygon = ObjectData::Polygon {
+            sides: 20,
+            radius: 5.,
+        };
+        assert_eq!(pauses(&many, Some(polygon)), [19, 19]);
+        // A rounded end between two straight sides: only the sharp corners.
+        let mut slot = vec![(40., 45.)];
+        slot.extend((0..=12).map(|i| {
+            let (sin, cos) = (f64::from(i) * std::f64::consts::PI / 12.).sin_cos();
+            (50. + 5. * sin, 50. - 5. * cos)
+        }));
+        slot.push((40., 55.));
+        assert_eq!(pauses(&slot, Some(path(&slot))), [1, 1]);
+    }
+
+    #[test]
     fn quantized_grayscale_buckets_collapse_adjacent_shades_and_preserve_endpoints() {
         let layer = Layer::new("Image", OperationType::Image);
         // 8 distinct nearby levels that collapse into fewer buckets at 16 levels.
@@ -1702,9 +1803,11 @@ mod tests {
             .into(),
         };
         let segment = raster(&layer, vec![line], PowerMode::Grayscale);
+        let mut project = Project::new("Image");
+        project.layers = vec![layer.clone()];
         let program = lower_plan_to_galvo_with_grayscale_buckets(
             &plan(vec![segment]),
-            std::slice::from_ref(&layer),
+            &project,
             &settings(),
             100,
             16,

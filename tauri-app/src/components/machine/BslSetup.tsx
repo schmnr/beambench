@@ -40,7 +40,7 @@ const GWEIKE_G3_NAME = 'Gweike G3';
  * Gweike G3 has two laser sources, so settings with one are another laser's, and
  * every Gweike G3 board calls itself SEA-LASER over USB, so a board with another name
  * is too. A laser picked from the machine presets (`presetName`) is another
- * laser as well. Another laser is saved as Experimental.
+ * laser as well.
  */
 export function BslSetup({ onClose, onAdded, onOnboard, onSetup, presetName, usbPath }: {
   usbPath?: string;

@@ -15,13 +15,18 @@ pub(super) fn smooth_loop(a: Point2D, b: Point2D, c: Point2D) -> bool {
 
 #[derive(Clone, Copy)]
 enum Path {
+    /// Every point lies on a curve.
     Loop,
+    /// Every turn was drawn as a corner.
+    Corners,
+    /// Told apart by the turns themselves. A curve may be saved as short
+    /// straight lines: files, welds and offsets all do that.
     Mixed,
 }
 
 pub(super) struct Curves {
+    /// Objects whose kind settles it. Everything else is `Path::Mixed`.
     paths: HashMap<String, Path>,
-    offset_fill: HashSet<String>,
     wobble: HashSet<String>,
     default_wobble: HashSet<String>,
 }
@@ -34,46 +39,34 @@ impl Curves {
             .filter_map(|object| {
                 let resolved = project.resolve_clone(object);
                 let path = match &resolved.as_ref().unwrap_or(object).data {
+                    ObjectData::Shape {
+                        kind: ShapeKind::Ellipse,
+                        ..
+                    } => Path::Loop,
+                    ObjectData::Shape { corner_radius, .. } if *corner_radius <= 0. => {
+                        Path::Corners
+                    }
+                    ObjectData::Polygon { .. } => Path::Corners,
                     ObjectData::Star {
                         bulge,
                         corner_radius,
                         corner_radii,
                         ..
-                    } if *bulge != 0.
-                        || *corner_radius > 0.
-                        || corner_radii.iter().any(|&r| r > 0.) =>
+                    } if *bulge == 0.
+                        && *corner_radius <= 0.
+                        && corner_radii.iter().all(|&r| r <= 0.) =>
                     {
-                        Path::Mixed
-                    }
-                    ObjectData::Shape {
-                        kind: ShapeKind::Ellipse,
-                        ..
-                    } => Path::Loop,
-                    ObjectData::Shape { corner_radius, .. } if *corner_radius > 0.0 => Path::Mixed,
-                    ObjectData::Text { .. } => Path::Mixed,
-                    ObjectData::VectorPath { path_data, .. }
-                        if path_data.bytes().any(|c| {
-                            matches!(c.to_ascii_uppercase(), b'C' | b'S' | b'Q' | b'T' | b'A')
-                        }) =>
-                    {
-                        Path::Mixed
+                        Path::Corners
                     }
                     _ => return None,
                 };
                 Some((object.id.to_string(), path))
             })
             .collect();
-        let mut offset_fill = HashSet::new();
         let mut wobble = HashSet::new();
         let mut default_wobble = HashSet::new();
         for layer in &project.layers {
             for (index, entry) in layer.entries.iter().enumerate() {
-                if entry.operation == beambench_core::OperationType::OffsetFill {
-                    offset_fill.insert(entry.id.to_string());
-                    if index == 0 {
-                        offset_fill.insert(layer.id.to_string());
-                    }
-                }
                 if entry
                     .galvo
                     .as_ref()
@@ -89,7 +82,6 @@ impl Curves {
         }
         Self {
             paths,
-            offset_fill,
             wobble,
             default_wobble,
         }
@@ -109,15 +101,11 @@ impl Curves {
         let path = if self.wobble.contains(entry)
             || (entry.is_empty() && self.default_wobble.contains(layer))
         {
-            Some(Path::Loop)
-        } else if object.is_none()
-            && self
-                .offset_fill
-                .contains(if entry.is_empty() { layer } else { entry })
-        {
-            Some(Path::Mixed)
+            Path::Loop
         } else {
-            object.and_then(|id| self.paths.get(id).copied())
+            object
+                .and_then(|id| self.paths.get(id).copied())
+                .unwrap_or(Path::Mixed)
         };
         let mut flags = Vec::new();
         let mut previous_bend = None;
@@ -129,16 +117,16 @@ impl Curves {
             let cross = dx * ey - dy * ex;
             // Keep reversals and sharp turns. For mixed outlines (e.g. text),
             // require adjacent gentle turns in the same direction so isolated
-            // shallow corners remain corners. A plain polygon keeps every turn.
+            // shallow corners remain corners.
             let bend = match path {
-                Some(Path::Mixed) if dot > 0. && cross != 0. && 3. * cross * cross <= dot * dot => {
+                Path::Mixed if dot > 0. && cross != 0. && 3. * cross * cross <= dot * dot => {
                     Some(cross.is_sign_positive())
                 }
                 _ => None,
             };
             let consecutive = bend.is_some() && bend == previous_bend;
             previous_bend = bend;
-            let loop_sample = matches!(path, Some(Path::Loop)) && cross * cross <= 3. * dot * dot;
+            let loop_sample = matches!(path, Path::Loop) && cross * cross <= 3. * dot * dot;
             if dot > 0. && (cross == 0. || loop_sample || consecutive) {
                 if flags.is_empty() {
                     flags.resize(points.len(), false);
@@ -195,7 +183,6 @@ mod tests {
     fn mixed_outlines_keep_isolated_corners_and_reversals() {
         let paths = Curves {
             paths: HashMap::from([("text".into(), Path::Mixed)]),
-            offset_fill: HashSet::new(),
             wobble: HashSet::new(),
             default_wobble: HashSet::new(),
         };

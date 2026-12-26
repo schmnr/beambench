@@ -190,11 +190,11 @@ pub(super) fn jcz(
     let built = if profile.rotary_enabled {
         let rotary =
             GalvoRotaryConfig::from_profile(profile, settings).map_err(|e| e.to_string())?;
-        build_jcz_rotary_mark_job(&inputs, plan, &project.layers, &rotary)?
+        build_jcz_rotary_mark_job(&inputs, plan, project, &rotary)?
     } else {
         let cylinder = planning::cylinder_warp(project, settings, planning::CylinderCentre::Field)
             .map_err(|e| e.message)?;
-        build_jcz_mark_job(&inputs, plan, &project.layers, cylinder.as_ref())?
+        build_jcz_mark_job(&inputs, plan, project, cylinder.as_ref())?
     };
     let config =
         JczListConfig::from_profile(settings, FieldPoint::CENTRE).map_err(|e| e.to_string())?;

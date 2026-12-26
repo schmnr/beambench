@@ -212,7 +212,7 @@ impl AliencellRuntimeSession {
     }
 
     pub const fn product_tier(&self) -> ControllerProductTier {
-        ControllerProductTier::Experimental
+        ControllerProductTier::Beta
     }
 
     pub const fn evidence_state(&self) -> ControllerEvidenceState {
@@ -220,7 +220,7 @@ impl AliencellRuntimeSession {
     }
 
     pub fn capabilities(&self) -> DeviceCapabilities {
-        DeviceCapabilities::experimental_aliencell_wifi()
+        DeviceCapabilities::aliencell_wifi()
     }
 
     pub fn selection(&self) -> ExplicitControllerSelection {
@@ -642,7 +642,7 @@ mod tests {
 
         assert_eq!(session.driver(), ControllerDriverId::AliencellWifi);
         assert_eq!(session.controller_model(), ControllerModel::AliencellWifi);
-        assert_eq!(session.product_tier(), ControllerProductTier::Experimental);
+        assert_eq!(session.product_tier(), ControllerProductTier::Beta);
         assert!(!session.capabilities().can_jog);
         assert!(!session.capabilities().can_pause_resume);
         assert!(session.capabilities().can_frame);

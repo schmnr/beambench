@@ -967,7 +967,7 @@ fn lower_galvo_artwork(
     } else {
         beambench_planner::lower_plan_to_galvo_with_grayscale_buckets(
             plan,
-            &project.layers,
+            project,
             settings,
             crate::jcz_runtime::JCZ_GRAYSCALE_STROKE_LIMIT,
             crate::jcz_runtime::JCZ_GRAYSCALE_BUCKETS,

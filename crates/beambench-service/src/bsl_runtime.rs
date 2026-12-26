@@ -5,7 +5,7 @@ mod job;
 pub use job::BslRuntimeJob;
 pub(crate) use job::{BslEncodedWork, PreparedBslJob, PreparedBslRotaryStrip, PreparedBslZStretch};
 
-use beambench_common::machine::{MachineRunState, SessionState};
+use beambench_common::machine::{ControllerProductTier, MachineRunState, SessionState};
 use beambench_core::galvo::{GalvoProfileSettings, GalvoSourceKind};
 use beambench_galvo::bsl::sdk::{self, BoardStatus, ListState};
 use beambench_galvo::bsl::work_light::{self, BslWorkLight};
@@ -799,6 +799,19 @@ impl WaitOwner {
 }
 
 impl BslStatusSession {
+    /// The project runs a Gweike G3. Another laser takes the same commands
+    /// from the same board, which makes it Beta, but Beam Bench can only read
+    /// the status of a UV or CO₂ one and stop it.
+    pub(crate) const fn product_tier(&self) -> ControllerProductTier {
+        if !self.other_machine {
+            ControllerProductTier::Supported
+        } else if self.marking_sources_supported {
+            ControllerProductTier::Beta
+        } else {
+            ControllerProductTier::Experimental
+        }
+    }
+
     pub(crate) fn connect(port_path: String) -> Result<Self, String> {
         let (connection, board) = sdk::BoardConnection::open(&port_path)?;
         let mut session = Self::from_board(port_path, board)?;
@@ -1066,7 +1079,7 @@ mod tests {
     }
 
     use crate::runtime::MachineSessionHandle;
-    use beambench_common::machine::{ControllerProductTier, DeviceCapabilities};
+    use beambench_common::machine::DeviceCapabilities;
 
     #[test]
     fn reading_a_different_board_never_waits_on_the_marking_session() {
@@ -1452,7 +1465,8 @@ mod tests {
                 .capabilities()
                 .can_run_job
         );
-        // Run on a Gweike G3 only: another laser with the board is Experimental.
+        // Another laser with the board is Beta, and Experimental while Beam
+        // Bench can only read its status and stop it.
         let bsl =
             MachineSessionHandle::Bsl(BslStatusSession::from_board("test".into(), idle()).unwrap());
         assert_eq!(
@@ -1460,14 +1474,17 @@ mod tests {
             Some(ControllerProductTier::Supported)
         );
         assert!(!bsl.experimental_mode());
-        let mut other = BslStatusSession::from_board("test".into(), idle()).unwrap();
-        other.other_machine = true;
-        let other = MachineSessionHandle::Bsl(other);
-        assert_eq!(
-            other.controller_product_tier(),
-            Some(ControllerProductTier::Experimental)
-        );
-        assert!(other.experimental_mode());
+        for (marks, tier) in [
+            (true, ControllerProductTier::Beta),
+            (false, ControllerProductTier::Experimental),
+        ] {
+            let mut other = BslStatusSession::from_board("test".into(), idle()).unwrap();
+            other.other_machine = true;
+            other.marking_sources_supported = marks;
+            let other = MachineSessionHandle::Bsl(other);
+            assert_eq!(other.controller_product_tier(), Some(tier));
+            assert_eq!(other.experimental_mode(), !marks);
+        }
         let disconnected = BoardStatus {
             connected: false,
             cache_ready: true,

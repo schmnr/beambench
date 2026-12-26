@@ -254,12 +254,12 @@ impl DeviceCapabilities {
         }
     }
 
-    /// Capabilities for Aliencell Wi-Fi controllers (Experimental).
+    /// Capabilities for Aliencell Wi-Fi controllers.
     ///
     /// Aliencell's Wi-Fi protocol supports red-cross framing, job upload with
     /// physical start-button confirmation, and live position reporting, but does
     /// NOT support software jogging, pause/resume, or software stop while firing.
-    pub const fn experimental_aliencell_wifi() -> Self {
+    pub const fn aliencell_wifi() -> Self {
         Self {
             can_home: false,
             can_jog_continuous: false,

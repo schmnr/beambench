@@ -1354,9 +1354,9 @@ impl MachineSessionHandle {
             | Self::Jcz(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_)
-            | Self::XToolV2(_) => false,
-            Self::AliencellWifi(_) => true,
-            Self::Bsl(session) => session.other_machine,
+            | Self::XToolV2(_)
+            | Self::AliencellWifi(_) => false,
+            Self::Bsl(session) => session.product_tier() == ControllerProductTier::Experimental,
             Self::Dsp(_) | Self::Galvo(_) => false,
         }
     }
@@ -1368,13 +1368,7 @@ impl MachineSessionHandle {
             Self::Smoothieware(session) => Some(session.product_tier()),
             Self::Ruida(session) => Some(session.product_tier()),
             Self::Lihuiyu(session) => Some(session.product_tier()),
-            // Run on a Gweike G3 only. Another laser with the same board is
-            // there to be tried.
-            Self::Bsl(session) => Some(if session.other_machine {
-                ControllerProductTier::Experimental
-            } else {
-                ControllerProductTier::Supported
-            }),
+            Self::Bsl(session) => Some(session.product_tier()),
             Self::Jcz(session) => Some(session.product_tier()),
             Self::XToolD1(session) => Some(session.product_tier()),
             Self::XToolM1(session) => Some(session.product_tier()),

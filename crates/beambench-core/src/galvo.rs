@@ -463,7 +463,7 @@ pub struct GalvoProfileSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_import: Option<BslImportRecord>,
     /// The owner said this laser is not a Gweike G3. It has the same board,
-    /// and Beam Bench has been run on a Gweike G3 only, so it counts as Experimental.
+    /// but the project has run a Gweike G3 only, so it does not count as Supported.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub other_bsl_machine: bool,
     /// Distance from the scan head's mirrors down to the surface in focus,

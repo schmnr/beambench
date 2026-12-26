@@ -7,8 +7,7 @@
 //!
 //! Matching golden fixtures proves wire, archive, multipart upload, MD5, and
 //! camera-stitching parity against the reference. It does NOT replace physical
-//! hardware validation, and Aliencell Wi-Fi remains Experimental because the
-//! protocol lacks software Stop once a job is running or paused.
+//! hardware validation.
 
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};

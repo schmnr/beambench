@@ -290,10 +290,6 @@ fn driver_is_available(driver: ControllerDriverId) -> bool {
     }
 }
 
-fn driver_runs_experimentally(driver: ControllerDriverId, _transport: TransportKind) -> bool {
-    matches!(driver, ControllerDriverId::AliencellWifi)
-}
-
 fn driver_supports_transport(driver: ControllerDriverId, transport: TransportKind) -> bool {
     match (driver, transport) {
         (
@@ -505,7 +501,6 @@ fn resolved_normal(
     selection: ExplicitControllerSelection,
     source: ControllerChoiceSource,
     detected_identity: Option<PositiveControllerIdentity>,
-    transport_kind: TransportKind,
     mismatch: bool,
     override_update: ControllerOverrideUpdate,
 ) -> ControllerChoiceResolution {
@@ -517,7 +512,7 @@ fn resolved_normal(
                 selection,
                 source,
                 detected_identity,
-                requires_experimental_mode: driver_runs_experimentally(driver, transport_kind),
+                requires_experimental_mode: false,
                 mismatch,
                 override_scope: None,
                 requires_experimental_compatibility_handshake: false,
@@ -639,7 +634,6 @@ fn resolve_auto_detect(
         ExplicitControllerSelection::KnownDriver { driver },
         ControllerChoiceSource::AutoDetected,
         Some(identity.clone()),
-        input.transport_kind,
         false,
         override_update,
     )
@@ -726,7 +720,6 @@ fn resolve_explicit_selection(
                 selected,
                 ControllerChoiceSource::KnownDriverSelection,
                 None,
-                input.transport_kind,
                 false,
                 stale_override_update,
             );
@@ -787,7 +780,6 @@ fn resolve_explicit_selection(
             selected,
             ControllerChoiceSource::KnownDriverSelection,
             Some(identity.clone()),
-            input.transport_kind,
             false,
             stale_override_update,
         );
@@ -830,7 +822,6 @@ fn resolve_explicit_selection(
                 ExplicitControllerSelection::KnownDriver { driver },
                 ControllerChoiceSource::DetectedDriverChoice,
                 Some(identity.clone()),
-                input.transport_kind,
                 true,
                 stale_override_update,
             )

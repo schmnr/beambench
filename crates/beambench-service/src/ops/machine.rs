@@ -979,7 +979,7 @@ fn run_jcz_preflight(
     let compilation = absolute
         .and_then(|()| jcz_cylinder_warp(project, profile))
         .map_err(|error| error.message)
-        .and_then(|cylinder| build_jcz_mark_job(&inputs, plan, &project.layers, cylinder.as_ref()));
+        .and_then(|cylinder| build_jcz_mark_job(&inputs, plan, project, cylinder.as_ref()));
     let compilation_ok = compilation.is_ok();
     checks.push(PreflightCheck {
         category: "controller".to_string(),
@@ -3356,7 +3356,7 @@ fn finish_aliencell_wifi_network_connection(
         driver: ControllerDriverId::AliencellWifi,
         source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
         detected_identity: Some(detected_identity),
-        requires_experimental_mode: true,
+        requires_experimental_mode: false,
         mismatch: false,
         override_scope: None,
         requires_experimental_compatibility_handshake: false,
@@ -8121,7 +8121,7 @@ fn launch_preflighted_job(
                     build_jcz_rotary_mark_job(
                         &inputs,
                         &output_plan,
-                        &project_for_gcode.layers,
+                        &project_for_gcode,
                         &rotary_cfg,
                     )
                     .map_err(ServiceError::invalid_state)?,
@@ -8132,7 +8132,7 @@ fn launch_preflighted_job(
                     build_jcz_mark_job(
                         &inputs,
                         &output_plan,
-                        &project_for_gcode.layers,
+                        &project_for_gcode,
                         cylinder.as_ref(),
                     )
                     .map_err(ServiceError::invalid_state)?,

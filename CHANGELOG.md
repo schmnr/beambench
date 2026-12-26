@@ -12,6 +12,12 @@
   those keys keeps it.
 - Two Trees TS2 10W and 20W lasers have an Autofocus button in the Move panel.
   It is experimental. Put the focus pin over the material before you use it.
+- Galvo lasers no longer pause at every small step along a curve, which burned
+  small round letters too deep. They now pause only at real corners. This covers
+  text, imported DXF files, welded and offset shapes, on every galvo laser.
+- Aliencell lasers over Wi-Fi are now Beta. So are fiber and diode lasers with
+  the same BSL galvo board as the Gweike G3, such as the Gweike G2. As before,
+  stop or pause an Aliencell job with the button on the laser.
 
 ## 0.2.65
 

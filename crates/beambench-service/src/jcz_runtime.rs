@@ -15,8 +15,8 @@ use beambench_common::{
     ControllerProductTier, DepthPassProgress, DeviceCapabilities, JobProgress, JobState,
     MachineRunState, MachineStatus, PositiveControllerIdentity, SessionState,
 };
+use beambench_core::Project;
 use beambench_core::galvo::{GalvoProfileSettings, GalvoZAxisConfig};
-use beambench_core::layer::Layer;
 use beambench_galvo::jcz::{
     JczCorrectionTable, JczIdentity, JczJob, JczJobKind, JczListConfig, JczPhase, JczSession,
     JczSessionConfig, JczSourceMode, JczStopOutcome, JczUsbDeviceInfo, JczUsbIo, build_jcz_job,
@@ -319,12 +319,12 @@ fn start_point(inputs: &JczJobInputs) -> Point2D {
 pub fn build_jcz_mark_job(
     inputs: &JczJobInputs,
     plan: &ExecutionPlan,
-    layers: &[Layer],
+    project: &Project,
     cylinder: Option<&CylinderWarp>,
 ) -> Result<JczBuiltJob, String> {
     let mut program = lower_plan_to_galvo_with_grayscale_buckets(
         plan,
-        layers,
+        project,
         &inputs.settings,
         JCZ_GRAYSCALE_STROKE_LIMIT,
         JCZ_GRAYSCALE_BUCKETS,
@@ -437,12 +437,12 @@ pub fn build_jcz_mark_job(
 pub fn build_jcz_rotary_mark_job(
     inputs: &JczJobInputs,
     plan: &ExecutionPlan,
-    layers: &[Layer],
+    project: &Project,
     rotary: &GalvoRotaryConfig,
 ) -> Result<JczBuiltJob, String> {
     let program = lower_plan_to_galvo_with_grayscale_buckets(
         plan,
-        layers,
+        project,
         &inputs.settings,
         JCZ_GRAYSCALE_STROKE_LIMIT,
         JCZ_GRAYSCALE_BUCKETS,
@@ -1510,7 +1510,7 @@ pub(crate) mod test_support {
 mod tests {
     use beambench_common::geometry::{Bounds, Point2D};
     use beambench_core::galvo::GalvoSource;
-    use beambench_core::layer::OperationType;
+    use beambench_core::layer::{Layer, OperationType};
     use beambench_galvo::jcz::protocol::{SingleCommand, fiber_current};
     use beambench_planner::PlanSegment;
 
@@ -1540,6 +1540,12 @@ mod tests {
             warnings: Vec::new(),
             failed_entries: Vec::new(),
         }
+    }
+
+    fn project_of(layer: &Layer) -> Project {
+        let mut project = Project::new("Test");
+        project.layers = vec![layer.clone()];
+        project
     }
 
     fn frame_plan() -> ExecutionPlan {
@@ -1744,6 +1750,51 @@ mod tests {
     }
 
     #[test]
+    fn a_curve_runs_without_corner_pauses_or_a_setting_change_while_the_laser_is_on() {
+        use beambench_galvo::jcz::{list::decode_packet, protocol::ListCommand};
+        let layer = Layer::new("Line", OperationType::Line);
+        let run = |points: Vec<Point2D>| {
+            let board = SharedBoard::new();
+            let session = connect(&board);
+            let mut job_plan = mark_plan(&layer, 20.0);
+            let PlanSegment::Vector {
+                polyline, closed, ..
+            } = &mut job_plan.segments[0]
+            else {
+                unreachable!()
+            };
+            (*polyline, *closed) = (points, true);
+            let built =
+                build_jcz_mark_job(&session.job_inputs(), &job_plan, &project_of(&layer), None)
+                    .unwrap();
+            // The pause each mark is sent with, in the order of the marks.
+            let mut pause = 0;
+            let mut pauses = Vec::new();
+            let mut changed_while_on = false;
+            for (opcode, words) in built.job.packets.iter().flat_map(|p| decode_packet(p)) {
+                if opcode == ListCommand::PolygonDelay as u16 {
+                    pause = words[0];
+                    changed_while_on |= !pauses.is_empty();
+                } else if opcode == ListCommand::MarkTo as u16 {
+                    pauses.push(pause);
+                }
+            }
+            (pauses, changed_while_on)
+        };
+        let ring = (0..48)
+            .map(|i| {
+                let (sin, cos) = (f64::from(i) * std::f64::consts::TAU / 48.0).sin_cos();
+                Point2D::new(50.0 + 5.0 * cos, 50.0 + 5.0 * sin)
+            })
+            .collect();
+        assert_eq!(run(ring), (vec![0; 48], false));
+        let square = [(40.0, 40.0), (60.0, 40.0), (60.0, 60.0), (40.0, 60.0)];
+        let (pauses, changed) = run(square.map(|(x, y)| Point2D::new(x, y)).to_vec());
+        assert!(pauses.len() == 4 && pauses.iter().all(|&pause| pause > 0));
+        assert!(!changed);
+    }
+
+    #[test]
     fn a_job_with_waits_sends_them_runs_to_the_end_and_counts_them_in_its_time() {
         let layer = Layer::new("Depth", OperationType::Image);
         let build = |before_s: f64, after_s: f64| {
@@ -1756,7 +1807,7 @@ mod tests {
             let built = build_jcz_mark_job(
                 &session.job_inputs(),
                 &plan(vec![first, second]),
-                std::slice::from_ref(&layer),
+                &project_of(&layer),
                 None,
             )
             .unwrap();
@@ -1812,7 +1863,7 @@ mod tests {
         let built = build_jcz_mark_job(
             &session.job_inputs(),
             &plan(segments),
-            std::slice::from_ref(&layer),
+            &project_of(&layer),
             None,
         )
         .unwrap();
@@ -1843,7 +1894,7 @@ mod tests {
         let built = build_jcz_mark_job(
             &session.job_inputs(),
             &plan(segments),
-            std::slice::from_ref(&layer),
+            &project_of(&layer),
             None,
         )
         .unwrap();
@@ -1899,13 +1950,10 @@ mod tests {
             depth_pass_segment(&depth, 1, 2, false),
             depth_pass_segment(&depth, 2, 2, false),
         ];
-        let built = build_jcz_mark_job(
-            &session.job_inputs(),
-            &plan(segments),
-            &[outline.clone(), depth.clone()],
-            None,
-        )
-        .unwrap();
+        let mut project = project_of(&outline);
+        project.layers.push(depth.clone());
+        let built =
+            build_jcz_mark_job(&session.job_inputs(), &plan(segments), &project, None).unwrap();
         let mut job = session.start_job(built).unwrap();
         assert_eq!(job.progress().depth_pass, None);
         let mut first = None;
@@ -1941,7 +1989,7 @@ mod tests {
         let built = build_jcz_mark_job(
             &session.job_inputs(),
             &plan(segments),
-            std::slice::from_ref(&layer),
+            &project_of(&layer),
             None,
         )
         .unwrap();
@@ -1961,7 +2009,7 @@ mod tests {
         let built = build_jcz_mark_job(
             &session.job_inputs(),
             &mark_plan(&layer, 10.0),
-            std::slice::from_ref(&layer),
+            &project_of(&layer),
             None,
         )
         .unwrap();
@@ -1985,7 +2033,7 @@ mod tests {
         let built = build_jcz_mark_job(
             &session.job_inputs(),
             &mark_plan(&layer, 80.0),
-            std::slice::from_ref(&layer),
+            &project_of(&layer),
             None,
         )
         .unwrap();
@@ -2121,17 +2169,17 @@ mod tests {
             50.0,
         )
         .unwrap();
-        let layers = std::slice::from_ref(&layer);
-        let flat = build_jcz_mark_job(&inputs, &plan, layers, None).unwrap();
+        let project = project_of(&layer);
+        let flat = build_jcz_mark_job(&inputs, &plan, &project, None).unwrap();
         // Off is byte for byte what it was.
         assert_eq!(
-            build_jcz_mark_job(&inputs, &plan, layers, None)
+            build_jcz_mark_job(&inputs, &plan, &project, None)
                 .unwrap()
                 .job
                 .packets,
             flat.job.packets
         );
-        let bent = build_jcz_mark_job(&inputs, &plan, layers, Some(&warp)).unwrap();
+        let bent = build_jcz_mark_job(&inputs, &plan, &project, Some(&warp)).unwrap();
         assert_ne!(bent.job.packets, flat.job.packets);
         // The bent line is a little shorter in the flat field, and the points
         // that bend it cost no corner pause, so the job is no slower.
@@ -2158,7 +2206,7 @@ mod tests {
             50.0,
         )
         .unwrap();
-        let error = build_jcz_mark_job(&inputs, &plan, layers, Some(&small)).unwrap_err();
+        let error = build_jcz_mark_job(&inputs, &plan, &project, Some(&small)).unwrap_err();
         assert!(error.starts_with("[cylinder_out_of_reach] "), "{error}");
     }
 
@@ -2171,7 +2219,7 @@ mod tests {
             let built = build_jcz_mark_job(
                 &session.job_inputs(),
                 &mark_plan(&layer, 40.0),
-                std::slice::from_ref(&layer),
+                &project_of(&layer),
                 None,
             )
             .unwrap();
@@ -2255,13 +2303,8 @@ mod tests {
                 failed_entries: Vec::new(),
             };
 
-            let built = build_jcz_mark_job(
-                &session.job_inputs(),
-                &plan,
-                std::slice::from_ref(&layer),
-                None,
-            )
-            .unwrap();
+            let built = build_jcz_mark_job(&session.job_inputs(), &plan, &project_of(&layer), None)
+                .unwrap();
             let mut job = session.start_job(built).unwrap();
             for _ in 0..10_000 {
                 if job.tick(&mut session).state == JobState::Completed {
@@ -2394,7 +2437,7 @@ mod tests {
         let built = build_jcz_mark_job(
             &session.job_inputs(),
             &plan(segments),
-            std::slice::from_ref(&layer),
+            &project_of(&layer),
             None,
         )
         .unwrap();
@@ -2469,7 +2512,7 @@ mod tests {
         let err = build_jcz_mark_job(
             &session.job_inputs(),
             &plan(segments),
-            std::slice::from_ref(&layer),
+            &project_of(&layer),
             None,
         )
         .unwrap_err();

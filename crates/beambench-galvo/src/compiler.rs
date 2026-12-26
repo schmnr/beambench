@@ -378,17 +378,22 @@ pub(crate) fn visit_runs(
                 r.count += 1;
                 Ok(())
             };
+            let mut before = None;
             for (point, flag) in samples {
                 let target = field_point(point, settings)?;
                 if target == at {
                     smooth &= flag;
                 } else {
                     destination(at, smooth)?;
+                    before = Some(smooth);
                     at = target;
                     smooth = flag;
                 }
             }
-            destination(at, smooth)?;
+            // Nothing follows the last mark, so it has no corner of its own.
+            // Leave the pause as it is: a board then never has to change it
+            // along a plain curve, with the laser on.
+            destination(at, before.unwrap_or(smooth))?;
             if let (Some(key), Some(run)) = (key, run) {
                 checked.insert(key, run);
                 list.run(run)?;
@@ -1063,6 +1068,32 @@ mod tests {
             compile(&program).unwrap().to_text(),
             compile(&program).unwrap().to_text()
         );
+    }
+
+    #[test]
+    fn the_end_of_a_curve_does_not_bring_the_corner_pause_back() {
+        let mut program = GalvoProgram {
+            params: vec![params(10.0)],
+            strokes: vec![
+                mark(0, &[(10.0, 10.0), (20.0, 10.5), (30.0, 12.0), (40.0, 14.5)]),
+                mark(0, &[(10.0, 20.0), (20.0, 20.0)]),
+            ],
+            ..GalvoProgram::default()
+        };
+        program.smooth_points = vec![vec![false, true, true, false]];
+        let kinds: Vec<bool> = compile(&program)
+            .unwrap()
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                GalvoCommand::Mark(_) => Some(false),
+                GalvoCommand::SmoothMark(_) => Some(true),
+                _ => None,
+            })
+            .collect();
+        // Nothing follows the third mark, so there is no corner to pause at
+        // and no setting to change with the laser on. The next line has its own.
+        assert_eq!(kinds, [true, true, true, false]);
     }
 
     #[test]

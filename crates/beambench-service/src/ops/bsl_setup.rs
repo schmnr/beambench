@@ -117,7 +117,7 @@ pub struct BslSetupCandidates {
     pub board_read_supported: bool,
     pub parameter_roots: Vec<BslParameterRoot>,
     /// The galvo board plugged in is not a Gweike G3's: it does not call itself
-    /// SEA-LASER, as every Gweike G3 board has. Such a laser is saved as Experimental.
+    /// SEA-LASER, as every Gweike G3 board has. Such a laser is saved as another laser.
     #[serde(default)]
     pub other_board: bool,
 }

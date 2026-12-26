@@ -4696,10 +4696,10 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "aliencell_x1_wifi",
             version: 1,
             name: "Aliencell X1 (Wi-Fi)",
-            description: "Experimental Aliencell X1 Wi-Fi defaults (610 × 465 mm, rear-left origin).",
+            description: "Aliencell X1 Wi-Fi defaults (610 × 465 mm, rear-left origin).",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
+                "Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
             ),
             firmware_type: "aliencell_wifi",
             default_baud_rate: 115200,
@@ -4728,7 +4728,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Experimental Aliencell X1 Lite Wi-Fi defaults (610 × 465 mm, rear-left origin).",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
+                "Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
             ),
             firmware_type: "aliencell_wifi",
             default_baud_rate: 115200,
@@ -4757,7 +4757,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "Experimental Aliencell E1 Wi-Fi defaults (305 × 305 mm, rear-left origin).",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
+                "Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
             ),
             firmware_type: "aliencell_wifi",
             default_baud_rate: 115200,
@@ -11866,7 +11866,13 @@ mod tests {
         ] {
             let preset = find(id);
             assert_eq!(preset.firmware_type, "aliencell_wifi", "{id}");
-            assert!(preset.description.starts_with("Experimental"), "{id}");
+            // The X1 is Beta like its connection. The sizes of the other two
+            // come from published figures only.
+            assert_eq!(
+                preset.description.starts_with("Experimental"),
+                id != "aliencell_x1_wifi",
+                "{id}"
+            );
             assert!(
                 preset
                     .advisory_text
