@@ -73,6 +73,29 @@ describe('useMachinePolling', () => {
     expect(hydrateSession).toHaveBeenCalledTimes(2);
   });
 
+  it.each([true, false])(
+    'keeps checking a laser that did not confirm a stop (known controller: %s)',
+    (known) => {
+      const refreshSessionState = vi.fn();
+      const hydrateSession = vi.fn();
+      useMachineStore.setState({
+        sessionState: 'waiting_for_banner',
+        runtimeControllerModel: known ? 'grbl' : null,
+        refreshSessionState,
+        hydrateSession,
+      });
+
+      renderHook(() => useMachinePolling());
+      vi.advanceTimersByTime(1000);
+
+      const [used, unused] = known
+        ? [refreshSessionState, hydrateSession]
+        : [hydrateSession, refreshSessionState];
+      expect(used).toHaveBeenCalledTimes(3);
+      expect(unused).not.toHaveBeenCalled();
+    },
+  );
+
   it('recovers a validating galvo laser through session polling and resumes the idle cadence', () => {
     const refreshStatus = vi.fn();
     const hydrateSession = vi.fn();

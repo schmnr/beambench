@@ -2061,6 +2061,25 @@ describe('Keyboard shortcuts', () => {
     });
   });
 
+  it('warns about an unconfirmed Emergency Stop before the last tries are over', async () => {
+    await renderApp();
+    const appEventListener = getAppEventListener();
+    const emit = (type: string, payload: unknown) => act(async () => {
+      await appEventListener({ payload: makeAppEvent(type, payload) });
+    });
+    const warnings = () => useNotificationStore.getState().notifications
+      .filter((notification) => notification.message.includes('physical emergency stop'));
+
+    await emit('machine.emergency_stop_unconfirmed', {
+      message: '[emergency_stop_unconfirmed] Not confirmed. Use the physical emergency stop.',
+    });
+    expect(warnings()).toHaveLength(1);
+
+    // A stop sent from elsewhere, such as the command line, can recover too.
+    await emit('machine.emergency_stop', { recovered_after_reopen: true });
+    expect(warnings()).toHaveLength(0);
+  });
+
   it('surfaces backend job tick failures and clears stale running progress', async () => {
     await renderApp();
     const appEventListener = getAppEventListener();

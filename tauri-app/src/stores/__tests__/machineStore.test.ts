@@ -372,6 +372,40 @@ describe('machineStore frame-selected toggle', () => {
     expect(notification?.message).toContain('physical emergency stop');
   });
 
+  it.each(['recovers', 'fails'])(
+    'shows the physical stop advice while Emergency Stop keeps trying, then %s',
+    async (outcome) => {
+      const early = '[emergency_stop_unconfirmed] First try. Use the physical emergency stop.';
+      const final = '[emergency_stop_unconfirmed] Last try. Use the physical emergency stop.';
+      const warnings = () => useNotificationStore.getState().notifications
+        .filter((notification) => notification.message.includes('physical emergency stop'));
+      useNotificationStore.setState({ notifications: [] });
+      mockedMachine.getSessionState.mockResolvedValue('disconnected');
+      let finish!: () => void;
+      mockedMachine.emergencyStop.mockReturnValue(new Promise<void>((resolve, reject) => {
+        finish = () => (outcome === 'fails' ? reject(final) : resolve());
+      }));
+
+      const stop = useMachineStore.getState().emergencyStop();
+      useMachineStore.getState().warnStopUnconfirmed(early);
+
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toMatchObject({ type: 'error' });
+      expect(warnings()[0]!.message).toContain('First try');
+
+      finish();
+      await stop;
+
+      // One answer on screen: never the old warning next to the result.
+      if (outcome === 'fails') {
+        expect(warnings()).toHaveLength(1);
+        expect(warnings()[0]!.message).toContain('Last try');
+      } else {
+        expect(warnings()).toHaveLength(0);
+      }
+    },
+  );
+
   it('runPreflight clears stale reports when the latest preflight fails', async () => {
     mockedMachine.runPreflightCheck.mockRejectedValue(new Error('preflight failed'));
     useMachineStore.setState({

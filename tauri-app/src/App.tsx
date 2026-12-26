@@ -1494,7 +1494,14 @@ function App() {
       }
       useMachineStore.setState({ activeJobPurpose: null });
     }
+    if (event.type === 'machine.emergency_stop_unconfirmed') {
+      const payload = event.payload as { message?: unknown } | undefined;
+      if (typeof payload?.message === 'string') {
+        useMachineStore.getState().warnStopUnconfirmed(payload.message);
+      }
+    }
     if (event.type === 'machine.emergency_stop') {
+      useMachineStore.getState().clearStopWarning();
       useMachineStore.setState({
         bslFrame: null,
         jobProgress: null,

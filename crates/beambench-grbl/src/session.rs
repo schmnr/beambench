@@ -417,6 +417,8 @@ impl GrblSession {
         match response {
             GrblResponse::Banner(_) => {
                 self.active_alarm_code = None;
+                // The restart dropped any status query sent before it.
+                self.unanswered_status_since = None;
                 self.forget_help_requests();
                 // A controller restart loses the physical machine reference.
                 if self.session_state() != SessionState::WaitingForBanner {
@@ -945,14 +947,26 @@ impl GrblSession {
 
     /// Soft reset.
     pub fn soft_reset(&mut self) -> Result<(), GrblError> {
+        let was_homing = self.is_homing();
         self.send_realtime(commands::soft_reset())?;
         self.active_alarm_code = None;
         self.forget_help_requests();
         self.identity_detector = GrblFamilyIdentityDetector::default();
         self.last_identity_probe = None;
-        self.unanswered_status_since = None;
+        // Silence is normal during homing, which this ends. Any other
+        // unanswered status query keeps its age: a silent controller must not
+        // look freshly asked each time a stop is sent to it.
+        if was_homing {
+            self.unanswered_status_since = None;
+        }
         self.state_machine.force(SessionState::WaitingForBanner);
         Ok(())
+    }
+
+    /// A stop could not be sent. Wait for the same proof as after one that was:
+    /// a restart banner, an alarm or a report that the machine is at rest.
+    pub fn await_stop_evidence(&mut self) {
+        self.state_machine.force(SessionState::WaitingForBanner);
     }
 
     /// Set work coordinate origin at current position (G92).
@@ -2269,6 +2283,41 @@ mod tests {
             session.grbl_family_identity(),
             beambench_common::GrblFamilyIdentity::default()
         );
+    }
+
+    #[test]
+    fn a_reset_does_not_hide_how_long_the_controller_has_been_silent() {
+        let transport = MockSerialTransport::new("/dev/mock");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.poll_status().unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+
+        session.soft_reset().unwrap();
+        assert!(
+            session
+                .status_response_wait_age()
+                .is_some_and(|age| age >= Duration::from_millis(20))
+        );
+
+        // A restart banner proves it is there and dropped the old question.
+        handle.enqueue_response("Grbl 1.1h ['$' for help]");
+        session.poll().unwrap();
+        assert_eq!(session.status_response_wait_age(), None);
+    }
+
+    #[test]
+    fn a_reset_ends_the_silence_allowed_while_homing() {
+        let mut session = GrblSession::new(Box::new(MockSerialTransport::new("/dev/mock")));
+        session.connect().unwrap();
+        session.home().unwrap();
+        session.poll_status().unwrap();
+
+        session.soft_reset().unwrap();
+
+        assert!(!session.is_homing());
+        assert_eq!(session.status_response_wait_age(), None);
     }
 
     #[test]

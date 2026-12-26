@@ -18,16 +18,18 @@ export function useMachinePolling() {
   const refreshJobProgress = useMachineStore((s) => s.refreshJobProgress);
   const hydrateSession = useMachineStore((s) => s.hydrateSession);
 
-  // Discover external connections and retry a temporary validating state. A
-  // known controller keeps its port and capabilities while the SDK is busy.
+  // Discover external connections and retry a temporary state: validating, or
+  // a laser that has not confirmed a stop. Checking the second is what finds
+  // out that it came back, or that it is gone. A known controller keeps its
+  // port and capabilities meanwhile.
   useEffect(() => {
     if (remote) return;
-    if (sessionState !== 'disconnected' && sessionState !== 'validating') return;
+    const settling = sessionState === 'validating' || sessionState === 'waiting_for_banner';
+    if (sessionState !== 'disconnected' && !settling) return;
 
-    const validating = sessionState === 'validating';
-    const refresh = validating && hasController ? refreshSessionState : hydrateSession;
+    const refresh = settling && hasController ? refreshSessionState : hydrateSession;
     void refresh();
-    const interval = setInterval(() => void refresh(), validating ? 500 : 2000);
+    const interval = setInterval(() => void refresh(), settling ? 500 : 2000);
 
     return () => clearInterval(interval);
   }, [remote, sessionState, hasController, hydrateSession, refreshSessionState]);

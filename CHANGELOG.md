@@ -8,6 +8,16 @@
 - **Set up galvo laser** now says when a laser other than the Gweike G3 can run
   jobs: once setup has read its settings, or for most preset lasers, with
   standard values.
+- Closing Beam Bench no longer sends a stop to a laser that is sitting idle, and
+  a laser that has gone silent while idle no longer keeps the window open. A
+  laser that is working is still stopped first.
+- When a laser does not confirm a stop, Beam Bench keeps checking on it. It
+  notices when the laser is back, or disconnects and tells you.
+- Emergency Stop now uses all four of its reconnect tries when the laser stays
+  silent. It used to give up after the first one that opened the connection. The
+  advice to use the physical stop does not wait for the extra tries.
+- A status message sent before a stop no longer counts as proof that the laser
+  stopped.
 
 ## 0.2.66
 

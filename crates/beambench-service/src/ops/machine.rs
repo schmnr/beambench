@@ -126,6 +126,8 @@ const HOMING_STATUS_RESPONSE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const IDLE_HEALTH_RECHECK_ATTEMPTS: usize = 3;
 const IDLE_HEALTH_RECHECK_INTERVAL: Duration = Duration::from_millis(100);
 const EMERGENCY_STOP_CONFIRM_POLLS: usize = 12;
+/// How long closing waits for an idle laser to say what it is doing.
+const CLOSING_STATUS_TIMEOUT: Duration = Duration::from_secs(1);
 const EMERGENCY_STOP_RECONNECT_DELAYS: [Duration; 4] = [
     Duration::from_millis(100),
     Duration::from_millis(250),
@@ -5564,9 +5566,21 @@ pub fn list_serial_ports_op() -> ServiceResult<Vec<PortInfo>> {
 }
 
 fn refresh_idle_session_once(session: &mut MachineSessionHandle) -> ServiceResult<()> {
+    let reports_before = session.status_report_count();
     session
         .poll()
         .map_err(|error| ServiceError::machine(format!("Controller polling failed: {error}")))?;
+    // The laser can answer after the stop check gave up on it. Without a
+    // restart banner, a report that it is at rest ends the wait for one.
+    if let (MachineSessionHandle::Grbl(grbl), Some(reports_before)) =
+        (&mut *session, reports_before)
+        && grbl.session_state() == SessionState::WaitingForBanner
+        && grbl.status_report_count() > reports_before
+        && grbl_is_at_rest(grbl)
+    {
+        grbl.begin_validation_from_fresh_status(reports_before)
+            .map_err(|error| ServiceError::machine(error.to_string()))?;
+    }
     recover_ready_if_idle_after_validation(session)?;
     session.query_status().map_err(|error| {
         ServiceError::machine(format!("Controller status query failed: {error}"))
@@ -5649,6 +5663,15 @@ fn refresh_idle_session_health_with_timeout(
     ))
 }
 
+/// Whether the last status report says the laser neither moves nor fires.
+fn grbl_is_at_rest(grbl: &GrblRuntimeSession) -> bool {
+    let status = grbl.last_status();
+    matches!(
+        status.run_state,
+        MachineRunState::Idle | MachineRunState::Alarm
+    ) && status.spindle_speed <= 0.0
+}
+
 /// A controller connection found dead by a routine check while no job of
 /// ours was running.
 #[derive(Debug)]
@@ -5664,6 +5687,12 @@ struct IdleConnectionLoss {
 fn machine_busy_without_a_job(session: &MachineSessionHandle) -> bool {
     // An xTool V2 may still hold a job from an upload that ended badly.
     if matches!(session, MachineSessionHandle::XToolV2(v2) if v2.has_active_output()) {
+        return true;
+    }
+    // Beam Bench stopped the laser and still waits for proof that it did.
+    if matches!(session, MachineSessionHandle::Grbl(grbl)
+        if grbl.session_state() == SessionState::WaitingForBanner)
+    {
         return true;
     }
     match session.machine_status().run_state {
@@ -8487,7 +8516,7 @@ fn stop_stale_session_locked(
             // priority over waiting for a failed job's reset to settle.
             if result.is_err() {
                 result = send_grbl_emergency_stop(session).or_else(|initial| {
-                    reconnect_and_recheck_grbl_emergency_stop(ctx, session)
+                    reconnect_and_recheck_grbl_emergency_stop(ctx, session, &initial)
                         .map_err(|retry| format!("{initial}. Stop recheck failed: {retry}"))
                 });
             }
@@ -12041,7 +12070,12 @@ fn send_grbl_emergency_stop(session: &mut GrblRuntimeSession) -> Result<(), Stri
     // count as confirmation.
     let _ = session.poll();
     let status_report_count = session.status_report_count();
-    session.soft_reset().map_err(|error| error.to_string())?;
+    if let Err(error) = session.soft_reset() {
+        // Every caller ends the job as well. A session still marked as running
+        // is left out of the idle checks, so nobody would look at it again.
+        session.await_stop_evidence();
+        return Err(error.to_string());
+    }
     confirm_grbl_reset(session, status_report_count)?;
     if session.session_state() != SessionState::Alarm {
         let _ = session.request_settings();
@@ -12080,11 +12114,11 @@ fn confirm_grbl_reset_until(
                     return Ok(());
                 }
                 GrblResponse::Status(_) => {
-                    let status = session.last_status();
                     // A reply already in transit can arrive before the reset
-                    // banner. Never count an active reply as confirmation.
-                    // Wait for newer evidence unless this batch already
-                    // established reset or the explicit query has gone out.
+                    // banner. It describes the laser before the stop, so even
+                    // an idle one proves nothing. Wait for newer evidence
+                    // unless this batch already established reset or the
+                    // explicit query has gone out.
                     if poll_index <= QUERY_AFTER
                         && responses.iter().all(|reply| {
                             !matches!(
@@ -12094,13 +12128,10 @@ fn confirm_grbl_reset_until(
                                     | GrblResponse::AlarmText(_)
                             )
                         })
-                        && (!matches!(
-                            status.run_state,
-                            MachineRunState::Idle | MachineRunState::Alarm
-                        ) || status.spindle_speed > 0.0)
                     {
                         break;
                     }
+                    let status = session.last_status();
                     if !matches!(
                         status.run_state,
                         MachineRunState::Idle | MachineRunState::Alarm
@@ -12136,12 +12167,20 @@ fn confirm_grbl_reset_until(
     )
 }
 
+fn unconfirmed_emergency_stop(initial_error: &str, recheck_error: &str) -> String {
+    format!(
+        "[emergency_stop_unconfirmed] Beam Bench could not confirm that the controller received the Emergency Stop. The automatic reconnect and recheck also failed. Initial error: {initial_error}. Recheck error: {recheck_error}. Use the machine's physical emergency stop or disconnect laser power now."
+    )
+}
+
 fn reconnect_and_recheck_grbl_emergency_stop(
     ctx: &ServiceContext,
     session: &mut GrblRuntimeSession,
+    initial_error: &str,
 ) -> Result<(), String> {
     session.disconnect().map_err(|error| error.to_string())?;
-    let mut last_open_error = None;
+    let mut last_error = None;
+    let mut warned = false;
     for (index, delay) in EMERGENCY_STOP_RECONNECT_DELAYS.iter().enumerate() {
         std::thread::sleep(*delay);
         let attempt = index + 1;
@@ -12166,18 +12205,29 @@ fn reconnect_and_recheck_grbl_emergency_stop(
                     )),
                     None,
                 );
-                return send_grbl_emergency_stop(session).map_err(|error| {
-                    ctx.push_connection_event(
-                        "emergency_stop_recheck_failed",
-                        Some(session.port_name().to_string()),
-                        None,
-                        None,
-                        Some(error.clone()),
+                let Err(error) = send_grbl_emergency_stop(session) else {
+                    return Ok(());
+                };
+                ctx.push_connection_event(
+                    "emergency_stop_recheck_failed",
+                    Some(session.port_name().to_string()),
+                    None,
+                    None,
+                    Some(error.clone()),
+                );
+                let error = format!(
+                    "controller reopened on attempt {attempt}, but the stop recheck failed: {error}"
+                );
+                // The laser may still be restarting, so try again. The user
+                // must not wait for that to be told to use the physical stop.
+                if !std::mem::replace(&mut warned, true) {
+                    ctx.emit_event(
+                        "machine.emergency_stop_unconfirmed",
+                        json!({ "message": unconfirmed_emergency_stop(initial_error, &error) }),
                     );
-                    format!(
-                        "controller reopened on attempt {attempt}, but the stop recheck failed: {error}"
-                    )
-                });
+                }
+                last_error = Some(error);
+                let _ = session.disconnect();
             }
             Err(error) => {
                 let error = error.to_string();
@@ -12191,14 +12241,14 @@ fn reconnect_and_recheck_grbl_emergency_stop(
                     )),
                     Some(error.clone()),
                 );
-                last_open_error = Some(error);
+                last_error = Some(error);
             }
         }
     }
     Err(format!(
         "controller reconnect failed after {} attempts; last error: {}",
         EMERGENCY_STOP_RECONNECT_DELAYS.len(),
-        last_open_error.unwrap_or_else(|| "unknown connection error".to_string())
+        last_error.unwrap_or_else(|| "unknown connection error".to_string())
     ))
 }
 
@@ -12242,6 +12292,47 @@ fn stop_session_output(session: &mut MachineSessionHandle) -> Result<(), String>
     }
 }
 
+/// Stop a GRBL laser before the window closes, if there is anything to stop.
+/// A reset restarts some lasers completely, so one that says it is at rest is
+/// left alone. `working` means Beam Bench started something that may still be
+/// moving or firing.
+fn stop_grbl_before_closing(grbl: &mut GrblRuntimeSession, working: bool) -> Result<(), String> {
+    let at_risk = |grbl: &GrblRuntimeSession| {
+        // Waiting for a banner: an earlier stop was never confirmed.
+        grbl.session_state() == SessionState::WaitingForBanner
+            || grbl.is_homing()
+            || !matches!(
+                grbl.last_status().run_state,
+                MachineRunState::Idle | MachineRunState::Alarm | MachineRunState::Unknown
+            )
+            || grbl.last_status().spindle_speed > 0.0
+    };
+    // Reports that arrived since the last check can show work started at the
+    // machine or by another program.
+    let mut reachable = grbl.poll().is_ok();
+    if working || at_risk(grbl) {
+        return send_grbl_emergency_stop(grbl);
+    }
+    let reports_before = grbl.status_report_count();
+    reachable &= grbl.poll_status().is_ok();
+    let asked = Instant::now();
+    while reachable && asked.elapsed() < CLOSING_STATUS_TIMEOUT {
+        reachable = grbl.poll().is_ok();
+        if at_risk(grbl) {
+            return send_grbl_emergency_stop(grbl);
+        }
+        if grbl.status_report_count() > reports_before && grbl_is_at_rest(grbl) {
+            return Ok(());
+        }
+        std::thread::sleep(CONTROLLER_QUERY_POLL_INTERVAL);
+    }
+    // Nothing was running and nobody answers: unplugged, switched off or
+    // restarting. Send one stop in case it can still hear, but an answer that
+    // will not come must not keep the window open.
+    let _ = grbl.soft_reset();
+    Ok(())
+}
+
 /// Stop output before allowing the desktop to close. A failed stop retains
 /// the connection so the open window can offer retry/reconnect controls.
 pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
@@ -12250,7 +12341,14 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
     super::galvo_io::disarm_foot_pedal(ctx);
     interrupt_d1_serial(ctx);
     interrupt_xtool_v2(ctx);
+    // Closing ends a running macro, and a jog can end on its own meanwhile.
+    // Either may still be moving the laser. Look before the flag that ends a
+    // macro, and after it for a new one.
+    let moving =
+        || ctx.macro_running.load(Ordering::Acquire) || ctx.active_jog.load(Ordering::Acquire);
+    let mut was_moving = moving();
     ctx.shutting_down.store(true, Ordering::Release);
+    was_moving |= moving();
     ctx.fire_stop_generation.fetch_add(1, Ordering::AcqRel);
     let result = (|| {
         let _connection_gate = ctx
@@ -12269,6 +12367,8 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
             active.stop_requested = true;
             active.expires_at = Instant::now();
         }
+        let working =
+            job.is_some() || was_moving || fire.is_some() || ctx.active_jog.load(Ordering::Acquire);
         // Stop local streaming first, even if the controller refuses the stop.
         let mut progress = job.take().map(|job| job.progress());
         clear_job_resources(ctx);
@@ -12284,6 +12384,15 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
                     } else {
                         Ok(())
                     }
+                }
+                MachineSessionHandle::Grbl(grbl) => stop_grbl_before_closing(grbl, working),
+                // Their only stop halts the board until it is restarted, so
+                // an idle one is left alone, as Disconnect does. A halt that
+                // could not be sent leaves the state at Alarm and is retried.
+                MachineSessionHandle::Marlin(_) | MachineSessionHandle::Smoothieware(_)
+                    if !working && handle.machine_status().run_state == MachineRunState::Idle =>
+                {
+                    Ok(())
                 }
                 _ => stop_session_output(handle),
             };
@@ -12425,15 +12534,16 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
                 // remove the endpoint on any desktop platform. Retry the
                 // connection for a bounded period, then resend only the stop.
                 // Never rebuild or resume the interrupted job.
-                let recheck_result = reconnect_and_recheck_grbl_emergency_stop(ctx, session);
+                let recheck_result =
+                    reconnect_and_recheck_grbl_emergency_stop(ctx, session, &initial_error);
                 match recheck_result {
                     Ok(()) => {
                         recovered_after_reopen = true;
                         Ok(())
                     }
-                    Err(recheck_error) => Err(format!(
-                        "[emergency_stop_unconfirmed] Beam Bench could not confirm that the controller received the Emergency Stop. The automatic reconnect and recheck also failed. Initial error: {initial_error}. Recheck error: {recheck_error}. Use the machine's physical emergency stop or disconnect laser power now."
-                    )),
+                    Err(recheck_error) => {
+                        Err(unconfirmed_emergency_stop(&initial_error, &recheck_error))
+                    }
                 }
             }
         },
@@ -13740,6 +13850,61 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn grbl_emergency_stop_keeps_trying_after_a_silent_reopen() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        {
+            let mut state = transport.lock().unwrap();
+            state.fail_byte_writes = 1;
+            state.banner_on_reopen = true;
+            state.silent_reopens = 1;
+        }
+        let mut events = ctx.events.subscribe();
+
+        emergency_stop(&ctx).unwrap();
+
+        let state = transport.lock().unwrap();
+        assert_eq!(state.open_count, 3, "the second reopen should be used");
+        drop(state);
+        assert_eq!(sent_soft_resets(&transport), 3);
+        assert!(ctx.session.lock().unwrap().is_none());
+        // The physical stop advice goes out once, before the later tries.
+        assert_eq!(early_stop_warnings(&mut events).len(), 1);
+    }
+
+    #[test]
+    fn grbl_emergency_stop_uses_every_try_before_giving_up() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        transport.lock().unwrap().fail_byte_writes = usize::MAX;
+        let mut events = ctx.events.subscribe();
+
+        let error = emergency_stop(&ctx).unwrap_err();
+
+        assert!(
+            error
+                .message
+                .contains("controller reopened on attempt 4, but the stop recheck failed"),
+            "{error}"
+        );
+        assert_eq!(transport.lock().unwrap().open_count, 5);
+        assert!(ctx.session.lock().unwrap().is_none());
+        let warnings = early_stop_warnings(&mut events);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].starts_with("[emergency_stop_unconfirmed]"));
+        assert!(warnings[0].contains("physical emergency stop"));
+    }
+
+    fn early_stop_warnings(events: &mut tokio::sync::broadcast::Receiver<String>) -> Vec<String> {
+        let mut warnings = Vec::new();
+        while let Ok(raw) = events.try_recv() {
+            let event: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            if event["type"] == "machine.emergency_stop_unconfirmed" {
+                warnings.push(event["payload"]["message"].as_str().unwrap().to_owned());
+            }
+        }
+        warnings
+    }
+
+    #[test]
     fn grbl_emergency_stop_bounds_reopen_failures() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
         {
@@ -13760,7 +13925,7 @@ pub(crate) mod tests {
     #[test]
     fn grbl_emergency_stop_failure_clears_stale_state_and_requires_physical_stop() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
-        transport.lock().unwrap().fail_byte_writes = 2;
+        transport.lock().unwrap().fail_byte_writes = usize::MAX;
 
         let error = emergency_stop(&ctx).unwrap_err();
 
@@ -17524,6 +17689,8 @@ pub(crate) mod tests {
         fail_reads: usize,
         fail_reads_after_rx: bool,
         banner_on_reopen: bool,
+        /// How many reopened connections stay silent before the banner comes.
+        silent_reopens: usize,
         /// Panic once inside the next read, as a bug in machine code would.
         panic_on_next_read: bool,
     }
@@ -17585,7 +17752,9 @@ pub(crate) mod tests {
                     "injected byte write failure".to_string(),
                 ));
             }
-            if data == grbl_commands::soft_reset() && state.open_count > 1 && state.banner_on_reopen
+            if data == grbl_commands::soft_reset()
+                && state.open_count > 1 + state.silent_reopens
+                && state.banner_on_reopen
             {
                 state.rx.push_back("Grbl 1.1h".to_string());
             }
@@ -18032,6 +18201,170 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn closing_with_an_idle_laser_sends_no_stop() {
+        for status in ["<Idle|MPos:0,0,0|FS:0,0>", "<Alarm|MPos:0,0,0|FS:0,0>"] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .push_back(status.into());
+
+            prepare_shutdown(&ctx).unwrap();
+
+            assert_eq!(sent_soft_resets(&transport), 0, "{status}");
+            assert_eq!(transport.lock().unwrap().close_count, 1, "{status}");
+            assert!(ctx.session.lock().unwrap().is_none(), "{status}");
+        }
+    }
+
+    #[test]
+    fn closing_is_not_blocked_by_a_silent_or_unplugged_idle_laser() {
+        for unplugged in [false, true] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            if unplugged {
+                pull_the_cable(&transport);
+            }
+
+            prepare_shutdown(&ctx).unwrap();
+
+            assert!(ctx.session.lock().unwrap().is_none(), "{unplugged}");
+            // Nobody can hear whether it is idle, so it still gets one stop.
+            assert_eq!(sent_soft_resets(&transport), 1, "{unplugged}");
+        }
+    }
+
+    #[test]
+    fn closing_with_a_silent_laser_that_was_working_still_refuses() {
+        // A job, a jog, and work Beam Bench did not start.
+        for work in ["job", "jog", "outside"] {
+            let (ctx, transport) = match work {
+                "job" => grbl_context_with_running_job(),
+                "outside" => ready_grbl_context_with_status(
+                    MachineProfile::default(),
+                    "<Idle|MPos:0,0,0|FS:0,0>",
+                ),
+                _ => ready_grbl_context(MachineProfile::default()),
+            };
+            transport.lock().unwrap().status_on_query.clear();
+            if work == "jog" {
+                ctx.active_jog.store(true, Ordering::Release);
+            }
+            if work == "outside" {
+                transport
+                    .lock()
+                    .unwrap()
+                    .rx
+                    .push_back("<Run|MPos:1,0,0|FS:500,300>".into());
+            }
+
+            // The stop stays owed: asking again must not count as an answer.
+            for attempt in 1..=2 {
+                let error = prepare_shutdown(&ctx).unwrap_err();
+                assert!(error.message.contains("could not be confirmed"), "{work}");
+                assert!(ctx.session.lock().unwrap().is_some(), "{work}");
+                assert_eq!(sent_soft_resets(&transport), attempt, "{work}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_stop_that_could_not_be_written_stays_owed_on_the_next_close() {
+        // The last report is from before the job, so it says Idle.
+        let (ctx, transport) = grbl_context_with_running_job();
+        {
+            let mut state = transport.lock().unwrap();
+            state.status_on_query.clear();
+            state.fail_byte_writes = usize::MAX;
+        }
+        for _ in 0..2 {
+            assert!(prepare_shutdown(&ctx).is_err());
+            assert!(ctx.session.lock().unwrap().is_some());
+        }
+        assert!(machine_busy_without_a_job(
+            ctx.session.lock().unwrap().as_ref().unwrap()
+        ));
+
+        // A fresh report that it is at rest settles it: no stop on closing.
+        {
+            let mut state = transport.lock().unwrap();
+            state.fail_byte_writes = 0;
+            state.rx.push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+        }
+        session_state(&ctx).unwrap();
+        let stops = sent_soft_resets(&transport);
+        transport.lock().unwrap().status_on_query.extend([
+            "<Idle|MPos:0,0,0|FS:0,0>".into(),
+            "<Idle|MPos:0,0,0|FS:0,0>".into(),
+        ]);
+        prepare_shutdown(&ctx).unwrap();
+        assert_eq!(sent_soft_resets(&transport), stops);
+    }
+
+    #[test]
+    fn closing_ends_a_running_macro_and_stops_the_laser() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let lines_before = sent_lines(&transport).len();
+        let running = run_macro_in_background(&ctx, &["G4 P30", "M9"]);
+        wait_until_lines_sent(&transport, lines_before + 1);
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+
+        let (finished, closed) = std::sync::mpsc::channel();
+        let closing = Arc::clone(&ctx);
+        std::thread::spawn(move || {
+            let _ = finished.send(prepare_shutdown(&closing));
+        });
+        closed
+            .recv_timeout(Duration::from_secs(5))
+            .expect("closing waited for the macro to end")
+            .unwrap();
+
+        assert_eq!(sent_soft_resets(&transport), 1);
+        let error = running.join().unwrap().unwrap_err();
+        assert!(error.message.starts_with("[macro_interrupted]"), "{error}");
+        assert!(!sent_lines(&transport).iter().any(|line| line == "M9"));
+    }
+
+    #[test]
+    fn a_silent_laser_with_an_unconfirmed_stop_is_still_watched() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        transport.lock().unwrap().status_on_query.clear();
+        assert!(prepare_shutdown(&ctx).is_err());
+
+        let mut guard = ctx.session.lock().unwrap();
+        let session = guard.as_mut().unwrap();
+        // Losing it now must warn: the last stop was never confirmed.
+        assert!(machine_busy_without_a_job(session));
+        assert!(refresh_idle_session_health_with_timeout(session, Duration::ZERO).is_err());
+    }
+
+    #[test]
+    fn a_laser_that_answers_late_without_a_banner_becomes_ready_again() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        transport.lock().unwrap().status_on_query.clear();
+        assert!(prepare_shutdown(&ctx).is_err());
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::WaitingForBanner);
+
+        // Still working: not ready.
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .push_back("<Run|MPos:1,0,0|FS:500,300>".into());
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::WaitingForBanner);
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|MPos:1,0,0|FS:0,0>".into());
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Ready);
+    }
+
+    #[test]
     fn shutdown_rejects_new_fire() {
         let (ctx, wire) = ready_grbl_context(fire_profile());
         ctx.shutting_down.store(true, Ordering::Release);
@@ -18078,8 +18411,12 @@ pub(crate) mod tests {
 
     #[test]
     fn shutdown_failure_keeps_connection_available_for_retry() {
-        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
-        transport.lock().unwrap().fail_byte_writes = 1;
+        let (ctx, transport) = grbl_context_with_running_job();
+        {
+            let mut state = transport.lock().unwrap();
+            state.status_on_query.clear();
+            state.fail_byte_writes = 1;
+        }
         assert!(prepare_shutdown(&ctx).is_err());
         assert!(ctx.session.lock().unwrap().is_some());
         assert!(!ctx.shutting_down.load(Ordering::Acquire));
@@ -19408,8 +19745,7 @@ pub(crate) mod tests {
         assert!(ctx.job.lock().unwrap().is_none());
     }
 
-    #[test]
-    fn disconnect_during_a_marlin_job_sends_the_shutdown_first() {
+    fn ready_marlin_session() -> (MarlinRuntimeSession, beambench_serial::MockSerialHandle) {
         use beambench_common::controller_choice::{
             ControllerChoiceSource, ExplicitControllerSelection, ResolvedControllerChoice,
         };
@@ -19445,7 +19781,12 @@ pub(crate) mod tests {
             override_scope: None,
             requires_experimental_compatibility_handshake: false,
         };
-        let mut session = MarlinRuntimeSession::from_choice(serial, &choice);
+        (MarlinRuntimeSession::from_choice(serial, &choice), handle)
+    }
+
+    #[test]
+    fn disconnect_during_a_marlin_job_sends_the_shutdown_first() {
+        let (mut session, handle) = ready_marlin_session();
         let job = MarlinRuntimeJob::start_with_duration(
             vec!["G1 X10 F1000".into(), "M5".into(), "M400".into()],
             &mut session,
@@ -19464,6 +19805,35 @@ pub(crate) mod tests {
         );
         assert!(ctx.session.lock().unwrap().is_none());
         assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn closing_halts_a_marlin_laser_only_while_it_is_working() {
+        for working in [false, true] {
+            let (mut session, handle) = ready_marlin_session();
+            let ctx = ServiceContext::new();
+            if working {
+                let job = MarlinRuntimeJob::start_with_duration(
+                    vec!["G1 X10 F1000".into(), "M5".into(), "M400".into()],
+                    &mut session,
+                    None,
+                )
+                .unwrap();
+                *ctx.job.lock().unwrap() = Some(ActiveJobHandle::Marlin(job));
+            }
+            *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Marlin(session));
+
+            prepare_shutdown(&ctx).unwrap();
+
+            // A halted Marlin board needs a restart before it works again.
+            let halts = handle
+                .sent_lines()
+                .iter()
+                .filter(|line| *line == "M112")
+                .count();
+            assert_eq!(halts, usize::from(working));
+            assert!(ctx.session.lock().unwrap().is_none());
+        }
     }
 
     #[test]
@@ -23708,6 +24078,35 @@ pub(crate) mod tests {
             "Grbl 1.1h".into(),
         ]);
         confirm_grbl_reset(grbl, baseline).unwrap();
+    }
+
+    #[test]
+    fn an_idle_report_from_before_the_stop_does_not_confirm_it() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        let mut lock = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = lock.as_mut() else {
+            unreachable!()
+        };
+        let baseline = grbl.status_report_count();
+        grbl.soft_reset().unwrap();
+        {
+            // Already on its way when the reset went out. Nothing follows.
+            let mut state = transport.lock().unwrap();
+            state.status_on_query.clear();
+            state.rx.push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+        }
+        assert!(confirm_grbl_reset(grbl, baseline).is_err());
+
+        // The answer to a question asked after the reset does count.
+        let baseline = grbl.status_report_count();
+        grbl.soft_reset().unwrap();
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+        confirm_grbl_reset(grbl, baseline).unwrap();
+        assert_eq!(grbl.session_state(), SessionState::Validating);
     }
 
     #[test]

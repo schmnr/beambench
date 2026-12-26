@@ -403,12 +403,19 @@ interface MachineStoreState {
   adoptBslMachine: (profile: MachineProfile) => Promise<void>;
   /** `sentMessage` replaces the routine notice, for a stop that ends framing. */
   emergencyStop: (sentMessage?: string) => Promise<void>;
+  /** Show the physical stop advice, in place of any earlier one. */
+  warnStopUnconfirmed: (message: string) => void;
+  clearStopWarning: () => void;
   setWorkOrigin: () => Promise<void>;
   resetWorkOrigin: () => Promise<void>;
   setFrameSelectedOnly: (val: boolean) => void;
   openPreflightDialog: () => void;
   closePreflightDialog: () => void;
 }
+
+// The physical stop advice now on screen. The laser may still answer a later
+// try of the same Emergency Stop, which replaces or removes it.
+let stopWarningId: string | null = null;
 
 export const useMachineStore = create<MachineStoreState>((set, get) => ({
   sessionState: 'disconnected',
@@ -1725,6 +1732,18 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     notifySuccess(i18n.t('dialog.device_settings.bsl_setup_added', { name: profile.name }));
   },
 
+  warnStopUnconfirmed: (message) => {
+    get().clearStopWarning();
+    stopWarningId = useNotificationStore.getState().push(wrapBackendError(message), 'error', {
+      autoDismissMs: null,
+    });
+  },
+
+  clearStopWarning: () => {
+    if (stopWarningId) useNotificationStore.getState().dismiss(stopWarningId);
+    stopWarningId = null;
+  },
+
   emergencyStop: async (sentMessage) => {
     const remote = useRemoteHostStore.getState().enabled;
     // A click handler may pass its event here, so only a string counts.
@@ -1745,6 +1764,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     try {
       const frame = get().bslFrame;
       await machineService.emergencyStop();
+      get().clearStopWarning();
       if (!remote && frame?.pointer && get().bslFrame === frame) set({ bslFrame: null });
       if (remote) {
         notifySuccess(sent);
@@ -1805,9 +1825,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
           : {}),
       });
       if (unconfirmed) {
-        useNotificationStore.getState().push(wrapBackendError(msg), 'error', {
-          autoDismissMs: null,
-        });
+        get().warnStopUnconfirmed(msg);
       } else {
         notifyError(msg);
       }
