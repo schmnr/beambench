@@ -90,6 +90,23 @@ pub fn add_object(
         bounds,
     )
 }
+/// Add a path drawn with the Pen tool. It continues a line it touches.
+#[tauri::command]
+pub fn add_drawn_path(
+    svc: State<'_, Arc<ServiceContext>>,
+    name: String,
+    layer_id: String,
+    object_data: ObjectData,
+    bounds: Bounds,
+) -> Result<ProjectObject, String> {
+    beambench_service::ops::workflows::project::add_drawn_path(
+        &svc,
+        name,
+        layer_id,
+        object_data,
+        bounds,
+    )
+}
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn add_object_atomic(

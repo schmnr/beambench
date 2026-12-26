@@ -38,7 +38,13 @@ export interface ToolContext {
   // Callbacks for tool actions
   selectObjects: (ids: string[]) => void;
   toggleObjectSelection: (id: string) => void;
-  addObject: (name: string, layerId: string, objectData: ObjectData, bounds: Bounds) => Promise<ProjectObject | null>;
+  addObject: (
+    name: string,
+    layerId: string,
+    objectData: ObjectData,
+    bounds: Bounds,
+    options?: { continueLines?: boolean },
+  ) => Promise<ProjectObject | null>;
   updateObject: (id: string, updates: {
     name?: string;
     visible?: boolean;

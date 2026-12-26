@@ -295,6 +295,21 @@ describe('projectService methods', () => {
     expect(invoke).toHaveBeenCalledWith('set_start_from', { mode: 'user_origin' });
   });
 
+  it('addDrawnPath uses the command that continues a line', async () => {
+    const objectData = { type: 'vector_path' as const, path_data: 'M10 0 L20 0', closed: false };
+    const bounds = { min: { x: 10, y: 0 }, max: { x: 20, y: 0 } };
+    vi.mocked(invoke).mockResolvedValue({});
+
+    await projectService.addDrawnPath('Path', 'layer-1', objectData, bounds);
+
+    expect(invoke).toHaveBeenCalledWith('add_drawn_path', {
+      name: 'Path',
+      layerId: 'layer-1',
+      objectData,
+      bounds,
+    });
+  });
+
   it('autoJoinShapes returns raw path strings from the real command contract', async () => {
     const updated = ['M0 0 L10 0'];
     vi.mocked(invoke).mockResolvedValue(updated);

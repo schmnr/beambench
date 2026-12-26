@@ -176,6 +176,21 @@ export const projectService = {
     });
   },
 
+  /** Add a path drawn with the Pen tool. Returns the line it continues, if it starts or ends on one. */
+  async addDrawnPath(
+    name: string,
+    layerId: string,
+    objectData: ObjectData,
+    bounds: Bounds,
+  ): Promise<ProjectObject> {
+    return invoke<ProjectObject>('add_drawn_path', {
+      name,
+      layerId,
+      objectData,
+      bounds,
+    });
+  },
+
   async addObjectAtomic(
     name: string,
     layerId: string,

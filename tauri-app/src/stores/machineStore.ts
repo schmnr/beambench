@@ -1465,10 +1465,15 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       // Keep jobProgress: polling picks up the cancelled terminal state and
       // useMachinePolling clears it after the 3s terminal display window.
       set({ error: null });
+      get().clearStopWarning();
     } catch (e) {
       const msg = String(e);
       set({ error: msg });
-      notifyError(msg);
+      if (msg.includes('[emergency_stop_unconfirmed]')) {
+        get().warnStopUnconfirmed(msg);
+      } else {
+        notifyError(msg);
+      }
     }
   },
 

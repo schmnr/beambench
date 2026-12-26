@@ -1503,6 +1503,9 @@ function App() {
         useMachineStore.getState().warnStopUnconfirmed(payload.message);
       }
     }
+    if (event.type === 'machine.stop_confirmed') {
+      useMachineStore.getState().clearStopWarning();
+    }
     if (event.type === 'machine.emergency_stop') {
       useMachineStore.getState().clearStopWarning();
       useMachineStore.setState({

@@ -131,6 +131,12 @@ impl RuidaTransport for Box<dyn RuidaTransport + Send> {
 pub trait RuidaDatagramIo {
     fn send(&mut self, datagram: &[u8]) -> io::Result<()>;
     fn receive(&mut self, timeout: Duration) -> io::Result<Vec<u8>>;
+    /// Throw away answers that arrived after their question was given up on.
+    /// Left in place, each one would be taken for the answer to the next
+    /// question, and every later answer would be one behind.
+    fn discard_pending(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 fn exchange_datagram_io<I: RuidaDatagramIo>(
@@ -143,6 +149,7 @@ fn exchange_datagram_io<I: RuidaDatagramIo>(
 ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
     let expect_reply = expectation != RuidaReplyExpectation::None;
     let datagram = codec.encode_datagram(clear_payload)?;
+    io.discard_pending()?;
     for attempt in 1..=config.max_attempts {
         io.send(&datagram)?;
         *send_attempts += 1;
@@ -245,6 +252,19 @@ impl RuidaDatagramIo for RuidaUdpIo {
         buffer.truncate(length);
         Ok(buffer)
     }
+
+    fn discard_pending(&mut self) -> io::Result<()> {
+        // Bounded, so a device that never stops sending cannot hold up a Stop.
+        const MAX_LATE_DATAGRAMS: usize = 64;
+        self.socket.set_nonblocking(true)?;
+        let mut buffer = [0; MAX_UDP_DATAGRAM_SIZE];
+        for _ in 0..MAX_LATE_DATAGRAMS {
+            if self.socket.recv(&mut buffer).is_err() {
+                break;
+            }
+        }
+        self.socket.set_nonblocking(false)
+    }
 }
 
 impl RuidaTransport for RuidaUdpIo {
@@ -283,6 +303,8 @@ pub struct RuidaVirtualIo {
     nak_next_sends: usize,
     drop_after_sends: Option<usize>,
     nak_after_sends: Option<usize>,
+    late_replies: usize,
+    late: Vec<Vec<u8>>,
 }
 
 impl Default for RuidaVirtualIo {
@@ -304,6 +326,8 @@ impl RuidaVirtualIo {
             nak_next_sends: 0,
             drop_after_sends: None,
             nak_after_sends: None,
+            late_replies: 0,
+            late: Vec::new(),
         }
     }
 
@@ -313,6 +337,19 @@ impl RuidaVirtualIo {
 
     pub fn controller_mut(&mut self) -> &mut RuidaVirtualController {
         &mut self.controller
+    }
+
+    /// The controller takes the next `count` sends, but its answers arrive
+    /// only after the wait for them has timed out.
+    pub fn answer_late(&mut self, count: usize) {
+        self.late_replies = self.late_replies.saturating_add(count);
+    }
+
+    /// Clear every scheduled loss and delay.
+    pub fn answer_on_time(&mut self) {
+        self.late_replies = 0;
+        self.drop_next_sends = 0;
+        self.drop_after_sends = None;
     }
 
     pub fn drop_next_sends(&mut self, count: usize) {
@@ -362,17 +399,28 @@ impl RuidaDatagramIo for RuidaVirtualIo {
             return Ok(());
         }
         let response = self.controller.receive_datagram(datagram);
-        self.replies.extend(response.datagrams);
+        if self.late_replies > 0 {
+            self.late_replies -= 1;
+            self.late.extend(response.datagrams);
+        } else {
+            self.replies.extend(response.datagrams);
+        }
         Ok(())
     }
 
     fn receive(&mut self, _timeout: Duration) -> io::Result<Vec<u8>> {
         self.replies.pop_front().ok_or_else(|| {
+            self.replies.extend(self.late.drain(..));
             io::Error::new(
                 io::ErrorKind::TimedOut,
                 "virtual Ruida controller has no queued reply",
             )
         })
+    }
+
+    fn discard_pending(&mut self) -> io::Result<()> {
+        self.replies.clear();
+        Ok(())
     }
 }
 
@@ -1914,29 +1962,37 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         &mut self,
         receipt: &RuidaUploadReceipt,
     ) -> Result<RuidaStoredFile, RuidaTransferError> {
+        self.find_receipt(receipt)?
+            .ok_or(RuidaTransferError::ReceiptNoLongerUnique)
+    }
+
+    fn find_receipt(
+        &mut self,
+        receipt: &RuidaUploadReceipt,
+    ) -> Result<Option<RuidaStoredFile>, RuidaTransferError> {
         self.ensure_connected()?;
         if receipt.controller_card_id != self.verified_card_id().unwrap_or_default() {
             return Err(RuidaTransferError::ReceiptNoLongerUnique);
         }
-        let matches: Vec<_> = self
+        let mut matches: Vec<_> = self
             .list_files_verified()?
             .into_iter()
             .filter(|file| file.name == receipt.file.name)
             .collect();
-        if matches.len() != 1 {
+        if matches.len() > 1 {
             return Err(RuidaTransferError::ReceiptNoLongerUnique);
         }
-        Ok(matches
-            .into_iter()
-            .next()
-            .expect("one receipt match exists"))
+        Ok(matches.pop())
     }
 
     pub fn delete_receipt(
         &mut self,
         receipt: &RuidaUploadReceipt,
     ) -> Result<(), RuidaTransferError> {
-        let file = self.inspect_receipt(receipt)?;
+        // An earlier attempt may have removed it without being told so.
+        let Some(file) = self.find_receipt(receipt)? else {
+            return Ok(());
+        };
         self.exchange(
             &delete_document_command(file.index)?,
             RuidaReplyExpectation::None,
@@ -2401,6 +2457,21 @@ fn parse_rd_bounds_micrometres(clear: &[u8]) -> Option<[i32; 4]> {
         },
     };
     pair.map(|((ax, ay), (bx, by))| [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)])
+}
+
+impl RuidaTransferError {
+    /// The controller gave no usable answer in time. It may only be slow, so
+    /// this alone does not prove that the connection is lost.
+    pub fn is_unanswered(&self) -> bool {
+        match self {
+            Self::AcknowledgementTimeout { .. }
+            | Self::ReplyTimeout
+            | Self::UnexpectedReply(_)
+            | Self::Protocol(_) => true,
+            Self::Io(error) => is_timeout(error),
+            _ => false,
+        }
+    }
 }
 
 fn is_timeout(error: &io::Error) -> bool {

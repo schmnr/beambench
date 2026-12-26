@@ -472,6 +472,7 @@ fn main() {
             commands::project::reorder_layer,
             commands::project::get_project_objects,
             commands::project::add_object,
+            commands::project::add_drawn_path,
             commands::project::add_object_atomic,
             commands::project::update_object,
             commands::project::update_object_transform_state,

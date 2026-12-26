@@ -1557,10 +1557,7 @@ impl MachineSessionHandle {
                 .poll()
                 .map(|_| ())
                 .map_err(|error| error.to_string()),
-            Self::Ruida(session) => session
-                .poll()
-                .map(|_| ())
-                .map_err(|error| error.to_string()),
+            Self::Ruida(session) => session.poll_between_jobs(),
             Self::Lihuiyu(session) => session
                 .poll()
                 .map(|_| ())

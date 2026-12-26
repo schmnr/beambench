@@ -33,6 +33,18 @@
   advice to use the physical stop does not wait for the extra tries.
 - A status message sent before a stop no longer counts as proof that the laser
   stopped.
+- Ruida lasers: one late or lost answer no longer ends the job in Beam Bench
+  while the laser goes on burning. Stop now works after a lost connection too. If
+  the laser does not confirm it, Beam Bench sends it again for several seconds,
+  and the warning goes away by itself once the laser confirms.
+- Emergency Stop on a Ruida laser now also works while the laser homes or runs a
+  job started on its own panel.
+- **Optimize Selected Shapes** keeps curves as curves. It used to turn them into
+  many short straight lines.
+- A line you draw from the open end of another line on the same layer now
+  continues that line. Meeting both ends closes the shape.
+- The OMTech Pronto 75 preset is now Beta and starts from the rear left corner. If
+  you already added this laser, set its origin to rear left yourself.
 
 ## 0.2.66
 

@@ -1365,6 +1365,28 @@ describe('machineStore frame-selected toggle', () => {
     });
   });
 
+  it('keeps an unconfirmed Stop on screen until a later Stop is confirmed', async () => {
+    const warnings = () => useNotificationStore.getState().notifications
+      .filter((notification) => notification.message.includes('physical emergency stop'));
+    useNotificationStore.setState({ notifications: [] });
+    useMachineStore.setState({ jobProgress: makeJobProgress({ state: 'running' }) });
+    mockedMachine.cancelJob.mockRejectedValue(
+      '[emergency_stop_unconfirmed] No answer. Use the physical emergency stop.',
+    );
+
+    await useMachineStore.getState().cancelJob();
+    await useMachineStore.getState().cancelJob();
+
+    // One warning, however often Stop is pressed. The job is still there.
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toMatchObject({ type: 'error' });
+    expect(useMachineStore.getState().jobProgress).not.toBeNull();
+
+    mockedMachine.cancelJob.mockResolvedValue(undefined);
+    await useMachineStore.getState().cancelJob();
+    expect(warnings()).toHaveLength(0);
+  });
+
   it('cancelJob keeps jobProgress so polling can show the cancelled terminal state', async () => {
     const progress = makeJobProgress({ state: 'running' });
     mockedMachine.cancelJob.mockResolvedValue(undefined);

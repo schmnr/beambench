@@ -4,7 +4,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use thiserror::Error;
@@ -26,6 +26,17 @@ use crate::{
 pub struct RuidaRuntimeConfig {
     pub status_confirmation_attempts: u8,
     pub status_confirmation_delay: Duration,
+    /// How long a controller may leave status questions unanswered before the
+    /// connection counts as lost. A busy one can be silent for a few seconds.
+    pub answer_patience: Duration,
+    /// The same while homing, which some controllers finish before they answer.
+    pub homing_answer_patience: Duration,
+    /// How long one [`RuidaRuntime::stop`] call waits for the laser to stop.
+    pub stop_wait: Duration,
+    /// How often Stop is sent again to a laser that has not confirmed it.
+    pub stop_repeat: Duration,
+    /// How long an unconfirmed Stop is followed up by later polls.
+    pub stop_patience: Duration,
 }
 
 impl Default for RuidaRuntimeConfig {
@@ -33,6 +44,11 @@ impl Default for RuidaRuntimeConfig {
         Self {
             status_confirmation_attempts: 20,
             status_confirmation_delay: Duration::from_millis(100),
+            answer_patience: Duration::from_secs(10),
+            homing_answer_patience: Duration::from_secs(90),
+            stop_wait: Duration::from_secs(2),
+            stop_repeat: Duration::from_secs(1),
+            stop_patience: Duration::from_secs(15),
         }
     }
 }
@@ -166,6 +182,22 @@ pub struct RuidaRuntime<I> {
     owned_output_unresolved: bool,
     recovery_reason: Option<RuidaRecoveryReason>,
     active_upload: Option<ActiveUpload>,
+    /// Since when status questions have gone unanswered.
+    silent_since: Option<Instant>,
+    homing: bool,
+    stop_request: Option<StopRequest>,
+    /// Why the laser could not be asked whether it has stopped.
+    stop_error: Option<RuidaTransferError>,
+}
+
+/// A Stop that the laser has not confirmed yet.
+#[derive(Debug, Clone, Copy)]
+struct StopRequest {
+    since: Instant,
+    last_sent: Option<Instant>,
+    /// The laser took the command. Without this an idle laser proves nothing:
+    /// it may have taken a Start that it has not begun to carry out.
+    taken: bool,
 }
 
 #[derive(Debug)]
@@ -200,6 +232,10 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             owned_output_unresolved: false,
             recovery_reason: None,
             active_upload: None,
+            silent_since: None,
+            homing: false,
+            stop_request: None,
+            stop_error: None,
         })
     }
 
@@ -425,7 +461,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             return Err(error.into());
         }
         // Selection must not itself start motion or output.
-        if let Err(error) = self.poll() {
+        if let Err(error) = self.poll_until_answered() {
             if self.phase != RuidaRuntimePhase::RecoveryRequired {
                 self.mark_recovery(RuidaRecoveryReason::StatusUnavailable);
             }
@@ -527,7 +563,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             return Err(error.into());
         }
         // Selection must not itself start motion or output.
-        if let Err(error) = self.poll() {
+        if let Err(error) = self.poll_until_answered() {
             if self.phase != RuidaRuntimePhase::RecoveryRequired {
                 self.mark_recovery(RuidaRecoveryReason::StatusUnavailable);
             }
@@ -598,40 +634,169 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
     pub fn pause(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         self.require_phase("pause", &[RuidaRuntimePhase::Running])?;
         self.phase = RuidaRuntimePhase::Pausing;
-        self.send_process_command(RuidaProcessAction::Pause, "pause")?;
-        self.wait_for_phase("pause", RuidaRuntimePhase::Paused)
+        self.send_job_control(RuidaProcessAction::Pause, RuidaRuntimePhase::Running)?;
+        self.wait_for_job_control(
+            "pause",
+            RuidaRuntimePhase::Paused,
+            RuidaRuntimePhase::Running,
+        )
     }
 
     pub fn resume(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         self.require_phase("resume", &[RuidaRuntimePhase::Paused])?;
         self.phase = RuidaRuntimePhase::Resuming;
-        self.send_process_command(RuidaProcessAction::Resume, "resume")?;
-        self.wait_for_phase("resume", RuidaRuntimePhase::Running)
+        self.send_job_control(RuidaProcessAction::Resume, RuidaRuntimePhase::Paused)?;
+        self.wait_for_job_control(
+            "resume",
+            RuidaRuntimePhase::Running,
+            RuidaRuntimePhase::Paused,
+        )
     }
 
+    /// Stop whatever the laser is doing and wait up to `stop_wait` for it.
+    ///
+    /// Sending Stop twice is harmless, so it goes out in every phase where the
+    /// laser may still be working, also after an earlier Stop failed. On
+    /// [`RuidaRuntimeError::ConfirmationTimeout`] the phase stays `Stopping`:
+    /// [`Self::poll`] keeps asking, and sends Stop again to a laser that still
+    /// works, until it stops or `stop_patience` runs out.
     pub fn stop(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         self.require_phase(
             "stop",
             &[
+                // Work may have begun at the machine since the last poll.
+                RuidaRuntimePhase::Ready,
+                RuidaRuntimePhase::Uploaded,
+                RuidaRuntimePhase::Queued,
+                RuidaRuntimePhase::Completed,
+                RuidaRuntimePhase::Stopped,
+                RuidaRuntimePhase::BusyUnowned,
                 RuidaRuntimePhase::Starting,
                 RuidaRuntimePhase::Running,
                 RuidaRuntimePhase::Pausing,
                 RuidaRuntimePhase::Paused,
                 RuidaRuntimePhase::Resuming,
                 RuidaRuntimePhase::CompletionVerifying,
+                RuidaRuntimePhase::ManualMotion,
+                RuidaRuntimePhase::Stopping,
+                RuidaRuntimePhase::RecoveryRequired,
             ],
         )?;
+        // An interrupted upload swallows every command as file data.
+        if self.storage.recovery_required() {
+            return Err(RuidaTransferError::RecoveryRequired.into());
+        }
         self.phase = RuidaRuntimePhase::Stopping;
+        self.recovery_reason = None;
+        self.stop_request = Some(StopRequest {
+            since: Instant::now(),
+            last_sent: None,
+            taken: false,
+        });
+        self.stop_error = None;
         // Clear any prior transport stop flag used to abort a stalled read/write
         // so the Ruida Stop command itself can be transmitted cleanly.
         self.storage.io().clear_stop();
-        self.send_process_command(RuidaProcessAction::Stop, "stop")?;
-        self.wait_for_phase("stop", RuidaRuntimePhase::Stopped)
+        self.wait_for_stop(self.config.stop_wait)
+    }
+
+    /// Wait up to `wait` for a Stop that was already sent.
+    pub fn wait_for_stop(
+        &mut self,
+        wait: Duration,
+    ) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
+        let deadline = Instant::now() + wait;
+        loop {
+            let snapshot = self.poll()?;
+            if snapshot.phase != RuidaRuntimePhase::Stopping {
+                return Ok(snapshot);
+            }
+            // Another Stop is waiting for this one to let go of the laser.
+            if self.interrupted() || Instant::now() >= deadline {
+                return Err(self.unconfirmed_stop());
+            }
+            std::thread::sleep(self.config.status_confirmation_delay);
+        }
+    }
+
+    fn unconfirmed_stop(&mut self) -> RuidaRuntimeError {
+        self.stop_error.take().map_or(
+            RuidaRuntimeError::ConfirmationTimeout { action: "stop" },
+            RuidaRuntimeError::from,
+        )
+    }
+
+    /// One step of an unconfirmed Stop: send it if it is due, then look
+    /// whether the laser has stopped.
+    fn follow_stop(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
+        let now = Instant::now();
+        let mut request = *self.stop_request.get_or_insert(StopRequest {
+            since: now,
+            last_sent: None,
+            taken: false,
+        });
+        if now.duration_since(request.since) > self.config.stop_patience {
+            self.mark_recovery(RuidaRecoveryReason::ConfirmationTimeout { action: "stop" });
+            return Err(self.unconfirmed_stop());
+        }
+        // Once the job bit is clear the head may still be on its way back.
+        let still_works = !request.taken
+            || self.silent_since.is_some()
+            || self
+                .raw_machine_status
+                .is_none_or(|raw| raw & MACHINE_STATUS_JOB_RUNNING != 0);
+        let due = request
+            .last_sent
+            .is_none_or(|sent| still_works && now.duration_since(sent) >= self.config.stop_repeat);
+        if due {
+            match self.send_command(&process_control_command(RuidaProcessAction::Stop)) {
+                Ok(()) => request.taken = true,
+                Err(error) if self.aborted_by_stop(&error) => return Ok(self.snapshot()),
+                Err(error) if error.is_unanswered() => {}
+                Err(error) => {
+                    self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand { action: "stop" });
+                    return Err(error.into());
+                }
+            }
+            request.last_sent = Some(now);
+            self.stop_request = Some(request);
+        }
+        let raw = match self.storage.read_machine_status() {
+            Ok(raw) => raw,
+            Err(error) if self.aborted_by_stop(&error) => return Ok(self.snapshot()),
+            Err(error) if error.is_unanswered() => {
+                self.silent_since.get_or_insert(now);
+                self.stop_error = Some(error);
+                return Ok(self.snapshot());
+            }
+            Err(error) => {
+                self.mark_recovery(RuidaRecoveryReason::StatusUnavailable);
+                return Err(error.into());
+            }
+        };
+        self.silent_since = None;
+        self.stop_error = None;
+        self.raw_machine_status = Some(raw);
+        let unknown = raw & !self.known_machine_status_bits() != 0;
+        if request.taken && !unknown && !machine_is_active(raw) && !machine_is_part_end(raw) {
+            self.stop_request = None;
+            self.homing = false;
+            self.owned_output_unresolved = false;
+            self.phase = if self.ownership.is_some() {
+                RuidaRuntimePhase::Stopped
+            } else {
+                RuidaRuntimePhase::Ready
+            };
+        }
+        // Whether the laser stopped does not depend on where it is.
+        let _ = self.refresh_position_nonfatal();
+        Ok(self.snapshot())
     }
 
     pub fn home_xy(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         self.require_phase("home", &[RuidaRuntimePhase::Ready])?;
         self.phase = RuidaRuntimePhase::ManualMotion;
+        self.homing = true;
         self.send_manual_command(&home_xy_command(), "home")?;
         Ok(self.snapshot())
     }
@@ -953,9 +1118,19 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         self.send_manual_command(&back, "rotary test 360 return")?;
         Ok(self.snapshot())
     }
+    /// Ask the laser what it is doing. While it is silent, but not yet for
+    /// long enough to count as lost, this returns what was known before.
     pub fn poll(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
-        let raw = self.read_status()?;
+        if self.phase == RuidaRuntimePhase::Stopping {
+            return self.follow_stop();
+        }
+        let Some(raw) = self.read_status_patiently()? else {
+            return Ok(self.snapshot());
+        };
         self.apply_status(raw)?;
+        if self.phase != RuidaRuntimePhase::ManualMotion {
+            self.homing = false;
+        }
         if !matches!(
             self.phase,
             RuidaRuntimePhase::Disconnected
@@ -1017,21 +1192,53 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
     }
 
     fn read_status(&mut self) -> Result<u64, RuidaRuntimeError> {
+        match self.read_status_within(Duration::ZERO)? {
+            Some(raw) => Ok(raw),
+            None => Err(RuidaTransferError::ReplyTimeout.into()),
+        }
+    }
+
+    /// The user pressed Stop while this question was waiting for its answer.
+    fn aborted_by_stop(&self, error: &RuidaTransferError) -> bool {
+        matches!(
+            error,
+            RuidaTransferError::Io(io_err) if io_err.kind() == io::ErrorKind::Interrupted
+        ) && self.interrupted()
+    }
+
+    /// Someone is waiting to send Stop and has cut off every exchange.
+    fn interrupted(&self) -> bool {
+        self.storage
+            .io()
+            .stop_flag()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+    }
+
+    fn read_status_patiently(&mut self) -> Result<Option<u64>, RuidaRuntimeError> {
+        self.read_status_within(if self.homing {
+            self.config.homing_answer_patience
+        } else {
+            self.config.answer_patience
+        })
+    }
+
+    /// `None` when the laser did not answer, but has been silent for less
+    /// than `patience`.
+    fn read_status_within(&mut self, patience: Duration) -> Result<Option<u64>, RuidaRuntimeError> {
         match self.storage.read_machine_status() {
             Ok(raw) => {
+                self.silent_since = None;
                 self.raw_machine_status = Some(raw);
-                Ok(raw)
+                Ok(Some(raw))
+            }
+            Err(error)
+                if error.is_unanswered()
+                    && self.silent_since.get_or_insert_with(Instant::now).elapsed() < patience =>
+            {
+                Ok(None)
             }
             Err(error) => {
-                let aborted_by_stop = matches!(
-                    &error,
-                    RuidaTransferError::Io(io_err) if io_err.kind() == io::ErrorKind::Interrupted
-                ) && self
-                    .storage
-                    .io()
-                    .stop_flag()
-                    .is_some_and(|flag| flag.load(Ordering::Acquire));
-                if !aborted_by_stop
+                if !self.aborted_by_stop(&error)
                     && (self.phase.owns_active_job()
                         || self.phase == RuidaRuntimePhase::ManualMotion)
                 {
@@ -1050,9 +1257,6 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         }
 
         if machine_is_part_end(raw) {
-            if self.phase == RuidaRuntimePhase::Stopping {
-                return Ok(());
-            }
             if self.phase == RuidaRuntimePhase::ManualMotion {
                 self.mark_recovery(RuidaRecoveryReason::UnexpectedControllerActivity);
                 return Err(RuidaRuntimeError::UnexpectedControllerActivity);
@@ -1060,7 +1264,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             if self.phase.owns_active_job() {
                 self.observed_part_end = true;
                 self.phase = RuidaRuntimePhase::CompletionVerifying;
-            } else {
+            } else if self.phase != RuidaRuntimePhase::RecoveryRequired {
                 self.phase = RuidaRuntimePhase::BusyUnowned;
             }
             return Ok(());
@@ -1087,6 +1291,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
                 {
                     self.phase = RuidaRuntimePhase::Paused;
                 }
+                // `follow_stop` reads the status itself while stopping.
                 RuidaRuntimePhase::Pausing | RuidaRuntimePhase::Stopping => {}
                 RuidaRuntimePhase::ManualMotion if raw & MACHINE_STATUS_JOB_RUNNING == 0 => {}
                 RuidaRuntimePhase::ManualMotion => {
@@ -1125,10 +1330,6 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
                 self.owned_output_unresolved = false;
                 self.phase = RuidaRuntimePhase::Completed;
             }
-            RuidaRuntimePhase::Stopping => {
-                self.owned_output_unresolved = false;
-                self.phase = RuidaRuntimePhase::Stopped;
-            }
             RuidaRuntimePhase::Starting => {}
             phase if phase.owns_active_job() => {
                 self.mark_recovery(RuidaRecoveryReason::UnexpectedIdle);
@@ -1139,19 +1340,58 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         Ok(())
     }
 
+    /// An answer to a command ends the laser's silence like any other.
+    fn send_command(&mut self, command: &[u8]) -> Result<(), RuidaTransferError> {
+        self.storage.send_acknowledged_command(command)?;
+        self.silent_since = None;
+        Ok(())
+    }
+
     fn send_process_command(
         &mut self,
         action: RuidaProcessAction,
         label: &'static str,
     ) -> Result<(), RuidaRuntimeError> {
-        if let Err(error) = self
-            .storage
-            .send_acknowledged_command(&process_control_command(action))
-        {
+        if let Err(error) = self.send_command(&process_control_command(action)) {
             self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand { action: label });
             return Err(error.into());
         }
         Ok(())
+    }
+
+    /// Send Pause or Resume. One that got no answer may still have arrived, so
+    /// the laser's own state decides. One that failed changes nothing: the job
+    /// goes on as it was.
+    fn send_job_control(
+        &mut self,
+        action: RuidaProcessAction,
+        before: RuidaRuntimePhase,
+    ) -> Result<(), RuidaRuntimeError> {
+        match self.send_command(&process_control_command(action)) {
+            Err(error) if !error.is_unanswered() => {
+                self.phase = before;
+                Err(error.into())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn wait_for_job_control(
+        &mut self,
+        action: &'static str,
+        expected: RuidaRuntimePhase,
+        before: RuidaRuntimePhase,
+    ) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
+        let waiting = self.phase;
+        match self.poll_for_phase(expected)? {
+            Some(snapshot) => Ok(snapshot),
+            // The job reached its end first.
+            None if self.phase != waiting => Ok(self.snapshot()),
+            None => {
+                self.phase = before;
+                Err(RuidaRuntimeError::ConfirmationTimeout { action })
+            }
+        }
     }
 
     fn send_manual_command(
@@ -1159,7 +1399,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         command: &[u8],
         label: &'static str,
     ) -> Result<(), RuidaRuntimeError> {
-        if let Err(error) = self.storage.send_acknowledged_command(command) {
+        if let Err(error) = self.send_command(command) {
             self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand { action: label });
             return Err(error.into());
         }
@@ -1171,17 +1411,51 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         action: &'static str,
         expected: RuidaRuntimePhase,
     ) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
-        for attempt in 1..=self.config.status_confirmation_attempts {
-            let snapshot = self.poll()?;
-            if snapshot.phase == expected {
-                return Ok(snapshot);
-            }
-            if attempt < self.config.status_confirmation_attempts {
-                std::thread::sleep(self.config.status_confirmation_delay);
-            }
+        if let Some(snapshot) = self.poll_for_phase(expected)? {
+            return Ok(snapshot);
         }
         self.mark_recovery(RuidaRecoveryReason::ConfirmationTimeout { action });
         Err(RuidaRuntimeError::ConfirmationTimeout { action })
+    }
+
+    /// Poll until the laser answers, for as long as any other confirmation.
+    fn poll_until_answered(&mut self) -> Result<(), RuidaRuntimeError> {
+        let deadline = Instant::now()
+            + self.config.status_confirmation_delay
+                * u32::from(self.config.status_confirmation_attempts);
+        loop {
+            self.poll()?;
+            if self.silent_since.is_none() {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(RuidaTransferError::ReplyTimeout.into());
+            }
+            std::thread::sleep(self.config.status_confirmation_delay);
+        }
+    }
+
+    /// Poll a bounded number of times until the laser reaches `expected`.
+    fn poll_for_phase(
+        &mut self,
+        expected: RuidaRuntimePhase,
+    ) -> Result<Option<RuidaRuntimeSnapshot>, RuidaRuntimeError> {
+        let attempts = self.config.status_confirmation_attempts;
+        let deadline = Instant::now() + self.config.status_confirmation_delay * u32::from(attempts);
+        for attempt in 1..=attempts {
+            let snapshot = self.poll()?;
+            if snapshot.phase == expected {
+                return Ok(Some(snapshot));
+            }
+            // An unanswered question takes longer than an answered one.
+            if self.silent_since.is_some() && Instant::now() >= deadline {
+                break;
+            }
+            if attempt < attempts {
+                std::thread::sleep(self.config.status_confirmation_delay);
+            }
+        }
+        Ok(None)
     }
 
     fn require_phase(
@@ -1244,6 +1518,8 @@ mod tests {
             RuidaRuntimeConfig {
                 status_confirmation_attempts: 2,
                 status_confirmation_delay: Duration::ZERO,
+                stop_wait: Duration::from_millis(20),
+                ..RuidaRuntimeConfig::default()
             },
         )
         .unwrap()
@@ -1411,10 +1687,289 @@ mod tests {
     }
 
     #[test]
+    fn a_running_job_survives_missed_and_late_answers() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        runtime.io_mut().drop_next_sends(3);
+        for _ in 0..3 {
+            assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Running);
+        }
+        // A late answer belongs to the question that was given up on. The job
+        // pauses at the machine meanwhile, and the next answer says so.
+        runtime.io_mut().answer_late(1);
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Running);
+        runtime
+            .io_mut()
+            .controller_mut()
+            .set_machine_status(MACHINE_STATUS_JOB_RUNNING);
+        let paused = runtime.poll().unwrap();
+        assert_eq!(paused.phase, RuidaRuntimePhase::Paused);
+        assert!(paused.position_micrometres.is_some());
+    }
+
+    #[test]
+    fn a_laser_silent_for_too_long_is_lost_but_can_still_be_stopped() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        runtime.config.answer_patience = Duration::ZERO;
+        runtime.io_mut().drop_next_sends(1);
+        assert!(runtime.poll().is_err());
+        let lost = runtime.snapshot();
+        assert_eq!(lost.phase, RuidaRuntimePhase::RecoveryRequired);
+        assert_eq!(
+            lost.recovery_reason,
+            Some(RuidaRecoveryReason::StatusUnavailable)
+        );
+        assert!(runtime.io().controller().output_active());
+
+        let stopped = runtime.stop().unwrap();
+        assert_eq!(stopped.phase, RuidaRuntimePhase::Stopped);
+        assert_eq!(stopped.recovery_reason, None);
+        assert!(!runtime.io().controller().output_active());
+        assert_eq!(
+            runtime.delete_uploaded().unwrap().phase,
+            RuidaRuntimePhase::Ready
+        );
+    }
+
+    #[test]
+    fn a_stop_that_got_lost_is_sent_again() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        runtime.config.stop_repeat = Duration::ZERO;
+        // Stop, the question after it, and the second Stop.
+        runtime.io_mut().drop_next_sends(3);
+        assert_eq!(runtime.stop().unwrap().phase, RuidaRuntimePhase::Stopped);
+        assert!(!runtime.io().controller().output_active());
+    }
+
+    #[test]
+    fn a_laser_slow_to_answer_stop_is_confirmed_by_a_later_poll() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        runtime.io_mut().answer_late(usize::MAX);
+        assert!(matches!(
+            runtime.stop(),
+            Err(RuidaRuntimeError::Transfer(error)) if error.is_unanswered()
+        ));
+        // It did stop, but nothing has said so yet.
+        assert!(!runtime.io().controller().output_active());
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Stopping);
+        assert!(runtime.snapshot().output_may_be_active);
+
+        runtime.io_mut().answer_on_time();
+        runtime.config.stop_repeat = Duration::ZERO;
+        let stopped = runtime.poll().unwrap();
+        assert_eq!(stopped.phase, RuidaRuntimePhase::Stopped);
+        assert!(!stopped.output_may_be_active);
+    }
+
+    #[test]
+    fn a_stop_that_is_never_confirmed_is_reported_and_can_be_repeated() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        runtime.config.stop_wait = Duration::from_millis(5);
+        runtime.config.stop_patience = Duration::from_millis(20);
+        runtime.io_mut().drop_next_sends(usize::MAX);
+        assert!(runtime.stop().is_err());
+        std::thread::sleep(Duration::from_millis(25));
+        assert!(runtime.poll().is_err());
+        assert_eq!(runtime.phase(), RuidaRuntimePhase::RecoveryRequired);
+        assert_eq!(
+            runtime.snapshot().recovery_reason,
+            Some(RuidaRecoveryReason::ConfirmationTimeout { action: "stop" })
+        );
+
+        runtime.io_mut().answer_on_time();
+        assert_eq!(runtime.stop().unwrap().phase, RuidaRuntimePhase::Stopped);
+        assert!(!runtime.io().controller().output_active());
+    }
+
+    fn stop_was_taken(runtime: &mut RuidaRuntime<RuidaVirtualIo>) {
+        runtime.phase = RuidaRuntimePhase::Stopping;
+        runtime.stop_request = Some(StopRequest {
+            since: Instant::now(),
+            last_sent: Some(Instant::now()),
+            taken: true,
+        });
+    }
+
+    #[test]
+    fn a_head_on_its_way_back_after_stop_is_not_sent_another_stop() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        stop_was_taken(&mut runtime);
+        runtime
+            .io_mut()
+            .controller_mut()
+            .set_machine_status(MACHINE_STATUS_MOVING);
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Stopping);
+        runtime.config.stop_repeat = Duration::ZERO;
+        for _ in 0..3 {
+            assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Stopping);
+        }
+        // Another Stop would have cleared the simulator's moving bit.
+        assert_eq!(
+            runtime.io().controller().machine_status(),
+            MACHINE_STATUS_MOVING
+        );
+        runtime.io_mut().controller_mut().set_machine_status(0);
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Stopped);
+    }
+
+    #[test]
+    fn work_started_elsewhere_and_manual_moves_can_be_stopped() {
+        let mut busy = runtime();
+        busy.io_mut()
+            .controller_mut()
+            .set_machine_status(MACHINE_STATUS_MOVING | MACHINE_STATUS_JOB_RUNNING);
+        assert_eq!(
+            busy.connect().unwrap().phase,
+            RuidaRuntimePhase::BusyUnowned
+        );
+        assert_eq!(busy.stop().unwrap().phase, RuidaRuntimePhase::Ready);
+        assert_eq!(busy.io().controller().machine_status(), 0);
+
+        let mut homing = runtime();
+        homing.connect().unwrap();
+        homing.home_xy().unwrap();
+        homing.config.answer_patience = Duration::ZERO;
+        // Some controllers finish homing before they answer.
+        homing.io_mut().drop_next_sends(1);
+        assert_eq!(
+            homing.poll().unwrap().phase,
+            RuidaRuntimePhase::ManualMotion
+        );
+        assert_eq!(homing.stop().unwrap().phase, RuidaRuntimePhase::Ready);
+        assert_eq!(homing.io().controller().machine_status(), 0);
+        homing.io_mut().drop_next_sends(1);
+        assert!(homing.poll().is_err(), "homing is over");
+    }
+
+    #[test]
+    fn a_pause_without_an_answer_leaves_the_job_as_the_laser_has_it() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        // Taken, but its answer was late.
+        runtime.io_mut().answer_late(1);
+        assert_eq!(runtime.pause().unwrap().phase, RuidaRuntimePhase::Paused);
+        // Never arrived: the job stays paused and can be resumed again.
+        runtime.io_mut().drop_next_sends(1);
+        assert!(matches!(
+            runtime.resume(),
+            Err(RuidaRuntimeError::ConfirmationTimeout { action: "resume" })
+        ));
+        assert_eq!(runtime.phase(), RuidaRuntimePhase::Paused);
+        assert_eq!(runtime.resume().unwrap().phase, RuidaRuntimePhase::Running);
+    }
+
+    #[test]
+    fn a_job_that_ends_while_a_pause_is_asked_for_is_completed() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        // The Pause got lost, and the job ends before it is sent again.
+        runtime.io_mut().drop_next_sends(1);
+        assert!(runtime.io_mut().controller_mut().complete_execution());
+        assert_eq!(
+            runtime.pause().unwrap().phase,
+            RuidaRuntimePhase::CompletionVerifying
+        );
+        assert!(runtime.io_mut().controller_mut().settle_completion());
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Completed);
+    }
+
+    #[test]
+    fn a_stop_that_never_arrived_is_not_confirmed_by_an_idle_laser() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        // The laser took Start but has not begun to move yet.
+        runtime.phase = RuidaRuntimePhase::RecoveryRequired;
+        runtime.io_mut().controller_mut().set_machine_status(0);
+        runtime.config.stop_wait = Duration::ZERO;
+        runtime.io_mut().drop_next_sends(1);
+        assert!(runtime.stop().is_err());
+        assert_eq!(runtime.phase(), RuidaRuntimePhase::Stopping);
+
+        runtime.config.stop_repeat = Duration::ZERO;
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Stopped);
+    }
+
+    #[test]
+    fn a_lost_stop_is_sent_again_while_the_laser_homes() {
+        let mut runtime = runtime();
+        runtime.connect().unwrap();
+        runtime.home_xy().unwrap();
+        runtime
+            .io_mut()
+            .controller_mut()
+            .set_machine_status(MACHINE_STATUS_MOVING);
+        runtime.config.stop_wait = Duration::ZERO;
+        runtime.io_mut().drop_next_sends(1);
+        assert!(runtime.stop().is_err());
+        assert_eq!(
+            runtime.io().controller().machine_status(),
+            MACHINE_STATUS_MOVING
+        );
+
+        runtime.config.stop_repeat = Duration::ZERO;
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Ready);
+        assert_eq!(runtime.io().controller().machine_status(), 0);
+    }
+
+    #[test]
+    fn a_job_ending_by_itself_does_not_hide_that_contact_was_lost() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        runtime.config.answer_patience = Duration::ZERO;
+        runtime.io_mut().drop_next_sends(1);
+        assert!(runtime.poll().is_err());
+        assert!(runtime.io_mut().controller_mut().complete_execution());
+        assert_eq!(
+            runtime.poll().unwrap().phase,
+            RuidaRuntimePhase::RecoveryRequired
+        );
+        assert!(runtime.io_mut().controller_mut().settle_completion());
+        assert_eq!(
+            runtime.poll().unwrap().phase,
+            RuidaRuntimePhase::RecoveryRequired
+        );
+        assert_eq!(runtime.stop().unwrap().phase, RuidaRuntimePhase::Stopped);
+    }
+
+    #[test]
+    fn an_earlier_silence_does_not_shorten_the_patience_with_a_new_command() {
+        let mut runtime = runtime();
+        runtime.connect().unwrap();
+        runtime.silent_since = Instant::now().checked_sub(Duration::from_secs(600));
+        runtime.home_xy().unwrap();
+        runtime.io_mut().drop_next_sends(1);
+        assert_eq!(
+            runtime.poll().unwrap().phase,
+            RuidaRuntimePhase::ManualMotion
+        );
+    }
+
+    #[test]
+    fn a_job_file_that_is_already_gone_counts_as_removed() {
+        let mut runtime = queued_runtime();
+        runtime.start().unwrap();
+        runtime.stop().unwrap();
+        // The laser deletes the file, but the check after it fails.
+        runtime.io_mut().drop_send_after(3);
+        assert!(runtime.delete_uploaded().is_err());
+        assert_eq!(runtime.phase(), RuidaRuntimePhase::Stopped);
+        assert!(runtime.io().controller().files().is_empty());
+        assert_eq!(
+            runtime.delete_uploaded().unwrap().phase,
+            RuidaRuntimePhase::Ready
+        );
+    }
+
+    #[test]
     fn part_end_observed_while_stopping_cannot_become_completion() {
         let mut runtime = queued_runtime();
         runtime.start().unwrap();
-        runtime.phase = RuidaRuntimePhase::Stopping;
+        stop_was_taken(&mut runtime);
         assert!(runtime.io_mut().controller_mut().complete_execution());
 
         let part_end = runtime.poll().unwrap();
@@ -1514,7 +2069,7 @@ mod tests {
         assert!(matches!(
             runtime.queue_uploaded(),
             Err(RuidaRuntimeError::Transfer(
-                RuidaTransferError::AcknowledgementTimeout { attempts: 1 }
+                RuidaTransferError::ReplyTimeout
             ))
         ));
         assert_eq!(runtime.phase(), RuidaRuntimePhase::RecoveryRequired);
@@ -1645,6 +2200,7 @@ mod tests {
             RuidaRuntimeConfig {
                 status_confirmation_attempts: 2,
                 status_confirmation_delay: Duration::ZERO,
+                ..RuidaRuntimeConfig::default()
             },
         )
         .unwrap();
@@ -2036,6 +2592,7 @@ mod tests {
             RuidaRuntimeConfig {
                 status_confirmation_attempts: 2,
                 status_confirmation_delay: Duration::ZERO,
+                ..RuidaRuntimeConfig::default()
             },
         )
         .unwrap();
@@ -2074,6 +2631,7 @@ mod tests {
             RuidaRuntimeConfig {
                 status_confirmation_attempts: 2,
                 status_confirmation_delay: Duration::ZERO,
+                ..RuidaRuntimeConfig::default()
             },
         )
         .unwrap();
@@ -2310,6 +2868,7 @@ mod tests {
             RuidaRuntimeConfig {
                 status_confirmation_attempts: 1,
                 status_confirmation_delay: Duration::ZERO,
+                ..RuidaRuntimeConfig::default()
             },
         )
         .unwrap();

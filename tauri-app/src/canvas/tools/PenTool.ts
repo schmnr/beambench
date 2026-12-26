@@ -218,7 +218,9 @@ export class PenTool implements CanvasTool {
     // projectStore.addObject resolves content-type routing.
     const layerId = ctx.selectedLayerId ?? '__auto__';
 
-    ctx.addObject('Path', layerId, { type: 'vector_path', path_data: pathData, closed }, bounds);
+    ctx.addObject('Path', layerId, { type: 'vector_path', path_data: pathData, closed }, bounds, {
+      continueLines: !closed,
+    });
 
     this.state = { type: 'idle' };
     ctx.requestRender();

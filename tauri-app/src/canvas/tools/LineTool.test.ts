@@ -79,6 +79,8 @@ describe('PenTool (merged line/pen)', () => {
       'layer1',
       expect.objectContaining({ type: 'vector_path', closed: false }),
       expect.any(Object),
+      // Drawn from the end of a line, it goes on with that line.
+      { continueLines: true },
     );
     const bounds = addObject.mock.calls[0][3] as { min: { x: number; y: number }; max: { x: number; y: number } };
     expect(bounds.min.x).toBeCloseTo(10, 5);

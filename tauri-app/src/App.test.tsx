@@ -2080,6 +2080,24 @@ describe('Keyboard shortcuts', () => {
     expect(warnings()).toHaveLength(0);
   });
 
+  it('takes the stop warning away once a slow laser confirms the stop', async () => {
+    await renderApp();
+    const appEventListener = getAppEventListener();
+    const warnings = () => useNotificationStore.getState().notifications
+      .filter((notification) => notification.message.includes('physical emergency stop'));
+    act(() => {
+      useMachineStore.getState().warnStopUnconfirmed(
+        '[emergency_stop_unconfirmed] Not confirmed. Use the physical emergency stop.',
+      );
+    });
+    expect(warnings()).toHaveLength(1);
+
+    await act(async () => {
+      await appEventListener({ payload: makeAppEvent('machine.stop_confirmed', {}) });
+    });
+    expect(warnings()).toHaveLength(0);
+  });
+
   it('surfaces backend job tick failures and clears stale running progress', async () => {
     await renderApp();
     const appEventListener = getAppEventListener();

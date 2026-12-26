@@ -19,6 +19,7 @@ vi.mock('../../services/projectService', () => ({
     reorderLayer: vi.fn(),
     addObject: vi.fn(),
     addObjectAtomic: vi.fn(),
+    addDrawnPath: vi.fn(),
     updateObject: vi.fn(),
     updateObjectTransformState: vi.fn(),
     updateObjectData: vi.fn(),
@@ -307,6 +308,32 @@ describe('projectStore — new actions', () => {
     expect(mockedProject.addObject).not.toHaveBeenCalled();
     expect(mockedProject.addObjectAtomic).not.toHaveBeenCalled();
     expect(useProjectStore.getState().project?.objects).toHaveLength(2);
+  });
+
+  it('shows one longer line when a drawn path continues another', async () => {
+    const path = { type: 'vector_path' as const, path_data: 'M10 0 L20 0', closed: false };
+    const bounds = { min: { x: 10, y: 0 }, max: { x: 20, y: 0 } };
+    const before = useProjectStore.getState().project!;
+    const [line, absorbed] = before.objects;
+    const longer = { ...line, name: 'Longer' };
+    mockedProject.addDrawnPath.mockResolvedValue(longer);
+    mockedProject.getProject.mockResolvedValue({ ...before, objects: [longer] });
+
+    await useProjectStore.getState().addObject('Path', 'layer1', path, bounds, { continueLines: true });
+
+    expect(mockedProject.addDrawnPath).toHaveBeenCalledWith('Path', 'layer1', path, bounds);
+    const { project, selectedObjectIds } = useProjectStore.getState();
+    expect(project?.objects).toEqual([longer]);
+    expect(project?.objects.some((object) => object.id === absorbed.id)).toBe(false);
+    expect(project?.dirty).toBe(true);
+    expect(selectedObjectIds).toEqual([line.id]);
+
+    // One that touches nothing is a new object, without reading everything again.
+    mockedProject.getProject.mockClear();
+    mockedProject.addDrawnPath.mockResolvedValue({ ...line, id: 'new-path' });
+    await useProjectStore.getState().addObject('Path', 'layer1', path, bounds, { continueLines: true });
+    expect(useProjectStore.getState().project?.objects.map((object) => object.id)).toEqual([line.id, 'new-path']);
+    expect(mockedProject.getProject).not.toHaveBeenCalled();
   });
 
   it('preserves ordered selection and moves deselect/reselect to the anchor end', () => {

@@ -5728,6 +5728,10 @@ fn machine_busy_without_a_job(session: &MachineSessionHandle) -> bool {
     {
         return true;
     }
+    // A Ruida laser runs its job by itself, also after the connection failed.
+    if matches!(session, MachineSessionHandle::Ruida(ruida) if ruida.may_still_work()) {
+        return true;
+    }
     match session.machine_status().run_state {
         MachineRunState::Run
         | MachineRunState::Jog
@@ -9230,6 +9234,11 @@ fn tick_job_step(
         _ => None,
     });
 
+    // Stop itself ends a job at once. One that ends as cancelled here had a
+    // stop the laser was too slow to confirm, so the warning can go.
+    let late_stop_confirmed = terminal_event == Some("job.cancelled")
+        && matches!(session_lock.as_ref(), Some(MachineSessionHandle::Ruida(_)));
+
     if terminal_event == Some("job.failed") {
         super::galvo_io::disarm_foot_pedal(ctx);
     }
@@ -9261,6 +9270,9 @@ fn tick_job_step(
     }
     if let (Some(event_type), Some(progress)) = (terminal_event, progress.as_ref()) {
         ctx.emit_event(event_type, events::job_summary(progress));
+    }
+    if late_stop_confirmed {
+        ctx.emit_event("machine.stop_confirmed", json!({}));
     }
     if let Some(event_type) = jcz_interlock_event {
         ctx.emit_event(
@@ -9498,10 +9510,18 @@ fn cancel_job_inner(
             .store(false, Ordering::Release);
     }
     let progress = job.cancel(session).map_err(|err| {
+        let message = if matches!(session, MachineSessionHandle::Ruida(_)) {
+            // The job stays, and its next ticks follow up on the stop.
+            format!(
+                "[emergency_stop_unconfirmed] Beam Bench could not confirm the machine stopped: {err}. Use the machine's physical emergency stop or disconnect laser power now."
+            )
+        } else {
+            err
+        };
         ctx.push_error(format!(
-            "Job cancellation failed; stop is not confirmed: {err}"
+            "Job cancellation failed; stop is not confirmed: {message}"
         ));
-        ServiceError::machine(err)
+        ServiceError::machine(message)
     })?;
     // GRBL cancel writes the reset without waiting for an answer. Confirm it
     // the same way Emergency Stop does, so a dead link is reported instead of
@@ -12506,6 +12526,12 @@ fn interrupt_xtool_v2(ctx: &ServiceContext) -> bool {
     false
 }
 
+fn unconfirmed_stop_message(error: &str) -> String {
+    format!(
+        "[emergency_stop_unconfirmed] Beam Bench could not confirm that the controller received the Emergency Stop: {error}. Use the machine's physical emergency stop or disconnect laser power now."
+    )
+}
+
 pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
@@ -12580,6 +12606,14 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
                 }
             }
         },
+        // The user must not wait for a slow laser to be told to use the
+        // physical stop. The warning goes away if the stop is confirmed.
+        MachineSessionHandle::Ruida(session) => session.emergency_stop_now(&mut |error| {
+            ctx.emit_event(
+                "machine.emergency_stop_unconfirmed",
+                json!({ "message": unconfirmed_stop_message(error) }),
+            );
+        }),
         _ => stop_session_output(session),
     };
     if stop_result.is_ok() && matches!(session_lock.as_ref(), Some(MachineSessionHandle::Jcz(_))) {
@@ -12595,9 +12629,7 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
         {
             error
         } else {
-            format!(
-                "[emergency_stop_unconfirmed] Beam Bench could not confirm that the controller received the Emergency Stop: {error}. Use the machine's physical emergency stop or disconnect laser power now."
-            )
+            unconfirmed_stop_message(&error)
         }
     });
 
@@ -15356,6 +15388,10 @@ pub(crate) mod tests {
         port: u16,
         controller: Arc<Mutex<beambench_ruida::RuidaVirtualController>>,
         stop: Arc<AtomicBool>,
+        /// Take every command, but answer nothing.
+        mute: Arc<AtomicBool>,
+        /// Take nothing, as if the network were gone.
+        deaf: Arc<AtomicBool>,
         server: Option<std::thread::JoinHandle<()>>,
     }
 
@@ -15386,6 +15422,10 @@ pub(crate) mod tests {
         let controller_for_server = Arc::clone(&controller);
         let stop = Arc::new(AtomicBool::new(false));
         let stop_for_server = Arc::clone(&stop);
+        let mute = Arc::new(AtomicBool::new(false));
+        let mute_for_server = Arc::clone(&mute);
+        let deaf = Arc::new(AtomicBool::new(false));
+        let deaf_for_server = Arc::clone(&deaf);
         let server = std::thread::spawn(move || {
             let mut buffer = vec![0_u8; beambench_ruida::MAX_UDP_DATAGRAM_SIZE];
             while !stop_for_server.load(Ordering::Acquire) {
@@ -15394,10 +15434,16 @@ pub(crate) mod tests {
                         if stop_for_server.load(Ordering::Acquire) {
                             break;
                         }
+                        if deaf_for_server.load(Ordering::Acquire) {
+                            continue;
+                        }
                         let response = controller_for_server
                             .lock()
                             .unwrap()
                             .receive_datagram(&buffer[..length]);
+                        if mute_for_server.load(Ordering::Acquire) {
+                            continue;
+                        }
                         for datagram in response.datagrams {
                             socket.send_to(&datagram, peer).unwrap();
                         }
@@ -15415,6 +15461,8 @@ pub(crate) mod tests {
             port,
             controller,
             stop,
+            mute,
+            deaf,
             server: Some(server),
         }
     }
@@ -16448,6 +16496,24 @@ pub(crate) mod tests {
             assert!(guard < 10_000, "post-cancel job never started");
         }
         cancel_job(&ctx).unwrap();
+
+        // Emergency Stop ends the upload and what the laser itself runs.
+        start_job(&ctx).unwrap();
+        tick_job(&ctx).unwrap().unwrap();
+        {
+            let mut controller = fixture.controller.lock().unwrap();
+            assert!(controller.has_pending_upload());
+            controller.set_machine_status(
+                beambench_ruida::MACHINE_STATUS_MOVING
+                    | beambench_ruida::MACHINE_STATUS_JOB_RUNNING,
+            );
+        }
+        emergency_stop(&ctx).unwrap();
+        {
+            let controller = fixture.controller.lock().unwrap();
+            assert!(!controller.has_pending_upload());
+            assert_eq!(controller.machine_status(), 0);
+        }
         disconnect_machine(&ctx).unwrap();
     }
 
@@ -16623,6 +16689,186 @@ pub(crate) mod tests {
         assert!(ctx.job.lock().unwrap().is_none());
         assert!(fixture.controller.lock().unwrap().files().is_empty());
 
+        disconnect_machine(&ctx).unwrap();
+    }
+
+    /// Frame a small square and wait until the simulated laser runs it.
+    fn run_ruida_frame(ctx: &ServiceContext, fixture: &NetworkRuidaFixture) {
+        frame_job(ctx, "rectangular", &[], true, Some(3_000.0)).unwrap();
+        for _ in 0..10_000 {
+            if fixture.controller.lock().unwrap().output_active() {
+                return;
+            }
+            let progress = tick_job(ctx).unwrap().unwrap();
+            assert_ne!(progress.state, JobState::Failed, "{progress:?}");
+        }
+        panic!("the frame never started");
+    }
+
+    fn running_ruida_context(fixture: &NetworkRuidaFixture) -> ServiceContext {
+        let profile = MachineProfile {
+            bed_width_mm: 500.0,
+            bed_height_mm: 500.0,
+            laser_on_when_framing: true,
+            ..MachineProfile::default()
+        };
+        let mut settings = AppSettings::default();
+        settings.active_profile_id = Some(profile.id);
+        settings.machine_profiles.push(profile);
+        let ctx = ServiceContext::with_settings(settings);
+        begin_network_controller_connection(
+            &ctx,
+            BeginNetworkControllerConnectionInput {
+                host: "127.0.0.1".to_string(),
+                port: fixture.port,
+                selection: ControllerSelection::KnownDriver {
+                    driver: ControllerDriverId::Ruida,
+                },
+            },
+        )
+        .unwrap();
+        let mut project = Project::new("Ruida stop");
+        let layer_id = project.ensure_default_layer();
+        project.add_object(ProjectObject::new(
+            "Rect",
+            layer_id,
+            Bounds::new(Point2D::new(5.0, 5.0), Point2D::new(15.0, 15.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        ));
+        *ctx.project.lock().unwrap() = Some(project);
+        run_ruida_frame(&ctx, fixture);
+        ctx
+    }
+
+    #[test]
+    fn ruida_laser_slow_to_answer_keeps_its_job_and_confirms_stop_later() {
+        let _udp_guard = RUIDA_UDP_TEST_LOCK.lock().unwrap();
+        let fixture = spawn_network_ruida_fixture();
+        let ctx = running_ruida_context(&fixture);
+
+        fixture.mute.store(true, Ordering::Release);
+        for _ in 0..3 {
+            let progress = tick_job(&ctx).unwrap().unwrap();
+            assert_eq!(progress.state, JobState::Running, "{progress:?}");
+        }
+
+        // It takes the stop, but its answer is late: warn, and keep asking.
+        let error = cancel_job(&ctx).unwrap_err();
+        assert!(
+            error.message.starts_with("[emergency_stop_unconfirmed]"),
+            "{error}"
+        );
+        assert!(!fixture.controller.lock().unwrap().output_active());
+        assert_eq!(
+            tick_job(&ctx).unwrap().unwrap().state,
+            JobState::Running,
+            "nothing has confirmed the stop yet"
+        );
+
+        let mut events = ctx.events.subscribe();
+        fixture.mute.store(false, Ordering::Release);
+        assert_eq!(tick_job(&ctx).unwrap().unwrap().state, JobState::Cancelled);
+        let seen: Vec<String> = std::iter::from_fn(|| events.try_recv().ok())
+            .map(|event| format!("{event:?}"))
+            .collect();
+        for expected in ["job.cancelled", "machine.stop_confirmed"] {
+            assert!(
+                seen.iter().any(|event| event.contains(expected)),
+                "{expected}: {seen:?}"
+            );
+        }
+        assert!(fixture.controller.lock().unwrap().files().is_empty());
+
+        // The laser is ready for the next job.
+        run_ruida_frame(&ctx, &fixture);
+        cancel_job(&ctx).unwrap();
+        disconnect_machine(&ctx).unwrap();
+    }
+
+    #[test]
+    fn ruida_emergency_stop_warns_and_keeps_trying_while_the_laser_is_silent() {
+        let _udp_guard = RUIDA_UDP_TEST_LOCK.lock().unwrap();
+        let fixture = spawn_network_ruida_fixture();
+        let ctx = running_ruida_context(&fixture);
+        let mut events = ctx.events.subscribe();
+
+        fixture.mute.store(true, Ordering::Release);
+        let mute = Arc::clone(&fixture.mute);
+        let answers_again = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(3_000));
+            mute.store(false, Ordering::Release);
+        });
+        emergency_stop(&ctx).unwrap();
+        answers_again.join().unwrap();
+        assert!(!fixture.controller.lock().unwrap().output_active());
+        let warnings = std::iter::from_fn(|| events.try_recv().ok())
+            .filter(|event| format!("{event:?}").contains("machine.emergency_stop_unconfirmed"))
+            .count();
+        assert_eq!(warnings, 1);
+
+        // The stopped job is gone from the laser, which can work again.
+        assert!(fixture.controller.lock().unwrap().files().is_empty());
+        run_ruida_frame(&ctx, &fixture);
+
+        // One that hears nothing is never reported as stopped.
+        fixture.deaf.store(true, Ordering::Release);
+        let error = emergency_stop(&ctx).unwrap_err();
+        assert!(
+            error.message.starts_with("[emergency_stop_unconfirmed]"),
+            "{error}"
+        );
+        assert!(fixture.controller.lock().unwrap().output_active());
+        assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn ruida_work_started_at_the_laser_ends_on_emergency_stop_but_not_on_disconnect() {
+        let _udp_guard = RUIDA_UDP_TEST_LOCK.lock().unwrap();
+        let fixture = spawn_network_ruida_fixture();
+        let busy =
+            beambench_ruida::MACHINE_STATUS_MOVING | beambench_ruida::MACHINE_STATUS_JOB_RUNNING;
+        let connect = || {
+            let ctx = ServiceContext::with_settings(AppSettings::default());
+            begin_network_controller_connection(
+                &ctx,
+                BeginNetworkControllerConnectionInput {
+                    host: "127.0.0.1".to_string(),
+                    port: fixture.port,
+                    selection: ControllerSelection::KnownDriver {
+                        driver: ControllerDriverId::Ruida,
+                    },
+                },
+            )
+            .unwrap();
+            ctx
+        };
+        let set_status = |status| {
+            fixture
+                .controller
+                .lock()
+                .unwrap()
+                .set_machine_status(status);
+        };
+        let status = || fixture.controller.lock().unwrap().machine_status();
+
+        let ctx = connect();
+        set_status(busy);
+        machine_status(&ctx).unwrap();
+        disconnect_machine(&ctx).unwrap();
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert_eq!(status(), busy);
+
+        set_status(0);
+        let ctx = connect();
+        set_status(busy);
+        // Pressed before Beam Bench has noticed that the laser is working.
+        emergency_stop(&ctx).unwrap();
+        assert_eq!(status(), 0);
         disconnect_machine(&ctx).unwrap();
     }
 

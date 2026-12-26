@@ -417,6 +417,12 @@ a command whose effect is unknown. Physical RDC6445G compatibility has not yet
 been confirmed, so start with Preview and a zero-output frame and keep the
 machine's physical stop accessible for the first job.
 
+Ruida controllers can be silent for some seconds, for example while homing or
+stopping. Beam Bench keeps the job for up to 10 seconds without an answer, and
+for up to 90 seconds while homing. If a stop is not confirmed within about two
+seconds, Beam Bench warns you and sends Stop again for several more seconds. Use
+the physical stop if the warning appears.
+
 For a motorized bed, set **Ruida lift table axis** to Z
 or U in the active machine profile, matching the channel shown by the machine's
 Ruida controller; Beam Bench does not guess the wiring. This enables finite

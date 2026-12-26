@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 5,
-  "published": "2026-12-25",
+  "serial": 6,
+  "published": "2026-12-26",
   "min_app_version": "0.0.0",
   "progress": [
     {
@@ -6658,15 +6658,15 @@
     },
     {
       "id": "omtech_pronto_75",
-      "version": 1,
+      "version": 2,
       "name": "OMTech Pronto 75",
       "manufacturer": "OMTech",
       "model": "Pronto 75",
       "description": {
-        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+        "en": "Beta. Documentation-based Ruida DSP CO2 profile. Physical testing pending."
       },
       "advisory": {
-        "en": "1600 x 1000 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+        "en": "1600 x 1000 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
       },
       "controller_family": "ruida",
       "default_baud_rate": 0,
@@ -6676,8 +6676,8 @@
       "max_power_percent": 100.0,
       "s_value_max": 0,
       "homing_enabled": false,
-      "origin": "top_right",
-      "preferred_default_origin": "top_right",
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
       "use_constant_power": false,
       "emit_s_every_g1": false,
       "use_g0_for_overscan": false,

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::ops::{planning, project as project_ops};
 use crate::{ServiceContext, UndoState};
-use beambench_common::path::VecPath;
+use beambench_common::path::{SubPath, VecPath};
 use beambench_common::{
     AnchorPoint, Bounds, ColorTag, Id, PALETTE_COLORS, Point2D, StartFromMode, Transform2D,
     TransformLocks,
@@ -11,8 +11,13 @@ use beambench_common::{
 use beambench_core::{
     CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate, Layer, LayerBatchToggle, LayerPatch,
     ObjectData, ObjectId, OperationType, Project, ProjectObject, ProjectOptimization,
-    ProjectOptimizationPatch, RasterSettings, object::LayerRef,
-    vector::convert::object_to_world_vecpath_resolved,
+    ProjectOptimizationPatch, RasterSettings,
+    object::LayerRef,
+    vector::{
+        convert::object_to_world_vecpath_resolved,
+        path_ops::extend_open_line,
+        trim::{subpath_first_point, subpath_last_point},
+    },
 };
 
 use beambench_core::project::ProductionRun;
@@ -128,6 +133,35 @@ pub fn add_object(
         },
     )
     .map_err(Into::into)
+}
+
+/// Add a path drawn with the Pen tool. If it starts or ends on the open end of
+/// a line in the same layer, it continues that line instead, and the longer
+/// line is returned.
+pub fn add_drawn_path(
+    svc: &Arc<ServiceContext>,
+    name: String,
+    layer_id: String,
+    object_data: ObjectData,
+    bounds: Bounds,
+) -> Result<ProjectObject, String> {
+    let lid = parse_id(&layer_id)?;
+    let joined = svc.atomic_edit(|| {
+        let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
+        let project = guard.as_mut().ok_or("No project open")?;
+        let Some(join) = plan_drawn_path_join(project, lid, &object_data) else {
+            return Ok::<_, String>(None);
+        };
+        svc.push_project_undo_snapshot(project)?;
+        let object = apply_drawn_path_join(project, join)?;
+        drop(guard);
+        planning::invalidate_plan_cache(svc).map_err(String::from)?;
+        Ok(Some(object))
+    })?;
+    match joined {
+        Some(object) => Ok(object),
+        None => add_object(svc, name, layer_id, object_data, bounds),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -733,6 +767,122 @@ fn apply_auto_join_plan(
     Ok(created)
 }
 
+/// How a newly drawn path continues lines that are already there.
+struct DrawnPathJoin {
+    line: ObjectId,
+    path: VecPath,
+    /// A second line, at the other end of the drawn path. It becomes part of
+    /// the first one.
+    absorbed: Option<ObjectId>,
+}
+
+/// An open line that a drawn path can continue.
+struct OpenLine<'a> {
+    object: &'a ProjectObject,
+    subpath: SubPath,
+}
+
+fn plan_drawn_path_join(
+    project: &Project,
+    layer_id: LayerRef,
+    drawn: &ObjectData,
+) -> Option<DrawnPathJoin> {
+    /// Snapping puts the ends exactly on each other. The same allowance as
+    /// Auto-Join covers rounding.
+    const TOLERANCE_MM: f64 = 0.05;
+
+    let drawn = match drawn {
+        ObjectData::VectorPath { path_data, .. } => open_subpath(VecPath::parse_svg_d(path_data))?,
+        _ => return None,
+    };
+    let lines: Vec<OpenLine> = project
+        .objects
+        .iter()
+        .filter(|object| object.layer_id == layer_id && can_be_continued(object, project))
+        .filter_map(|object| {
+            let subpath = open_subpath(object_to_world_vecpath_resolved(object, project)?)?;
+            Some(OpenLine { object, subpath })
+        })
+        .collect();
+    // Where several lines end on one spot, the user has not said which to
+    // continue, so none is.
+    let only_line_ending_at = |point: Point2D| {
+        let mut ends = lines.iter().filter(|line| {
+            [
+                subpath_first_point(&line.subpath),
+                subpath_last_point(&line.subpath),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|end| end.distance_to(&point) <= TOLERANCE_MM)
+        });
+        ends.next().filter(|_| ends.next().is_none())
+    };
+    let at_start = only_line_ending_at(subpath_first_point(&drawn)?);
+    let at_end = only_line_ending_at(subpath_last_point(&drawn)?);
+    let line = at_start.or(at_end)?;
+    let subpath = extend_open_line(&line.subpath, &drawn, TOLERANCE_MM)?;
+
+    let other = at_end.filter(|other| {
+        other.object.id != line.object.id
+            && other.object.power_scale == line.object.power_scale
+            && other.object.priority == line.object.priority
+    });
+    let (subpath, absorbed) = other
+        .and_then(|other| {
+            let joined = extend_open_line(&subpath, &other.subpath, TOLERANCE_MM)?;
+            Some((joined, Some(other.object.id)))
+        })
+        .unwrap_or((subpath, None));
+    Some(DrawnPathJoin {
+        line: line.object.id,
+        path: VecPath {
+            subpaths: vec![subpath],
+        },
+        absorbed,
+    })
+}
+
+/// The path, if it is a single open line.
+fn open_subpath(mut path: VecPath) -> Option<SubPath> {
+    let subpath = path.subpaths.pop()?;
+    (path.subpaths.is_empty() && !subpath.closed && subpath.commands.len() > 1).then_some(subpath)
+}
+
+/// Whether a line may grow without a change the user did not ask for.
+fn can_be_continued(object: &ProjectObject, project: &Project) -> bool {
+    matches!(
+        &object.data,
+        ObjectData::VectorPath {
+            ruler_guide_axis: None,
+            ..
+        }
+    ) && object.visible
+        && !object.locked
+        && object.tabs.is_empty()
+        && !project.objects.iter().any(|other| match &other.data {
+            ObjectData::VirtualClone { source_id } => *source_id == object.id,
+            ObjectData::Text { guide_path_id, .. } => *guide_path_id == Some(object.id),
+            ObjectData::RasterImage { masks, .. } => {
+                masks.iter().any(|mask| mask.object_id == object.id)
+            }
+            ObjectData::Group { children } => children.contains(&object.id),
+            _ => false,
+        })
+}
+
+fn apply_drawn_path_join(
+    project: &mut Project,
+    join: DrawnPathJoin,
+) -> Result<ProjectObject, String> {
+    if let Some(absorbed) = join.absorbed {
+        project.remove_object(absorbed);
+    }
+    let object = replace_object_with_path(project, join.line, join.path)?;
+    project.dirty = true;
+    Ok(object)
+}
+
 fn plan_optimize_shapes(
     project: &Project,
     object_ids: &[ObjectId],
@@ -746,7 +896,8 @@ fn plan_optimize_shapes(
         let Some(world_path) = object_to_world_vecpath_resolved(obj, project) else {
             continue;
         };
-        let optimized = beambench_core::vector::path_ops::optimize_path(&world_path, tolerance);
+        let optimized =
+            beambench_core::vector::path_ops::remove_redundant_points(&world_path, tolerance);
         if optimized.to_svg_d() != world_path.to_svg_d() {
             changes.push((id, optimized));
         }
@@ -1759,6 +1910,7 @@ remove_layer { layer_id : String } => remove_layer (svc , layer_id);
 reorder_layer { layer_id : String , new_index : usize } => reorder_layer (svc , layer_id , new_index);
 get_project_objects { } => get_project_objects (svc);
 add_object { name : String , layer_id : String , object_data : ObjectData , bounds : Bounds } => add_object (svc , name , layer_id , object_data , bounds);
+add_drawn_path { name : String , layer_id : String , object_data : ObjectData , bounds : Bounds } => add_drawn_path (svc , name , layer_id , object_data , bounds);
 add_object_atomic { name : String , layer_id : String , object_data : ObjectData , bounds : Bounds , create_layer_name : Option < String > , create_layer_color_tag : Option < String > , create_layer_operation : Option < OperationType > , create_layer_entry_patch : Option < CutEntryPatch > } => add_object_atomic (svc , name , layer_id , object_data , bounds , create_layer_name , create_layer_color_tag , create_layer_operation , create_layer_entry_patch ,);
 add_cut_entry { layer_id : String , after_entry_id : Option < String > } => add_cut_entry (svc , layer_id , after_entry_id);
 sort_layers_cut_last { } => sort_layers_cut_last (svc);
@@ -1843,6 +1995,7 @@ mod tests {
     use beambench_common::{AnchorPoint, Bounds, Point2D, StartFromMode};
     use beambench_core::{
         Layer, ObjectData, OperationType, Project, ProjectObject, ProjectOptimizationPatch,
+        ShapeKind,
     };
 
     #[test]
@@ -2641,6 +2794,180 @@ mod tests {
             }
             other => panic!("expected vector path, got {other:?}"),
         }
+    }
+
+    fn draw(svc: &std::sync::Arc<ServiceContext>, layer: beambench_core::LayerId, d: &str) {
+        super::add_drawn_path(
+            svc,
+            "Path".to_string(),
+            layer.to_string(),
+            ObjectData::VectorPath {
+                path_data: d.to_string(),
+                closed: false,
+                ruler_guide_axis: None,
+            },
+            beambench_common::path::VecPath::parse_svg_d(d)
+                .visual_bounds()
+                .unwrap(),
+        )
+        .unwrap();
+    }
+
+    fn drawn_paths(svc: &ServiceContext) -> Vec<String> {
+        let guard = svc.project.lock().unwrap();
+        guard
+            .as_ref()
+            .unwrap()
+            .objects
+            .iter()
+            .filter_map(|object| match &object.data {
+                ObjectData::VectorPath {
+                    path_data, closed, ..
+                } => {
+                    assert_eq!(*closed, path_data.ends_with('Z'), "{path_data}");
+                    Some(path_data.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn drawing_context() -> (
+        std::sync::Arc<ServiceContext>,
+        beambench_core::LayerId,
+        beambench_core::LayerId,
+    ) {
+        let mut project = Project::new("Drawing");
+        let layers = [
+            Layer::new("Line", OperationType::Line),
+            Layer::new("Other", OperationType::Line),
+        ];
+        let [first, second] = layers.each_ref().map(|layer| layer.id);
+        for layer in layers {
+            project.add_layer(layer);
+        }
+        let svc = std::sync::Arc::new(ServiceContext::new());
+        *svc.project.lock().unwrap() = Some(project);
+        (svc, first, second)
+    }
+
+    #[test]
+    fn a_path_drawn_from_the_end_of_a_line_continues_it_in_one_undo_step() {
+        let (svc, layer, _) = drawing_context();
+        draw(&svc, layer, "M0 0 L10 0");
+        let first = svc.project.lock().unwrap().as_ref().unwrap().objects[0].id;
+
+        draw(&svc, layer, "M10 0 L10 10");
+        assert_eq!(drawn_paths(&svc), ["M0 0 L10 0 L10 10"]);
+        {
+            let guard = svc.project.lock().unwrap();
+            let line = &guard.as_ref().unwrap().objects[0];
+            assert_eq!(line.id, first);
+            assert_eq!(line.bounds.max, Point2D::new(10.0, 10.0));
+        }
+
+        // The last side closes the shape.
+        draw(&svc, layer, "M0 0 L10 10");
+        assert_eq!(drawn_paths(&svc), ["M0 0 L10 0 L10 10 L0 0Z"]);
+
+        super::undo_project(&svc).unwrap();
+        assert_eq!(drawn_paths(&svc), ["M0 0 L10 0 L10 10"]);
+        super::undo_project(&svc).unwrap();
+        assert_eq!(drawn_paths(&svc), ["M0 0 L10 0"]);
+    }
+
+    #[test]
+    fn a_path_drawn_between_two_lines_makes_them_one() {
+        let (svc, layer, _) = drawing_context();
+        draw(&svc, layer, "M0 0 L10 0");
+        draw(&svc, layer, "M20 10 L20 20");
+        draw(&svc, layer, "M10 0 L20 10");
+        assert_eq!(drawn_paths(&svc), ["M0 0 L10 0 L20 10 L20 20"]);
+        super::undo_project(&svc).unwrap();
+        assert_eq!(drawn_paths(&svc), ["M0 0 L10 0", "M20 10 L20 20"]);
+
+        // Burned at a different power, they stay two lines.
+        svc.project.lock().unwrap().as_mut().unwrap().objects[1].power_scale = 0.5;
+        draw(&svc, layer, "M10 0 L20 10");
+        assert_eq!(drawn_paths(&svc), ["M0 0 L10 0 L20 10", "M20 10 L20 20"]);
+    }
+
+    #[test]
+    fn a_drawn_path_stays_separate_where_joining_was_not_meant() {
+        let (svc, layer, other_layer) = drawing_context();
+        // Another layer, a spot next to the end, the middle, and straight back.
+        draw(&svc, layer, "M0 0 L10 0");
+        draw(&svc, other_layer, "M10 0 L10 10");
+        draw(&svc, layer, "M10.5 0 L20 0");
+        draw(&svc, layer, "M5 0 L5 10");
+        draw(&svc, layer, "M10 0 L0 0");
+        assert_eq!(drawn_paths(&svc).len(), 5);
+
+        // Two lines end here, so it is not clear which one goes on.
+        let (svc, layer, other_layer) = drawing_context();
+        draw(&svc, layer, "M0 0 L10 0");
+        draw(&svc, other_layer, "M10 0 L10 10");
+        svc.project.lock().unwrap().as_mut().unwrap().objects[1].layer_id = layer;
+        draw(&svc, layer, "M10 0 L20 0");
+        assert_eq!(drawn_paths(&svc).len(), 3);
+
+        for change in [
+            |line: &mut ProjectObject| line.locked = true,
+            |line: &mut ProjectObject| line.visible = false,
+            |line: &mut ProjectObject| {
+                line.tabs.push(beambench_core::object::TabAnchor {
+                    subpath_index: 0,
+                    position: 0.5,
+                });
+            },
+        ] {
+            let (svc, layer, _) = drawing_context();
+            draw(&svc, layer, "M0 0 L10 0");
+            change(&mut svc.project.lock().unwrap().as_mut().unwrap().objects[0]);
+            draw(&svc, layer, "M10 0 L20 0");
+            assert_eq!(drawn_paths(&svc).len(), 2);
+        }
+
+        // Text along the line, or a copy of it, would change with it.
+        let (svc, layer, _) = drawing_context();
+        draw(&svc, layer, "M0 0 L10 0");
+        {
+            let mut guard = svc.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let source_id = project.objects[0].id;
+            project.add_object(ProjectObject::new(
+                "Copy",
+                layer,
+                Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)),
+                ObjectData::VirtualClone { source_id },
+            ));
+        }
+        draw(&svc, layer, "M10 0 L20 0");
+        assert_eq!(drawn_paths(&svc), ["M0 0 L10 0", "M10 0 L20 0"]);
+    }
+
+    #[test]
+    fn optimizing_leaves_a_shape_with_nothing_to_remove_as_it_is() {
+        let mut project = Project::new("test");
+        let layer = Layer::new("Line", OperationType::Line);
+        let layer_id = layer.id;
+        project.add_layer(layer);
+        let circle = project
+            .add_object(ProjectObject::new(
+                "Circle",
+                layer_id,
+                Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(20.0, 20.0)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Ellipse,
+                    width: 20.0,
+                    height: 20.0,
+                    corner_radius: 0.0,
+                },
+            ))
+            .clone();
+        let curve = add_vector_path(&mut project, layer_id, "Curve", "M0 0 C5 0 10 5 10 10");
+
+        assert!(plan_optimize_shapes(&project, &[circle.id, curve.id], 0.1).is_empty());
     }
 
     #[test]

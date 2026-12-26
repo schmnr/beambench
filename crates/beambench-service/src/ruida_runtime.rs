@@ -30,9 +30,13 @@ pub struct RuidaRuntimeSession {
     capabilities: DeviceCapabilities,
     machine_status: MachineStatus,
     connected: bool,
+    /// When the file of an ended job was last tried to be removed.
+    last_cleanup: Option<Instant>,
 }
 
 impl RuidaRuntimeSession {
+    const CLEANUP_INTERVAL: Duration = Duration::from_secs(5);
+
     pub fn connect(io: RuidaUdpIo, endpoint: String) -> Result<Self, String> {
         Self::connect_transport(Box::new(io), endpoint, TransportKind::Udp)
     }
@@ -87,6 +91,7 @@ impl RuidaRuntimeSession {
             capabilities: descriptor.capabilities,
             machine_status,
             connected: true,
+            last_cleanup: None,
         })
     }
 
@@ -222,6 +227,22 @@ impl RuidaRuntimeSession {
         let snapshot = self.runtime.poll().map_err(|error| error.to_string())?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(snapshot)
+    }
+
+    /// Poll while no job runs. The file of the last job may still be on the
+    /// controller because it was too busy to remove it, and no other job can
+    /// start until it is gone. So try again.
+    pub fn poll_between_jobs(&mut self) -> Result<(), String> {
+        self.poll()?;
+        // Removing a file holds the connection for a moment, and a Stop has to
+        // wait for that. So not on every poll.
+        if self
+            .last_cleanup
+            .is_none_or(|last| last.elapsed() >= Self::CLEANUP_INTERVAL)
+        {
+            self.clean_up_ended_job();
+        }
+        Ok(())
     }
 
     pub fn home(&mut self) -> Result<(), String> {
@@ -493,11 +514,70 @@ impl RuidaRuntimeSession {
         if self.is_uploading() {
             return self.abort_upload();
         }
-        let snapshot = self.runtime.stop().map_err(|error| error.to_string())?;
-        self.machine_status = machine_status_from_snapshot(&snapshot);
+        let result = self.runtime.stop();
+        self.take_stop_result(result)
+    }
+
+    fn take_stop_result(
+        &mut self,
+        result: Result<RuidaRuntimeSnapshot, RuidaRuntimeError>,
+    ) -> Result<(), String> {
+        self.machine_status = machine_status_from_snapshot(&self.runtime.snapshot());
+        result.map(|_| ()).map_err(|error| error.to_string())
+    }
+
+    /// A job was started and nothing has confirmed yet that it ended.
+    pub fn may_still_work(&self) -> bool {
+        self.runtime.snapshot().output_may_be_active
+    }
+
+    /// The user pressed Emergency Stop: send Stop even if the laser looked idle
+    /// or runs something that Beam Bench did not start. `unconfirmed` is
+    /// called once if the laser takes long to answer, while this keeps trying.
+    pub fn emergency_stop_now(&mut self, unconfirmed: &mut dyn FnMut(&str)) -> Result<(), String> {
+        /// Added to the wait of the first Stop. Some controllers are silent
+        /// for a few seconds while they stop and take the head back.
+        const LATE_ANSWER_WAIT: Duration = Duration::from_secs(4);
+        match self.runtime.phase() {
+            RuidaRuntimePhase::Disconnected => return Ok(()),
+            // Until the upload is closed, the laser takes Stop for file data.
+            RuidaRuntimePhase::Uploading => self.stop_job()?,
+            _ => {}
+        }
+        if let Err(error) = self.stop_job() {
+            if self.runtime.phase() != RuidaRuntimePhase::Stopping {
+                return Err(error);
+            }
+            unconfirmed(&error);
+            let result = self.runtime.wait_for_stop(LATE_ANSWER_WAIT);
+            self.take_stop_result(result)?;
+        }
+        self.clean_up_ended_job();
         Ok(())
     }
 
+    /// The job has ended, so a file that could not be removed is no reason
+    /// to report a failure.
+    fn clean_up_ended_job(&mut self) {
+        if !matches!(
+            self.runtime.phase(),
+            RuidaRuntimePhase::Completed | RuidaRuntimePhase::Stopped
+        ) {
+            return;
+        }
+        self.last_cleanup = Some(Instant::now());
+        let cleanup = if self.runtime.is_active_job_ephemeral() {
+            self.delete_terminal_job()
+        } else {
+            self.finish_stored_file_run()
+        };
+        if let Err(error) = cleanup {
+            tracing::warn!(%error, "could not remove the last job from the Ruida controller");
+        }
+    }
+
+    /// Stop and release what Beam Bench started. Work it did not start is left
+    /// alone: this also runs on Disconnect and when the connection is lost.
     pub fn emergency_stop(&mut self) -> Result<(), String> {
         self.clear_transport_stop();
         match self.runtime.phase() {
@@ -506,7 +586,17 @@ impl RuidaRuntimeSession {
             | RuidaRuntimePhase::Pausing
             | RuidaRuntimePhase::Paused
             | RuidaRuntimePhase::Resuming
-            | RuidaRuntimePhase::CompletionVerifying => self.stop_job(),
+            | RuidaRuntimePhase::CompletionVerifying
+            | RuidaRuntimePhase::Stopping => {
+                self.stop_job()?;
+                self.clean_up_ended_job();
+                Ok(())
+            }
+            RuidaRuntimePhase::RecoveryRequired if self.may_still_work() => {
+                self.stop_job()?;
+                self.clean_up_ended_job();
+                Ok(())
+            }
             // A staged upload never starts motion; abort it and clean up.
             RuidaRuntimePhase::Uploading => self.abort_upload(),
             RuidaRuntimePhase::Uploaded
@@ -528,7 +618,7 @@ impl RuidaRuntimeSession {
                 "Ruida reports controller activity that Beam Bench did not start; use the machine's physical stop"
                     .to_string(),
             ),
-            RuidaRuntimePhase::RecoveryRequired | RuidaRuntimePhase::Stopping => Err(
+            RuidaRuntimePhase::RecoveryRequired => Err(
                 "Ruida could not confirm a software stop; use the machine's physical stop".to_string(),
             ),
         }
@@ -636,7 +726,11 @@ impl RuidaRuntimeJob {
                 | RuidaRuntimePhase::Running
                 | RuidaRuntimePhase::Pausing
                 | RuidaRuntimePhase::Resuming
-                | RuidaRuntimePhase::CompletionVerifying => self.state = JobState::Running,
+                | RuidaRuntimePhase::CompletionVerifying
+                // The laser has not confirmed Stop yet. The session keeps
+                // asking, and sends it again if the laser still works.
+                | RuidaRuntimePhase::Stopping => self.state = JobState::Running,
+                RuidaRuntimePhase::Stopped => self.finish_cancelled(session),
                 RuidaRuntimePhase::RecoveryRequired => {
                     self.state = JobState::Failed;
                     self.error_message = snapshot
@@ -688,25 +782,34 @@ impl RuidaRuntimeJob {
         self.request_stop();
         let was_uploading = session.is_uploading();
         session.stop_job()?;
+        if was_uploading {
+            // The abort already deleted the truncated file and returned the
+            // runtime to Ready; a second delete would be an invalid phase.
+            self.state = JobState::Cancelled;
+            self.acknowledged_phases = Self::TOTAL_PHASES;
+            self.upload_progress = None;
+        } else {
+            self.finish_cancelled(session);
+        }
+        Ok(self.progress())
+    }
+
+    /// The laser confirmed Stop.
+    fn finish_cancelled(&mut self, session: &mut RuidaRuntimeSession) {
         self.state = JobState::Cancelled;
         self.acknowledged_phases = Self::TOTAL_PHASES;
         self.upload_progress = None;
-        // A mid-upload abort already deleted the truncated file and returned
-        // the runtime to Ready; a second delete would be an invalid phase.
         // Persistent stored-file runs must never delete the user's file.
-        if !was_uploading {
-            let cleanup = if self.ephemeral {
-                session.delete_terminal_job()
-            } else {
-                session.finish_stored_file_run()
-            };
-            if let Err(error) = cleanup {
-                self.error_message = Some(format!(
-                    "Job stopped but controller-file cleanup failed: {error}"
-                ));
-            }
+        let cleanup = if self.ephemeral {
+            session.delete_terminal_job()
+        } else {
+            session.finish_stored_file_run()
+        };
+        if let Err(error) = cleanup {
+            self.error_message = Some(format!(
+                "Job stopped but controller-file cleanup failed: {error}"
+            ));
         }
-        Ok(self.progress())
     }
 
     pub fn progress(&self) -> JobProgress {
@@ -863,6 +966,31 @@ mod tests {
     }
 
     #[test]
+    fn a_job_file_left_behind_after_stop_does_not_block_the_next_job() {
+        let transport = RuidaUsbTransport::new(RuidaVirtualUsbPort::rdc6442s());
+        let mut session = RuidaRuntimeSession::connect_usb(transport, "/dev/ttyUSB0".to_string())
+            .expect("connect virtual USB Ruida session");
+        let sentinel = compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+        let mut job = session.start_job(&sentinel, false).expect("stage upload");
+        while job.progress().state == JobState::Preparing {
+            job.tick(&mut session);
+        }
+        // Stopped, but its file is still on the controller.
+        session.runtime.stop().unwrap();
+        assert!(session.start_job(&sentinel, false).is_err());
+
+        // Not on every poll.
+        session.last_cleanup = Some(Instant::now());
+        session.poll_between_jobs().unwrap();
+        assert_eq!(session.runtime.phase(), RuidaRuntimePhase::Stopped);
+        session.last_cleanup = Instant::now().checked_sub(RuidaRuntimeSession::CLEANUP_INTERVAL);
+        session.poll_between_jobs().unwrap();
+        session
+            .start_job(&sentinel, false)
+            .expect("the next job can start");
+    }
+
+    #[test]
     fn usb_emergency_stop_fails_closed_within_bounded_time_when_cts_stays_low() {
         let cts_ready = Arc::new(AtomicBool::new(true));
         let port = RuidaVirtualUsbPort::rdc6442s().with_cts_line(Arc::clone(&cts_ready));
@@ -877,7 +1005,8 @@ mod tests {
         }
         assert_eq!(job.progress().state, JobState::Running);
 
-        // Permanently stall CTS and verify emergency_stop fails closed without hanging.
+        // Permanently stall CTS and verify emergency_stop fails closed without
+        // hanging. It retries for about two seconds first.
         cts_ready.store(false, Ordering::Release);
         let started = Instant::now();
         let err = session
@@ -885,7 +1014,7 @@ mod tests {
             .expect_err("emergency_stop must fail closed when CTS stays low");
         let elapsed = started.elapsed();
         assert!(
-            elapsed < Duration::from_millis(500),
+            elapsed < Duration::from_secs(4),
             "emergency_stop hung on permanently low CTS: {elapsed:?}"
         );
         assert!(

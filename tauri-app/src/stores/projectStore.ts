@@ -502,6 +502,8 @@ interface ProjectStoreState {
     layerId: string,
     objectData: ObjectData,
     bounds: Bounds,
+    /** continueLines: a path that starts or ends on an open line becomes part of that line. */
+    options?: { continueLines?: boolean },
   ) => Promise<ProjectObject | null>;
   addRulerGuide: (axis: 'horizontal' | 'vertical', valueMm: number) => Promise<ProjectObject | null>;
   updateObject: (
@@ -1320,7 +1322,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     set({ selectedLayerId: layerId, pendingPaletteColor: null });
   },
 
-  addObject: async (name, layerId, objectData, bounds) => {
+  addObject: async (name, layerId, objectData, bounds, options) => {
     const generation = documentGeneration;
     if (projectCreationBlocked()) return null;
     try {
@@ -1467,10 +1469,22 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
           resolvedLayerId = createdLayer.id;
         }
       } else {
-        createdObject = requireCurrentDocument(generation, await projectService.addObject(name, resolvedLayerId, objectData, bounds));
+        const add = options?.continueLines ? projectService.addDrawnPath : projectService.addObject;
+        createdObject = requireCurrentDocument(generation, await add(name, resolvedLayerId, objectData, bounds));
       }
       const { project } = get();
-      if (project) {
+      if (project?.objects.some((object) => object.id === createdObject.id)) {
+        // The path became part of a line, and may have taken in a second one.
+        const joined = requireCurrentDocument(generation, await getProjectForCurrentDocument(generation));
+        if (joined) {
+          set({
+            project: { ...joined, dirty: true },
+            pendingPaletteColor: null,
+            selectedLayerId: resolvedLayerId,
+            selectedObjectIds: [createdObject.id],
+          });
+        }
+      } else if (project) {
         const nextLayers = createdLayer ? [...project.layers, createdLayer] : project.layers;
         set({
           project: {

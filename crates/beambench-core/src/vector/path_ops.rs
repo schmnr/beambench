@@ -197,6 +197,133 @@ pub fn optimize_path(path: &VecPath, tolerance: f64) -> VecPath {
     }
 }
 
+/// Remove points that a path does not need, like [`optimize_path`], but keep
+/// its curves as curves.
+pub fn remove_redundant_points(path: &VecPath, tolerance: f64) -> VecPath {
+    let mut subpaths = Vec::with_capacity(path.subpaths.len());
+    for subpath in &path.subpaths {
+        let has_curves = subpath.commands.iter().any(|command| {
+            matches!(
+                command,
+                PathCommand::QuadTo { .. } | PathCommand::CubicTo { .. }
+            )
+        });
+        if has_curves {
+            subpaths.push(remove_redundant_points_between_curves(subpath, tolerance));
+        } else {
+            let lines = VecPath {
+                subpaths: vec![subpath.clone()],
+            };
+            subpaths.extend(optimize_path(&lines, tolerance).subpaths);
+        }
+    }
+    VecPath { subpaths }
+}
+
+fn remove_redundant_points_between_curves(subpath: &SubPath, tolerance: f64) -> SubPath {
+    /// Write the straight run that ends here. Its first point is already there.
+    fn finish_run(
+        run: &mut Vec<Coord<f64>>,
+        next: Coord<f64>,
+        tolerance: f64,
+        commands: &mut Vec<PathCommand>,
+    ) {
+        let simplified = LineString::new(std::mem::replace(run, vec![next])).simplify(tolerance);
+        commands.extend(
+            simplified
+                .coords()
+                .skip(1)
+                .map(|point| PathCommand::LineTo {
+                    x: point.x,
+                    y: point.y,
+                }),
+        );
+    }
+
+    let mut commands = Vec::with_capacity(subpath.commands.len());
+    // The points of the straight run being read, from where it starts.
+    let mut run: Vec<Coord<f64>> = Vec::new();
+    for command in &subpath.commands {
+        match *command {
+            PathCommand::MoveTo { x, y } => {
+                finish_run(&mut run, Coord { x, y }, tolerance, &mut commands);
+                commands.push(*command);
+            }
+            PathCommand::LineTo { x, y } => run.push(Coord { x, y }),
+            PathCommand::QuadTo { cx, cy, x, y } => {
+                let end = Coord { x, y };
+                if is_straight(run.last(), &[Coord { x: cx, y: cy }], end) {
+                    run.push(end);
+                } else {
+                    finish_run(&mut run, end, tolerance, &mut commands);
+                    commands.push(*command);
+                }
+            }
+            PathCommand::CubicTo {
+                c1x,
+                c1y,
+                c2x,
+                c2y,
+                x,
+                y,
+            } => {
+                let end = Coord { x, y };
+                let controls = [Coord { x: c1x, y: c1y }, Coord { x: c2x, y: c2y }];
+                if is_straight(run.last(), &controls, end) {
+                    run.push(end);
+                } else {
+                    finish_run(&mut run, end, tolerance, &mut commands);
+                    commands.push(*command);
+                }
+            }
+            PathCommand::Close => {}
+        }
+    }
+    let start = subpath.commands.first().and_then(|command| match *command {
+        PathCommand::MoveTo { x, y } => Some(Coord { x, y }),
+        _ => None,
+    });
+    match start {
+        // The line back to the start is part of the last run.
+        Some(start) if subpath.closed && run.len() > 1 && run.last() != Some(&start) => {
+            run.push(start);
+            finish_run(&mut run, start, tolerance, &mut commands);
+            commands.pop();
+        }
+        Some(start) => finish_run(&mut run, start, tolerance, &mut commands),
+        None => {}
+    }
+    if subpath.closed {
+        commands.push(PathCommand::Close);
+    }
+    SubPath {
+        commands,
+        closed: subpath.closed,
+    }
+}
+
+/// Whether a curve runs straight from `start` to `end`, without turning back.
+fn is_straight(start: Option<&Coord<f64>>, controls: &[Coord<f64>], end: Coord<f64>) -> bool {
+    const MAX_OFFSET_MM: f64 = 1e-4;
+    let Some(&start) = start else {
+        return false;
+    };
+    let line = end - start;
+    let length = line.x.hypot(line.y);
+    if length <= MAX_OFFSET_MM {
+        return false;
+    }
+    let mut furthest = 0.0;
+    controls.iter().all(|control| {
+        let to_control = *control - start;
+        let offset = (line.x * to_control.y - line.y * to_control.x) / length;
+        let along = (line.x * to_control.x + line.y * to_control.y) / length;
+        let forward = along >= furthest - MAX_OFFSET_MM && along <= length + MAX_OFFSET_MM;
+        furthest = along;
+        offset.abs() <= MAX_OFFSET_MM && forward
+    })
+}
+
 /// Find duplicate objects by comparing bounds and path data.
 pub fn find_duplicates(objects: &[ProjectObject]) -> Vec<ObjectId> {
     let mut duplicates = Vec::new();
@@ -1895,6 +2022,85 @@ fn emit_shortened_cmd(cmds: &mut Vec<PathCommand>, _original: &PathCommand, new_
     });
 }
 
+/// Continue an open line with another one that starts or ends on one of its
+/// ends. The direction of `line` stays as it was. If the other ends meet too,
+/// the result is closed.
+///
+/// `None` if the two do not touch, or if they would close to a shape without
+/// any area, such as a straight line drawn back over itself.
+pub fn extend_open_line(line: &SubPath, addition: &SubPath, tolerance: f64) -> Option<SubPath> {
+    use crate::vector::trim::{reverse_subpath, subpath_first_point, subpath_last_point};
+
+    if line.closed || addition.closed {
+        return None;
+    }
+    let touch = |a: Point2D, b: Point2D| a.distance_to(&b) <= tolerance;
+    let start = subpath_first_point(line)?;
+    let end = subpath_last_point(line)?;
+    let addition_start = subpath_first_point(addition)?;
+    let addition_end = subpath_last_point(addition)?;
+    let (mut joined, rest) = if touch(end, addition_start) {
+        (line.clone(), addition.clone())
+    } else if touch(end, addition_end) {
+        (line.clone(), reverse_subpath(addition))
+    } else if touch(start, addition_end) {
+        (addition.clone(), line.clone())
+    } else if touch(start, addition_start) {
+        (reverse_subpath(addition), line.clone())
+    } else {
+        return None;
+    };
+    // Without the MoveTo it starts with.
+    joined.commands.extend(rest.commands.into_iter().skip(1));
+
+    let first = subpath_first_point(&joined)?;
+    if touch(first, subpath_last_point(&joined)?) {
+        if !encloses_area(&joined, tolerance) {
+            return None;
+        }
+        // Meet exactly, so that closing adds no tiny extra line.
+        match joined.commands.last_mut()? {
+            PathCommand::LineTo { x, y }
+            | PathCommand::QuadTo { x, y, .. }
+            | PathCommand::CubicTo { x, y, .. } => {
+                *x = first.x;
+                *y = first.y;
+            }
+            PathCommand::MoveTo { .. } | PathCommand::Close => return None,
+        }
+        joined.commands.push(PathCommand::Close);
+        joined.closed = true;
+    }
+    Some(joined)
+}
+
+/// Whether the points of a path do not all lie on one straight line.
+fn encloses_area(subpath: &SubPath, tolerance: f64) -> bool {
+    let path = VecPath {
+        subpaths: vec![subpath.clone()],
+    };
+    let points: Vec<Point2D> = flatten_vecpath(&path, DEFAULT_TOLERANCE_MM)
+        .into_iter()
+        .flat_map(|polyline| polyline.points)
+        .collect();
+    let Some(&first) = points.first() else {
+        return false;
+    };
+    let Some(furthest) = points
+        .iter()
+        .max_by(|a, b| first.distance_to(a).total_cmp(&first.distance_to(b)))
+    else {
+        return false;
+    };
+    let length = first.distance_to(furthest);
+    length > tolerance
+        && points.iter().any(|point| {
+            let cross = (furthest.x - first.x) * (point.y - first.y)
+                - (furthest.y - first.y) * (point.x - first.x);
+            cross.abs() / length > tolerance
+        })
+}
+
 /// Result of close_and_join operation.
 pub struct CloseJoinResult {
     pub path: VecPath,
@@ -2204,6 +2410,92 @@ mod tests {
         let original_point_count = 6;
         let result_point_count: usize = result.subpaths.iter().map(|sp| sp.commands.len()).sum();
         assert!(result_point_count <= original_point_count);
+    }
+
+    #[test]
+    fn a_line_continues_from_either_end_in_its_own_direction() {
+        let one = |d: &str| VecPath::parse_svg_d(d).subpaths.remove(0);
+        let line = "M0 0 L10 0";
+        for (addition, expected) in [
+            ("M10 0 L10 10", Some("M0 0 L10 0 L10 10")),
+            ("M10 10 L10 0", Some("M0 0 L10 0 L10 10")),
+            ("M0 10 L0 0", Some("M0 10 L0 0 L10 0")),
+            ("M0 0 L0 10", Some("M0 10 L0 0 L10 0")),
+            // A curve stays a curve, also when it is turned around.
+            (
+                "M20 10 C20 5 15 0 10 0",
+                Some("M0 0 L10 0 C15 0 20 5 20 10"),
+            ),
+            // Both ends meet: a closed shape, with the last point on the first.
+            ("M10.01 0 L5 8 L0 0.02", Some("M0 0 L10 0 L5 8 L0 0 Z")),
+            ("M0 0 C0 8 10 8 10 0", Some("M0 0 L10 0 C10 8 0 8 0 0 Z")),
+            // Back over itself: nothing to enclose.
+            ("M10 0 L0 0", None),
+            ("M10 0 C8 0 2 0 0 0", None),
+            // Near an end, or on the middle.
+            ("M10.2 0 L20 0", None),
+            ("M5 0 L5 10", None),
+        ] {
+            let joined = extend_open_line(&one(line), &one(addition), 0.05);
+            assert_eq!(
+                joined.map(|sp| VecPath { subpaths: vec![sp] }.to_svg_d()),
+                expected.map(normalized),
+                "{addition}"
+            );
+        }
+        let closed = one("M0 0 L10 0 L10 10 Z");
+        assert!(extend_open_line(&closed, &one("M0 0 L-5 0"), 0.05).is_none());
+    }
+
+    fn without_redundant_points(d: &str) -> String {
+        remove_redundant_points(&VecPath::parse_svg_d(d), 0.1).to_svg_d()
+    }
+
+    fn normalized(d: &str) -> String {
+        VecPath::parse_svg_d(d).to_svg_d()
+    }
+
+    #[test]
+    fn removing_redundant_points_keeps_curves() {
+        for (before, after) in [
+            // Straight runs lose their extra points on both sides of a curve.
+            (
+                "M0 0 L5 0 L10 0 C15 0 20 5 20 10 L20 15 L20 20",
+                "M0 0 L10 0 C15 0 20 5 20 10 L20 20",
+            ),
+            // A closed shape also counts the straight line back to its start.
+            (
+                "M0 0 L10 0 Q15 5 10 10 L0 10 L0 5 Z",
+                "M0 0 L10 0 Q15 5 10 10 L0 10 Z",
+            ),
+            // A curve that is really a straight line is one.
+            (
+                "M0 0 C2 0 3 0 5 0 L10 0 C15 0 20 5 20 10",
+                "M0 0 L10 0 C15 0 20 5 20 10",
+            ),
+            ("M0 0 C2 0 3 0 5 0 L10 0", "M0 0 L10 0"),
+            // Several parts are looked at one by one.
+            (
+                "M0 0 Q5 5 10 0 M20 0 L25 0 L30 0",
+                "M0 0 Q5 5 10 0 M20 0 L30 0",
+            ),
+        ] {
+            assert_eq!(without_redundant_points(before), normalized(after));
+        }
+    }
+
+    #[test]
+    fn a_path_without_redundant_points_is_left_as_it_is() {
+        for path in [
+            // A circle, a rounded corner, short curves and a loop.
+            "M10 0 C10 5.52 5.52 10 0 10 C-5.52 10 -10 5.52 -10 0 C-10 -5.52 -5.52 -10 0 -10 C5.52 -10 10 -5.52 10 0 Z",
+            "M0 0 L10 0 Q12 0 12 2 L12 10 L0 10 Z",
+            "M0 0 Q0.1 0.01 0.2 0.05 Q0.3 0.1 0.4 0.2",
+            "M0 0 C10 0 -5 0 5 0",
+            "M0 0 L10 0 L10 10 Z",
+        ] {
+            assert_eq!(without_redundant_points(path), normalized(path));
+        }
     }
 
     #[test]
