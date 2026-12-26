@@ -477,30 +477,21 @@ describe('LaserPanel', () => {
     await waitFor(() => expect(machineService.emergencyStop).toHaveBeenCalled());
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
-  it.each([
-    ['uv', null], ['co2', null], ['fiber', 'commarker_cox'],
-  ])('keeps BSL %s / %s status and Stop available even with stale job capabilities', async (kind, preset_id) => {
+  it.each(['uv', 'co2', 'fiber', 'diode'])('offers jobs on a BSL laser with a %s source', (kind) => {
     setConnectedWithProject();
     useMachineStore.setState({
       runtimeControllerModel: 'bsl',
       capabilities: { ...grblCapabilities, can_run_job: true, can_frame: false },
       activeProfileId: 'bsl',
       profiles: [makeMachineProfile({
-        id: 'bsl', firmware_type: 'bsl', preset_id,
+        id: 'bsl', firmware_type: 'bsl',
         galvo: { field_width_mm: 110, field_height_mm: 110, sources: [{ id: kind, name: kind, kind }] } as never,
       })],
     });
     render(<LaserPanel />);
-    expect(screen.getByTestId('bsl-status-only').textContent).toBe(
-      'Status and Stop only. Beam Bench cannot run marking jobs on BSL UV or CO₂ lasers.',
-    );
-    expect(screen.queryByTestId('start-button')).toBeNull();
-    expect(screen.queryByTestId('bsl-console')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Check job' })).toBeNull();
+    expect(screen.queryByTestId('bsl-status-only')).toBeNull();
+    expect(screen.getByTestId('start-button')).toBeTruthy();
     expect((screen.getByTestId('stop-button') as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByTestId('stop-button'));
-    await waitFor(() => expect(machineService.emergencyStop).toHaveBeenCalled());
-    expect(machineService.startJob).not.toHaveBeenCalled();
   });
   it('shows a connection without lens maps with Stop and points to setup for the rest', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);

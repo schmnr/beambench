@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "Simulerede {width} × {height} mm med {moves} spejlbevægelser. Vendte tilbage til midten med markør og mærkekilder slukket.",
       "bsl_sdk_status_only": "Denne pc kan læse controllerens status direkte.",
       "bsl_status_read_only": "Denne computer kan læse controllerens status direkte. Job kan endnu ikke køres herfra.",
-      "bsl_status_stop_only": "Kun status og Stop",
-      "bsl_marking_unavailable": "Kun status og Stop. Beam Bench understøtter ikke mærkning med BSL-styrede UV- og CO₂-lasere.",
       "bsl_needs_own_settings": "Kun status og Stop. Indramning, fokus og job kræver laserens egne indstillinger. Læs dem med {setup}.",
       "bsl_setup": "Opsæt galvolaser",
       "bsl_setup_this_laser": "Opsæt denne laser",

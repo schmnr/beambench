@@ -3934,8 +3934,11 @@ fn active_profile_facts(ctx: &ServiceContext) -> BslProfileFacts {
     }
     let galvo = profile.galvo.as_ref();
     BslProfileFacts {
-        lens_maps: planning::bsl_area_for_profile(&profile)
-            .is_some_and(|area| crate::ops::bsl_calibration::has_lens_maps(&area)),
+        lens_maps: match planning::bsl_area_for_profile(&profile) {
+            Some(area) => crate::ops::bsl_calibration::has_lens_maps(&area),
+            None => crate::ops::bsl_calibration::standard_grids(&profile)
+                .is_some_and(|grids| grids.is_ok()),
+        },
         marking_sources_supported: crate::bsl_runtime::marking_profile_supported(&profile),
         other_machine: galvo.is_some_and(|galvo| galvo.other_bsl_machine),
     }
@@ -7289,14 +7292,8 @@ fn run_preflight_for_snapshot(
                 category: "controller".to_string(),
                 description: "Controller supports job start".to_string(),
                 passed: can_run_job,
-                message: if let MachineSessionHandle::Bsl(board) = session
-                    && !can_run_job
-                {
-                    if profile.galvo.is_some() && !board.marking_sources_supported {
-                        crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE.into()
-                    } else {
-                        "Jobs need this laser's own settings. Run Set up galvo laser.".into()
-                    }
+                message: if matches!(session, MachineSessionHandle::Bsl(_)) && !can_run_job {
+                    crate::bsl_runtime::NEEDS_OWN_SETTINGS.into()
                 } else {
                     format!("{:?}", session.controller_family())
                 },
@@ -7599,7 +7596,7 @@ fn run_preflight_for_snapshot(
                         beambench_galvo::bsl::sdk::check_fiber_shutdown(
                             input.controller_fingerprint(),
                         )
-                        .map(|()| "No previous fiber shutdown is pending.".to_owned())
+                        .map(|()| "No previous shutdown is pending.".to_owned())
                         .map_err(ServiceError::invalid_state),
                     );
                 }

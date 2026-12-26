@@ -60,7 +60,7 @@ support; these entries do not establish brand-wide compatibility.
 | xTool V2 lineup (F1, F1 Ultra, F2 Ultra MOPA+Diode, F2 Ultra UV, P2, P2S, P3, X1) | Network over Wi-Fi, Ethernet, or USB network interface (`201.234.3.1`, TLS WebSocket port 28900) | Beta | **Never run on a physical machine by the project. Byte-for-byte golden parity against a pinned MIT interoperability reference and virtual-controller tested; physical validation is pending.** Dual TLS WebSocket transport with physical button-press pairing (saved pairing tokens are stripped on `.bbprofile` export), MD5-verified job uploads (`.xf` tar for F1/F1 Ultra/F2 Ultra/F2 Ultra UV, `.bgcode` for P2/P2S/P3, `PROCESSING.zip` for X1), framing and `Measure` autofocus (both disabled on P2/P2S), native camera snapshots (with factory calibration-grid straightening), pause, and confirmed stop. Rotary and untested F2 Ultra Z-stepping remain disabled. Wear eye protection rated for every active laser source. |
 | xTool F1 (455 nm blue, 1064 nm infrared), F1 Ultra (455 nm blue, 1064 nm fiber) | Network over the USB cable (`201.234.3.1`, port 8780) | Experimental | **Never run on a physical machine by the project. Older machine firmware only:** newer firmware refuses this connection (use the xTool V2 adapter above for current firmware). One built-in preset per laser source on the GRBL adapter: 115 x 115 mm or 220 x 220 mm, rear-left origin, S0-1000. Each job sends the manufacturer's start and end commands and selects its laser. Whether the machine answers the status query Beam Bench needs to connect is not known. Wear eye protection rated for both 455 nm and 1064 nm. The infrared beam is invisible. No rotary, slide, conveyor, camera or Wi-Fi setup. See the [F1 record](machines/xtool-f1.md). |
 | xTool D1 5W/10W, D1 Pro 5W/10W/20W/40W blue diode and 1064 nm IR | USB serial at 230400 baud, or Wi-Fi HTTP 8080 and status WebSocket 8081 | Beta | Native acknowledged USB streaming (strict one-line pacing with `[MSG:Pgm End]` tail-completion handling) or verified Wi-Fi file upload, physical-button start, vector/raster, required laser-off frame and confirmed stop. USB resumes with the physical button after Resume. Current Position with laser spot or calibrated crosshair offset. The IR presets start with offsets disabled. Physical validation pending. No extension, rotary, jog/home/fire or automatic air. |
-| xTool S1 10W/20W/40W blue diode and 2W IR | USB serial (GRBL, 115200 baud, synchronous one-line streaming) | Experimental | **Never run on a physical machine by the project.** Blue presets use 498 x 319 mm and M4. The 2W 1064 nm IR preset uses 470 x 305 mm and M3. All use rear-left origin and S0-1000. No Wi-Fi/V2, rotary, or conveyor setup. See the [S1 record](machines/xtool-s1.md). |
+| xTool S1 10W/20W/40W blue diode and 2W IR | USB serial (GRBL, 115200 baud, synchronous one-line streaming) | Beta. Experimental for the 2W IR module | **Never run on a physical machine by the project.** Blue presets use 498 x 319 mm and M4, and start each job with the S1's startup commands. The 2W 1064 nm IR preset uses 470 x 305 mm and M3. All use rear-left origin and S0-1000. No Wi-Fi/V2, rotary, or conveyor setup. See the [S1 record](machines/xtool-s1.md). |
 | xTool M1 (original 5W/10W, not M1 Ultra) | Network (HTTP port 8080 over Wi-Fi or the USB network interface) | Beta | Native M1 file upload with vector and raster jobs, material-thickness focus calculation, physical-button start, status polling, pause/resume, cancel, and emergency stop. Physical validation pending. Framing, camera alignment, blade mode, rotary mode, riser/open-plane focusing, jogging, homing, and raw G-code are not exposed. |
 | Aliencell X1, X1 Lite, E1 | Network (Wi-Fi ZMTP 3.1 ports 6688/6699 + HTTP port 3661) or USB serial (GRBL, 115200 baud presets) | Beta | **Never run on a physical machine by the project. Verified for byte-for-byte golden wire, `.al` archive, HTTP multipart upload, and dual-camera stitching parity against an open-source MIT reference and tested against a virtual Aliencell controller; physical validation is pending.** Over Wi-Fi, framing (`WalkBorder`), `.al` archive job upload (`/ALFile/upload` + `ExecFile`), and bed camera snapshots (`TakePhoto` with dual-camera stitching for wide beds and single-camera fallback) are supported; jobs wait for the machine's physical start button. **Software Stop, Pause, Resume, and Jog are NOT supported over Wi-Fi** — while armed before firing, Stop cancels the ready task (`CancelReadyTask`); once running or paused, Beam Bench refuses software Stop (`PhysicalStopRequired`) and instructs you to stop or pause directly at the laser's physical button or power switch. USB serial GRBL presets are also included for X1 (20W/40W and 60W), X1 Lite, and E1. |
 | Generic GRBL-compatible | Serial or Network (TCP) | Beta | Explicit fallback for unidentified or rebranded GRBL-compatible firmware. Job, frame, jog, unlock, origin, and pause/resume are available; homing remains hidden. |
@@ -71,7 +71,7 @@ support; these entries do not establish brand-wide compatibility.
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Beta | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. Physical testing pending. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Beta | **Never run on a physical machine by the project. Tested with reference transcripts and a virtual board. Physical testing is pending.** Fiber, CO2, or UV source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop, completion status, experimental split-by-width rotary marking, and DIY field calibration exporting `.cor` lens correction tables. Height pictures as 3D Sliced (Experimental). Grayscale image marking and optional motorized Z focus steps are available. XY jogging and homing are unavailable. Disconnect before changing a lens slot and reconnect to load its correction table. One safety notice is shown before the first connection to each board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on Windows, macOS and Linux (not yet run from Linux) | Supported | Run on one Gweike G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. Experimental split-by-width galvo rotary and DIY lens-map field calibration are software-tested, with physical testing pending. **Setup can import a galvo laser's own factory values on 64-bit Windows and on macOS through the software that came with the laser, and on Windows, macOS and Linux from the laser itself. On Windows it goes directly over USB, which needs a USB driver for the board (see [Windows USB driver for the laser](#windows-usb-driver-for-the-laser)). On macOS and Linux jobs, framing, the lift and the work light go directly over USB, and so does autofocus on macOS.** See [Gweike G3 Notes](#gweike-g3-notes). |
-| Other lasers with a BSL galvo board, such as the Gweike G2 | USB (`04b4:1004`, under any board name) | Beta. Experimental for UV and CO₂ sources (status and Stop only) and the ACMER PM (older board, no jobs yet) | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the BSL board driver: **Set up galvo laser** reads the laser and saves one that is not a Gweike G3 as another laser. Framing and jobs need the laser's own settings, which setup reads for a laser with one or two sources (fiber or diode). A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
+| Other lasers with a BSL galvo board, such as the Gweike G2 | USB (`04b4:1004`, under any board name) | Beta. Experimental for the ACMER PM (older board, no jobs yet) | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the BSL board driver: **Set up galvo laser** reads the laser and saves one that is not a Gweike G3 as another laser. Fiber, UV and CO₂ lasers added from a preset can frame and run jobs with standard values; setup replaces them with the laser's own settings. A laser with two sources needs setup first. A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
 | TopWisdom (`.out`), Trocen (`.ud5`) | **Offline file export only** (no live controller connection) | Beta Offline Export | **Never run on physical hardware by the project. Byte-for-byte golden parity against open-source reference encoders matching AutoLaser V3.5.4 and LaserCAD V8.29.6; physical validation is pending.** Exposed strictly as offline machine-file exporters (`beambench export machine-file --format topwisdom\|trocen`, Laser panel **Save .out** / **Save .ud5**, and File / Laser Tools menus), not as live controllers. Refuses rotary, Z moves/offsets, and grayscale modulation; older Trocen AWC608/AWC708 compatibility is unconfirmed on hardware. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
 | HPGL (`.plt`) | **Offline file export only** (no live controller connection) | Experimental Offline Export | **Never run on physical hardware by the project.** Exposed strictly as an offline machine-file exporter (`beambench export machine-file --format hpgl`, Laser panel **Save .plt (Experimental)**, and File / Laser Tools menus), not as a live controller. Vector-only (40 plotter units/mm) and ignores laser power modulation. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
 
@@ -752,16 +752,12 @@ sources you have and what each step did.
 
 ### Other lasers with a BSL board
 
-BSL presets for UV or CO₂ are limited to **Status and Stop**. Lens maps
-cannot enable marking or framing on these presets. A BSL profile must use
-only fiber or diode sources for jobs. This restriction is specific to BSL.
-
 Some other galvo lasers use the same board as the Gweike G3. Retail listings
 name the ACMER PM fiber lasers among them. The board shows in
 **Device Settings → Discovery → Scan** as a BSL galvo laser with the USB ID
 `04b4:1004`, whatever name it gives itself. The board cannot say which laser
-it is in, and the project has run a Gweike G3 only. Lasers with fiber or diode
-sources are Beta. The ACMER PM is Experimental. To set one up:
+it is in, and the project has run a Gweike G3 only. These lasers are Beta. The
+ACMER PM is Experimental. To set one up:
 
 1. On the board's row under Discovery, choose **Set up this laser**. For an
    ACMER PM you can also choose **ACMER PM** under Machine preset on the
@@ -777,16 +773,23 @@ What to expect:
   older board does, Beam Bench asks it for its status and version, which changes
   nothing on the laser, and puts the answers in the report. It cannot run jobs
   on such a board yet.
-- Jobs, framing and the lift need the laser's own settings. Setup reads them
-  from what the software that came with the laser saved on this computer, or
-  from the laser itself over USB when there is none.
+- A fiber, UV or CO₂ laser added from its preset can frame and run jobs right
+  away, with standard values for its lens and pulses. Sizes can then be off by
+  up to about a tenth. Setup replaces the standard values with the laser's own:
+  it reads them from what the software that came with the laser saved on this
+  computer, or from the laser itself over USB when there is none. The lift
+  needs them too.
+- The laser source is switched on at the start of a job and off at the end,
+  also after Stop. The pointer light is on while framing.
 - A laser with one source, fiber or diode, can be read too. Setup sees that
   there is one source and saves it as another laser. Framing and jobs then use
   that source, and no output is switched to select it.
 - A laser with two sources but no door input or no switch between its
   sources is saved as another laser too. Without a switch, Beam Bench cannot
   choose a source, so its jobs stop with a message saying so.
-- Setup reads MOPA fiber and PWM diode sources. A source of a laser type
+- Setup reads MOPA fiber and PWM sources. The settings do not say whether a
+  PWM source is UV, CO₂ or diode, so setup takes UV or CO₂ from the preset of
+  the laser in use. Choose the preset before running setup. A source of a type
   Beam Bench does not know yet is read as a standard fiber: its jobs set
   power and frequency only, with no pulse width. This has not been run on such
   a laser. If its settings hold no frequency limits or power curve, setup lists

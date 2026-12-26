@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "{width} × {height} mm dış hat {moves} ayna hareketiyle benzetildi. İşaretçi ve markalama kaynakları kapalıyken merkeze dönüldü.",
       "bsl_sdk_status_only": "Bu bilgisayarda denetleyicinin anlık durumu okunabilir.",
       "bsl_status_read_only": "Bu bilgisayarda denetleyicinin anlık durumu okunabilir. İşler henüz buradan çalıştırılamaz.",
-      "bsl_status_stop_only": "Yalnızca durum ve Durdur",
-      "bsl_marking_unavailable": "Yalnızca durum ve Durdur. Beam Bench, BSL denetleyicili UV veya CO₂ lazerlerle markalama işlerini desteklemiyor.",
       "bsl_needs_own_settings": "Yalnızca durum ve Durdur. Çerçeveleme, odak ve işler için bu lazerin kendi ayarları gerekir. Bunları {setup} ile okuyun.",
       "bsl_setup": "Galvo lazer kurulumu",
       "bsl_setup_this_laser": "Bu lazeri kur",

@@ -199,6 +199,7 @@ fn outline_laps(
         .split_last()
         .ok_or_else(|| ServiceError::invalid_input("Empty frame."))?;
     MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, outline)
+        .map(|list| list.with_pointer_light(settings.is_other_bsl_laser()))
         .map_err(ServiceError::invalid_input)
 }
 
@@ -236,8 +237,7 @@ pub(crate) fn preview_bsl_frame_of(
     if let Some(galvo) = &profile.galvo {
         crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
     }
-    let area = super::bsl_artwork::artwork_area(None, &profile)?;
-    let grids = read_source_grids(&area)?;
+    let grids = super::bsl_artwork::lens_grids(None, &profile)?;
     let project_id = *project.metadata.project_id.as_uuid();
     let batch = outline_laps(project, &grids, settings, shape, selection)?;
     let failed = |error: &ServiceError| {
@@ -397,12 +397,12 @@ pub(crate) fn outline_preview(
     settings: &GalvoProfileSettings,
     corners: [Point2D; 4],
 ) -> ServiceResult<(MirrorList, SourceGrids)> {
-    let area = super::bsl_artwork::artwork_area(None, profile)?;
-    let grids = read_source_grids(&area)?;
+    let grids = super::bsl_artwork::lens_grids(None, profile)?;
     let mut outline = corners.map(|p| aim_pointer(settings, p)).to_vec();
     outline.push(outline[0]);
     let list =
         MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
+            .map(|list| list.with_pointer_light(settings.is_other_bsl_laser()))
             .map_err(ServiceError::invalid_input)?;
     Ok((list, grids))
 }
@@ -433,6 +433,7 @@ pub fn preview_bsl_rotary_centerline(
         .collect();
     let batch =
         MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
+            .map(|list| list.with_pointer_light(settings.is_other_bsl_laser()))
             .map_err(ServiceError::invalid_input)?;
     start_bsl_static_frame(ctx, profile, batch, generation)
 }
@@ -487,8 +488,7 @@ pub(crate) fn start_or_update_bsl_red_dot_frame(
         return Ok(());
     }
 
-    let area = super::bsl_artwork::artwork_area(None, profile)?;
-    let grids = read_source_grids(&area)?;
+    let grids = super::bsl_artwork::lens_grids(None, profile)?;
     // Verify framing grid exists before spawning the preview worker.
     let _ = grids.framing()?;
     let outline =
@@ -518,8 +518,7 @@ pub(crate) fn start_bsl_static_frame(
     if let Some(galvo) = &profile.galvo {
         crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
     }
-    let area = super::bsl_artwork::artwork_area(None, profile)?;
-    let grids = read_source_grids(&area)?;
+    let grids = super::bsl_artwork::lens_grids(None, profile)?;
     let _ = grids.framing()?;
     let outline =
         beambench_galvo::bsl::sdk::LiveOutline::new(&batch).map_err(ServiceError::invalid_input)?;
@@ -646,6 +645,7 @@ fn prepare_frame(
         jumps_from_center_mm.clone(),
     )
     .and_then(MirrorList::with_timed_frame_segments)
+    .map(|list| list.with_pointer_light(settings.is_other_bsl_laser()))
     .map_err(ServiceError::invalid_input)?;
     let calibration = grids
         .map(|grids| -> ServiceResult<_> {
@@ -795,7 +795,7 @@ mod tests {
 
     #[test]
     fn status_only_bsl_cannot_update_live_mirror_outlines() {
-        use crate::bsl_runtime::{BslStatusSession, UNSUPPORTED_MARKING_SOURCE};
+        use crate::bsl_runtime::{BslStatusSession, NEEDS_OWN_SETTINGS};
         let ctx = crate::ServiceContext::new();
         *ctx.session.lock().unwrap() = Some(crate::runtime::MachineSessionHandle::Bsl(
             BslStatusSession::idle_for_test(),
@@ -813,7 +813,7 @@ mod tests {
         .unwrap();
         let error = start_or_update_bsl_red_dot_frame(&ctx, &MachineProfile::default(), batch, 0)
             .unwrap_err();
-        assert_eq!(error.message, UNSUPPORTED_MARKING_SOURCE);
+        assert_eq!(error.message, NEEDS_OWN_SETTINGS);
         let error = update_bsl_frame(
             &ctx,
             uuid::Uuid::nil(),
@@ -822,7 +822,7 @@ mod tests {
             &[],
         )
         .unwrap_err();
-        assert_eq!(error.message, UNSUPPORTED_MARKING_SOURCE);
+        assert_eq!(error.message, NEEDS_OWN_SETTINGS);
     }
 
     #[test]

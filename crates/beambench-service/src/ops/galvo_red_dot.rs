@@ -367,6 +367,7 @@ pub fn build_bsl_red_dot_square_mirror_list(
         candidate.field_height_mm,
         &outline,
     )
+    .map(|list| list.with_pointer_light(candidate.is_other_bsl_laser()))
     .map_err(ServiceError::invalid_input)
 }
 

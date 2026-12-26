@@ -124,13 +124,12 @@ fn bsl_virtual_lists_never_read_a_saved_area_or_produce_a_staged_job() {
 }
 
 #[test]
-fn bsl_uv_and_co2_sources_are_explicitly_unsupported() {
+fn bsl_uv_and_co2_sources_give_the_same_trace_as_a_diode() {
     use beambench_core::galvo::GalvoSourceKind;
     for kind in [GalvoSourceKind::Uv, GalvoSourceKind::Co2] {
         let mut target = target("bsl");
         target.profile.galvo.as_mut().unwrap().sources[0].kind = kind;
-        let error = test_center::compile(&target, "vector", None).unwrap_err();
-        assert!(error.starts_with("unsupported: "), "{error}");
+        assert!(test_center::compile(&target, "vector", None).is_ok());
     }
 }
 

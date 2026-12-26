@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "{width} × {height} mm 외곽선을 미러 이동 {moves}회로 시뮬레이션했습니다. 포인터와 마킹 광원을 끈 채 중앙으로 돌아왔습니다.",
       "bsl_sdk_status_only": "이 PC에서 컨트롤러의 실시간 상태를 읽을 수 있습니다.",
       "bsl_status_read_only": "이 컴퓨터에서 컨트롤러의 실시간 상태를 읽을 수 있습니다. 아직 작업은 실행할 수 없습니다.",
-      "bsl_status_stop_only": "상태 확인과 정지만 할 수 있습니다",
-      "bsl_marking_unavailable": "상태 확인과 정지만 할 수 있습니다. Beam Bench는 BSL 컨트롤러를 사용하는 UV 또는 CO₂ 레이저의 마킹 작업을 지원하지 않습니다.",
       "bsl_needs_own_settings": "상태 확인과 정지만 할 수 있습니다. 프레이밍, 초점, 작업에는 이 레이저 고유의 설정이 필요합니다. {setup}에서 읽어 오세요.",
       "bsl_setup": "갈보 레이저 설정",
       "bsl_setup_this_laser": "이 레이저 설정",

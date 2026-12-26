@@ -195,9 +195,7 @@ pub fn align_bsl_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<
     // Reject unsupported profiles before even opening the camera.
     let initial = active_profile(ctx)?;
     if initial.firmware_type == "bsl" && !super::marking_profile_supported(&initial) {
-        return Err(ServiceError::invalid_state(
-            super::UNSUPPORTED_MARKING_SOURCE,
-        ));
+        return Err(ServiceError::invalid_state(super::NEEDS_OWN_SETTINGS));
     }
     let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
     let profile = active_profile(ctx)?;
@@ -283,17 +281,13 @@ mod tests {
 
     #[test]
     fn status_only_bsl_alignment_is_rejected_before_camera_or_mirror_access() {
-        use beambench_core::galvo::{GalvoSource, GalvoSourceKind};
-        for (kind, preset_id) in [
-            (GalvoSourceKind::Uv, None),
-            (GalvoSourceKind::Co2, None),
-            (GalvoSourceKind::Fiber, Some("commarker_cox")),
+        use beambench_core::galvo::GalvoSource;
+        for (sources, preset_id) in [
+            (vec![], None),
+            (vec![GalvoSource::default()], Some("commarker_cox")),
         ] {
             let (mut profile, _, _) = made_up();
-            profile.galvo.as_mut().unwrap().sources = vec![GalvoSource {
-                kind,
-                ..Default::default()
-            }];
+            profile.galvo.as_mut().unwrap().sources = sources;
             profile.preset_id = preset_id.map(str::to_owned);
             let ctx = ServiceContext::with_settings(beambench_core::AppSettings {
                 active_profile_id: Some(profile.id),
@@ -301,10 +295,7 @@ mod tests {
                 ..Default::default()
             });
             let error = align_bsl_camera(&ctx, 0).unwrap_err();
-            assert_eq!(
-                error.message,
-                crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE
-            );
+            assert_eq!(error.message, crate::bsl_runtime::NEEDS_OWN_SETTINGS);
         }
     }
 

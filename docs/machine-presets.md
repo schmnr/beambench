@@ -249,7 +249,7 @@ These four groups are documentation-based and await physical testing.
 - [xTool D1/D1 Pro](machines/xtool-d1.md): ten Beta stock-module
   presets, five USB and five Wi-Fi, including the D1 Pro 1064 nm IR module. Physical testing pending.
   USB uses 230400 baud and physical-button start/resume.
-- [xTool S1](machines/xtool-s1.md): four Experimental USB presets (10W, 20W and 40W blue at 498 × 319 mm, 2W IR at 470 × 305 mm), synchronous one-line-at-a-time streaming. Documentation-based, physical testing pending.
+- [xTool S1](machines/xtool-s1.md): four USB presets (10W, 20W and 40W blue at 498 × 319 mm, Beta; 2W IR at 470 × 305 mm, Experimental), synchronous one-line-at-a-time streaming. Documentation-based, physical testing pending.
 
 Existing S30 Pro Max, ACMER S2, xTool M1, and LaserPecker entries predate this
 record format. Their current scope remains in the controller compatibility

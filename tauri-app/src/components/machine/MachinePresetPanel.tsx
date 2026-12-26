@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { wrapBackendError } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
-import { bslStatusOnlyPreset } from '../../utils/galvoSource';
 import { isPresetSearchActive, MatchList, useGalvoPresets, type GalvoOption } from './PresetMatches';
 import { TextInput } from '../shared/TextInput';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -124,19 +123,16 @@ export function MachinePresetPanel({
     [presets, selectedPresetId],
   );
 
-  const statusOnly = selectedPreset && bslStatusOnlyPreset(selectedPreset);
   const guidanceKey = selectedPreset?.guidance_key ?? selectedPreset?.id;
   const selectedGalvo = galvoPresets.find((preset) => preset.id === selectedPresetId) ?? null;
   const options = useMemo(() => {
     const list = presets.map((preset) => ({
       value: preset.id,
-      label: bslStatusOnlyPreset(preset)
-        ? `${preset.name} · ${t('dialog.device_settings.bsl_status_stop_only')}`
-        : preset.name,
+      label: preset.name,
     }));
     for (const galvo of galvoPresets) placeGalvo(list, galvo);
     return list;
-  }, [presets, galvoPresets, t]);
+  }, [presets, galvoPresets]);
 
   const disabledReason = !profileExists
     ? t('panels.machine.preset.save_profile_before_applying')
@@ -235,11 +231,6 @@ export function MachinePresetPanel({
               : t(`panels.machine.preset.catalog.${selectedGalvo.id}.description`)}
           </div>
         </>}
-        {statusOnly && (
-          <p role="note" className="rounded-bb-control bg-bb-warning-bg px-2.5 py-1.5 text-label text-bb-warning-fg">
-            {t('dialog.device_settings.bsl_marking_unavailable')}
-          </p>
-        )}
         {!selectedGalvo && <div className="flex flex-wrap justify-end gap-1.5">
           <DialogButton
             disabled={!selectedPresetId || loading || Boolean(disabledReason)}
@@ -264,7 +255,7 @@ export function MachinePresetPanel({
             })}
           </div>
         )}
-        {!statusOnly && selectedPreset?.advisory_text && (
+        {selectedPreset?.advisory_text && (
           <div className="rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-2.5 py-1.5 text-hint text-bb-warning-fg">
             {t(`panels.machine.preset.catalog.${guidanceKey}.advisory`, {
               defaultValue: selectedPreset.advisory_text,

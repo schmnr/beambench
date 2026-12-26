@@ -135,7 +135,7 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
         if target.status_only {
             return Err(format!(
                 "unsupported: {}",
-                crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE
+                crate::bsl_runtime::NEEDS_OWN_SETTINGS
             ));
         }
         job.workspace = super::project::new_project_workspace_from_machine_profile(&profile);
@@ -309,9 +309,9 @@ fn validate(target: &Target, id: &str, trace: &Trace) -> Result<(), String> {
     if matches!(id, "raster" | "grayscale") {
         // The 4 mm tile has at least 39 distinct rows, including on a
         // quantized Nano. Count scan rows rather than subdivisions of a line.
-        // LMC packets already include the scanner axis transform, BSL logical lists precede it.
-        let swapped =
-            target.driver == "jcz" && target.profile.galvo.as_ref().is_some_and(|g| g.swap_xy);
+        // Galvo lists already include the profile's exchanged axes.
+        let swapped = matches!(target.driver, "jcz" | "bsl")
+            && target.profile.galvo.as_ref().is_some_and(|g| g.swap_xy);
         let rows: std::collections::HashSet<_> = moves
             .iter()
             .filter(|m| m.power > 0.)

@@ -10,6 +10,7 @@ use crate::bsl::{
     lens_map::LensMap,
     mark_list::ListCall,
     pulses::{MAX_PULSE_US, MIN_PULSE_US, MopaPowerCurve},
+    source::BslSourceOutput,
     staging::BslDelayMode,
 };
 
@@ -31,10 +32,16 @@ pub(super) struct ListSetup<'a> {
     /// Switch the fiber's oscillator on at the start, this long before the
     /// first record that follows.
     pub oscillator_start_us: Option<u16>,
+    /// Set for a laser that is not a Gweike G3: its lists open by switching
+    /// the source on, this long before the first record that follows. The
+    /// lists recorded from a Gweike G3 start without that opening.
+    pub source_start_us: Option<u16>,
+    /// The output line that picks the source, where there are two.
+    pub output: BslSourceOutput,
 }
 
-/// Switches the fiber's oscillator off. Sent as a list of its own, with the
-/// mark that confirms it ran.
+/// Switches the source off. Sent as a list of its own, with the mark that
+/// confirms it ran.
 pub(super) fn oscillator_off() -> Vec<Vec<u8>> {
     vec![MO_OFF.to_vec(), completion_mark()]
 }
@@ -46,7 +53,38 @@ fn oscillator_on(start_us: u16) -> Vec<u8> {
     vec![0x02, 0x10, 8, 0, 1, 0, high, low]
 }
 
-struct MopaPen {
+/// How the lists of a laser that is not a Gweike G3 open, before the source
+/// is switched on: the red pointer on or off, every output line released and
+/// a record of zeros.
+pub(super) fn opening(pointer: bool) -> [Vec<u8>; 3] {
+    let mut clear = vec![0x02, 0x1b, 12, 0];
+    clear.resize(12, 0);
+    [
+        vec![0x02, 0x12, 6, 0, u8::from(pointer), 0],
+        vec![0x02, 0x21, 12, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0],
+        clear,
+    ]
+}
+
+/// The output line that picks the source, set inside a list.
+fn pick_source(output: BslSourceOutput) -> Vec<u8> {
+    let mut record = vec![0x02, 0x28, 12, 0];
+    record.extend(output.mask.to_le_bytes());
+    record.extend(output.value.to_le_bytes());
+    record
+}
+
+fn auxiliary() -> Vec<u8> {
+    let mut record = vec![0x02, 0x1a, 20, 0];
+    record.resize(20, 0);
+    record
+}
+
+/// A fiber source is given this long to come on before the first move of a
+/// list that opened by switching it on.
+pub const WARM_UP_US: u32 = 100_000;
+
+struct FiberPen {
     rate: Vec<u8>,
     width_ns: u16,
     power: Option<Vec<u8>>,
@@ -102,13 +140,18 @@ struct Encoder<'a, F> {
     /// Only the planned endpoint waits for the next call to determine
     /// whether it gets a polygon delay or the laser-off delay.
     held_mark: Option<(Move, bool)>,
-    pending_pen: Option<MopaPen>,
+    pending_pen: Option<FiberPen>,
     // Never assume the controller retained a width across independent lists.
     active_width_ns: Option<u16>,
+    /// The source was switched on and still needs its time to come on.
+    warm_up: bool,
 }
 
 impl<F: FnMut(Vec<u8>) -> Result<(), String>> Encoder<'_, F> {
     fn push_move(&mut self, step: Move, delay: [u8; 2]) -> Result<(), String> {
+        if std::mem::take(&mut self.warm_up) {
+            (self.emit)(super::wait_record(WARM_UP_US).to_vec())?;
+        }
         let (x, y) = self
             .setup
             .map
@@ -147,10 +190,6 @@ impl<F: FnMut(Vec<u8>) -> Result<(), String>> Encoder<'_, F> {
         let Some(pen) = self.pending_pen.take() else {
             return Ok(());
         };
-        let start_us = self
-            .setup
-            .oscillator_start_us
-            .ok_or("Missing MOPA startup timing.")?;
         (self.emit)(pen.rate)?;
         if let Some(power) = pen.power {
             (self.emit)(power)?;
@@ -158,10 +197,13 @@ impl<F: FnMut(Vec<u8>) -> Result<(), String>> Encoder<'_, F> {
         let mut pwm = vec![0x02, 0x18, 30, 0];
         pwm.resize(30, 0);
         (self.emit)(pwm)?;
-        let mut auxiliary = vec![0x02, 0x1a, 20, 0];
-        auxiliary.resize(20, 0);
-        (self.emit)(auxiliary)?;
-        if self.active_width_ns != Some(pen.width_ns) {
+        (self.emit)(auxiliary())?;
+        // Only the MOPA fiber has a pulse width to set.
+        if self.setup.mode == 3 && self.active_width_ns != Some(pen.width_ns) {
+            let start_us = self
+                .setup
+                .oscillator_start_us
+                .ok_or("Missing MOPA startup timing.")?;
             (self.emit)(MO_OFF.to_vec())?;
             let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
             width.extend(pen.width_ns.to_be_bytes());
@@ -195,8 +237,9 @@ impl<F: FnMut(Vec<u8>) -> Result<(), String>> Encoder<'_, F> {
                 // The planner emits the next layer's settings before its jump.
                 // Finish the preceding stroke with its own settings and delay.
                 self.release_mark(true)?;
-                if self.setup.mode == 3 {
-                    self.pending_pen = Some(MopaPen {
+                let opened = self.setup.source_start_us.is_some();
+                if self.setup.mode == 3 || (opened && self.setup.mode != 0) {
+                    self.pending_pen = Some(FiberPen {
                         rate: fiber_repetition_rate(period_us)?,
                         width_ns: mopa_width_ns,
                         power: None,
@@ -221,6 +264,9 @@ impl<F: FnMut(Vec<u8>) -> Result<(), String>> Encoder<'_, F> {
                     pulses.resize(30, 0);
                 }
                 (self.emit)(pulses)?;
+                if opened {
+                    (self.emit)(auxiliary())?;
+                }
             }
             ListCall::NSetLaserPower { percent } => {
                 self.release_mark(true)?;
@@ -606,8 +652,27 @@ pub(super) fn encode_into_with_checkpoints(
         held_mark: None,
         pending_pen: None,
         active_width_ns: None,
+        warm_up: setup.source_start_us.is_some() && setup.mode != 0,
     };
-    if let Some(start_us) = setup.oscillator_start_us {
+    if let Some(start_us) = setup.source_start_us {
+        for record in opening(false) {
+            (encoder.emit)(record)?;
+        }
+        if setup.output.is_switched() {
+            (encoder.emit)(pick_source(setup.output))?;
+        }
+        (encoder.emit)(oscillator_on(start_us))?;
+        // Every list is timed from the centre of the field.
+        let (x, y) = setup
+            .map
+            .at(0.0, 0.0)
+            .ok_or("The field centre is outside the machine's lens map.")?;
+        let mut centre = vec![JUMP[0], JUMP[1], 18, 0, 0, 1, 0, 100];
+        centre.extend(&x.to_be_bytes()[1..]);
+        centre.extend(&y.to_be_bytes()[1..]);
+        centre.extend([0; 4]);
+        (encoder.emit)(centre)?;
+    } else if let Some(start_us) = setup.oscillator_start_us {
         (encoder.emit)(oscillator_on(start_us))?;
     }
     let mut checkpoints = progress_checkpoints.iter().copied().peekable();
@@ -687,6 +752,8 @@ mod tests {
             curve: MopaPowerCurve::HalfSlopeBelow20,
             delay: BslDelayMode::default(),
             oscillator_start_us: oscillator,
+            source_start_us: None,
+            output: BslSourceOutput::unswitched(),
         };
         hex(&encode(&list(body), &setup).unwrap())
     }
@@ -747,6 +814,8 @@ mod tests {
             curve: MopaPowerCurve::HalfSlopeBelow20,
             delay: Default::default(),
             oscillator_start_us: None,
+            source_start_us: None,
+            output: BslSourceOutput::unswitched(),
         };
         let compact = list(&compact);
         let actual = encode(&compact, &setup).unwrap();
@@ -840,7 +909,115 @@ mod tests {
         );
         assert!(kind("0214"), "{records:?}");
         assert!(!kind("0216"), "{records:?}");
-        assert!(!kind("0210"), "{records:?}");
+    }
+
+    /// The list of a laser that is not a Gweike G3.
+    fn opened(mode: u32, start_us: u16, output: BslSourceOutput, body: &[ListCall]) -> Vec<String> {
+        let map = made_up(9, 5.0);
+        let setup = ListSetup {
+            map: &map,
+            mode,
+            curve: MopaPowerCurve::HalfSlopeBelow20,
+            delay: BslDelayMode::default(),
+            oscillator_start_us: (mode == 3).then_some(start_us),
+            source_start_us: Some(start_us),
+            output,
+        };
+        hex(&encode(&list(body), &setup).unwrap())
+    }
+
+    /// One stroke with its source settings, as the planner orders them.
+    fn stroke(fiber: bool) -> Vec<ListCall> {
+        let mut body = vec![ListCall::NSetLaserPulses {
+            period_us: 20.0,
+            pulse_length_us: 10.0,
+            mopa_width_ns: 100,
+        }];
+        if fiber {
+            body.push(ListCall::NSetLaserPower { percent: 50 });
+        }
+        body.extend(STROKE);
+        body
+    }
+
+    const POINTER_OFF: &str = "021206000000";
+    const RELEASE: &str = "02210c00ffffffff00000000";
+    const CLEAR: &str = "021b0c000000000000000000";
+    const ZEROS: &str = "021a140000000000000000000000000000000000";
+    const WARM_UP: &str = "0a00080000030d40";
+
+    #[test]
+    fn a_standard_fiber_switches_its_source_on_and_warms_up_before_it_marks() {
+        let body = stroke(true);
+        let records = opened(1, 8000, BslSourceOutput::unswitched(), &body);
+        assert_eq!(
+            records[..4],
+            [POINTER_OFF, RELEASE, CLEAR, "0210080001001f40"]
+        );
+        // The mirrors wait at the centre while the source comes on.
+        assert!(records[4].starts_with("0241120000010064"), "{}", records[4]);
+        let first = |start: &str| records.iter().position(|r| r.starts_with(start)).unwrap();
+        // Rate, power and the unused pulse settings, then the wait, then the
+        // way to the first mark.
+        let warm_up = first(WARM_UP);
+        assert_eq!(records[warm_up - 1], ZEROS);
+        assert!(first("0213") < warm_up && first("0214") < warm_up);
+        assert!(records[warm_up + 1].starts_with("0241"));
+        assert!(warm_up < first("0245"));
+        assert_eq!(records.iter().filter(|r| *r == WARM_UP).count(), 1);
+    }
+
+    #[test]
+    fn a_pulse_source_switches_on_without_a_warm_up() {
+        let records = opened(0, 0, BslSourceOutput::unswitched(), &stroke(false));
+        assert_eq!(
+            records[..4],
+            [POINTER_OFF, RELEASE, CLEAR, "0210080001000000"]
+        );
+        let pulses = records.iter().position(|r| r.starts_with("0218")).unwrap();
+        assert_eq!(records[pulses + 1], ZEROS);
+        assert!(!records.contains(&WARM_UP.to_owned()));
+    }
+
+    #[test]
+    fn a_laser_that_picks_between_two_sources_picks_again_inside_the_list() {
+        let output = BslSourceOutput {
+            output_bit: 4,
+            value: 0x10,
+            mask: 0x10,
+        };
+        let records = opened(0, 0, output, &stroke(false));
+        assert_eq!(
+            records[2..5],
+            [CLEAR, "02280c001000000010000000", "0210080001000000"]
+        );
+        let low = BslSourceOutput { value: 0, ..output };
+        assert_eq!(
+            opened(0, 0, low, &stroke(false))[3],
+            "02280c001000000000000000"
+        );
+    }
+
+    #[test]
+    fn another_lasers_mopa_fiber_keeps_its_recorded_pen_after_the_opening() {
+        let body = stroke(true);
+        let records = opened(3, 8000, BslSourceOutput::unswitched(), &body);
+        assert_eq!(
+            records[..4],
+            [POINTER_OFF, RELEASE, CLEAR, "0210080001001f40"]
+        );
+        let on = records
+            .iter()
+            .rposition(|r| r == "0210080001001f40")
+            .unwrap();
+        assert!(on > 3, "the width is set with the source off");
+        assert_eq!(records[on + 1], WARM_UP);
+        // Everything between the opening and the wait is what a Gweike G3
+        // gets, and so is the rest.
+        let gweike = encode_with(3, Some(8000), &body);
+        let mut rest = records[5..].to_vec();
+        rest.retain(|r| r != WARM_UP);
+        assert_eq!(rest, gweike[1..]);
     }
 
     #[test]
@@ -1437,6 +1614,8 @@ mod tests {
             curve: MopaPowerCurve::Linear,
             delay,
             oscillator_start_us: None,
+            source_start_us: None,
+            output: BslSourceOutput::unswitched(),
         };
         let plain = setup(0, BslDelayMode::default());
         let error = |body: &[ListCall]| encode(&list(body), &plain).unwrap_err();
@@ -1490,6 +1669,8 @@ mod tests {
         // Only a MOPA fiber has an oscillator to start.
         let oscillator = |mode| ListSetup {
             oscillator_start_us: Some(500),
+            source_start_us: None,
+            output: BslSourceOutput::unswitched(),
             ..setup(mode, BslDelayMode::default())
         };
         assert_eq!(
@@ -1609,6 +1790,8 @@ mod tests {
             curve: MopaPowerCurve::Linear,
             delay: BslDelayMode::default(),
             oscillator_start_us: None,
+            source_start_us: None,
+            output: BslSourceOutput::unswitched(),
         };
         let mut records = Vec::new();
         encode_into_with_checkpoints(&calls, &setup, &planned, None, |record| {

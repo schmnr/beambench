@@ -101,10 +101,10 @@ impl PreparedBslRun {
         super::super::galvo_job_settings(project, profile)?;
         if !crate::bsl_runtime::marking_profile_supported(profile) {
             return Err(ServiceError::invalid_input(
-                crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE,
+                crate::bsl_runtime::NEEDS_OWN_SETTINGS,
             ));
         }
-        let grids = read_source_grids(&artwork_area(area, profile)?)?;
+        let grids = lens_grids(area, profile)?;
         Self::prepare(
             plan,
             project,
@@ -661,7 +661,10 @@ impl BslJobGroup<ListCall> {
             self.delay_mode,
             &self.operations,
         )
-        .map(|list| list.with_lift(self.lift_pulses))
+        .map(|list| {
+            list.with_lift(self.lift_pulses)
+                .with_source_start(self.source_start_us)
+        })
         .map_err(ServiceError::invalid_input)
     }
 }
@@ -707,7 +710,7 @@ fn staging_group(
     group: NonZeroUsize,
     mode: PathMode,
 ) -> ServiceResult<PreparedBslGroup> {
-    let grids = read_source_grids(&artwork_area(area, profile)?)?;
+    let grids = lens_grids(area, profile)?;
     let mut artwork = plan_paths(project, profile, &grids, mode)?;
     let count = artwork.groups.len();
     let selected = artwork

@@ -339,6 +339,7 @@ pub fn build_bsl_field_cal_square_mirror_list(
         })
         .collect();
     MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
+        .map(|list| list.with_pointer_light(settings.is_other_bsl_laser()))
         .map_err(ServiceError::invalid_input)
 }
 
@@ -476,6 +477,7 @@ pub fn build_bsl_crosshair_mirror_list(
         })
         .collect();
     MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
+        .map(|list| list.with_pointer_light(settings.is_other_bsl_laser()))
         .map_err(ServiceError::invalid_input)
 }
 

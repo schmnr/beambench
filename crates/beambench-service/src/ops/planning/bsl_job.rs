@@ -15,10 +15,9 @@ use beambench_galvo::bsl::staging::BslDelayMode;
 
 use super::bsl_artwork::{
     ArtworkGroupSummary, ArtworkPaths, BslArtworkSummary, BslFocusSetting, PathMode,
-    active_artwork_profile, artwork_area, artwork_profile, paths_from_plan, plan_paths,
+    active_artwork_profile, artwork_profile, lens_grids, paths_from_plan, plan_paths,
 };
 use crate::error::{ServiceError, ServiceResult};
-use crate::ops::bsl_calibration::read_source_grids;
 use beambench_common::geometry::Point2D;
 use beambench_core::{
     MachineProfile, Project,
@@ -66,6 +65,16 @@ impl BslJobPlan {
                 _ => 0.,
             };
             micros += opening;
+            // The other records that switch a source on, and its warm-up.
+            if let Some(start_us) = group.source_start_us {
+                micros += 101.;
+                if group.source_kind == GalvoSourceKind::Fiber {
+                    micros += f64::from(beambench_galvo::bsl::native::WARM_UP_US);
+                    if opening == 0. {
+                        micros += f64::from(start_us);
+                    }
+                }
+            }
             let mut marking = false;
             let mut smooth_end = false;
             for op in &group.operations {
@@ -278,6 +287,10 @@ pub struct BslJobGroup<Op = BslJobStep> {
     /// Saved source timing for a future marking run. Output-disabled staging uses no oscillator commands.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_mo_timing: Option<BslMasterOscillatorTiming>,
+    /// Every list of a laser that is not a Gweike G3 switches its source on
+    /// itself, and gives it this long to come on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_start_us: Option<u16>,
     /// Absent only in virtual jobs, which cannot be staged.
     pub calibration: Option<CorrectionSetup>,
     /// Expected selector level for this marking group. Frame and pointer modes differ.
@@ -410,10 +423,10 @@ pub(super) fn depth_preview_seconds(
     {
         return Ok(None);
     }
-    let Ok(area) = artwork_area(None, profile) else {
+    if lens_grids(None, profile).is_err() {
         return Ok(None);
-    };
-    let prepared = PreparedBslRun::from_execution_plan(plan, project, profile, Some(area))?;
+    }
+    let prepared = PreparedBslRun::from_execution_plan(plan, project, profile, None)?;
     Ok(Some(prepared.estimated_secs()))
 }
 
@@ -494,7 +507,7 @@ pub fn summarize_bsl_job_for_profile(
     profile: &MachineProfile,
     area: Option<PathBuf>,
 ) -> ServiceResult<BslArtworkSummary> {
-    let grids = read_source_grids(&artwork_area(area, profile)?)?;
+    let grids = lens_grids(area, profile)?;
     let paths = plan_paths(project, profile, &grids, PathMode::Compact)?;
     Ok(job_from_paths(paths, profile)?.into_summary())
 }
@@ -504,7 +517,7 @@ pub fn prepare_bsl_job_for_profile(
     profile: &MachineProfile,
     area: Option<PathBuf>,
 ) -> ServiceResult<BslJobPlan> {
-    let grids = read_source_grids(&artwork_area(area, profile)?)?;
+    let grids = lens_grids(area, profile)?;
     job_from_paths(
         plan_paths(project, profile, &grids, PathMode::Explicit)?,
         profile,
@@ -633,8 +646,10 @@ pub(in crate::ops) fn check_bsl_job_instructions(
             "Single MOPA fiber group. Start and Stop require a controller acknowledgement for oscillator shutdown."
         } else if standard_fiber {
             "Fiber groups use a standard fiber, which takes power and frequency only. Any other group uses the PWM diode."
-        } else {
+        } else if prepared.groups().all(|group| group.source_kind == GalvoSourceKind::Diode) {
             "All selected marking groups use the blue PWM diode."
+        } else {
+            "All selected marking groups use PWM."
         }.to_owned())
     });
     let power_notice = prepared
@@ -677,6 +692,10 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
         .galvo
         .as_ref()
         .and_then(|galvo| galvo.g3_source_selector);
+    let other_laser = profile
+        .galvo
+        .as_ref()
+        .is_some_and(|galvo| galvo.is_other_bsl_laser());
     // A laser with one source has nothing to switch.
     let one_source = selector.is_none()
         && profile
@@ -888,6 +907,14 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             lift_pulses: g.lift_pulses,
             mopa_curve: source.and_then(MopaPowerCurve::for_source),
             pen_pulses: source.and_then(|source| source.g3_pen_pulses),
+            source_start_us: other_laser.then(|| match g.source_kind {
+                GalvoSourceKind::Fiber => source
+                    .filter(|source| source.g3_laser_mode == Some(3))
+                    .and_then(|source| source.g3_mo_timing)
+                    .and_then(|timing| u16::try_from(timing.open_us).ok())
+                    .unwrap_or(8000),
+                _ => 0,
+            }),
             g3_laser_mode: source.and_then(|source| source.g3_laser_mode),
             g3_mo_timing: source
                 .filter(|s| s.kind == GalvoSourceKind::Fiber && s.g3_laser_mode == Some(3))
@@ -977,25 +1004,52 @@ mod tests {
     }
 
     #[test]
-    fn bsl_uv_and_co2_are_rejected_before_reading_lens_maps_or_staging() {
+    fn a_uv_or_co2_laser_saved_as_a_fiber_is_refused_before_reading_its_lens_settings() {
         let temp = tempfile::tempdir().unwrap();
         let (mut profile, _) = standard_fiber_bsl(temp.path());
         let (plan, project) = standard_fiber_test(&profile);
-        for kind in [GalvoSourceKind::Uv, GalvoSourceKind::Co2] {
-            profile.galvo.as_mut().unwrap().sources[0].kind = kind;
-            let Err(error) = check_bsl_job_instructions(
-                &plan,
-                &project,
-                &profile,
-                Some(temp.path().join("missing")),
-            ) else {
-                panic!("accepted {kind:?} for BSL marking");
-            };
-            assert_eq!(
-                error.message,
-                crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE
-            );
+        profile.preset_id = Some("commarker_cox".into());
+        let missing = Some(temp.path().join("missing"));
+        let Err(error) = check_bsl_job_instructions(&plan, &project, &profile, missing) else {
+            panic!("accepted a fiber job for a CO2 laser");
+        };
+        assert_eq!(error.message, crate::bsl_runtime::NEEDS_OWN_SETTINGS);
+    }
+
+    #[test]
+    fn a_laser_straight_from_its_preset_prepares_a_whole_job() {
+        // One of each kind of source, none with settings of its own.
+        for (id, start_us, message) in [
+            ("sculpfun_v5", 0, "use PWM"),
+            ("commarker_cox", 0, "use PWM"),
+            ("gweike_g2_pro", 8000, "standard fiber"),
+            ("monport_gm_pro_mopa", 8000, "Single MOPA fiber group"),
+        ] {
+            let mut profile = crate::ops::profiles::profile_from_preset_for_test(id);
+            profile.max_speed_mm_min = 600_000.0;
+            let (plan, project) = standard_fiber_test(&profile);
+            let (checks, prepared) =
+                check_bsl_job_instructions(&plan, &project, &profile, None).unwrap();
+            checks.calibrated_staging.unwrap().unwrap();
+            let sources = checks.marking_sources.unwrap();
+            assert!(sources.contains(message), "{id}: {sources}");
+            for group in prepared.groups() {
+                assert_eq!(group.source_start_us, Some(start_us), "{id}");
+            }
+            // The controller's own commands, with the source switched on.
+            prepared.encode_native().unwrap();
+            assert!(prepared.estimated_secs() > 0.0);
         }
+    }
+
+    #[test]
+    fn a_gweike_g3_list_never_switches_the_source_itself() {
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = fiber_bsl(temp.path());
+        let (plan, project) = standard_fiber_test(&profile);
+        let (_, prepared) =
+            check_bsl_job_instructions(&plan, &project, &profile, Some(area)).unwrap();
+        assert!(prepared.groups().all(|g| g.source_start_us.is_none()));
     }
 
     #[test]

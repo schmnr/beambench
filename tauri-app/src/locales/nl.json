@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "{width} × {height} mm gesimuleerd in {moves} spiegelbewegingen. Terug naar het midden met de aanwijzer en markeerbronnen uitgeschakeld.",
       "bsl_sdk_status_only": "Deze pc kan de status van de controller live uitlezen.",
       "bsl_status_read_only": "Deze computer kan de status van de controller live uitlezen. Opdrachten kunnen hiervandaan nog niet worden uitgevoerd.",
-      "bsl_status_stop_only": "Alleen status en Stop",
-      "bsl_marking_unavailable": "Alleen status en Stop. Beam Bench ondersteunt geen markering met UV- of CO₂-lasers met een BSL-controller.",
       "bsl_needs_own_settings": "Alleen status en Stop. Kaderen, focus en taken hebben de eigen instellingen van deze laser nodig. Lees ze in met {setup}.",
       "bsl_setup": "Galvolaser instellen",
       "bsl_setup_this_laser": "Deze laser instellen",

@@ -15,9 +15,22 @@
 - Galvo lasers no longer pause at every small step along a curve, which burned
   small round letters too deep. They now pause only at real corners. This covers
   text, imported DXF files, welded and offset shapes, on every galvo laser.
-- Aliencell lasers over Wi-Fi are now Beta. So are fiber and diode lasers with
-  the same BSL galvo board as the Gweike G3, such as the Gweike G2. As before,
-  stop or pause an Aliencell job with the button on the laser.
+- UV and CO₂ galvo lasers with the same BSL board as the Gweike G3 can now frame
+  and run jobs. They used to offer status and Stop only.
+- Galvo lasers with that board, other than the Gweike G3, now have their laser
+  source switched on at the start of a job and off at the end, and show their
+  pointer light while framing. One added from a preset can start right away with
+  standard values. Sizes can be a little off until **Set up galvo laser** reads
+  the laser's own settings. A laser with two sources needs that setup first.
+- xTool S1 blue-diode presets over USB now start each job with the laser's setup
+  commands. An S1 you already added gets them too, unless you typed your own
+  start commands.
+- When a laser's start commands open with `$L`, as on the xTool S1 and F1 Ultra,
+  that line is now the very first of the job.
+- Now Beta: Aliencell lasers over Wi-Fi, the xTool S1 blue-diode presets, and
+  galvo lasers with the same BSL board as the Gweike G3, such as the Gweike G2.
+  The ACMER PM stays Experimental. Physical testing is still pending for all of
+  them. As before, stop or pause an Aliencell job with the button on the laser.
 
 ## 0.2.65
 

@@ -24,6 +24,7 @@ pub mod sdk;
 pub mod settings_file;
 pub mod source;
 pub mod staging;
+pub mod standard_lens;
 pub mod work_light;
 pub mod z_axis;
 

@@ -3,7 +3,6 @@ import { Button } from '../shared/Button';
 import { useTranslation } from 'react-i18next';
 import { LASER_CATALOG_UPDATED } from '../../services/laserCatalog';
 import { machineService } from '../../services/machineService';
-import { bslStatusOnlyPreset } from '../../utils/galvoSource';
 import { onboardingService } from '../../services/onboardingService';
 import type { MachineProfilePreset } from '../../types/machine';
 import type { CatalogPreset, ControllerSetup } from '../../types/onboarding';
@@ -153,14 +152,7 @@ export function MatchList({
             {matches.map((p) => {
               const row = (
                 <>
-                  <span>
-                    {p.name}
-                    {bslStatusOnlyPreset(p) && (
-                      <span className="block text-hint text-bb-warning-fg">
-                        {t('dialog.device_settings.bsl_status_stop_only')}
-                      </span>
-                    )}
-                  </span>
+                  <span>{p.name}</span>
                   <span className="text-hint text-bb-text-muted">
                     {t(
                       p.galvoMotion

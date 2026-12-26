@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "{width} × {height} mm mit {moves} Spiegelbewegungen simuliert. Rückkehr zur Mitte bei ausgeschaltetem Zeiger und ausgeschalteten Markierquellen.",
       "bsl_sdk_status_only": "Der Controllerstatus ist auf diesem PC abrufbar.",
       "bsl_status_read_only": "Der Controllerstatus ist auf diesem Computer abrufbar. Aufträge können von hier noch nicht ausgeführt werden.",
-      "bsl_status_stop_only": "Nur Status und Stopp",
-      "bsl_marking_unavailable": "Nur Status und Stopp. Beam Bench unterstützt keine Markierung mit UV- oder CO₂-Lasern mit BSL-Steuerung.",
       "bsl_needs_own_settings": "Nur Status und Stopp. Rahmen, Fokus und Aufträge brauchen die eigenen Einstellungen dieses Lasers. Lesen Sie sie mit {setup} ein.",
       "bsl_setup": "Galvo-Laser einrichten",
       "bsl_setup_this_laser": "Diesen Laser einrichten",

@@ -260,7 +260,7 @@ pub enum ArtworkExportFormat {
 }
 
 /// Bump when a one-time settings migration is needed; see `migrate_settings`.
-pub const SETTINGS_SCHEMA_VERSION: u32 = 3;
+pub const SETTINGS_SCHEMA_VERSION: u32 = 4;
 
 /// Application-level settings stored locally outside project files.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -430,6 +430,30 @@ pub fn migrate_settings(settings: &mut AppSettings) {
                 && let Some(galvo) = &mut profile.galvo
             {
                 galvo.include_g3_color_pulse();
+            }
+        }
+    }
+    if settings.settings_schema_version < 4 {
+        // Galvo lasers added from a preset could not run jobs before their
+        // own settings were read. They now start with standard values.
+        for profile in &mut settings.machine_profiles {
+            if profile.firmware_type == "bsl"
+                && profile.preset_id.as_deref() != Some(crate::galvo::TWO_SOURCE_BSL_PRESET)
+                && let Some(galvo) = &mut profile.galvo
+                && galvo.may_use_standard_bsl_values()
+            {
+                galvo.sources[0].fill_standard_bsl_values();
+            }
+            // The first xTool S1 presets left out the setup commands. A start
+            // block typed by hand is kept.
+            if matches!(
+                profile.preset_id.as_deref(),
+                Some("xtool_s1_10w" | "xtool_s1_20w" | "xtool_s1_40w")
+            ) && profile.job_header_gcode.trim().is_empty()
+            {
+                profile.job_header_gcode =
+                    crate::machine_profile::XTOOL_S1_START_HEADER.to_string();
+                profile.preset_version = Some(2);
             }
         }
     }
@@ -976,6 +1000,85 @@ mod tests {
         assert_eq!(widths(2), &original);
         assert_eq!(widths(3), &[10, 30]);
         assert!(widths(4).is_empty());
+    }
+
+    #[test]
+    fn galvo_lasers_added_from_a_preset_gain_standard_values() {
+        use crate::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
+        let profile = |other, firmware: &str, sources: usize| MachineProfile {
+            firmware_type: firmware.into(),
+            galvo: Some(GalvoProfileSettings {
+                other_bsl_machine: other,
+                sources: vec![
+                    GalvoSource {
+                        kind: GalvoSourceKind::Uv,
+                        ..Default::default()
+                    };
+                    sources
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut settings = AppSettings {
+            settings_schema_version: 3,
+            machine_profiles: vec![
+                profile(true, "bsl", 1),
+                profile(false, "bsl", 1),
+                profile(true, "bsl", 2),
+                profile(true, "jcz", 1),
+                MachineProfile {
+                    preset_id: Some("mecpow_x1_galvo".into()),
+                    ..profile(true, "bsl", 1)
+                },
+            ],
+            ..Default::default()
+        };
+        migrate_settings(&mut settings);
+        let filled: Vec<_> = settings
+            .machine_profiles
+            .iter()
+            .map(|p| p.galvo.as_ref().unwrap().sources[0].g3_laser_mode)
+            .collect();
+        assert_eq!(filled, [Some(0), None, None, None, None]);
+    }
+
+    #[test]
+    fn an_xtool_s1_added_earlier_gains_its_start_commands() {
+        let profile = |preset: &str, header: &str| MachineProfile {
+            preset_id: Some(preset.into()),
+            preset_version: Some(1),
+            job_header_gcode: header.into(),
+            ..Default::default()
+        };
+        let mut settings = AppSettings {
+            settings_schema_version: 3,
+            machine_profiles: vec![
+                profile("xtool_s1_10w", ""),
+                profile("xtool_s1_20w", " \n"),
+                profile("xtool_s1_40w", "M8"),
+                profile("xtool_s1_2w_ir", ""),
+                profile("xtool_d1_10w", ""),
+            ],
+            ..Default::default()
+        };
+        migrate_settings(&mut settings);
+        let start = "$L\nM109 S1\nM96 S0\nM110 X1Y1Z1\nM7 S1";
+        let found: Vec<_> = settings
+            .machine_profiles
+            .iter()
+            .map(|p| (p.job_header_gcode.as_str(), p.preset_version))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (start, Some(2)),
+                (start, Some(2)),
+                ("M8", Some(1)),
+                ("", Some(1)),
+                ("", Some(1)),
+            ]
+        );
     }
 
     #[test]

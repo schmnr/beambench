@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "Simulerade {width} × {height} mm med {moves} spegelrörelser. Återgick till mitten med pekaren och märkningskällorna avstängda.",
       "bsl_sdk_status_only": "Den här datorn kan läsa styrenhetens status i realtid.",
       "bsl_status_read_only": "Den här datorn kan läsa styrenhetens status i realtid. Jobb kan inte köras härifrån ännu.",
-      "bsl_status_stop_only": "Endast status och Stopp",
-      "bsl_marking_unavailable": "Endast status och Stopp. Beam Bench stöder inte märkning med BSL-styrda UV- eller CO₂-lasrar.",
       "bsl_needs_own_settings": "Endast status och Stopp. Inramning, fokus och jobb behöver laserns egna inställningar. Läs in dem med {setup}.",
       "bsl_setup": "Ställ in galvolaser",
       "bsl_setup_this_laser": "Ställ in den här lasern",

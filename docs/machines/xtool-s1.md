@@ -1,4 +1,4 @@
-# xTool S1 USB presets (Experimental)
+# xTool S1 USB presets (Beta)
 
 - Evidence level: Documentation-based — physical testing pending. The project
   has not yet run these presets on a physical xTool S1.
@@ -6,29 +6,29 @@
 - Flat work over USB serial with 10 W, 20 W and 40 W blue-diode modules
   (498 × 319 mm) or the 2 W infrared module (470 × 305 mm).
 - Physical testing: not run. No xTool S1 machine was connected.
+- The blue-diode presets are Beta. The 2 W infrared preset is Experimental.
 
 ## Models and defaults
 
-| Model | Preset ID, version 1 | Workspace X × Y | Baud | Power | Transfer mode |
+| Model | Preset ID | Workspace X × Y | Baud | Power | Transfer mode |
 | --- | --- | --- | --- | --- | --- |
-| xTool S1 (10W, USB) | `xtool_s1_10w` | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
-| xTool S1 (20W, USB) | `xtool_s1_20w` | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
-| xTool S1 (40W, USB) | `xtool_s1_40w` | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
-| xTool S1 (2W 1064nm IR, USB) | `xtool_s1_2w_ir` | 470 × 305 mm | 115200 | S1000 (M3) | Synchronous (one line at a time) |
+| xTool S1 (10W, USB) | `xtool_s1_10w`, version 2 | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
+| xTool S1 (20W, USB) | `xtool_s1_20w`, version 2 | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
+| xTool S1 (40W, USB) | `xtool_s1_40w`, version 2 | 498 × 319 mm | 115200 | S1000 | Synchronous (one line at a time) |
+| xTool S1 (2W 1064nm IR, USB) | `xtool_s1_2w_ir`, version 1 | 470 × 305 mm | 115200 | S1000 (M3) | Synchronous (one line at a time) |
 
 All four presets use the existing GRBL serial adapter (`grbl`), rear-left
 (`TopLeft`) origin, `S1000` (dynamic `M4` on blue-diode presets, constant `M3`
 on the 2W 1064 nm IR preset), no automatic homing, no air-assist commands, and
-empty job header/footer by default. The profile speed limit is the
+an empty job footer. The profile speed limit is the
 manufacturer's published maximum working speed, 36000 mm/min (600 mm/s); it is
 an upper limit only, not a material recommendation.
 
-### Optional opt-in startup header
+### Startup commands
 
-If a specific S1 firmware revision requires explicit job-mode startup commands
-over USB, you can test the sequence from the
-[interoperability reference](../../THIRD_PARTY_NOTICES.md) in
-**Custom G-code Header**:
+The blue-diode presets start each job with these setup commands. They come from
+the [interoperability reference](../../THIRD_PARTY_NOTICES.md) and are in
+**Custom G-code Header**. What each one does is not published:
 
 ```gcode
 $L
@@ -38,13 +38,18 @@ M110 X1Y1Z1
 M7 S1
 ```
 
-All `xtool_s1_*` presets leave **Custom G-code Header** blank by default and
-remain **Experimental** until physical owner captures confirm startup and
-status behavior on real S1 hardware.
+`$L` is the first line of the job. The others follow Beam Bench's standard
+`G90`, `G21`, `M5`. A stopped job that you continue starts the same way.
+
+The 2 W infrared preset leaves **Custom G-code Header** blank. It stays
+**Experimental**, and you can enter the same commands there to test them.
+
+A blue-diode laser added with version 1 of a preset gains these commands when
+Beam Bench updates, unless its header already holds something.
 
 ## Setup and transfer-mode rationale
 
-USB support for the xTool S1 is **Experimental**. Try a low-power test on scrap
+Physical testing is pending. Try a low-power test on scrap
 material first and supervise the machine throughout the job. Close xTool Studio
 or any other controller software before connecting.
 
@@ -57,8 +62,10 @@ or any other controller software before connecting.
   as job completion; buffered moves can keep burning after transmission finishes.
   Completion requires the machine to report Idle after the final acknowledgement
   (and `[MSG:Pgm End]` messages are accepted without error).
-- **Conservative defaults**: Homing (`$H`), automatic air assist (`M7`/`M8`/`M9`),
-  and custom job headers/footers remain off until verified on physical hardware.
+- **Conservative defaults**: Homing (`$H`), automatic air assist (`M8`/`M9`)
+  and a job footer remain off until verified on physical hardware. The `M7 S1`
+  in the startup commands is part of that sequence. Whether it switches on air
+  is not known.
 
 ## Published specification evidence
 

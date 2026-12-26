@@ -28,7 +28,7 @@ pub fn summarize_bsl_artwork_for_profile(
     profile: &MachineProfile,
     area: Option<PathBuf>,
 ) -> ServiceResult<BslArtworkSummary> {
-    let grids = read_source_grids(&artwork_area(area, profile)?)?;
+    let grids = lens_grids(area, profile)?;
     let artwork = plan_paths(project, profile, &grids, PathMode::Compact)?;
     let groups = artwork
         .groups
@@ -130,6 +130,21 @@ pub(super) fn artwork_area(
         })
 }
 
+/// This laser's lens settings: from the file named by the caller or saved by
+/// galvo setup, else the standard ones when its own were never read.
+pub(super) fn lens_grids(
+    area_path: Option<PathBuf>,
+    profile: &MachineProfile,
+) -> ServiceResult<SourceGrids> {
+    if area_path.is_none()
+        && bsl_area_for_profile(profile).is_none()
+        && let Some(standard) = crate::ops::bsl_calibration::standard_grids(profile)
+    {
+        return standard;
+    }
+    read_source_grids(&artwork_area(area_path, profile)?)
+}
+
 #[derive(Debug, Serialize)]
 pub struct ArtworkGroup {
     pub source_id: String,
@@ -155,7 +170,7 @@ pub fn rehearse_bsl_artwork_for_profile(
     profile: &MachineProfile,
     area_path: Option<PathBuf>,
 ) -> ServiceResult<BslArtworkRehearsal> {
-    let grids = read_source_grids(&artwork_area(area_path, profile)?)?;
+    let grids = lens_grids(area_path, profile)?;
     let artwork = plan_paths(project, profile, &grids, PathMode::Explicit)?;
     let mut groups = Vec::new();
     for g in artwork.groups {
@@ -322,7 +337,7 @@ pub(super) const HIGHLIGHT_NOTICE: &str =
 
 fn below_minimum(p: &GalvoMarkParams, source: &beambench_core::galvo::GalvoSource) -> bool {
     use beambench_galvo::bsl::pulses::{ControllerPower, SourceSignal};
-    if source.kind != GalvoSourceKind::Diode {
+    if source.kind == GalvoSourceKind::Fiber {
         return false;
     }
     let Some(map) = &source.pwm_duty_map_percent else {

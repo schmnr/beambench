@@ -83,8 +83,9 @@ impl ControllerPower {
     pub fn for_source(source: &GalvoSource, percent: f64, frequency_khz: f64) -> Option<Self> {
         let map = match source.kind {
             GalvoSourceKind::Fiber => source.fiber_power_map_percent.as_ref()?,
-            GalvoSourceKind::Diode => source.pwm_duty_map_percent.as_ref()?,
-            _ => return None,
+            GalvoSourceKind::Diode | GalvoSourceKind::Uv | GalvoSourceKind::Co2 => {
+                source.pwm_duty_map_percent.as_ref()?
+            }
         };
         if !(0.0..=100.0).contains(&percent) {
             return None;
@@ -265,8 +266,9 @@ impl SourceSignal {
                     power_percent_u8: (power_percent.fract() == 0.0).then_some(power_percent as u8),
                 })
             }
-            GalvoSourceKind::Diode => Ok(Self::DiodePwm { period_us }),
-            _ => Err("The pulse settings require a fiber or diode source.".into()),
+            GalvoSourceKind::Diode | GalvoSourceKind::Uv | GalvoSourceKind::Co2 => {
+                Ok(Self::DiodePwm { period_us })
+            }
         }
     }
 
@@ -321,6 +323,33 @@ mod tests {
         assert!(is_plain_power_curve(&identity));
         assert!(!is_plain_power_curve(&bent));
         assert!(!is_plain_power_curve(&nudged));
+    }
+
+    #[test]
+    fn uv_and_co2_pulses_follow_the_standard_power_curve() {
+        for kind in [GalvoSourceKind::Uv, GalvoSourceKind::Co2] {
+            let mut source = GalvoSource {
+                kind,
+                ..GalvoSource::default()
+            };
+            source.fill_standard_bsl_values();
+            // 20 kHz is 2400 ticks of the controller's clock.
+            for (percent, high) in [(1.0, 252), (50.0, 840), (100.0, 1440)] {
+                let power = ControllerPower::for_source(&source, percent, 20.0).unwrap();
+                assert_eq!(
+                    power,
+                    ControllerPower::DiodePwm {
+                        period_ticks: 2400,
+                        high_ticks: high
+                    }
+                );
+                let signal = SourceSignal::from_request(kind, 20.0, None, percent).unwrap();
+                let estimate = signal
+                    .estimate_pwm(percent, &source.pwm_duty_map_percent.unwrap())
+                    .unwrap();
+                assert!(Lcs2PwmTiming::for_waveform(&signal, &estimate, &power).is_some());
+            }
+        }
     }
 
     #[test]

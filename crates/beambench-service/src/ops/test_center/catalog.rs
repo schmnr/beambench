@@ -143,14 +143,10 @@ impl Target {
             && if kind == "profile" {
                 !crate::bsl_runtime::marking_profile_supported(&profile)
             } else {
-                !profile
+                profile
                     .galvo
                     .as_ref()
-                    .is_some_and(crate::bsl_runtime::marking_sources_supported)
-                    || profile
-                        .preset_id
-                        .as_deref()
-                        .is_some_and(crate::ops::profiles::bundled_bsl_status_only)
+                    .is_none_or(|galvo| galvo.sources.is_empty())
             };
         let axes = !status_only
             && matches!(

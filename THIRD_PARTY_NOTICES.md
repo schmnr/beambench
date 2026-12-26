@@ -82,7 +82,7 @@ PiLight under its MIT license option:
 
 The Ruida byte swizzle and bed travel register references in
 `crates/beambench-ruida/src/protocol.rs` and `settings.rs` draw on
-`crates/core/src/ruida.rs`. The optional xTool S1 startup sequence
+`crates/core/src/ruida.rs`. The xTool S1 startup sequence
 uses the command reference in `crates/core/src/plugin.rs`.
 
 This covers the HTTP/MJPEG network camera frame fetcher in

@@ -43,7 +43,7 @@ pub const LARGEST_LIFT_STEP: u32 = lift::LARGEST_STEP;
 /// Largest pulse magnitude representable in both directions for autofocus.
 pub const MAX_AUTOFOCUS_PULSES: u32 = lift::MAX_AUTOFOCUS_PULSES;
 pub const LIFT_PULSES_PER_SECOND: u32 = lift::RUN_SPEED as u32;
-pub use records::{jump_duration_us, mark_pieces, mark_timing};
+pub use records::{WARM_UP_US, jump_duration_us, mark_pieces, mark_timing};
 
 /// Whether a prepared job can be sent from here: every group needs the lens
 /// map of its source, and settings this encoder knows.
@@ -598,6 +598,15 @@ fn first_bytes_shown(frame: &[u8], shown: usize) -> String {
     )
 }
 
+/// Send a setting and take whatever answers it out of the way.
+fn send_setting_with(pipe: &mut impl ControlPipe, request: &[u8]) -> Result<(), String> {
+    discard_old_replies(pipe)?;
+    pipe.send_frame(request)
+        .and_then(|()| pipe.receive())
+        .map(drop)
+        .map_err(|error| format!("The laser did not answer a setting: {error}"))
+}
+
 /// Send one command and require the controller's acknowledgement.
 fn command_with(
     pipe: &mut impl ControlPipe,
@@ -704,6 +713,11 @@ trait Controller {
     }
     fn send_list(&mut self, transfer: &[u8]) -> Result<(), String>;
     fn write_outputs(&mut self, value: u32, mask: u32) -> Result<(), String>;
+    /// Send a setting that some boards do not know. Nothing depends on the
+    /// answer, so none is reported.
+    fn send_setting(&mut self, request: &[u8]) {
+        let _ = request;
+    }
     /// Which controller this is, as a SHA-256 in hex.
     fn fingerprint(&mut self) -> Result<String, String>;
     fn elapsed(&self) -> Duration;
@@ -716,8 +730,7 @@ fn confirm_idle(controller: &mut impl Controller) -> Result<BoardStatus, String>
     idle_reply(controller, true)?.board()
 }
 
-/// After an acknowledged stop, either run any pending fiber oscillator
-/// shutdown (which accepts ready-between-lists before the shutdown list and
+/// After an acknowledged stop, either run any pending source shutdown (which accepts ready-between-lists before the shutdown list and
 /// requires a final idle afterward) or directly confirm final idle.
 fn finish_stop(
     controller: &mut impl Controller,
@@ -725,7 +738,7 @@ fn finish_stop(
 ) -> Result<BoardStatus, String> {
     if shutdown_pending {
         job::oscillator_shutdown(controller)
-            .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}"))
+            .map_err(|error| format!("Oscillator shutdown unconfirmed: {error}"))
     } else {
         confirm_idle(controller)
     }
@@ -1168,8 +1181,8 @@ mod usb {
         axes_with, check_pause, finish_stop, frame, hold_with, idle_ports_with,
         job::{self, Job},
         lift::{self, LiftController},
-        ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
-        switch_work_light, write_outputs_with,
+        ports_with, query_status, run_wait, send_list_with, send_setting_with, status_with,
+        stop_with, switch_work_light, write_outputs_with,
     };
     use crate::bsl::work_light::BslWorkLight;
     use crate::bsl::{
@@ -1850,6 +1863,11 @@ mod usb {
             self.session
                 .exchange(|pipe| write_outputs_with(pipe, value, mask))
         }
+        fn send_setting(&mut self, request: &[u8]) {
+            let _ = self
+                .session
+                .exchange(|pipe| send_setting_with(pipe, request));
+        }
         fn fingerprint(&mut self) -> Result<String, String> {
             self.session.exchange(|pipe| Ok(pipe.fingerprint.clone()))
         }
@@ -2212,7 +2230,7 @@ mod usb {
         let mut link = checked(held(&mut controller, port)?)?;
         crate::bsl::sdk::check_fiber_shutdown(id)?;
         let needs_shutdown = std::cell::Cell::new(false);
-        if encoded.is_fiber() {
+        if encoded.switches_source() {
             pending().get_or_insert_default().insert(id.to_owned());
         }
         let lift_fault = std::cell::Cell::new(false);
@@ -2233,7 +2251,7 @@ mod usb {
                 lift_fault: &lift_fault,
             },
         );
-        if encoded.is_fiber() && !needs_shutdown.get() {
+        if encoded.switches_source() && !needs_shutdown.get() {
             pending().get_or_insert_default().remove(id);
         }
         result

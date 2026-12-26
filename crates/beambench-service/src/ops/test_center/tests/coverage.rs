@@ -183,7 +183,7 @@ fn rejected_operations_keep_their_specific_reasons() {
 }
 
 #[test]
-fn bsl_uv_and_co2_presets_cannot_supply_any_marking_trace() {
+fn bsl_uv_and_co2_presets_supply_a_marking_trace() {
     let data = release_catalog();
     for id in [
         "cloudray_tr_uv",
@@ -197,10 +197,8 @@ fn bsl_uv_and_co2_presets_cannot_supply_any_marking_trace() {
         "xlaserlab_e3",
     ] {
         let t = target(&data, &format!("preset:{id}"));
-        assert!(t.status_only && !t.z && !t.rotary);
-        for fixture in FIXTURES {
-            rejected(t, fixture.id, DriverUnsupported);
-        }
+        assert!(!t.status_only, "{id}");
+        assert_eq!(check(t, &FIXTURES[0]).status, Status::Passed, "{id}");
     }
 }
 
@@ -247,7 +245,7 @@ fn a_saved_bsl_preset_with_stale_grbl_and_fiber_settings_stays_status_only() {
     .unwrap();
     let err = compile(&t, "current", Some(job)).unwrap_err();
     assert!(
-        err.contains(crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE),
+        err.contains(crate::bsl_runtime::NEEDS_OWN_SETTINGS),
         "{err}"
     );
 }

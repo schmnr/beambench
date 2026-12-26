@@ -271,10 +271,10 @@ pub(super) fn bsl(
     use beambench_galvo::bsl::{native::LIFT_PULSES_PER_SECOND, z_axis};
     use planning::BslJobStep::*;
     let settings = settings(profile, project)?;
-    if !crate::bsl_runtime::marking_sources_supported(settings) {
+    if settings.sources.is_empty() {
         return Err(format!(
             "unsupported: {}",
-            crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE
+            crate::bsl_runtime::NEEDS_OWN_SETTINGS
         ));
     }
     let mut trace = Trace::new("BSL logical list replay before lens correction");

@@ -64,6 +64,12 @@ impl Replay<'_> {
             ) => {
                 "F1 startup, laser selection and shutdown are treated as setup without motion. Firmware effects are unverified."
             }
+            (
+                "xtool_s1_10w" | "xtool_s1_20w" | "xtool_s1_40w",
+                "$L" | "M109 S1" | "M96 S0" | "M110 X1Y1Z1" | "M7 S1",
+            ) => {
+                "S1 startup commands are treated as setup without motion. Firmware effects are unverified."
+            }
             ("xtool_f1_ultra_1064nm", "G4M1000") => {
                 "The F1 Ultra fiber selection delay is modeled as one second."
             }

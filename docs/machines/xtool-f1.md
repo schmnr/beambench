@@ -84,7 +84,8 @@ sends them at the start and end of every job.
   device's job start commands if needed.
 
 Beam Bench also sends its standard `G90`, `G21`, `M5` before the start
-commands, and `M5` after the end commands. Framing sends the same start and
+commands, and `M5` after the end commands. On the F1 Ultra, whose start
+commands open with `$L`, that line stays the first of the job. Framing sends the same start and
 end commands.
 
 ## What is not known

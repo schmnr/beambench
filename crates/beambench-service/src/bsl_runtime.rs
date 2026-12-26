@@ -6,7 +6,7 @@ pub use job::BslRuntimeJob;
 pub(crate) use job::{BslEncodedWork, PreparedBslJob, PreparedBslRotaryStrip, PreparedBslZStretch};
 
 use beambench_common::machine::{ControllerProductTier, MachineRunState, SessionState};
-use beambench_core::galvo::{GalvoProfileSettings, GalvoSourceKind};
+use beambench_core::galvo::GalvoSourceKind;
 use beambench_galvo::bsl::sdk::{self, BoardStatus, ListState};
 use beambench_galvo::bsl::work_light::{self, BslWorkLight};
 use std::sync::{
@@ -46,28 +46,25 @@ pub(crate) fn pause_enabled() -> bool {
     std::env::var_os("BEAMBENCH_BSL_PAUSE").is_some_and(|value| value == "1")
 }
 
-/// Lens maps can exist for sources whose BSL marking commands are unknown.
-/// A job can switch sources, so every configured source must be supported.
-pub(crate) fn marking_sources_supported(galvo: &GalvoProfileSettings) -> bool {
-    !galvo.sources.is_empty()
-        && galvo
-            .sources
-            .iter()
-            .all(|source| matches!(source.kind, GalvoSourceKind::Fiber | GalvoSourceKind::Diode))
-}
-
+/// Whether a job can switch this laser's sources on. A UV or CO₂ laser that
+/// an earlier setup saved as a fiber would be sent the commands of a source
+/// it does not have.
 pub(crate) fn marking_profile_supported(profile: &beambench_core::MachineProfile) -> bool {
-    profile
-        .galvo
-        .as_ref()
-        .is_some_and(marking_sources_supported)
-        && !profile
-            .preset_id
-            .as_deref()
-            .is_some_and(crate::ops::profiles::bsl_status_only_preset)
+    profile.galvo.as_ref().is_some_and(|galvo| {
+        !galvo.sources.is_empty()
+            && !(galvo
+                .sources
+                .iter()
+                .any(|source| source.kind == GalvoSourceKind::Fiber)
+                && profile
+                    .preset_id
+                    .as_deref()
+                    .is_some_and(crate::ops::profiles::bsl_pulse_preset))
+    })
 }
 
-pub(crate) const UNSUPPORTED_MARKING_SOURCE: &str = "This BSL profile supports status and Stop only. Marking requires a supported fiber or diode source.";
+pub(crate) const NEEDS_OWN_SETTINGS: &str =
+    "Jobs need this laser's own settings. Run Set up galvo laser.";
 
 #[derive(serde::Serialize)]
 pub struct InputReading {
@@ -78,6 +75,9 @@ pub struct InputReading {
 fn centering_grids(
     profile: &beambench_core::MachineProfile,
 ) -> ServiceResult<crate::ops::bsl_calibration::SourceGrids> {
+    if let Some(standard) = crate::ops::bsl_calibration::standard_grids(profile) {
+        return standard;
+    }
     let area = profile
         .galvo
         .as_ref()
@@ -800,8 +800,8 @@ impl WaitOwner {
 
 impl BslStatusSession {
     /// The project runs a Gweike G3. Another laser takes the same commands
-    /// from the same board, which makes it Beta, but Beam Bench can only read
-    /// the status of a UV or CO₂ one and stop it.
+    /// from the same board, which makes it Beta. One whose sources Beam Bench
+    /// does not know can only be read and stopped.
     pub(crate) const fn product_tier(&self) -> ControllerProductTier {
         if !self.other_machine {
             ControllerProductTier::Supported
@@ -835,7 +835,7 @@ impl BslStatusSession {
 
     pub(crate) fn require_supported_profile(&self) -> ServiceResult<()> {
         if !self.marking_sources_supported {
-            return Err(ServiceError::invalid_state(UNSUPPORTED_MARKING_SOURCE));
+            return Err(ServiceError::invalid_state(NEEDS_OWN_SETTINGS));
         }
         Ok(())
     }
@@ -1128,7 +1128,7 @@ mod tests {
         let ctx = crate::ServiceContext::new();
         let profile = beambench_core::MachineProfile {
             firmware_type: "bsl".to_owned(),
-            galvo: Some(GalvoProfileSettings {
+            galvo: Some(beambench_core::galvo::GalvoProfileSettings {
                 other_bsl_machine: true,
                 ..Default::default()
             }),
@@ -1181,22 +1181,25 @@ mod tests {
     }
 
     #[test]
-    fn bsl_lens_maps_alone_do_not_enable_jobs_on_unsupported_sources() {
-        use beambench_core::galvo::{GalvoSource, GalvoSourceKind::*};
+    fn every_kind_of_source_marks_unless_its_preset_says_it_is_another_kind() {
+        use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind::*};
         let ctx = crate::ServiceContext::new();
         *ctx.session.lock().unwrap() =
             Some(MachineSessionHandle::Bsl(BslStatusSession::idle_for_test()));
-        for (kinds, allowed) in [
-            (vec![Fiber], true),
-            (vec![Uv], false),
-            (vec![Diode], true),
-            (vec![Co2], false),
-            (vec![Fiber, Diode], true),
-            (vec![Fiber, Uv], false),
-            (vec![], false),
+        for (kinds, preset, allowed) in [
+            (vec![Fiber], None, true),
+            (vec![Uv], None, true),
+            (vec![Diode], None, true),
+            (vec![Co2], None, true),
+            (vec![Fiber, Diode], None, true),
+            (vec![Co2], Some("commarker_cox"), true),
+            // An earlier setup saved this CO₂ laser as a fiber.
+            (vec![Fiber], Some("commarker_cox"), false),
+            (vec![], None, false),
         ] {
             let profile = beambench_core::MachineProfile {
                 firmware_type: "bsl".into(),
+                preset_id: preset.map(str::to_owned),
                 galvo: Some(GalvoProfileSettings {
                     sources: kinds
                         .iter()
@@ -1233,7 +1236,7 @@ mod tests {
                     step_lift(&ctx, false, 1., generation, epoch).unwrap_err(),
                     set_work_light(&ctx, BslWorkLight::On).unwrap_err(),
                 ] {
-                    assert_eq!(error.message, UNSUPPORTED_MARKING_SOURCE);
+                    assert_eq!(error.message, NEEDS_OWN_SETTINGS);
                 }
             }
         }

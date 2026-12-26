@@ -162,6 +162,19 @@ impl GridCorrection {
         self.lens_map.as_ref()
     }
 
+    /// The settings of a laser that runs without its own correction table.
+    pub(super) fn standard(lens_map: LensMap, work_area_mm: f64, digest: String) -> Self {
+        Self {
+            bytes: Vec::new(),
+            scanner: lens_map.scanner,
+            work_area_mm,
+            table_galvo_size_mm: lens_map.scanner.galvo_size_mm,
+            table_work_area_mm: work_area_mm,
+            digest,
+            lens_map: Some(lens_map),
+        }
+    }
+
     /// A grid that holds nothing but a lens map.
     #[cfg(test)]
     pub(crate) fn for_test(lens_map: Option<LensMap>, work_area_mm: f64) -> Self {

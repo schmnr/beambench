@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "Simulation de {width} × {height} mm en {moves} mouvements des miroirs. Retour au centre avec le pointeur et les sources de marquage éteints.",
       "bsl_sdk_status_only": "Ce PC peut lire l’état du contrôleur en direct.",
       "bsl_status_read_only": "Cet ordinateur peut lire l’état du contrôleur en direct. Il ne peut pas encore lancer de tâches.",
-      "bsl_status_stop_only": "État et Arrêter uniquement",
-      "bsl_marking_unavailable": "État et Arrêter uniquement. Beam Bench ne prend pas en charge le marquage avec les lasers UV ou CO₂ à contrôleur BSL.",
       "bsl_needs_own_settings": "État et Arrêter uniquement. Le cadrage, la mise au point et les tâches nécessitent les réglages propres à ce laser. Lisez-les avec {setup}.",
       "bsl_setup": "Configurer un laser galvo",
       "bsl_setup_this_laser": "Configurer ce laser",

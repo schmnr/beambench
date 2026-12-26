@@ -3,7 +3,6 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { useBslWorkLightSync } from '../useBslWorkLightSync';
 import { BslWorkLight } from '../../components/machine/BslWorkLight';
 import { resetBslWorkLightSync, saveBslWorkLightState } from '../../services/bslWorkLight';
-import { LASER_CATALOG_UPDATED } from '../../services/laserCatalog';
 import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -84,39 +83,6 @@ describe('useBslWorkLightSync', () => {
     act(() => useMachineStore.setState({ sessionState: 'ready' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send).toHaveBeenLastCalledWith('level40');
-  });
-
-  it.each(['uv', 'co2'])('does not sync the work light on BSL %s even with a saved G3 selector', async (kind) => {
-    const status = vi.spyOn(machineService, 'bslStatusAvailable').mockResolvedValue(true);
-    vi.spyOn(machineService, 'bslWorkLightConfigured').mockResolvedValue(true);
-    const send = vi.spyOn(machineService, 'setBslWorkLight').mockResolvedValue(undefined);
-    saveBslWorkLightState({ on: true, brightness: 44 }, 'g3');
-    setG3Profile({ sources: [{ kind }] });
-    useMachineStore.setState({ sessionState: 'ready' });
-    await act(async () => { render(<Host />); });
-    expect(status).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('checks imported sources against the current catalog before syncing', async () => {
-    const status = vi.spyOn(machineService, 'bslStatusAvailable').mockResolvedValue(true);
-    vi.spyOn(machineService, 'bslWorkLightConfigured').mockResolvedValue(true);
-    const send = vi.spyOn(machineService, 'setBslWorkLight').mockResolvedValue(undefined);
-    const presets = vi.spyOn(machineService, 'getMachineProfilePresets').mockResolvedValue([{
-      id: 'new_bsl', firmware_type: 'bsl', source_capabilities: { source_kind: 'uv' },
-    } as never]);
-    setG3Profile({ sources: [{ kind: 'fiber' }] });
-    const profile = useMachineStore.getState().profiles[0];
-    useMachineStore.setState({ sessionState: 'ready', profiles: [{ ...profile, preset_id: 'new_bsl' }] });
-    await act(async () => { render(<Host />); });
-    expect(presets).toHaveBeenCalledOnce();
-    expect(status).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
-    presets.mockResolvedValue([{
-      id: 'new_bsl', firmware_type: 'bsl', source_capabilities: { source_kind: 'fiber' },
-    } as never]);
-    await act(async () => { window.dispatchEvent(new Event(LASER_CATALOG_UPDATED)); });
-    expect(status).toHaveBeenCalledOnce();
   });
 
   it('does not auto-sync for other BSL machines, remote hosts, preview sessions, or busy machines', async () => {

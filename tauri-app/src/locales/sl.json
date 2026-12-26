@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "Simulacija obrisa {width} × {height} mm s toliko premiki zrcal: {moves}. Vrnitev v središče z izklopljenim kazalnikom in viri označevanja.",
       "bsl_sdk_status_only": "V tem računalniku je mogoče spremljati stanje krmilnika.",
       "bsl_status_read_only": "V tem računalniku je mogoče spremljati stanje krmilnika. Opravil iz njega še ni mogoče zagnati.",
-      "bsl_status_stop_only": "Samo stanje in Stop",
-      "bsl_marking_unavailable": "Samo stanje in Stop. Beam Bench ne podpira označevanja z laserji UV ali CO₂ s krmilnikom BSL.",
       "bsl_needs_own_settings": "Samo stanje in Stop. Okvirjanje, ostrenje in opravila potrebujejo lastne nastavitve tega laserja. Preberite jih z {setup}.",
       "bsl_setup": "Nastavi galvo laser",
       "bsl_setup_this_laser": "Nastavi ta laser",

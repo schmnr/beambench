@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "已通过 {moves} 次振镜移动模拟 {width} × {height} mm 的外框。已在指示光和打标光源关闭的情况下返回中心。",
       "bsl_sdk_status_only": "此电脑可读取控制器的实时状态。",
       "bsl_status_read_only": "此电脑可读取控制器的实时状态。目前还不能从此电脑运行作业。",
-      "bsl_status_stop_only": "仅可查看状态和停止",
-      "bsl_marking_unavailable": "仅可查看状态和停止。Beam Bench 不支持使用配备 BSL 控制器的紫外或 CO₂ 激光器进行打标。",
       "bsl_needs_own_settings": "仅可查看状态和停止。边框预览、对焦和作业需要此激光器自己的设置。请用 {setup} 读取。",
       "bsl_setup": "设置振镜激光器",
       "bsl_setup_this_laser": "设置此激光器",

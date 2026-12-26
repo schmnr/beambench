@@ -67,6 +67,16 @@ struct Batch {
     travel: Duration,
 }
 
+impl Batch {
+    /// Every batch follows a Stop, so each one asks for the pointer again.
+    fn lit(mut self, pointer_light: bool) -> Self {
+        if pointer_light {
+            self.records.splice(0..0, super::records::opening(true));
+        }
+        self
+    }
+}
+
 /// The records that take the mirrors from `from` through every point.
 /// `from` is `None` for the first batch, which starts at the centre.
 fn batch(
@@ -350,13 +360,14 @@ impl LiveOutline {
         }
         let first = points[0];
         let last = points[points.len() - 1];
+        let light = list.pointer_light();
         let onto = batch_closing_at(map, speed, Some(live.at), Some(first), false, &points)?;
         let laps = batch(map, speed, Some(last), &points[1..])?;
         live.points = points;
         live.speed = speed;
         live.next = Some(Swap {
-            onto,
-            laps,
+            onto: onto.lit(light),
+            laps: laps.lit(light),
             at: last,
         });
         Ok(true)
@@ -408,8 +419,9 @@ pub(super) fn preview_live(
     let (speed, points) = staged(list)?;
     // Everything is encoded before anything is sent. The first batch comes
     // from the centre, every later one from the corner the last one ended on.
-    let opening = batch(map, speed, None, &points)?;
-    let mut laps = batch(map, speed, points.last().copied(), &points[1..])?;
+    let light = list.pointer_light();
+    let opening = batch(map, speed, None, &points)?.lit(light);
+    let mut laps = batch(map, speed, points.last().copied(), &points[1..])?.lit(light);
     let park = center_batch(map)?;
     if cancelled() {
         return idle(controller)?.board();
@@ -777,6 +789,52 @@ mod tests {
         .unwrap();
         assert_eq!(plain.lists, live.lists);
         assert_eq!(plain.log, live.log);
+    }
+
+    #[test]
+    fn a_laser_that_is_not_a_gweike_g3_lights_its_pointer_for_every_batch() {
+        let map = made_up(9, 10.0);
+        let mut plain = Board::new();
+        let runs = plain.runs.clone();
+        preview(&mut plain, &square(), &map, &|| runs.get() >= 4).unwrap();
+        let mut lit = Board::new();
+        let runs = lit.runs.clone();
+        let list = square().with_pointer_light(true);
+        let outline = LiveOutline::new(&list).unwrap();
+        let moved = square_at(5.0, 0.0, 10.0).with_pointer_light(true);
+        let asked = Cell::new(false);
+        preview_live(
+            &mut lit,
+            &list,
+            &map,
+            &|| {
+                if runs.get() == 3 && !asked.replace(true) {
+                    assert!(outline.replace(&moved, &map).unwrap());
+                }
+                runs.get() >= 6
+            },
+            Some(&outline),
+        )
+        .unwrap();
+        // The batch that Stop cut short sent nothing, and the last list only
+        // takes the mirrors back to the centre.
+        lit.lists.retain(|list| !list.is_empty());
+        let (_, traced) = lit.lists.split_last().unwrap();
+        assert!(traced.len() > 4);
+        for list in traced {
+            assert_eq!(
+                list[..3].iter().map(|r| hex(r)).collect::<Vec<_>>(),
+                [
+                    "021206000100",
+                    "02210c00ffffffff00000000",
+                    "021b0c000000000000000000",
+                ]
+            );
+        }
+        // Otherwise the frame is the one every galvo laser gets.
+        assert_eq!(traced[0][3..], plain.lists[0]);
+        assert_eq!(traced[1][3..], plain.lists[1]);
+        assert!(plain.lists.iter().flatten().all(|r| r[..2] != [0x02, 0x12]));
     }
 
     #[test]

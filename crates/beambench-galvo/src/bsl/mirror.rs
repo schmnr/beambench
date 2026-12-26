@@ -18,6 +18,7 @@ pub enum MirrorCall {
 pub struct MirrorList {
     speed_mm_s: f64,
     points: Vec<Point2D>,
+    pointer_light: bool,
 }
 
 /// Divide a jump into straight sections of at most 50 ms of nominal travel.
@@ -51,6 +52,17 @@ pub fn timed_jump_points(
 impl MirrorList {
     pub fn destinations(&self) -> &[Point2D] {
         &self.points
+    }
+
+    /// Ask for the red pointer while the outline is traced, as galvo lasers
+    /// other than the Gweike G3 need.
+    pub fn with_pointer_light(mut self, on: bool) -> Self {
+        self.pointer_light = on;
+        self
+    }
+
+    pub(crate) fn pointer_light(&self) -> bool {
+        self.pointer_light
     }
 
     pub(crate) fn fits_work_area(&self, size_mm: f64) -> bool {
@@ -98,7 +110,11 @@ impl MirrorList {
                 return Err("A mirror destination is outside the project field.".into());
             }
         }
-        Ok(Self { speed_mm_s, points })
+        Ok(Self {
+            speed_mm_s,
+            points,
+            pointer_light: false,
+        })
     }
 
     /// A bounded batch stays on the perimeter between passes. The executor

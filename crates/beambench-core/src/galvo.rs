@@ -117,6 +117,41 @@ impl GalvoSource {
             .collect()
     }
 
+    /// Fill in what a job on a BSL board needs when this laser's own settings
+    /// were never read: the controller mode of its kind of source and a plain
+    /// power curve. A value that is already there stays.
+    pub fn fill_standard_bsl_values(&mut self) {
+        let mopa = self.kind == GalvoSourceKind::Fiber && self.adjustable_pulse_width;
+        let (mode, width_ns) = match self.kind {
+            GalvoSourceKind::Fiber if mopa => (3, 200),
+            GalvoSourceKind::Fiber => (1, 0),
+            _ => (0, 0),
+        };
+        self.g3_laser_mode.get_or_insert(mode);
+        self.g3_pen_pulses.get_or_insert(BslPenPulseDefaults {
+            pulse_width_us: 1.0,
+            mopa_width_ns: width_ns,
+        });
+        if self.kind == GalvoSourceKind::Fiber {
+            self.fiber_power_map_percent
+                .get_or_insert_with(|| std::array::from_fn(|i| 10.0 * i as f64));
+        } else {
+            // On from the first percent, and never longer than 60% of the time.
+            self.pwm_duty_map_percent
+                .get_or_insert_with(|| std::array::from_fn(|i| 10.0 + 5.0 * i as f64));
+        }
+        if mopa {
+            self.g3_mo_timing.get_or_insert(BslMasterOscillatorTiming {
+                open_us: 8000,
+                close_us: 0,
+                leak_type: Some(0),
+            });
+            if self.pulse_widths_ns.is_empty() {
+                self.pulse_widths_ns = Self::bsl_pen_widths(width_ns);
+            }
+        }
+    }
+
     /// Mode 3 uses the selected nanosecond width, not the saved PWM field.
     /// Keep the pen duration limit for other fiber modes.
     pub fn max_job_frequency_khz(&self) -> f64 {
@@ -385,6 +420,10 @@ impl GalvoIoConfig {
         Ok(())
     }
 }
+
+/// The preset of a BSL laser whose two sources are picked in a way that only
+/// its own settings give, so it cannot run on standard values.
+pub const TWO_SOURCE_BSL_PRESET: &str = "mecpow_x1_galvo";
 
 /// Galvo part of a machine profile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -799,6 +838,34 @@ impl Default for GalvoProfileSettings {
 }
 
 impl GalvoProfileSettings {
+    /// Whether this is a laser with a BSL board other than a Gweike G3. It
+    /// takes the same commands, but its lists also have to switch its source
+    /// on and its red pointer on or off.
+    pub fn is_other_bsl_laser(&self) -> bool {
+        self.other_bsl_machine
+            || self.sources.iter().any(|source| {
+                matches!(source.kind, GalvoSourceKind::Uv | GalvoSourceKind::Co2)
+                    || source
+                        .g3_laser_mode
+                        .is_some_and(|mode| !matches!(mode, 0 | 3))
+            })
+    }
+
+    /// Whether a BSL laser's own settings were never read and it can run on
+    /// standard values instead. How a laser with two sources picks one of
+    /// them is in its own settings only.
+    pub fn may_use_standard_bsl_values(&self) -> bool {
+        self.other_bsl_machine
+            && self.g3_import.is_none()
+            && self.g3_area_profile.is_none()
+            && self.sources.len() == 1
+    }
+
+    /// Whether it does: its source has been given those values.
+    pub fn uses_standard_bsl_values(&self) -> bool {
+        self.may_use_standard_bsl_values() && self.sources[0].g3_laser_mode.is_some()
+    }
+
     /// Whether a JCZ fiber source supports arbitrary integer nanosecond Q-pulse
     /// widths validated against the repetition period.
     pub fn is_jcz_mopa_source(&self, source: &GalvoSource) -> bool {
@@ -1029,15 +1096,16 @@ impl GalvoProfileSettings {
             if source.pulse_widths_ns.contains(&0) {
                 return Err(invalid("a pulse width of zero is not valid"));
             }
-            // A standard fiber (saved with a type other than MOPA 3 or PWM 0)
-            // has no MOPA width, so its pens may save none.
-            let standard_fiber = source.kind == GalvoSourceKind::Fiber
-                && source
+            // Only a MOPA fiber has a MOPA width. The pens of a standard
+            // fiber (saved with a type other than MOPA 3 or PWM 0) and of a
+            // source that takes a pulse signal may save none.
+            let no_mopa_width = source.kind != GalvoSourceKind::Fiber
+                || source
                     .g3_laser_mode
                     .is_some_and(|mode| mode != 0 && mode != 3);
             if let Some(pen) = source.g3_pen_pulses
                 && (!(0.021..=1365.0).contains(&pen.pulse_width_us)
-                    || (pen.mopa_width_ns == 0 && !standard_fiber))
+                    || (pen.mopa_width_ns == 0 && !no_mopa_width))
             {
                 return Err(invalid(
                     "the saved pen pulse widths are outside the SDK ranges",
@@ -2042,5 +2110,85 @@ mod tests {
             bad_focal.validate(),
             Err(GalvoSettingsError::InvalidLensSlot { .. })
         ));
+    }
+
+    #[test]
+    fn a_laser_whose_own_settings_were_never_read_gets_standard_values() {
+        let filled = |kind, adjustable_pulse_width| {
+            let mut source = GalvoSource {
+                kind,
+                adjustable_pulse_width,
+                ..GalvoSource::default()
+            };
+            source.fill_standard_bsl_values();
+            source
+        };
+        for kind in [GalvoSourceKind::Uv, GalvoSourceKind::Co2] {
+            let source = filled(kind, false);
+            assert_eq!(source.g3_laser_mode, Some(0));
+            assert!(source.g3_pen_pulses.is_some());
+            let map = source.pwm_duty_map_percent.unwrap();
+            assert_eq!([map[0], map[1], map[5], map[10]], [10.0, 15.0, 35.0, 60.0]);
+            assert_eq!(source.fiber_power_map_percent, None);
+        }
+        let fiber = filled(GalvoSourceKind::Fiber, false);
+        assert_eq!(fiber.g3_laser_mode, Some(1));
+        assert_eq!(fiber.fiber_power_map_percent.unwrap()[3], 30.0);
+        assert!(fiber.pulse_widths_ns.is_empty() && fiber.g3_mo_timing.is_none());
+        let mopa = filled(GalvoSourceKind::Fiber, true);
+        assert_eq!(mopa.g3_laser_mode, Some(3));
+        assert_eq!(mopa.g3_mo_timing.unwrap().open_us, 8000);
+        assert_eq!(mopa.pulse_widths_ns[0], 200);
+
+        // What was read from the laser stays.
+        let mut own = GalvoSource {
+            g3_laser_mode: Some(5),
+            fiber_power_map_percent: Some([1.0; 11]),
+            ..GalvoSource::default()
+        };
+        own.fill_standard_bsl_values();
+        assert_eq!(own.g3_laser_mode, Some(5));
+        assert_eq!(own.fiber_power_map_percent, Some([1.0; 11]));
+    }
+
+    #[test]
+    fn a_gweike_g3_is_never_taken_for_another_bsl_laser() {
+        let source = |kind, mode| GalvoSource {
+            kind,
+            g3_laser_mode: mode,
+            ..GalvoSource::default()
+        };
+        let mut laser = GalvoProfileSettings {
+            sources: vec![
+                source(GalvoSourceKind::Fiber, Some(3)),
+                source(GalvoSourceKind::Diode, Some(0)),
+            ],
+            ..GalvoProfileSettings::default()
+        };
+        assert!(!laser.is_other_bsl_laser() && !laser.uses_standard_bsl_values());
+        laser.other_bsl_machine = true;
+        assert!(laser.is_other_bsl_laser());
+        // How it picks between its two sources is not known.
+        assert!(!laser.uses_standard_bsl_values());
+        laser.sources.pop();
+        assert!(laser.uses_standard_bsl_values());
+        // A source without a controller mode has no values yet.
+        laser.sources[0].g3_laser_mode = None;
+        assert!(laser.may_use_standard_bsl_values() && !laser.uses_standard_bsl_values());
+        laser.sources[0].fill_standard_bsl_values();
+        assert!(laser.uses_standard_bsl_values());
+        laser.g3_area_profile = Some("/lens/area.json".into());
+        assert!(laser.is_other_bsl_laser() && !laser.uses_standard_bsl_values());
+        for (kind, mode) in [
+            (GalvoSourceKind::Uv, Some(0)),
+            (GalvoSourceKind::Co2, None),
+            (GalvoSourceKind::Fiber, Some(1)),
+        ] {
+            let laser = GalvoProfileSettings {
+                sources: vec![source(kind, mode)],
+                ..GalvoProfileSettings::default()
+            };
+            assert!(laser.is_other_bsl_laser(), "{kind:?}");
+        }
     }
 }

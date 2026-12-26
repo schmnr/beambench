@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "Simulazione di {width} × {height} mm in {moves} movimenti degli specchi. Ritorno al centro con puntatore e sorgenti di marcatura spenti.",
       "bsl_sdk_status_only": "Su questo PC è disponibile lo stato in tempo reale del controller.",
       "bsl_status_read_only": "Su questo computer è disponibile lo stato in tempo reale del controller. Non è ancora possibile eseguire lavori da qui.",
-      "bsl_status_stop_only": "Solo stato e Arresta",
-      "bsl_marking_unavailable": "Solo stato e Arresta. Beam Bench non supporta la marcatura con laser UV o CO₂ con controller BSL.",
       "bsl_needs_own_settings": "Solo stato e Arresta. Inquadratura, messa a fuoco e lavori richiedono le impostazioni proprie di questo laser. Leggile con {setup}.",
       "bsl_setup": "Configura laser galvo",
       "bsl_setup_this_laser": "Configura questo laser",

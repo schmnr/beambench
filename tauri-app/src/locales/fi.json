@@ -1296,8 +1296,6 @@
       "bsl_rehearsed_frame": "Simuloitiin {width} × {height} mm käyttäen {moves} peililiikettä. Palattiin keskelle osoitin ja merkintälähteet sammutettuina.",
       "bsl_sdk_status_only": "Tämä tietokone voi lukea ohjaimen tilan reaaliajassa.",
       "bsl_status_read_only": "Tämä tietokone voi lukea ohjaimen tilan reaaliajassa. Töitä ei voi vielä ajaa tältä tietokoneelta.",
-      "bsl_status_stop_only": "Vain tila ja Pysäytä",
-      "bsl_marking_unavailable": "Vain tila ja Pysäytä. Beam Bench ei tue merkintää BSL-ohjatuilla UV- tai CO₂-lasereilla.",
       "bsl_needs_own_settings": "Vain tila ja Pysäytä. Kehystys, tarkennus ja työt tarvitsevat tämän laserin omat asetukset. Lue ne toiminnolla {setup}.",
       "bsl_setup": "Määritä galvolaser",
       "bsl_setup_this_laser": "Määritä tämä laser",

@@ -96,7 +96,7 @@ const SAFETY_TAG = /^\[(controller_connection_lost|emergency_stop_unconfirmed)\]
  * (for example `[bsl_status_timeout] ... Stop unconfirmed: ...`).
  */
 const UNCONFIRMED_SAFETY_TEXT =
-  /\b(?:stop unconfirmed|stop was sent|oscillator shutdown unconfirmed|fiber shutdown is unconfirmed|work-light state is unconfirmed)\b/iu;
+  /\b(?:stop unconfirmed|stop was sent|oscillator shutdown unconfirmed|shutdown is unconfirmed|work-light state is unconfirmed)\b/iu;
 /**
  * BSL handshake codes only localize when they are the primary (leading) error
  * and no unconfirmed stop/shutdown safety warning is present anywhere in the

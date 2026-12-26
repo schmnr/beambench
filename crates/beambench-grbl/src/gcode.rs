@@ -561,6 +561,20 @@ fn emit_gcode_source_select(lines: &mut LineSink<'_>, source: &GcodeLaserSource)
     restore_generated_modes_after(lines, &source.select_gcode);
 }
 
+/// The line that opens the start commands of the xTool S1 and F1 Ultra. What it
+/// does is not published.
+pub(crate) const XTOOL_OPENING: &str = "$L";
+
+/// Whether a job's custom start block opens with that line. It is then the
+/// first line of the job, as published, so it is sent ahead of the preamble.
+pub(crate) fn has_xtool_opening(start_gcode: &str) -> bool {
+    start_gcode
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        == Some(XTOOL_OPENING)
+}
+
 /// Same output as `generate_gcode_to`, plus an index of where each plan segment
 /// starts in that output.
 pub fn generate_gcode_indexed_to(
@@ -605,17 +619,24 @@ pub fn generate_gcode_indexed_to(
         last_line_is_m5: false,
         frame_travel_feed: frame_feed.filter(|_| frame_only),
     };
+    let opening = has_xtool_opening(&config.gcode_prefix);
+    if opening {
+        lines.push(XTOOL_OPENING.into());
+    }
     for line in ["G90", "G21", "M5"] {
         lines.push(line.into());
     }
 
     // Inject user prefix
     if !config.gcode_prefix.is_empty() {
-        for line in config.gcode_prefix.lines() {
-            let trimmed = line.trim();
-            if !trimmed.is_empty() {
-                lines.push(trimmed.to_string());
-            }
+        for line in config
+            .gcode_prefix
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .skip(usize::from(opening))
+        {
+            lines.push(line.to_string());
         }
         restore_generated_modes_after(&mut lines, &config.gcode_prefix);
     }
@@ -3614,6 +3635,17 @@ mod tests {
         // Then postamble
         assert_eq!(gcode[5], "M5");
         assert_eq!(gcode[6], "G0 X0 Y0");
+    }
+
+    #[test]
+    fn the_xtool_opening_line_goes_before_the_preamble() {
+        let config = GcodeConfig {
+            gcode_prefix: "$L\nM109 S1".to_string(),
+            ..GcodeConfig::default()
+        };
+        let gcode = generate_gcode(&make_plan(vec![]), &config).unwrap();
+        assert_eq!(gcode[..5], ["$L", "G90", "G21", "M5", "M109 S1"]);
+        assert_eq!(gcode.iter().filter(|line| *line == "$L").count(), 1);
     }
 
     #[test]

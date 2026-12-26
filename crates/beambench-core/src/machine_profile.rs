@@ -16,6 +16,11 @@ use serde::{Deserialize, Serialize};
 /// Typed ID for machine profiles.
 pub type MachineProfileId = Id<MachineProfileMarker>;
 
+/// The setup commands sent to an xTool S1 at the start of each USB job. What
+/// each one does is not published. Reference and licence:
+/// `THIRD_PARTY_NOTICES.md`.
+pub const XTOOL_S1_START_HEADER: &str = "$L\nM109 S1\nM96 S0\nM110 X1Y1Z1\nM7 S1";
+
 /// The top speed of a laser with a BSL galvo board, such as the Gweike G3:
 /// 15000 mm/s, the Gweike G3 Ultra's rating. Jobs are planned no faster than this.
 pub const BSL_MAX_SPEED_MM_MIN: f64 = 900_000.0;

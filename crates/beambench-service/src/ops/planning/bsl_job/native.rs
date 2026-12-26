@@ -150,6 +150,7 @@ impl BslJobGroup {
             mopa_curve: self.mopa_curve,
             g3_laser_mode: self.g3_laser_mode,
             g3_mo_timing: self.g3_mo_timing,
+            source_start_us: self.source_start_us,
             operations: calls,
         })
     }

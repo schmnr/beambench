@@ -25,6 +25,8 @@ pub struct CalibratedList<'a> {
     /// Where the focus lift stands while this list runs, in pulses from
     /// where it stood when the job started.
     pub(super) lift_pulses: i32,
+    /// Set for a laser that is not a Gweike G3. See `with_source_start`.
+    pub(super) source_start_us: Option<u16>,
 }
 
 /// The recorded oscillator lifecycle applies to one MOPA group. A diode sequence
@@ -208,6 +210,7 @@ impl<'a> CalibratedList<'a> {
             delay,
             calls,
             lift_pulses: 0,
+            source_start_us: None,
         })
     }
 
@@ -215,6 +218,14 @@ impl<'a> CalibratedList<'a> {
     /// when the job started.
     pub fn with_lift(mut self, pulses: i32) -> Self {
         self.lift_pulses = pulses;
+        self
+    }
+
+    /// The same list for a laser that is not a Gweike G3. It opens by
+    /// switching the source on, `start_us` before anything else runs, and
+    /// the source is switched off again after it.
+    pub fn with_source_start(mut self, start_us: Option<u16>) -> Self {
+        self.source_start_us = start_us;
         self
     }
 }
@@ -296,6 +307,7 @@ mod tests {
             delay: BslDelayMode::default(),
             calls,
             lift_pulses: 0,
+            source_start_us: None,
         };
         validate_marking_job(&[group], start)
     }
@@ -357,6 +369,7 @@ mod tests {
             delay: BslDelayMode::default(),
             calls: &fiber_calls,
             lift_pulses: 0,
+            source_start_us: None,
         };
         let diode_group = || CalibratedList {
             source: diode,
@@ -364,6 +377,7 @@ mod tests {
             delay: BslDelayMode::default(),
             calls: &diode_calls,
             lift_pulses: 0,
+            source_start_us: None,
         };
         for pair in [[mopa_group(), diode_group()], [diode_group(), mopa_group()]] {
             let error = validate_marking_job(&pair, None).unwrap_err();

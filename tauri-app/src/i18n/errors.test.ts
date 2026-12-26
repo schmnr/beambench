@@ -634,8 +634,8 @@ describe('BSL handshake diagnostic codes', () => {
   it.each([
     'Stop unconfirmed: [bsl_status_timeout] The laser did not answer the status request: timed out',
     'Stop unconfirmed: [bsl_unexpected_reply] The laser answered, but not with a status reply',
-    'Fiber oscillator shutdown unconfirmed: [bsl_status_timeout] The laser did not answer the status request: timed out',
-    'Fiber oscillator shutdown unconfirmed: [bsl_unexpected_reply] The laser answered, but not with a status reply',
+    'Oscillator shutdown unconfirmed: [bsl_status_timeout] The laser did not answer the status request: timed out',
+    'Oscillator shutdown unconfirmed: [bsl_unexpected_reply] The laser answered, but not with a status reply',
     'Stop was sent but its acknowledgement is uncertain. [bsl_status_timeout] timed out',
   ])('never hides critical stop or oscillator warnings behind BSL USB advice: %s', (raw) => {
     const wrapped = wrapBackendError(raw);
@@ -668,8 +668,8 @@ describe('BSL handshake diagnostic codes', () => {
   it.each([
     '[bsl_status_timeout] The laser did not answer the status request: timed out. Stop unconfirmed: [bsl_status_timeout] timed out',
     '[bsl_unexpected_reply] The laser answered, but not with a status reply. Stop unconfirmed: usb error',
-    '[bsl_status_timeout] The laser did not answer the status request: timed out. Fiber oscillator shutdown unconfirmed: timed out',
-    '[bsl_unexpected_reply] The laser answered, but not with a status reply. Fiber oscillator shutdown unconfirmed: unexpected reply',
+    '[bsl_status_timeout] The laser did not answer the status request: timed out. Oscillator shutdown unconfirmed: timed out',
+    '[bsl_unexpected_reply] The laser answered, but not with a status reply. Oscillator shutdown unconfirmed: unexpected reply',
   ])('never replaces trailing stop or oscillator shutdown warnings when BSL code comes first: %s', (raw) => {
     const wrapped = wrapBackendError(raw);
     const localized = localizeBackendMessage(raw);
@@ -679,7 +679,7 @@ describe('BSL handshake diagnostic codes', () => {
     expect(localized).not.toBe(i18n.t('errors.bsl_unexpected_reply'));
     expect(wrapped).not.toContain('[bsl_');
     expect(localized).not.toContain('[bsl_');
-    expect(wrapped).toMatch(/Stop unconfirmed|Fiber oscillator shutdown unconfirmed/);
-    expect(localized).toMatch(/Stop unconfirmed|Fiber oscillator shutdown unconfirmed/);
+    expect(wrapped).toMatch(/Stop unconfirmed|Oscillator shutdown unconfirmed/);
+    expect(localized).toMatch(/Stop unconfirmed|Oscillator shutdown unconfirmed/);
   });
 });

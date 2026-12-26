@@ -9,7 +9,6 @@ import { machineService } from '../services/machineService';
 import { notifyMachineError } from '../services/usbAccess';
 import { useMachineStore } from '../stores/machineStore';
 import { useRemoteHostStore } from '../stores/remoteHostStore';
-import { useBslStatusOnly } from './useBslStatusOnly';
 
 /**
  * Sync a known G3 laser's camera work light to its saved state as soon as
@@ -29,9 +28,8 @@ export function useBslWorkLightSync(): void {
     ? profiles.find((profile) => profile.id === activeProfileId)
     : undefined;
   const bslProfile = activeProfile?.firmware_type === 'bsl' && activeProfile.galvo ? activeProfile : null;
-  const statusOnly = useBslStatusOnly(bslProfile);
   const bslSession = !remote && !connectionPreview && runtimeControllerModel === 'bsl'
-    && bslProfile !== null && !statusOnly;
+    && bslProfile !== null;
   const connected = bslSession
     && sessionState !== 'disconnected'
     && sessionState !== 'connecting'

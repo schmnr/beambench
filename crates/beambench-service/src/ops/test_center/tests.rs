@@ -86,14 +86,7 @@ fn every_bundled_target_runs_every_applicable_fixture() {
                 }
                 Status::Unsupported => {
                     assert!(!row.detail.is_empty());
-                    if matches!(job.id, "vector" | "passes" | "raster") {
-                        assert!(
-                            target.driver == "bsl"
-                                && target.kind == "preset"
-                                && row.detail.contains("fiber or diode"),
-                            "{row:?}"
-                        );
-                    }
+                    assert!(!matches!(job.id, "vector" | "passes" | "raster"), "{row:?}");
                 }
                 Status::Failed | Status::Untested => failures.push(row),
             }

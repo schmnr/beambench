@@ -302,7 +302,10 @@ fn native_wait(wait_ms: u32, run: super::native::WaitRun) -> WaitOutcome {
 /// Preflight must also reject a new Start before its asynchronous worker is launched.
 pub fn check_fiber_shutdown(controller: &str) -> Result<(), String> {
     if super::native::fiber_shutdown_pending(controller) {
-        return Err("Fiber shutdown is unconfirmed. Press Stop to retry shutdown before starting another job.".into());
+        return Err(
+            "Shutdown is unconfirmed. Press Stop to retry shutdown before starting another job."
+                .into(),
+        );
     }
     Ok(())
 }

@@ -407,8 +407,12 @@ pub fn rebuilt_start_from(
     if !state.absolute {
         return None;
     }
-    let mut out: Vec<String> = ["G90", "G21", "M5"].map(String::from).into();
-    let custom = custom_start_lines(start_gcode);
+    let mut custom = custom_start_lines(start_gcode);
+    let mut out = Vec::new();
+    if crate::gcode::has_xtool_opening(start_gcode) && !custom.is_empty() {
+        out.push(custom.remove(0));
+    }
+    out.extend(["G90", "G21", "M5"].map(String::from));
     if !custom.is_empty() {
         out.extend(custom);
         // The block may have switched the laser on; the travel to the
@@ -709,6 +713,15 @@ mod tests {
         assert_eq!(
             &start[..7],
             &s(&["G90", "G21", "M5", "G91", "M8", "G90", "G21"])[..]
+        );
+    }
+
+    #[test]
+    fn rebuilt_start_keeps_the_xtool_opening_line_first() {
+        let start = rebuilt_start(&fixture_107(), 7, "$L\nM109 S1", None).unwrap();
+        assert_eq!(
+            &start[..6],
+            &s(&["$L", "G90", "G21", "M5", "M109 S1", "M5"])[..]
         );
     }
 

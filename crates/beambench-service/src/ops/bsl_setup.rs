@@ -318,6 +318,34 @@ fn apply_galvo_facts(draft: &mut BslSetupDraft, facts: &[GalvoFact]) -> Vec<Stri
     applied
 }
 
+/// Settings read from a UV or CO₂ laser describe its source as a fiber or a
+/// diode. When the laser in use is one, save the source as what it is. Its
+/// own pulse curve is kept where the settings hold one.
+fn use_pulse_source(draft: &mut BslSetupDraft, mut known: GalvoSource) {
+    let [saved] = draft.galvo.sources.as_mut_slice() else {
+        return;
+    };
+    let curve = saved.pwm_duty_map_percent.take();
+    known.pwm_duty_map_percent = curve.or(known.pwm_duty_map_percent);
+    known.g3_pen_pulses = saved.g3_pen_pulses.or(known.g3_pen_pulses);
+    let old = format!("sources.{}.", saved.id);
+    draft.provenance.retain_mut(|entry| {
+        let Some(field) = entry.field.strip_prefix(&old) else {
+            return true;
+        };
+        let kept = field.starts_with("g3_pen_pulses.")
+            || (field == "pwm_duty_map_percent" && curve.is_some());
+        entry.field = format!("sources.{}.{field}", known.id);
+        kept
+    });
+    draft.unresolved.retain(|field| !field.starts_with(&old));
+    draft.findings.push(format!(
+        "source taken from the laser in use: {} (settings said {})",
+        known.id, saved.id
+    ));
+    *saved = known;
+}
+
 /// What keeps a fiber source's jobs from starting. A diode's PWM curve is
 /// followed already, so it is never noted.
 fn power_curve_notices(galvo: &GalvoProfileSettings) -> Vec<BslSetupNotice> {
@@ -735,6 +763,13 @@ fn record_read_with_record_id(
         // Corrections published since this release, before anything is checked.
         let applied = apply_galvo_facts(&mut draft, facts);
         draft.findings.extend(applied);
+        if let Some(source) = super::machine::active_profile(ctx)
+            .ok()
+            .and_then(|profile| profile.preset_id)
+            .and_then(|id| super::profiles::bsl_pulse_source(&id))
+        {
+            use_pulse_source(&mut draft, source);
+        }
         draft.notices.extend(power_curve_notices(&draft.galvo));
         for notice in &draft.notices {
             if let Ok(value) = serde_json::to_value(notice) {
@@ -938,6 +973,8 @@ pub(crate) fn fetch_camera_calibration(
 #[derive(Clone, Copy)]
 struct FactoryFiles<'a> {
     area: &'a BslAreaDrafts,
+    /// What the laser's source is, when it has only one.
+    only_source: Option<GalvoSourceKind>,
     height_table: Option<&'a BslHeightTableDraft>,
     camera_calibration: Option<&'a BslCameraCalibrationDraft>,
 }
@@ -948,6 +985,7 @@ struct FactoryFiles<'a> {
 fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
     let FactoryFiles {
         area,
+        only_source,
         height_table,
         camera_calibration,
     } = *files;
@@ -984,6 +1022,12 @@ fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
             fs::write(staging.join(lens_name), text).map_err(|e| persistence("lens map", e))?;
             profile.lens_map_file = Some(PathBuf::from(lens_name));
         }
+        // Lens settings are found again by the kind of their source.
+        let key = match only_source {
+            Some(GalvoSourceKind::Uv) => "uv",
+            Some(GalvoSourceKind::Co2) => "co2",
+            _ => key,
+        };
         profiles.insert(
             key.to_owned(),
             serde_json::to_value(profile)
@@ -1400,12 +1444,17 @@ pub fn apply_bsl_import(
         unresolved: draft.unresolved,
     });
     galvo.include_g3_color_pulse();
+    let only_source = match galvo.sources.as_slice() {
+        [source] => Some(source.kind),
+        _ => None,
+    };
     install(
         ctx,
         &name,
         galvo,
         draft.area.as_ref().map(|area| FactoryFiles {
             area,
+            only_source,
             height_table: draft.height_table.as_ref(),
             camera_calibration: draft.camera_calibration.as_ref(),
         }),
@@ -2030,6 +2079,65 @@ mod tests {
         let profile = apply_bsl_import(&ctx, draft, "Fiber".to_owned(), false).unwrap();
 
         assert!(profile.galvo.unwrap().other_bsl_machine);
+    }
+
+    #[test]
+    fn a_uv_or_co2_laser_in_use_is_saved_with_the_source_it_has() {
+        const SAVED: [f64; 11] = [5., 8., 12., 16., 20., 24., 28., 32., 36., 40., 44.];
+        for (preset, kind, id, curve) in [
+            ("sculpfun_v5", GalvoSourceKind::Uv, "uv", None),
+            ("commarker_cox", GalvoSourceKind::Co2, "co2", Some(SAVED)),
+        ] {
+            let _guard = PersistTestGuard::new();
+            let source = tempfile::tempdir().unwrap();
+            let in_use = super::super::profiles::profile_from_preset_for_test(preset);
+            let expected = in_use.galvo.as_ref().unwrap().sources[0].clone();
+            let ctx = ServiceContext::with_settings(AppSettings {
+                active_profile_id: Some(in_use.id),
+                machine_profiles: vec![in_use],
+                ..Default::default()
+            });
+            // Its settings call the source a fiber.
+            let mut saved = one_source_draft(source.path());
+            saved.galvo.sources[0].pwm_duty_map_percent = curve;
+            saved.unresolved = vec!["sources.fiber.pulse_widths_ns (hardware range)".into()];
+
+            let read = record_read_with(&ctx, Ok(saved), None, &[]).unwrap();
+            assert_eq!(read.galvo.sources[0].kind, kind);
+            assert!(read.notices.is_empty() && read.unresolved.is_empty());
+
+            let profile = apply_bsl_import(&ctx, read, "Mine".to_owned(), true).unwrap();
+            assert!(crate::bsl_runtime::marking_profile_supported(&profile));
+            let galvo = profile.galvo.as_ref().unwrap();
+            assert!(galvo.other_bsl_machine && !galvo.uses_standard_bsl_values());
+            let saved = &galvo.sources[0];
+            assert_eq!((saved.id.as_str(), saved.g3_laser_mode), (id, Some(0)));
+            assert_eq!(
+                saved.pwm_duty_map_percent,
+                curve.or(expected.pwm_duty_map_percent)
+            );
+            assert_eq!(saved.frequency_khz_max, expected.frequency_khz_max);
+            // A job finds the lens settings by the kind of its source.
+            let area = galvo.g3_area_profile.as_deref().unwrap();
+            let grids = crate::ops::bsl_calibration::read_source_grids(Path::new(area)).unwrap();
+            assert!(grids.of_kind(kind).unwrap().lens_map().is_some());
+        }
+    }
+
+    #[test]
+    fn a_fiber_laser_in_use_leaves_the_source_as_it_was_read() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let in_use = super::super::profiles::profile_from_preset_for_test("gweike_g2_pro");
+        let ctx = ServiceContext::with_settings(AppSettings {
+            active_profile_id: Some(in_use.id),
+            machine_profiles: vec![in_use],
+            ..Default::default()
+        });
+        let saved = one_source_draft(source.path());
+        let before = saved.galvo.sources.clone();
+        let read = record_read_with(&ctx, Ok(saved), None, &[]).unwrap();
+        assert_eq!(read.galvo.sources, before);
     }
 
     #[test]

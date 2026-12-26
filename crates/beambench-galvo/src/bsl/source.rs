@@ -58,10 +58,15 @@ impl SourceSetup {
         let mode = saved_mode.ok_or("The machine profile is missing the saved controller mode.")?;
         // factory stores MOPA (3) for the fiber source and PWM (0) for its
         // diode. A fiber saved with any other type is a standard fiber, which
-        // takes power and frequency. Type 0 is the PWM signal, never a fiber's.
+        // takes power and frequency. Type 0 is the PWM signal, which UV and
+        // CO₂ sources take as well and a fiber never does.
         if !matches!(
             (kind, mode),
-            (GalvoSourceKind::Fiber, 1..) | (GalvoSourceKind::Diode, 0)
+            (GalvoSourceKind::Fiber, 1..)
+                | (
+                    GalvoSourceKind::Diode | GalvoSourceKind::Uv | GalvoSourceKind::Co2,
+                    0
+                )
         ) {
             return Err(format!(
                 "Unsupported saved controller mode {mode} for the {kind:?} source."
@@ -122,6 +127,17 @@ mod tests {
         );
     }
     use super::*;
+
+    #[test]
+    fn uv_and_co2_sources_take_the_same_signal_as_a_diode() {
+        let one = Some(BslSourceOutput::unswitched());
+        for kind in [GalvoSourceKind::Uv, GalvoSourceKind::Co2] {
+            let setup = SourceSetup::new(kind, Some(0), one).unwrap();
+            assert_eq!(setup.mode(), 0);
+            assert!(!setup.is_standard_fiber());
+            assert!(SourceSetup::new(kind, Some(1), one).is_err());
+        }
+    }
 
     #[test]
     fn a_diode_with_an_unknown_mode_is_still_refused() {

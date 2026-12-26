@@ -110,6 +110,33 @@ pub(crate) fn read_source_grids(path: &Path) -> ServiceResult<SourceGrids> {
     })
 }
 
+/// Plain lens settings for a laser whose own were never read, or `None` when
+/// this laser needs its own.
+pub(crate) fn standard_grids(
+    profile: &beambench_core::MachineProfile,
+) -> Option<ServiceResult<SourceGrids>> {
+    let galvo = profile
+        .galvo
+        .as_ref()
+        .filter(|galvo| galvo.uses_standard_bsl_values())?;
+    let (mirrors, swapped) =
+        crate::ops::profiles::standard_mirrors(profile.preset_id.as_deref().unwrap_or_default());
+    let field_mm = galvo.field_width_mm.max(galvo.field_height_mm);
+    let grid = beambench_galvo::bsl::standard_lens::standard_lens(field_mm, mirrors, swapped)
+        .map_err(ServiceError::invalid_input);
+    let kind = galvo.sources[0].kind;
+    Some(grid.map(|grid| {
+        let mut grid = Some(grid);
+        let mut only = |wanted| if kind == wanted { grid.take() } else { None };
+        SourceGrids {
+            red: only(GalvoSourceKind::Fiber),
+            blue: only(GalvoSourceKind::Diode),
+            co2: only(GalvoSourceKind::Co2),
+            uv: only(GalvoSourceKind::Uv),
+        }
+    }))
+}
+
 /// Whether every source of this area file comes with a lens map, which every
 /// job needs.
 pub(crate) fn has_lens_maps(path: &Path) -> bool {

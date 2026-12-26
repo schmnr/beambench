@@ -448,7 +448,7 @@ impl PedalRequest {
                 bsl.require_supported_profile()?;
                 if !bsl_supported {
                     return Err(ServiceError::invalid_state(
-                        crate::bsl_runtime::UNSUPPORTED_MARKING_SOURCE,
+                        crate::bsl_runtime::NEEDS_OWN_SETTINGS,
                     ));
                 }
                 super::profiles::validate_bsl_inputs(&galvo.io)?;
@@ -1036,21 +1036,17 @@ mod tests {
 
     #[test]
     fn status_only_bsl_rejects_pedal_arming_and_drops_an_existing_arm_on_profile_change() {
-        use crate::bsl_runtime::{BslStatusSession, UNSUPPORTED_MARKING_SOURCE};
-        use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
-        for (kind, preset_id) in [
-            (GalvoSourceKind::Uv, None),
-            (GalvoSourceKind::Co2, None),
-            (GalvoSourceKind::Fiber, Some("commarker_cox")),
+        use crate::bsl_runtime::{BslStatusSession, NEEDS_OWN_SETTINGS};
+        use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
+        for (sources, preset_id) in [
+            (vec![], None),
+            (vec![GalvoSource::default()], Some("commarker_cox")),
         ] {
             let profile = MachineProfile {
                 firmware_type: "bsl".into(),
                 preset_id: preset_id.map(str::to_owned),
                 galvo: Some(GalvoProfileSettings {
-                    sources: vec![GalvoSource {
-                        kind,
-                        ..Default::default()
-                    }],
+                    sources,
                     io: GalvoIoConfig {
                         start_input_bit: Some(1),
                         done_output_bit: Some(4),
@@ -1073,14 +1069,14 @@ mod tests {
             *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Bsl(session));
             assert_eq!(
                 set_galvo_foot_pedal_armed(&ctx, true).unwrap_err().message,
-                UNSUPPORTED_MARKING_SOURCE
+                NEEDS_OWN_SETTINGS
             );
             ctx.galvo_io.lock().unwrap().armed = true;
             crate::ops::machine::refresh_bsl_session(&ctx);
             assert!(!ctx.galvo_io.lock().unwrap().armed);
             assert_eq!(
                 set_galvo_foot_pedal_armed(&ctx, true).unwrap_err().message,
-                UNSUPPORTED_MARKING_SOURCE
+                NEEDS_OWN_SETTINGS
             );
             assert!(!set_galvo_foot_pedal_armed(&ctx, false).unwrap());
             begin_done_pulse(

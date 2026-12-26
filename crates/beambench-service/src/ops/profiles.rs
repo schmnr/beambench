@@ -818,24 +818,6 @@ const WECREAT_LUMOS_FIBER_HEADER: &str = "M15S1\nM107X-58Y-58\nM57A450B30\nM19S0
 const WECREAT_VISION_HEADER: &str = "M14S1\nM15S1\nM16";
 const WECREAT_VISION_FOOTER: &str = "M6";
 
-/// Optional opt-in startup header for xTool S1 USB GRBL sessions whose firmware
-/// requires explicit job-mode initialization (`$L`, `M109 S1`, `M96 S0`,
-/// `M110 X1Y1Z1`, `M7 S1`).
-///
-/// Sourced from MIT-licensed `PiLight@1aed62f` (`crates/core/src/plugin.rs:194-196`).
-/// Kept strictly opt-in — all `xtool_s1_*` presets leave `job_header_gcode` empty
-/// and remain Experimental until physical owner captures confirm behavior on
-/// real xTool S1 hardware across firmware revisions.
-pub const XTOOL_S1_OPTIONAL_START_HEADER_GCODE: &str = "$L\nM109 S1\nM96 S0\nM110 X1Y1Z1\nM7 S1";
-
-/// Return the documented opt-in startup header for `xtool_s1_*` presets, or
-/// `None` for other preset IDs.
-pub fn xtool_s1_optional_start_header(preset_id: &str) -> Option<&'static str> {
-    preset_id
-        .starts_with("xtool_s1_")
-        .then_some(XTOOL_S1_OPTIONAL_START_HEADER_GCODE)
-}
-
 fn wecreat_lumos_preset(source: SelectableSource) -> StaticProfilePreset {
     StaticProfilePreset {
         description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
@@ -3954,19 +3936,20 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        // Scope and sources: docs/machines/xtool-s1.md. Experimental GRBL USB
-        // presets for the stock xTool S1 blue-diode (10W / 20W / 40W) and 2W
-        // 1064 nm IR modules. Uses synchronous one-line-at-a-time streaming.
+        // Scope and sources: docs/machines/xtool-s1.md. GRBL USB presets for
+        // the stock xTool S1 blue-diode (10W / 20W / 40W) and 2W 1064 nm IR
+        // modules; the infrared one is Experimental. Uses synchronous
+        // one-line-at-a-time streaming.
         // Max speed reflects the manufacturer's 600 mm/s (36000 mm/min) rating
         // as an upper limit only.
         StaticProfilePreset {
             id: "xtool_s1_10w",
-            version: 1,
+            version: 2,
             name: "xTool S1 (10W, USB)",
-            description: "Experimental GRBL USB profile for the stock xTool S1 10W blue-diode module (498 × 319 mm). Physical testing pending.",
+            description: "GRBL USB profile for the stock xTool S1 10W blue-diode module (498 × 319 mm). Physical testing pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. If your firmware requires explicit job-mode startup commands, you can optionally test the documented S1 startup header ($L, M109 S1, M96 S0, M110 X1Y1Z1, M7 S1) in Custom G-code Header — left blank by default until confirmed on physical hardware. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
+                "Physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
             ),
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -3983,19 +3966,19 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             air_assist_on_gcode: "",
             air_assist_off_gcode: "",
             air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
+            job_header_gcode: beambench_core::machine_profile::XTOOL_S1_START_HEADER,
             job_footer_gcode: "",
             transfer_mode: TransferMode::Synchronous,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
         StaticProfilePreset {
             id: "xtool_s1_20w",
-            version: 1,
+            version: 2,
             name: "xTool S1 (20W, USB)",
-            description: "Experimental GRBL USB profile for the stock xTool S1 20W blue-diode module (498 × 319 mm). Physical testing pending.",
+            description: "GRBL USB profile for the stock xTool S1 20W blue-diode module (498 × 319 mm). Physical testing pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. If your firmware requires explicit job-mode startup commands, you can optionally test the documented S1 startup header ($L, M109 S1, M96 S0, M110 X1Y1Z1, M7 S1) in Custom G-code Header — left blank by default until confirmed on physical hardware. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
+                "Physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
             ),
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -4012,19 +3995,19 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             air_assist_on_gcode: "",
             air_assist_off_gcode: "",
             air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
+            job_header_gcode: beambench_core::machine_profile::XTOOL_S1_START_HEADER,
             job_footer_gcode: "",
             transfer_mode: TransferMode::Synchronous,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
         StaticProfilePreset {
             id: "xtool_s1_40w",
-            version: 1,
+            version: 2,
             name: "xTool S1 (40W, USB)",
-            description: "Experimental GRBL USB profile for the stock xTool S1 40W blue-diode module (498 × 319 mm). Physical testing pending.",
+            description: "GRBL USB profile for the stock xTool S1 40W blue-diode module (498 × 319 mm). Physical testing pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. If your firmware requires explicit job-mode startup commands, you can optionally test the documented S1 startup header ($L, M109 S1, M96 S0, M110 X1Y1Z1, M7 S1) in Custom G-code Header — left blank by default until confirmed on physical hardware. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
+                "Physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary and conveyor are not configured.",
             ),
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -4041,7 +4024,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             air_assist_on_gcode: "",
             air_assist_off_gcode: "",
             air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
+            job_header_gcode: beambench_core::machine_profile::XTOOL_S1_START_HEADER,
             job_footer_gcode: "",
             transfer_mode: TransferMode::Synchronous,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
@@ -5007,7 +4990,8 @@ pub(super) fn release_presets() -> Vec<MachineProfilePreset> {
     )
 }
 
-fn restricted_bsl_ids(profiles: Vec<DeclarativeMachineProfile>) -> HashSet<String> {
+/// The BSL lasers of this list whose source takes a pulse signal: UV and CO₂.
+fn pulse_bsl_ids(profiles: Vec<DeclarativeMachineProfile>) -> HashSet<String> {
     profiles
         .into_iter()
         .filter(|p| {
@@ -5020,20 +5004,77 @@ fn restricted_bsl_ids(profiles: Vec<DeclarativeMachineProfile>) -> HashSet<Strin
         .collect()
 }
 
-/// Source data imported from a board can differ from the model's known
-/// source. Keep the bundled restrictions even if a newer catalog drops a model.
-pub(crate) fn bundled_bsl_status_only(id: &str) -> bool {
+/// The bundled models are known even if a newer catalog drops one.
+fn bundled_bsl_pulse_preset(id: &str) -> bool {
     static IDS: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(|| {
-        restricted_bsl_ids(super::laser_catalog::embedded_catalog().declarative_profiles)
+        pulse_bsl_ids(super::laser_catalog::embedded_catalog().declarative_profiles)
     });
     IDS.contains(id)
 }
 
-pub(crate) fn bsl_status_only_preset(id: &str) -> bool {
-    bundled_bsl_status_only(id)
+/// Whether this preset is a UV or CO₂ laser with a BSL board. Settings read
+/// from such a laser can describe its source as a fiber.
+pub(crate) fn bsl_pulse_preset(id: &str) -> bool {
+    bundled_bsl_pulse_preset(id)
         || (crate::persist::laser_catalog_cache_path().is_some_and(|path| path.is_file())
-            && restricted_bsl_ids(super::laser_catalog::catalog_declarative_profiles())
-                .contains(id))
+            && pulse_bsl_ids(super::laser_catalog::catalog_declarative_profiles()).contains(id))
+}
+
+/// The source of a UV or CO₂ laser with a BSL board, as its preset describes
+/// it, or `None` for any other preset.
+pub(super) fn bsl_pulse_source(preset_id: &str) -> Option<beambench_core::galvo::GalvoSource> {
+    if !bsl_pulse_preset(preset_id) {
+        return None;
+    }
+    let preset = find_preset_in(profile_presets(), preset_id).ok()?;
+    catalog_galvo(&preset)?.sources.into_iter().next()
+}
+
+/// Lasers whose preset exchanges the two axes in the machine profile.
+fn preset_swaps_axes(id: &str) -> bool {
+    matches!(
+        id,
+        "bwm_60f"
+            | "commarker_b4"
+            | "commarker_b4_mopa"
+            | "commarker_b6"
+            | "commarker_b6_mopa"
+            | "commarker_omni_1"
+            | "commarker_omni_x"
+            | "commarker_omni_xe"
+            | "commarker_titan_1"
+            | "monport_gq20"
+            | "monport_gq30"
+            | "monport_gq50"
+            | "sculpfun_v12"
+            | "sculpfun_v5"
+    )
+}
+
+/// How the mirrors of a BSL laser sit, for use until its own settings have
+/// been read, and whether its preset already exchanges the axes. A laser's
+/// own settings say all of this themselves.
+pub(crate) fn standard_mirrors(
+    preset_id: &str,
+) -> (beambench_galvo::bsl::standard_lens::MirrorLayout, bool) {
+    let mut mirrors = beambench_galvo::bsl::standard_lens::MirrorLayout::default();
+    match preset_id {
+        "commarker_cox" | "commarker_omni_x" | "commarker_omni_xe" | "sculpfun_v12" => {
+            mirrors.crossed = true;
+        }
+        "sculpfun_v5" => {
+            mirrors.crossed = true;
+            mirrors.scale_percent = 91.0;
+        }
+        "hansmaker_f1_pro_110mm" | "hansmaker_f1_pro_175mm" => {
+            mirrors.crossed = true;
+            mirrors.reverse_first = true;
+            mirrors.reverse_second = true;
+        }
+        "sculpfun_g20" | "sculpfun_g60_mopa" => mirrors.reverse_second = true,
+        _ => {}
+    }
+    (mirrors, preset_swaps_axes(preset_id))
 }
 
 pub fn profile_presets() -> Vec<MachineProfilePreset> {
@@ -5100,7 +5141,7 @@ fn catalog_galvo(
     if !(min > 0. && min <= max && max.is_finite()) {
         return None;
     }
-    let source = GalvoSource {
+    let mut source = GalvoSource {
         id: caps.source_kind.clone(),
         name: caps.source_kind.to_uppercase(),
         kind,
@@ -5111,30 +5152,25 @@ fn catalog_galvo(
         adjustable_pulse_width: caps.source_kind == "mopa",
         ..Default::default()
     };
+    if preset.firmware_type == "bsl" && preset.id != beambench_core::galvo::TWO_SOURCE_BSL_PRESET {
+        source.fill_standard_bsl_values();
+    }
     Some(GalvoProfileSettings {
         field_width_mm: preset.bed_width_mm,
         field_height_mm: preset.bed_height_mm,
         other_bsl_machine: preset.firmware_type == "bsl",
-        swap_xy: matches!(
-            preset.id.as_ref(),
-            "bwm_60f"
-                | "commarker_b4"
-                | "commarker_b4_mopa"
-                | "commarker_b6"
-                | "commarker_b6_mopa"
-                | "commarker_omni_1"
-                | "commarker_omni_x"
-                | "commarker_omni_xe"
-                | "commarker_titan_1"
-                | "monport_gq20"
-                | "monport_gq30"
-                | "monport_gq50"
-                | "sculpfun_v12"
-                | "sculpfun_v5"
-        ),
+        swap_xy: preset_swaps_axes(&preset.id),
         sources: vec![source],
         ..Default::default()
     })
+}
+
+#[cfg(test)]
+pub(crate) fn profile_from_preset_for_test(id: &str) -> MachineProfile {
+    let presets = release_presets();
+    let mut profile = MachineProfile::default();
+    apply_preset_fields(&mut profile, presets.iter().find(|p| p.id == id).unwrap());
+    profile
 }
 
 fn preset_uses_galvo(preset: &MachineProfilePreset) -> bool {
@@ -9592,45 +9628,84 @@ mod tests {
     }
 
     #[test]
-    fn newer_catalog_models_also_restrict_an_imported_fiber_profile() {
+    fn newer_catalog_models_are_known_as_uv_and_co2_lasers_too() {
         let mut profiles = super::super::laser_catalog::embedded_catalog().declarative_profiles;
         let model = profiles
             .iter_mut()
             .find(|p| p.id == "commarker_cox")
             .unwrap();
         model.id = "future_bsl_co2".into();
-        assert!(!bundled_bsl_status_only(&model.id));
-        let ids = restricted_bsl_ids(profiles);
-        assert!(ids.contains("future_bsl_co2"));
-        assert!(bundled_bsl_status_only("commarker_cox"));
+        assert!(!bundled_bsl_pulse_preset(&model.id));
+        assert!(pulse_bsl_ids(profiles).contains("future_bsl_co2"));
+        assert!(bundled_bsl_pulse_preset("commarker_cox"));
     }
 
     #[test]
-    fn bsl_status_only_presets_stay_blocked_if_an_import_reports_fiber() {
+    fn every_bsl_preset_runs_on_standard_values_except_the_one_with_two_sources() {
         use beambench_core::galvo::GalvoSourceKind;
-        let mut blocked = Vec::new();
+        let mut pulsed = 0;
         for preset in release_presets()
             .into_iter()
-            .filter(|p| p.firmware_type == "bsl")
+            .filter(|p| p.firmware_type == "bsl" && p.source_capabilities.is_some())
         {
             let mut profile = MachineProfile::default();
             apply_preset_fields(&mut profile, &preset);
-            let supported = crate::bsl_runtime::marking_profile_supported(&profile);
-            let Some(galvo) = profile.galvo.as_mut() else {
-                continue;
-            };
-            let status_only = matches!(
-                galvo.sources[0].kind,
-                GalvoSourceKind::Uv | GalvoSourceKind::Co2
+            assert!(
+                crate::bsl_runtime::marking_profile_supported(&profile),
+                "{}",
+                preset.id
             );
-            assert_eq!(supported, !status_only, "{}", preset.id);
-            if status_only {
-                blocked.push(preset.id.to_string());
+            let grids = crate::ops::bsl_calibration::standard_grids(&profile);
+            if preset.id == beambench_core::galvo::TWO_SOURCE_BSL_PRESET {
+                assert!(grids.is_none());
+                continue;
+            }
+            let grids = grids.unwrap().unwrap();
+            let galvo = profile.galvo.as_mut().unwrap();
+            galvo.validate().unwrap();
+            let kind = galvo.sources[0].kind;
+            let grid = grids.of_kind(kind).unwrap();
+            assert_eq!(grid.work_area_mm(), preset.bed_width_mm, "{}", preset.id);
+            assert!(grid.lens_map().unwrap().covers(preset.bed_width_mm));
+            if matches!(kind, GalvoSourceKind::Uv | GalvoSourceKind::Co2) {
+                pulsed += 1;
+                // Settings read from it can say it is a fiber. It is not.
                 galvo.sources[0].kind = GalvoSourceKind::Fiber;
                 assert!(!crate::bsl_runtime::marking_profile_supported(&profile));
             }
         }
-        assert_eq!(blocked.len(), 9, "{blocked:?}");
+        assert_eq!(pulsed, 9);
+    }
+
+    #[test]
+    fn crossed_mirrors_end_in_the_same_place_whether_or_not_the_preset_swaps_the_axes() {
+        let at = |id: &str, x: f64, y: f64| {
+            let presets = release_presets();
+            let preset = presets.iter().find(|p| p.id == id).unwrap();
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, preset);
+            let galvo = profile.galvo.as_ref().unwrap();
+            let p = beambench_galvo::compiler::oriented_centered_mm(
+                beambench_common::geometry::Point2D::new(x, y),
+                galvo,
+            );
+            let grids = crate::ops::bsl_calibration::standard_grids(&profile)
+                .unwrap()
+                .unwrap();
+            let map = grids.of_kind(galvo.sources[0].kind).unwrap();
+            let (first, second) = map.lens_map().unwrap().at(p.x, p.y).unwrap();
+            (first.cmp(&32768), second.cmp(&32768))
+        };
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        // The preset of the V12 swaps the axes and that of the COX does not.
+        for id in ["sculpfun_v12", "commarker_cox"] {
+            assert_eq!(at(id, 10.0, 0.0), (Equal, Greater), "{id} right");
+            assert_eq!(at(id, 0.0, -10.0), (Greater, Equal), "{id} up");
+        }
+        assert_eq!(at("gweike_g2_pro", 10.0, 0.0), (Greater, Equal));
+        assert_eq!(at("gweike_g2_pro", 0.0, -10.0), (Equal, Greater));
+        assert_eq!(at("sculpfun_g20", 0.0, -10.0), (Equal, Less));
+        assert_eq!(at("hansmaker_f1_pro_110mm", 10.0, 0.0), (Equal, Less));
     }
 
     #[test]
@@ -9888,7 +9963,7 @@ mod tests {
     }
 
     #[test]
-    fn xtool_s1_2w_ir_preset_and_optional_header_helper_stay_experimental() {
+    fn the_xtool_s1_infrared_preset_stays_experimental_without_start_commands() {
         let preset = find_preset("xtool_s1_2w_ir").unwrap();
         assert_eq!(preset.name, "xTool S1 (2W 1064nm IR, USB)");
         assert!(preset.description.starts_with("Experimental"));
@@ -9932,27 +10007,10 @@ mod tests {
         );
         assert!(gcode.iter().any(|line| line.starts_with("G1")));
         assert_eq!(gcode.last().map(String::as_str), Some("M5"));
-
-        for id in [
-            "xtool_s1_10w",
-            "xtool_s1_20w",
-            "xtool_s1_40w",
-            "xtool_s1_2w_ir",
-        ] {
-            let header = xtool_s1_optional_start_header(id).unwrap();
-            assert_eq!(header, XTOOL_S1_OPTIONAL_START_HEADER_GCODE);
-            for expected_cmd in ["$L", "M109 S1", "M96 S0", "M110 X1Y1Z1", "M7 S1"] {
-                assert!(
-                    header.lines().any(|line| line == expected_cmd),
-                    "missing {expected_cmd} in {header}"
-                );
-            }
-        }
-        assert_eq!(xtool_s1_optional_start_header("xtool_d1_pro_20w_usb"), None);
     }
 
     #[test]
-    fn xtool_s1_usb_presets_use_synchronous_transfer_and_generate_valid_gcode() {
+    fn xtool_s1_diode_presets_start_each_job_with_the_setup_commands() {
         for (id, name) in [
             ("xtool_s1_10w", "xTool S1 (10W, USB)"),
             ("xtool_s1_20w", "xTool S1 (20W, USB)"),
@@ -9960,7 +10018,8 @@ mod tests {
         ] {
             let preset = find_preset(id).unwrap();
             assert_eq!(preset.name, name);
-            assert!(preset.description.starts_with("Experimental"), "{id}");
+            assert_eq!(preset.version, 2, "{id}");
+            assert!(!preset.description.contains("xperimental"), "{id}");
             assert!(
                 preset.description.contains("Physical testing pending"),
                 "{id}"
@@ -9979,10 +10038,16 @@ mod tests {
             assert!(!preset.homing_enabled && !preset.use_constant_power, "{id}");
             assert!(preset.air_assist_on_gcode.is_empty(), "{id}");
             assert!(preset.air_assist_off_gcode.is_empty(), "{id}");
-            assert!(preset.job_header_gcode.is_empty(), "{id}");
+            assert_eq!(
+                preset.job_header_gcode,
+                beambench_core::machine_profile::XTOOL_S1_START_HEADER,
+                "{id}"
+            );
             assert!(preset.job_footer_gcode.is_empty(), "{id}");
 
             let advisory = preset.advisory_text.as_deref().unwrap();
+            assert!(!advisory.contains("xperimental"), "{id}: {advisory}");
+            assert!(!advisory.contains("Header"), "{id}: {advisory}");
             assert!(advisory.contains("low-power test"), "{id}: {advisory}");
             assert!(advisory.contains("one line at a time"), "{id}: {advisory}");
             assert!(advisory.contains("115200 baud"), "{id}: {advisory}");
@@ -9997,7 +10062,20 @@ mod tests {
                 (498.0, 319.0),
                 "{id}"
             );
-            assert_eq!(&gcode[..3], ["G90", "G21", "M5"], "{id}");
+            assert_eq!(
+                &gcode[..8],
+                [
+                    "$L",
+                    "G90",
+                    "G21",
+                    "M5",
+                    "M109 S1",
+                    "M96 S0",
+                    "M110 X1Y1Z1",
+                    "M7 S1"
+                ],
+                "{id}"
+            );
             assert!(
                 gcode.iter().any(|line| line.starts_with("G1")),
                 "{id}: {gcode:?}"
@@ -10879,11 +10957,18 @@ mod tests {
             assert_eq!(project.workspace.bed_width_mm, field);
             assert_eq!(project.workspace.bed_height_mm, field);
 
-            // Straight after the standard preamble, in the published order,
-            // before the laser can fire or the beam move.
-            assert_eq!(&gcode[..3], ["G90", "G21", "M5"], "{preset_id}");
-            let sent: Vec<&str> = gcode[3..3 + header.len()]
+            // Around the standard preamble, in the published order, before the
+            // laser can fire or the beam move. A `$L` at the very start goes
+            // ahead of it.
+            let opening = usize::from(header[0] == "$L");
+            assert_eq!(
+                &gcode[opening..opening + 3],
+                ["G90", "G21", "M5"],
+                "{preset_id}"
+            );
+            let sent: Vec<&str> = gcode[..opening]
                 .iter()
+                .chain(&gcode[opening + 3..3 + header.len()])
                 .map(String::as_str)
                 .collect();
             assert_eq!(sent, header, "{preset_id}");
@@ -12445,7 +12530,7 @@ mod tests {
     #[test]
     fn monport_gq_and_xlaserlab_e3_are_listed_with_their_published_figures() {
         let presets = release_presets();
-        for (id, firmware, lens_mm, frequency_khz, crossed_mirrors, status_only) in [
+        for (id, firmware, lens_mm, frequency_khz, crossed_mirrors, pulsed) in [
             ("monport_gq20", "jcz", 110.0, (30.0, 60.0), true, false),
             ("monport_gq30", "jcz", 150.0, (40.0, 60.0), true, false),
             ("monport_gq50", "jcz", 200.0, (50.0, 100.0), true, false),
@@ -12482,7 +12567,7 @@ mod tests {
             assert_eq!(galvo.swap_xy, crossed_mirrors, "{id}");
             assert_eq!(profile.swap_xy, crossed_mirrors, "{id}");
             assert_eq!(galvo.other_bsl_machine, firmware == "bsl", "{id}");
-            assert_eq!(bundled_bsl_status_only(id), status_only, "{id}");
+            assert_eq!(bundled_bsl_pulse_preset(id), pulsed, "{id}");
         }
     }
 

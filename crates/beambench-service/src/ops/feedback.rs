@@ -970,6 +970,7 @@ fn galvo_profile_entry(ctx: &ServiceContext) -> Option<DiagnosticLogEntry> {
             "door_input": galvo.cover_input_bit.is_some(),
             "door_check_off": galvo.cover_check_disabled,
             "lift": galvo.g3_z_axis_index.is_some() && galvo.g3_lift_half_mm_pulses.is_some(),
+            "standard_values": galvo.uses_standard_bsl_values(),
             "lens_settings": area.is_some(),
             "lens_maps": area.is_some_and(super::bsl_calibration::has_lens_maps),
             "settings_read_by_setup": galvo.g3_import.is_some(),

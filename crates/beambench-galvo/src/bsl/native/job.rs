@@ -4,7 +4,8 @@
 //! one Gweike G3 Ultra: output off, the source's output line, lists allowed,
 //! the list itself, and output off again once the controller has counted the
 //! mark that ends the list. A fiber job is followed by a second short list
-//! that switches the oscillator off.
+//! that switches the oscillator off. So is every job on a galvo laser that is
+//! not a Gweike G3, whose lists also open by switching the source on.
 //!
 //! Nothing here holds the laser off while a list with marks runs. The frame
 //! called "output off" stops lists and is sent before and after every one.
@@ -48,6 +49,17 @@ const HOLD_CONFIRM: Duration = Duration::from_secs(1);
 /// Between two status reads while a job is paused.
 const HOLD_POLL: Duration = Duration::from_millis(50);
 
+/// Two settings a CO₂ galvo laser gets before a job: one before the job's
+/// stop, one once lists are allowed. The first carries pulse times. What the
+/// second is for is not known.
+const FIRST_PULSE_SETTING: [u8; 30] = [
+    0xfe, 0xff, 0, 30, 0x80, 0, 0xaa, 0xca, 0, 0, 0, 0, 0, 0, 0x09, 0x60, 0, 0, 0x01, 0xe0, 0, 0,
+    0x01, 0xe0, 0, 0, 0x09, 0x60, 0, 0xdd,
+];
+const SECOND_PULSE_SETTING: [u8; 20] = [
+    0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x24, 0, 0, 0, 0, 0x03, 0xe8, 0, 0, 0, 0, 0, 0xce,
+];
+
 /// How a job ended when nothing went wrong.
 #[derive(Debug, PartialEq, Eq)]
 pub enum JobRun {
@@ -76,7 +88,8 @@ pub(super) struct Job<'a> {
     /// Where the focus lift stands, in pulses from where it stood when the
     /// job started, after every move the job made or tried.
     pub on_lift: &'a dyn Fn(i32),
-    /// Set before enabling a fiber list and cleared only by confirmed shutdown.
+    /// Set before a list that switches its source on and cleared only by a
+    /// confirmed shutdown.
     pub needs_shutdown: &'a Cell<bool>,
     /// Set when the job ended because the lift did not do as asked. That
     /// happens between two lists, with laser output off.
@@ -87,12 +100,13 @@ pub(super) struct Job<'a> {
 /// lens maps with a bounded queue for each controller list.
 pub struct EncodedJob {
     groups: Vec<EncodedGroup>,
-    fiber: bool,
 }
 
 impl EncodedJob {
-    pub(super) fn is_fiber(&self) -> bool {
-        self.fiber
+    /// Whether any list switches its source on, so that it has to be
+    /// switched off again.
+    pub(super) fn switches_source(&self) -> bool {
+        self.groups.iter().any(EncodedGroup::switches_source)
     }
 }
 
@@ -115,6 +129,17 @@ struct EncodedGroup {
     input: Arc<ListInput>,
 }
 
+impl EncodedGroup {
+    fn switches_source(&self) -> bool {
+        self.input.fiber_start_us.is_some() || self.input.source_start_us.is_some()
+    }
+
+    /// A pulse source of a laser that is not a Gweike G3.
+    fn needs_pulse_settings(&self) -> bool {
+        self.input.source_start_us.is_some() && self.source.mode() == 0
+    }
+}
+
 /// Immutable inputs shared between full offline validation and each
 /// fresh encoder. No controller state or USB bytes are cached across runs.
 struct ListInput {
@@ -122,6 +147,7 @@ struct ListInput {
     source: crate::bsl::source::SourceSetup,
     delay: crate::bsl::staging::BslDelayMode,
     fiber_start_us: Option<u16>,
+    source_start_us: Option<u16>,
     calls: Vec<ListCall>,
     progress: Vec<usize>,
 }
@@ -147,6 +173,8 @@ impl ListInput {
             curve: self.source.mopa_curve(),
             delay: self.delay,
             oscillator_start_us: self.fiber_start_us,
+            source_start_us: self.source_start_us,
+            output: self.source.output(),
         };
         let validating = checked.is_some();
         let mut pack = super::ListTransfers::default();
@@ -218,6 +246,7 @@ pub(super) fn encode(
             let (checkpoints, passes) = group_checkpoints(group.calls, &progress);
             let input = Arc::new(ListInput {
                 map, source: group.source, delay: group.delay, fiber_start_us,
+                source_start_us: group.source_start_us,
                 calls: group.calls.to_vec(), progress,
             });
             let count = input.encode(Some(&mut checked), |_| Ok(()))
@@ -235,10 +264,7 @@ pub(super) fn encode(
             })
         })
         .collect::<Result<_, String>>()?;
-    Ok(EncodedJob {
-        groups,
-        fiber: fiber_start_us.is_some(),
-    })
+    Ok(EncodedJob { groups })
 }
 
 fn idle(controller: &mut impl Controller) -> Result<StatusReply, String> {
@@ -278,8 +304,8 @@ fn stop(controller: &mut impl Controller) -> Result<super::BoardStatus, String> 
     confirm_idle(controller)
 }
 
-/// Run one short list that switches the fiber's oscillator off and wait for
-/// the mark that confirms it ran.
+/// Run one short list that switches the source off and wait for the mark
+/// that confirms it ran.
 pub(super) fn oscillator_shutdown(
     controller: &mut impl Controller,
 ) -> Result<super::BoardStatus, String> {
@@ -300,7 +326,7 @@ pub(super) fn oscillator_shutdown(
                 return Ok(());
             }
             if controller.elapsed() - started >= SHUTDOWN_TIMEOUT {
-                return Err("Missing fiber shutdown acknowledgement.".to_owned());
+                return Err("Missing shutdown acknowledgement.".to_owned());
             }
             controller.pause(Duration::from_millis(5));
         }
@@ -433,6 +459,9 @@ fn run_group(
 ) -> Result<Option<()>, String> {
     same_board(controller, job.cover)?;
     door(job.cover, idle(controller)?.inputs)?;
+    if group.needs_pulse_settings() {
+        controller.send_setting(&FIRST_PULSE_SETTING);
+    }
     // The source is selected with output off, as the library does it.
     controller.stop()?;
     let port = group.source.output();
@@ -529,8 +558,11 @@ fn run_group(
         // A pause asked for before the list starts holds it back unsent.
         pause_point!(false, early());
         let stream = start_stream(group.input.clone())?;
-        job.needs_shutdown.set(job.encoded.fiber);
+        job.needs_shutdown.set(group.switches_source());
         controller.allow_run()?;
+        if group.needs_pulse_settings() {
+            controller.send_setting(&SECOND_PULSE_SETTING);
+        }
         for sent in 0usize.. {
             let waiting_from = controller.elapsed() - paused;
             let transfer = loop {
@@ -620,20 +652,21 @@ fn run_group(
         }
     };
     let run = run();
-    // Every ending switches output off and waits for idle. For fiber jobs,
+    // Every ending switches output off and waits for idle. After a list that
+    // switched its source on,
     // oscillator_shutdown runs a final Stop that enforces strict idle
     // (activity != 3), so the intermediate Stop accepts ready-between-lists.
-    let stopped = if job.encoded.fiber {
+    let stopped = if group.switches_source() {
         controller
             .stop()
             .and_then(|()| super::idle_reply(controller, false).map(drop))
     } else {
         stop(controller).map(drop)
     };
-    let fiber_off = if job.encoded.fiber {
+    let fiber_off = if group.switches_source() {
         same_board(controller, job.cover)
             .and_then(|()| oscillator_shutdown(controller).map(drop))
-            .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}"))
+            .map_err(|error| format!("Oscillator shutdown unconfirmed: {error}"))
     } else {
         Ok(())
     };
@@ -675,7 +708,13 @@ fn run_group(
     let after = idle(controller)?;
     same_board(controller, job.cover)?;
     door(job.cover, after.inputs)?;
-    if after.outputs != outputs {
+    // The opening of another laser's list releases every output line and
+    // then picks the source again. Only that line is known afterwards.
+    let watched = match group.input.source_start_us {
+        Some(_) => port.mask,
+        None => u32::MAX,
+    };
+    if (after.outputs ^ outputs) & watched != 0 {
         return Err(format!(
             "Outputs changed during list execution: expected {outputs:#010x}, read {:#010x}.",
             after.outputs
@@ -1049,6 +1088,12 @@ mod tests {
                 let word = |at: usize| u64::from(u16::from_be_bytes([body[at], body[at + 1]]));
                 match body[..2] {
                     [0x02, 0x10] => self.oscillator_states.push(body[4]),
+                    [0x02, 0x21] => self.outputs = 0,
+                    [0x02, 0x28] => {
+                        let word =
+                            |at: usize| u32::from_le_bytes(body[at..at + 4].try_into().unwrap());
+                        self.outputs = (self.outputs & !word(4)) | word(8);
+                    }
                     [0x02, 0x41 | 0x45] => end += Duration::from_micros(word(4) + word(6)),
                     [0x02, 0x05] if !self.lose_marks => self.marks.push(end),
                     _ => {}
@@ -1064,6 +1109,9 @@ mod tests {
                 self.outputs = (self.outputs & !mask) | value;
             }
             Ok(())
+        }
+        fn send_setting(&mut self, request: &[u8]) {
+            self.log.push(format!("setting {:02x}", request[7]));
         }
         fn fingerprint(&mut self) -> Result<String, String> {
             Ok(self.name.to_string().repeat(64))
@@ -1292,6 +1340,34 @@ mod tests {
         on_paused: &dyn Fn(bool),
         cover: &DoorInput,
     ) -> Run {
+        run_opened(
+            board,
+            source,
+            calls,
+            lifts,
+            None,
+            group_timeout,
+            cancelled,
+            pause_wanted,
+            on_paused,
+            cover,
+        )
+    }
+
+    /// The same, for a laser that is not a Gweike G3 where `start_us` is set.
+    #[allow(clippy::too_many_arguments, reason = "A job and its hooks.")]
+    fn run_opened(
+        board: &mut Board,
+        source: SourceSetup,
+        calls: &[ListCall],
+        lifts: &[i32],
+        start_us: Option<u16>,
+        group_timeout: Duration,
+        cancelled: &dyn Fn() -> bool,
+        pause_wanted: &dyn Fn() -> bool,
+        on_paused: &dyn Fn(bool),
+        cover: &DoorInput,
+    ) -> Run {
         let grid = GridCorrection::for_test(Some(made_up(9, 5.0)), 40.0);
         let fiber = source.mode() == 3;
         let groups: Vec<_> = lifts
@@ -1302,6 +1378,7 @@ mod tests {
                 delay: BslDelayMode::default(),
                 calls,
                 lift_pulses: *lift_pulses,
+                source_start_us: start_us,
             })
             .collect();
         let lifted = RefCell::new(Vec::new());
@@ -1350,6 +1427,7 @@ mod tests {
                 delay: BslDelayMode::default(),
                 calls: &depth_list(20, 10.0),
                 lift_pulses: 0,
+                source_start_us: None,
             }],
             None,
         )
@@ -1835,6 +1913,109 @@ mod tests {
         }
     }
 
+    /// A square on a laser that is not a Gweike G3.
+    fn other(
+        board: &mut Board,
+        source: SourceSetup,
+        start_us: u16,
+        groups: usize,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Run {
+        run_opened(
+            board,
+            source,
+            &square(source.mode() != 0),
+            &vec![0; groups],
+            Some(start_us),
+            Duration::from_secs(5),
+            cancelled,
+            &|| false,
+            &|_| {},
+            &DoorInput::controller_only(&"a".repeat(64)).unwrap(),
+        )
+    }
+
+    fn only_source(kind: GalvoSourceKind, mode: u32) -> SourceSetup {
+        SourceSetup::new(kind, Some(mode), Some(BslSourceOutput::unswitched())).unwrap()
+    }
+
+    #[test]
+    fn the_pulse_settings_are_whole_frames() {
+        for frame in [&FIRST_PULSE_SETTING[..], &SECOND_PULSE_SETTING] {
+            assert_eq!(usize::from(frame[3]), frame.len());
+            assert_eq!(frame[frame.len() - 1], super::super::check_byte(frame));
+        }
+    }
+
+    #[test]
+    fn a_standard_fiber_is_switched_on_for_a_job_and_off_after_it() {
+        let mut board = Board::new();
+        let fiber = only_source(GalvoSourceKind::Fiber, 1);
+        let done = other(&mut board, fiber, 8000, 1, &|| false);
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert!(!done.needs_shutdown);
+        assert_eq!(board.oscillator_states, [1, 0]);
+        assert_eq!(
+            board.log(),
+            [
+                "stop", "run", "list", "list", "stop", "stop", "run", "list", "stop"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pulse_source_gets_its_settings_and_is_switched_off_after_every_list() {
+        let mut board = Board::new();
+        let diode = only_source(GalvoSourceKind::Diode, 0);
+        let done = other(&mut board, diode, 0, 2, &|| false);
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert_eq!(board.oscillator_states, [1, 0, 1, 0]);
+        let list = [
+            "setting ca",
+            "stop",
+            "run",
+            "setting 24",
+            "list",
+            "list",
+            "stop",
+            "stop",
+            "run",
+            "list",
+            "stop",
+        ];
+        assert_eq!(board.log(), [list, list].concat());
+    }
+
+    #[test]
+    fn stopping_another_lasers_job_switches_its_source_off() {
+        let mut board = Board::new();
+        let polls = Cell::new(0);
+        let fiber = only_source(GalvoSourceKind::Fiber, 1);
+        let stopped = other(&mut board, fiber, 8000, 1, &|| {
+            polls.set(polls.get() + 1);
+            polls.get() > 30
+        });
+        assert!(matches!(stopped.result, Ok(JobRun::Stopped(_))));
+        assert_eq!(board.oscillator_states, [1, 0]);
+
+        // Without the laser's word that it is off, a new job must wait.
+        let mut lost = Board::new();
+        lost.lose_marks = true;
+        let failed = other(&mut lost, fiber, 8000, 1, &|| false);
+        assert!(failed.result.unwrap_err().contains("shutdown unconfirmed"));
+        assert!(failed.needs_shutdown);
+    }
+
+    #[test]
+    fn another_lasers_opening_may_release_its_other_output_lines() {
+        // The opening releases every line, then picks the source again.
+        let mut board = Board::new();
+        board.outputs = 9;
+        let done = other(&mut board, source(GalvoSourceKind::Diode), 0, 1, &|| false);
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert_eq!(board.outputs, DIODE_LINE);
+    }
+
     #[test]
     fn a_job_leaves_the_work_light_line_as_it_was() {
         // Output 4 is high once the camera work light has been switched.
@@ -2047,6 +2228,7 @@ mod tests {
                 delay: BslDelayMode::default(),
                 calls: &calls,
                 lift_pulses,
+                source_start_us: None,
             })
             .collect();
         let encoded = encode(&groups, None).unwrap();
@@ -2195,7 +2377,7 @@ mod tests {
             failed
                 .result
                 .unwrap_err()
-                .contains("Fiber oscillator shutdown unconfirmed")
+                .contains("Oscillator shutdown unconfirmed")
         );
         assert!(failed.needs_shutdown);
 
@@ -2208,7 +2390,7 @@ mod tests {
         let message = failed.result.unwrap_err();
         assert!(message.contains("Cover input IN8"), "{message}");
         assert!(
-            message.contains("Fiber oscillator shutdown unconfirmed"),
+            message.contains("Oscillator shutdown unconfirmed"),
             "{message}"
         );
         assert!(
@@ -2288,6 +2470,7 @@ mod tests {
             delay: BslDelayMode::default(),
             calls: &calls,
             lift_pulses: 0,
+            source_start_us: None,
         };
         let error = encode(&[group], None).err().unwrap();
         assert!(error.contains("has no lens map yet"), "{error}");
