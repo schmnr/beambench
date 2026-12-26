@@ -91,6 +91,7 @@ pub fn generate(portable: bool) {
                             | "external"
                             | "clipboard"
                             | "recording"
+                            | "print"
                             | "submit"
                     ),
                     "Unknown confirmation {flag}"
@@ -124,6 +125,13 @@ pub fn generate(portable: bool) {
             })
             .collect::<Vec<_>>()
             .join(" ");
+        let description = if description.is_empty() {
+            let mut words = name.replace('_', " ");
+            words[..1].make_ascii_uppercase();
+            format!("{words}.")
+        } else {
+            description
+        };
         let (mut fields, mut args, mut parse) = (vec![], vec![], vec![]);
         for (index, param) in func.sig.inputs.iter().enumerate() {
             let FnArg::Typed(arg) = param else {
@@ -141,13 +149,37 @@ pub fn generate(portable: bool) {
                         svc.emit_event("onboarding-recorder-ready", serde_json::json!(seconds))
                     }
                 })
+            } else if ty == "&super::Integrations" {
+                quote!(services)
             } else if ty == "&RemoteHost" {
                 quote!(&services.remote)
             } else if ty == "&ConnectedLibrary" {
                 quote!(&services.library)
+            } else if ty == "super::RestorePolicy" {
+                quote!(crate::commands::RestorePolicy(
+                    if confirmations.iter().any(|v| v == "deny_discard") {
+                        beambench_service::ops::project::DiscardChanges::Denied
+                    } else {
+                        beambench_service::ops::project::DiscardChanges::confirmed(
+                            confirmations.iter().any(|v| v == "confirm_destructive"),
+                        )
+                    }
+                ))
+            } else if ty == "super::Destructive" {
+                quote!(crate::commands::Destructive(
+                    confirmations.iter().any(|v| v == "confirm_destructive")
+                ))
             } else if ty == "super::Advisories" {
                 quote!(crate::commands::Advisories(
                     confirmations.iter().any(|v| v == "confirm_advisories")
+                ))
+            } else if ty == "super::Laser" {
+                quote!(crate::commands::Laser(
+                    confirmations.iter().any(|v| v == "confirm_laser_on")
+                ))
+            } else if ty == "super::SkipHome" {
+                quote!(crate::commands::SkipHome(
+                    confirmations.iter().any(|v| v == "skip_home")
                 ))
             } else if ty == "super::Motion" {
                 quote!(crate::commands::Motion(
@@ -181,7 +213,7 @@ pub fn generate(portable: bool) {
                 let required = !ty.starts_with("Option<");
                 let file = matches!(
                     field.as_str(),
-                    "file_path" | "file_paths" | "path" | "recovery_path"
+                    "application_path" | "file_path" | "file_paths" | "path" | "recovery_path"
                 );
                 fields.push(quote!(Field{name:#field,ty:#ty,required:#required,file:#file}));
                 let id = quote::format_ident!("arg_{index}");

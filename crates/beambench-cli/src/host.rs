@@ -10,7 +10,12 @@ use std::{path::PathBuf, sync::Arc};
 #[derive(Subcommand)]
 pub enum HostCmd {
     /// Import a desktop-exported .bbprofile into this host's settings (run before serve)
-    ImportProfile { path: PathBuf },
+    ImportProfile {
+        path: PathBuf,
+        /// Owner-exported permissions for initializing this host.
+        #[arg(long)]
+        permissions: Option<PathBuf>,
+    },
     /// Serve the machine API until stopped. Laptop disconnects do not stop jobs.
     Serve {
         #[arg(long, default_value_t = 5900)]
@@ -21,13 +26,16 @@ pub enum HostCmd {
         /// Also allow authenticated network clients to run all automation commands
         #[arg(long, requires = "network")]
         network_automation: bool,
+        /// Owner-exported permissions file. Defaults to the local desktop choices.
+        #[arg(long)]
+        permissions: Option<PathBuf>,
     },
 }
 impl HostCmd {
     pub fn run(self) -> Result<(), Box<dyn std::error::Error>> {
         let ctx = Arc::new(ServiceContext::new());
         match self {
-            Self::ImportProfile { path } => {
+            Self::ImportProfile { path, .. } => {
                 let profile = profiles::import_machine_profile_from_path(&ctx, &path)?;
                 println!("Imported host profile '{}' ({})", profile.name, profile.id);
                 Ok(())
@@ -36,6 +44,7 @@ impl HostCmd {
                 port,
                 network,
                 network_automation,
+                permissions,
             } => {
                 let token = std::env::var("BEAMBENCH_API_TOKEN").ok();
                 let token_required = token.as_deref().is_some_and(|token| !token.is_empty());
@@ -49,7 +58,17 @@ impl HostCmd {
                 );
                 let network_automation = network_automation
                     || std::env::var("BEAMBENCH_NETWORK_AUTOMATION").as_deref() == Ok("1");
-                let server = server.with_network_automation(network_automation);
+                let policy = match permissions {
+                    Some(file) => beambench_api::permissions::Policy::parse(&std::fs::read(file)?)?,
+                    None => beambench_api::permissions::Policy::load(),
+                };
+                println!(
+                    "Agent permissions: {:?}. The operator is responsible for safe operation and must monitor the laser at all times.",
+                    policy.level
+                );
+                let server = server
+                    .with_network_automation(network_automation)
+                    .with_permissions(beambench_api::permissions::Owner::new(policy));
                 server.validate_config()?;
                 if network {
                     println!(

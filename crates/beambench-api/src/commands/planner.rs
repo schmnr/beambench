@@ -5,6 +5,7 @@ use beambench_planner::{ExecutionPlan, PlanStats};
 use beambench_service::ServiceContext;
 use beambench_service::ops::planning::{self, SessionJobOptions};
 
+/// Cancel any in-flight preview or job execution plan generation.
 pub fn cancel_planning(svc: Arc<ServiceContext>) -> Result<(), String> {
     planning::cancel_planning(&svc).map_err(Into::into)
 }

@@ -12,6 +12,28 @@ remote camera capture, jogging, raw console and macros are not exposed by the
 remote desktop panel. Selection origin requires **Cut selected graphics** so the
 framed selection and executed job agree.
 
+## Choose host permissions
+
+The receiving computer starts in **Read Only**. This also applies to requests
+from another Beam Bench desktop. The host owner can save **Settings → Agent
+access** there or export permissions from another computer. Examples below
+use an exported file named `beam-bench-permissions.json` next to the profile.
+Protect that file and review its contents before use.
+
+For initial import allow **Configure machines**. For remote operation allow
+**Use a saved remote host**, **Transfer a project**, **Connect or disconnect**,
+and the specific movement, framing, job and beam actions needed. To use the
+desktop confirmation boxes, set those actions to **Standard checks**. Decide
+separately whether to allow homing and reviewable warnings. Full Control
+skips the boxes on the receiving side. Failed checks still stop the job.
+The operator is responsible for monitoring the laser at all times.
+
+You can export separate files for setup and daily use. Without `--permissions`,
+both commands use the saved choices on that host. The `--network` switch
+does not enable the extended automation commands. Enabling those also requires
+`--network-automation` or `BEAMBENCH_NETWORK_AUTOMATION=1`. See the
+[full permission list](agent-permissions.md).
+
 ## Set up a Windows host
 
 Use the standalone `beambench-cli.exe` from the same build as the laptop's
@@ -25,7 +47,7 @@ Export the laser's machine profile as a `.bbprofile` from Device Settings, copy
 it to the Windows host, and import it once while the host process is stopped:
 
 ```powershell
-.\beambench-cli.exe host import-profile "C:\Laser\machine.bbprofile"
+.\beambench-cli.exe host import-profile "C:\Laser\machine.bbprofile" --permissions "C:\Laser\beam-bench-permissions.json"
 ```
 
 Generate a private token and start the host:
@@ -36,7 +58,7 @@ $tokenGenerator = [Security.Cryptography.RandomNumberGenerator]::Create()
 $tokenGenerator.GetBytes($tokenBytes)
 $tokenGenerator.Dispose()
 $env:BEAMBENCH_API_TOKEN = [BitConverter]::ToString($tokenBytes).Replace("-", "")
-.\beambench-cli.exe host serve --network --port 5900
+.\beambench-cli.exe host serve --network --port 5900 --permissions "C:\Laser\beam-bench-permissions.json"
 ```
 
 Save the generated token in your password manager and enter it in the laptop's
@@ -76,7 +98,7 @@ Settings. Copy that file to the Linux host, then import it **once**, while the
 host process is stopped:
 
 ```sh
-beambench host import-profile /home/laser/machine.bbprofile
+beambench host import-profile /home/laser/machine.bbprofile --permissions /home/laser/beam-bench-permissions.json
 ```
 
 This preserves the machine-specific bed, origin, power scale and other settings
@@ -89,7 +111,7 @@ For a trusted private LAN:
 ```sh
 export BEAMBENCH_API_TOKEN="$(openssl rand -hex 32)"
 # Save this token in a private password manager / service environment file.
-beambench host serve --network --port 5900
+beambench host serve --network --port 5900 --permissions /home/laser/beam-bench-permissions.json
 ```
 
 The token must have at least 32 ASCII characters with no whitespace. The server
@@ -106,7 +128,7 @@ Alternatively, leave off `--network` and tunnel the loopback listener:
 ```sh
 # Linux host
 export BEAMBENCH_API_TOKEN="$(openssl rand -hex 32)"
-beambench host serve --port 5900
+beambench host serve --port 5900 --permissions /home/laser/beam-bench-permissions.json
 # Laptop, in a separate terminal
 ssh -N -L 5901:127.0.0.1:5900 laser@laser-host
 ```
@@ -191,7 +213,7 @@ Type=simple
 User=laser
 SupplementaryGroups=dialout
 EnvironmentFile=/home/laser/.config/beambench/host.env
-ExecStart=/home/laser/.local/bin/beambench host serve --network --port 5900
+ExecStart=/home/laser/.local/bin/beambench host serve --network --port 5900 --permissions /home/laser/beam-bench-permissions.json
 Restart=on-failure
 TimeoutStopSec=30
 

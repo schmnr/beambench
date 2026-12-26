@@ -146,7 +146,9 @@ fn main() {
     let startup_diagnostics_path = logging::install_startup_diagnostics();
     let ctx = Arc::new(ServiceContext::new());
     panic_reports::load_startup_panics_into_context(&ctx);
-    let api_runtime = ApiRuntime::default();
+    let mut api_runtime = ApiRuntime::default();
+    api_runtime.owner =
+        beambench_api::permissions::Owner::new(beambench_api::permissions::Policy::load());
 
     let env_filter =
         tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
@@ -364,6 +366,8 @@ fn main() {
             commands::desktop_instance::begin_instance_update,
             commands::desktop_instance::end_instance_update,
             commands::app::open_external_url,
+            commands::app::get_agent_permissions,
+            commands::app::save_agent_permissions,
             commands::app::get_app_settings,
             commands::app::take_pending_notices,
             commands::app::get_kept_settings_copy,
@@ -886,7 +890,8 @@ fn main() {
         ])
         .setup(move |app| {
             let handle=app.handle().clone();
-            let services=beambench_api::commands::Integrations{alive:Some(Arc::new(move ||handle.get_webview_window("main").is_some())),..Default::default()};
+            let workspace_handle=handle.clone();
+            let services=beambench_api::commands::Integrations{workspace:Some(Arc::new(move |action|commands::agent::workspace(workspace_handle.clone(),action))),alive:Some(Arc::new(move ||handle.get_webview_window("main").is_some())),..Default::default()};
             let handle=app.handle().clone();
             services.library.bind_events(Arc::new(move |change|{let _=tauri::Emitter::emit(&handle,"connected-library-changed",change);}));
             app.manage(Arc::new(services));

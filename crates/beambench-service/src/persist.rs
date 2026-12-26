@@ -749,7 +749,7 @@ struct LegacyArtLibrary {
     pub items: Vec<ArtLibraryItem>,
 }
 
-pub(crate) fn write_json_atomic(path: &Path, json: &str) -> Result<(), String> {
+pub fn write_json_atomic(path: &Path, json: &str) -> Result<(), String> {
     let blocked = blocked_json_writes()
         .lock()
         .map_err(|e| format!("Persistence lock failed: {e}"))?;

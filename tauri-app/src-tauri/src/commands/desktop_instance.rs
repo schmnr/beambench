@@ -203,6 +203,7 @@ pub fn end_instance_update(instance: State<'_, DesktopInstance>) -> Result<(), S
     Ok(())
 }
 
+/// Launch another Beam Bench window with an isolated storage slot, failing if the settings folder is unusable.
 #[tauri::command]
 pub fn open_laser_window(
     app: tauri::AppHandle,

@@ -207,6 +207,7 @@ pub fn onboarding_finish_recording() -> bool {
     beambench_api::commands::onboarding::onboarding_finish_recording()
 }
 
+/// Capture passive USB traffic for the scanned VID and PID, with optional native pickers for logs or settings.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // Preserve named IPC parameters for older callers.
 pub async fn onboarding_passive_usb(
@@ -244,45 +245,26 @@ pub async fn onboarding_passive_usb(
             None
         };
         let observer = if visible.unwrap_or(false) && full.unwrap_or(false) {
-            use std::io::{BufReader,BufRead};
-            use std::process::{Command,Stdio};
-            let file=window.dialog().file().add_filter("Running manufacturer application",&["exe"])
-                .blocking_pick_file().ok_or("Application selection cancelled.")?
-                .into_path().map_err(|_|"Choose a local application.")?;
-            if !file.is_absolute() || file.to_string_lossy().starts_with('\\') || file.extension().is_none_or(|x| !x.eq_ignore_ascii_case("exe")) {
-                return Err("Choose a local executable.".into());
-            }
-            let mut command=Command::new(std::env::current_exe().map_err(|_|"Missing application.")?.with_file_name("BeamBench-Visible.exe"));
-            #[cfg(windows)] {
-                use std::os::windows::process::CommandExt;
-                command.creation_flags(0x08000000);
-            }
-            let mut child=command.arg(file).arg(seconds.saturating_add(45).min(180).to_string())
-                .stdout(Stdio::piped()).spawn().map_err(|_|"Visible settings helper unavailable.")?;
-            let stdout=child.stdout.take().ok_or("No settings channel.")?;
-            let w=window.clone();
-            let reader=std::thread::spawn(move || {
-                use tauri::Emitter;
-                let mut mask=0u8;
-                let mut events=Vec::new();
-                for line in BufReader::new(stdout).lines().take(1600).map_while(Result::ok){
-                    let parts:Vec<_>=line.split_whitespace().collect();
-                    let [time,key,unit,value]=parts.as_slice() else{continue};
-                    let (Ok(t),Ok(v))=(time.parse::<i64>(),value.parse::<f64>()) else{continue};
-                    if !(0.0..=1e9).contains(&v){continue;}
-                    let flag=match (*key,*unit){
-                        ("power","%") if v<=100.0=>1,
-                        ("frequency","Hz"|"kHz") if v>0.0=>2,
-                        ("pulse","ns"|"µs")=>4,
-                        _=>continue,
-                    };
-                    if mask&flag==0{mask|=flag;let _=w.emit("onboarding-visible",mask);}
-                    events.push((t,serde_json::json!({"parameter":key,"unit":unit,"value":v})));
-                }
-                events
-            });
-            Some((child,reader))
-        } else {None};
+            let file = window
+                .dialog()
+                .file()
+                .add_filter("Running manufacturer application", &["exe"])
+                .blocking_pick_file()
+                .ok_or("Application selection cancelled.")?
+                .into_path()
+                .map_err(|_| "Choose a local application.")?;
+            let w = window.clone();
+            Some(beambench_api::commands::onboarding::observe_visible(
+                file,
+                seconds,
+                move |mask| {
+                    use tauri::Emitter;
+                    let _ = w.emit("onboarding-visible", mask);
+                },
+            )?)
+        } else {
+            None
+        };
         let result = onboarding::passive::capture(
             &svc,
             vid,
@@ -295,24 +277,16 @@ pub async fn onboarding_passive_usb(
                 let _ = window.emit("onboarding-usb-progress", [sent, received, bytes]);
             },
         );
-        let samples=observer.map(|(mut child,reader)|{
-            let _=child.kill();let _=child.wait();
+        let samples = observer.map(|(mut child, reader)| {
+            let _ = child.kill();
+            let _ = child.wait();
             reader.join().unwrap_or_default()
         });
-        let mut data=result?;
+        let mut data = result?;
         if let Some(folder) = root {
             onboarding::actions::annotate(&mut data, &folder);
         }
-        if let (Some(samples),Some(origin),Some(end))=(samples,data["localOriginUs"].as_i64(),data["frames"].as_array().and_then(|a|a.last()).and_then(|f|f["us"].as_i64())) {
-            let mut markers=data["markers"].as_array().cloned().unwrap_or_default();
-            for (time,setting) in samples{
-                let us=time.saturating_sub(origin);
-                if (-500000..=end).contains(&us){
-                    markers.push(serde_json::json!({"label":"visible","us":us,"precisionUs":350000,"setting":setting}));
-                }
-            }
-            data["markers"]=serde_json::Value::Array(markers);
-        }
+        beambench_api::commands::onboarding::annotate_visible(&mut data, samples);
         if let Some(obj) = data.as_object_mut() {
             obj.remove("localOriginUs");
         }

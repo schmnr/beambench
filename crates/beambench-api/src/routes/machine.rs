@@ -8,9 +8,9 @@ use beambench_common::controller_choice::{
     ControllerConnectionResult, ControllerDriverId, ControllerMismatchDecision, ControllerSelection,
 };
 use beambench_common::machine::{DiscoveryTcpTarget, DiscoveryUsbTarget, MachineConnectionTarget};
+use beambench_service::ServiceContext;
 use beambench_service::ops::discovery::{self, StartDiscoveryInput};
 use beambench_service::ops::machine::{self, ConnectMachineInput, JogMachineInput};
-use beambench_service::{ServiceContext, agent};
 use serde::Deserialize;
 
 use crate::response::{ApiError, confirmation_required, map_service_error};
@@ -172,6 +172,8 @@ struct ConfirmationBody {
 struct TestAirBody {
     #[serde(default = "default_test_air_duration_ms")]
     duration_ms: u64,
+    #[serde(flatten)]
+    confirmations: super::console::RawConfirmations,
     #[serde(default)]
     confirm_air_assist: bool,
 }
@@ -261,6 +263,7 @@ pub(crate) fn connection_notice(
 }
 
 async fn connect(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<ConnectBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
@@ -278,10 +281,11 @@ async fn connect(
             ));
         }
     };
-    let (state, skipped) = machine::connect_with_motion(body.confirm_motion, || {
-        machine::connect_machine(&ctx, ConnectMachineInput { target })
-    })
-    .map_err(map_service_error)?;
+    let (state, skipped) =
+        machine::connect_with_motion(policy.auto_home(body.confirm_motion), || {
+            machine::connect_machine(&ctx, ConnectMachineInput { target })
+        })
+        .map_err(map_service_error)?;
 
     beambench_service::ops::galvo_io::ensure_monitor_if_stop_configured(&ctx);
     let runtime = machine::runtime_state(&ctx).map_err(map_service_error)?;
@@ -329,12 +333,13 @@ fn controller_connection_json(
 }
 
 async fn connect_controller_serial(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<SerialControllerConnectBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let connection_ctx = ctx.clone();
     let (result, skipped) = tokio::task::spawn_blocking(move || {
-        machine::connect_with_motion(body.confirm_motion, || {
+        machine::connect_with_motion(policy.auto_home(body.confirm_motion), || {
             machine::begin_controller_connection(
                 &connection_ctx,
                 machine::BeginControllerConnectionInput {
@@ -357,6 +362,7 @@ async fn connect_controller_serial(
 }
 
 async fn connect_controller_network(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<NetworkControllerConnectBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
@@ -380,7 +386,7 @@ async fn connect_controller_network(
     });
     let connection_ctx = ctx.clone();
     let (result, skipped) = tokio::task::spawn_blocking(move || {
-        machine::connect_with_motion(body.confirm_motion, || {
+        machine::connect_with_motion(policy.auto_home(body.confirm_motion), || {
             machine::begin_network_controller_connection(
                 &connection_ctx,
                 machine::BeginNetworkControllerConnectionInput {
@@ -403,12 +409,13 @@ async fn connect_controller_network(
 }
 
 async fn continue_controller_connection(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<ContinueControllerConnectionBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let connection_ctx = ctx.clone();
     let (result, skipped) = tokio::task::spawn_blocking(move || {
-        machine::connect_with_motion(body.confirm_motion, || {
+        machine::connect_with_motion(policy.auto_home(body.confirm_motion), || {
             machine::continue_controller_connection(
                 &connection_ctx,
                 machine::ContinueControllerConnectionInput {
@@ -443,12 +450,13 @@ async fn list_lihuiyu_usb_devices() -> Result<Json<serde_json::Value>, ApiError>
 }
 
 async fn connect_usb(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<UsbConnectBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let connection_ctx = ctx.clone();
     let (result, skipped) = tokio::task::spawn_blocking(move || {
-        machine::connect_with_motion(body.confirm_motion, || {
+        machine::connect_with_motion(policy.auto_home(body.confirm_motion), || {
             machine::begin_usb_controller_connection(
                 &connection_ctx,
                 machine::BeginUsbControllerConnectionInput {
@@ -494,11 +502,12 @@ async fn disconnect(
 }
 
 async fn home(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<ConfirmationBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let body = body.map(|Json(body)| body).unwrap_or_default();
-    if !body.confirm_motion {
+    if !body.confirm_motion && !policy.automatic("home") {
         return Err(confirmation_required(&["confirm_motion"]));
     }
     machine::home(&ctx).map_err(map_service_error)?;
@@ -513,10 +522,11 @@ async fn unlock(
 }
 
 async fn jog(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<JogBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if !body.confirm_motion {
+    if !body.confirm_motion && !policy.automatic("move") {
         return Err(confirmation_required(&["confirm_motion"]));
     }
     machine::jog(
@@ -534,14 +544,22 @@ async fn jog(
 }
 
 async fn test_air(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<TestAirBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let body = body.map(|Json(body)| body).unwrap_or_default();
-    if !body.confirm_air_assist {
+    if !body.confirm_air_assist && !policy.automatic("air") {
         return Err(confirmation_required(&["confirm_air_assist"]));
     }
-    let result = machine::test_air_assist(&ctx, body.duration_ms).map_err(map_service_error)?;
+    let lines = machine::air_assist_commands(&ctx).map_err(map_service_error)?;
+    if !matches!(lines.0.trim(), "M7" | "M8") || lines.1.trim() != "M9" {
+        let mut flags = body.confirmations;
+        flags.confirm_air_assist = body.confirm_air_assist;
+        flags.check(&ctx, &policy, [lines.0.as_str(), lines.1.as_str()])?;
+    }
+    let result = machine::test_air_assist_checked(&ctx, body.duration_ms, Some(lines))
+        .map_err(map_service_error)?;
     Ok(Json(serde_json::to_value(result).unwrap_or_default()))
 }
 
@@ -553,23 +571,50 @@ async fn emergency_stop(
 }
 
 async fn set_origin(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<ConfirmationBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let pos =
-        machine::set_work_origin_confirmed(&ctx, body.is_some_and(|b| b.confirm_device_write))
-            .map_err(map_service_error)?;
+    let pos = machine::set_work_origin_confirmed(
+        &ctx,
+        policy.automatic("controller")
+            || (policy.allows("controller") && body.is_some_and(|b| b.confirm_device_write)),
+    )
+    .map_err(|e| {
+        if matches!(
+            e.code,
+            beambench_service::ServiceErrorCode::DeviceWriteConfirmationRequired
+        ) && let Err(denied) = policy.require("controller")
+        {
+            return denied;
+        }
+        map_service_error(e)
+    })?;
     Ok(Json(
         serde_json::json!({ "origin_set": true, "position": pos }),
     ))
 }
 
 async fn reset_origin(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<ConfirmationBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    machine::reset_work_origin_confirmed(&ctx, body.is_some_and(|b| b.confirm_device_write))
-        .map_err(map_service_error)?;
+    machine::reset_work_origin_confirmed(
+        &ctx,
+        policy.automatic("controller")
+            || (policy.allows("controller") && body.is_some_and(|b| b.confirm_device_write)),
+    )
+    .map_err(|e| {
+        if matches!(
+            e.code,
+            beambench_service::ServiceErrorCode::DeviceWriteConfirmationRequired
+        ) && let Err(denied) = policy.require("controller")
+        {
+            return denied;
+        }
+        map_service_error(e)
+    })?;
     Ok(Json(serde_json::json!({ "origin_reset": true })))
 }
 
@@ -629,22 +674,17 @@ async fn get_console_log(
 #[derive(Deserialize)]
 struct SendGcodeBody {
     line: String,
-    #[serde(default)]
-    confirm_raw_gcode: bool,
-    #[serde(default)]
-    confirm_laser_on: bool,
+    #[serde(flatten)]
+    confirmations: super::console::RawConfirmations,
 }
 
 async fn send_gcode(
     State(ctx): State<Arc<ServiceContext>>,
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     Json(body): Json<SendGcodeBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if !body.confirm_raw_gcode {
-        return Err(confirmation_required(&["confirm_raw_gcode"]));
-    }
-    if agent::raw_gcode_requires_laser_confirmation(&body.line) && !body.confirm_laser_on {
-        return Err(confirmation_required(&["confirm_laser_on"]));
-    }
+    body.confirmations
+        .check(&ctx, &policy, [body.line.as_str()])?;
     ctx.send_gcode_line(&body.line)
         .map_err(|e| map_service_error(beambench_service::ServiceError::machine(e)))?;
     Ok(Json(serde_json::json!({ "sent": true, "line": body.line })))
@@ -850,7 +890,10 @@ mod tests {
         let body = collect_body(response).await;
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["error_code"], "CONFIRMATION_REQUIRED");
-        assert_eq!(json["missing"][0], "confirm_laser_on");
+        assert_eq!(
+            json["missing"],
+            serde_json::json!(["confirm_motion", "confirm_laser_on"])
+        );
     }
 
     #[tokio::test]

@@ -6,6 +6,14 @@ The CLI combines local file commands with a client for the running Beam Bench ap
 
 ## Agent quick start
 
+**The starting level is Read Only.** In **Settings → Agent access**, choose
+the work you want to permit. Review the [complete permission list](agent-permissions.md)
+before granting access. Full Control can fire the laser and discard edits
+without another prompt. The operator must monitor the laser at all times.
+The same rules apply to existing API integrations and other Beam Bench clients.
+Standalone tools use the local preferences. A background host loads its own
+saved choices or an owner export with `host serve --permissions FILE`.
+
 Use the CLI from the same release as the host. A host can be a running desktop
 with Local API enabled or a background process started with
 `beambench-cli host serve`. Leave that process running. Each host owns a
@@ -20,6 +28,7 @@ commands report what the selected host supports and what is open there.
 beambench-cli agent commands "project edit" --json
 beambench-cli agent workflows --json
 beambench-cli agent types SessionJobOptions --json
+beambench-cli agent permissions --json
 beambench-cli agent capabilities --json
 beambench-cli agent state --json
 beambench-cli desktop schema pin_point --json
@@ -66,14 +75,33 @@ to set zoom, offset, grid, snapping, panels or workspace mode. A desktop
 refresh can arrive just after a command returns. Check the new document ID
 and busy state before sending a selection.
 
-Opening a dialog may require a person to finish it. For unattended work,
-use operations such as `import_files`, `render_print_document`,
+Use `workspace_state` to inspect the open dialogs and available controls.
+Use `workspace_dialog` for supported field changes and dialog actions. Native
+pickers and unsupported fields may require a person. The owner alone can
+change Agent access. Other operations include the following.
+
+| Task | Operations to look up in `actions schema` |
+| --- | --- |
+| Measure or inspect a preview | `measure_artwork`, `workspace_measure`, `workspace_preview` |
+| Adjust the workspace | `workspace_canvas`, `workspace_preferences`, `workspace_layout`, `workspace_window` |
+| Monitor equipment | `workspace_light`, `workspace_live_camera`, `workspace_remote_mode` |
+| Inspect or restore controller settings | `controller_backups`, `restore_controller_backup` |
+| Run multiple parts | `production_status`, `production_auto_start`, `set_galvo_foot_pedal_armed` |
+| Guide a first run | `workspace_first_use_status`, `workspace_first_use`, `workspace_first_use_report`, `workspace_first_use_finish` |
+| Check and install updates | `workspace_update_status`, `workspace_update` |
+| Print directly | `list_printers`, `print_to_printer` |
+
+Set the part target before enabling a countdown. Start the first part separately.
+Check `production_status` after an interruption. Disabling repeats cancels pending
+starts. It leaves a running part alone.
+
+For file operations without a dialog, use `import_files`, `render_print_document`,
 `export_bitmap_document`, `export_ruida_rd` and `export_offline_machine_file`.
 Native dialogs, browser sign-in, system clipboard and interactive workspace
 actions require the desktop. Some camera operations need a live camera bridge.
 For BSL height, use `actions validate bsl_height_action` with the intended
-input for exact confirmations. Reading status needs none. Restoring calibration
-requires destructive confirmation. Resetting a test also centers the mirrors
+input for exact confirmations. Reading status needs none. With Standard
+checks, restoring calibration requires destructive confirmation. Resetting a test also centers the mirrors
 and requires motion confirmation. BSL camera measurements on macOS require
 the desktop camera bridge. Validation reports this as `needs_desktop` when
 the selected host lacks the window.
@@ -82,21 +110,35 @@ store. Manual hold-to-fire stays with the operator. Stop remains available.
 
 ### Confirmations
 
+These examples describe **Standard checks**. A confirmation comes from the
+agent and does not prompt the operator. **Allow** skips that permission’s
+confirmation. **Block** rejects the action even with a flag. A request can
+need several permissions. Inspect `allowed`, `permissions` and `confirmation`
+with `actions validate` before running an extended command.
+
 Use the flag corresponding to each name in the host's `confirmation` array.
 For example, `confirm_device_write` means `--confirm-device-write`. Confirm
 each intended effect explicitly. A JSON input file cannot set these flags.
 
 | Flag | What it approves |
 | --- | --- |
+| `--confirm-motion` | Moving, homing, framing or arming job starts. |
+| `--confirm-laser-on` | Starting or resuming a job, arming automatic starts or using the cutting beam. |
+| `--confirm-air-assist` | Switching air assist. |
+| `--confirm-raw-gcode` | Sending raw instructions, custom air commands or macros. |
+| `--confirm-advisories` | Accepting reviewable job warnings. |
+| `--confirm-diff` | Applying a machine preset. |
+| `--confirm-print` | Sending a paper print job. |
 | `--confirm-device-write` | Writing laser settings or files to the controller. Setting or resetting an origin requires this on Marlin and Smoothieware. |
-| `--confirm-destructive` | Discarding recovery data, removing controller files, replacing preferences or resetting saved camera settings. |
+| `--confirm-destructive` | Discarding changes or recovery data, removing controller files, profiles or whole artwork libraries, replacing preferences or resetting saved camera settings. |
 | `--confirm-external` | Using a connected library or configured remote host, including starting browser sign-in. Browser consent still applies. |
 | `--confirm-clipboard` | Reading or replacing the system clipboard. The editor's internal artwork clipboard is separate. |
 | `--confirm-recording` | Starting diagnostic recordings, including the standalone TCP, UDP and serial capture commands. |
 | `--confirm-submit` | Submitting feedback or a discovery report, including `feedback submit`. |
 
-With **Home on connect** enabled, the CLI connects without automatically
-homing unless the connection command includes `--confirm-motion`. For a
+With **Home on connect** enabled, Setup skips the move. Full Control follows
+the saved setting. When automatic and manual homing are permitted with
+Standard checks, include `--confirm-motion` to allow the move. For a
 controller selection prompt, pass the flag on the command that completes
 the connection. The saved preference and desktop behavior stay unchanged.
 When the host returns `home_on_connect_skipped: true`, home separately when
@@ -104,8 +146,7 @@ ready with `beambench-cli machine home --confirm-motion`. For a saved remote
 host, use `beambench-cli actions run remote_home --confirm-external --confirm-motion`.
 Use matching client and host versions. Older hosts can still home automatically.
 
-Existing motion, laser, air assist, raw G-code and advisory confirmations
-still apply. For example, deleting a file from the laser requires both
+Under Standard checks, deleting a file from the laser requires both
 `--confirm-device-write` and `--confirm-destructive`. Exit 4 lists missing
 confirmations. Check the result and machine state before retrying a command
 after a timeout or disconnect.
@@ -175,13 +216,13 @@ When you check a flat job in Absolute Coordinates, an exported `.bbprofile` supp
 
 ## Jobs and confirmations
 
-Commands that move the machine, enable the laser, send raw G-code, or enable air assist require the corresponding global confirmation flags. Inspect a command's help and the [agent work surface](./AI_AGENT_WORK_SURFACE.md) for its requirements.
+With Standard checks, commands that move the machine, enable the laser, send raw G-code, or enable air assist require the corresponding global confirmation flags. Inspect a command's help and the [agent work surface](./AI_AGENT_WORK_SURFACE.md) for its requirements.
 
-Macro execution requires `--confirm-raw-gcode`. A macro containing a laser-enabling command also requires `--confirm-laser-on`. The API checks every command in the macro for these requirements before sending the first one. Each line is sent only after the controller has acknowledged the one before, so the command returns when the whole macro has run, or with the line the controller rejected or did not answer within two minutes. Emergency Stop interrupts a macro that is waiting.
+With Standard checks, macro execution requires `--confirm-raw-gcode`. A macro containing a laser-enabling command also requires `--confirm-laser-on`. The API checks every command in the macro for these requirements before sending the first one. Each line is sent only after the controller has acknowledged the one before, so the command returns when the whole macro has run, or with the line the controller rejected or did not answer within two minutes. Emergency Stop interrupts a macro that is waiting.
 
-`job run` is a serial connect/open/preflight/start/wait workflow. It requires a port, `--confirm-motion`, and `--confirm-laser-on`. Any connection failure stops the workflow. If the app is already connected, disconnect deliberately before using this command; it will not reuse that connection on an “already connected” error.
+`job run` is a serial connect/open/preflight/start/wait workflow. It requires a port. With Standard checks, include `--confirm-motion` and `--confirm-laser-on`. Any connection failure stops the workflow. If the app is already connected, disconnect deliberately before using this command; it will not reuse that connection on an “already connected” error.
 
-`job preflight` returns the complete report and exits nonzero for a failed preflight. A warning report can be inspected with a zero exit status. `job run` requires a full pass and stops for either failures or warnings, preserving the report. There is no CLI override for accepting preflight advisories in this workflow.
+`job preflight` returns the complete report and exits nonzero for a failed preflight. A warning report can be inspected with a zero exit status. Both `job start` and `job run` stop for failures. Use `--confirm-advisories` to accept reviewed warnings with Standard checks. Full Control accepts warnings automatically unless overridden.
 
 The app owns the job after it starts. Interrupting the CLI with Ctrl+C, closing its terminal, or losing the API connection does not cancel the machine's job. Use `beambench-cli job cancel` or Stop in the app. `job progress` can inspect the current job from another CLI invocation. Completion, cancellation, streaming failure, and an unexpected return to Idle terminate the waiting command; failure reports retain the controller's error details when available.
 
@@ -235,7 +276,7 @@ operations too, start the host with `BEAMBENCH_NETWORK_AUTOMATION=1` or
 use `host serve --network --network-automation`. Network mode still
 requires the token. A client with this access can read and write files on
 the host, control the connected laser and interact with the signed-in
-desktop. Grant it only to trusted clients. Pass absolute paths on the host
+desktop if the host owner permits these operations. Grant it only to trusted clients. Pass absolute paths on the host
 for remote operations. Input JSON files and byte-array downloads are local
 to the CLI.
 
@@ -250,7 +291,7 @@ To control the remote host saved in Beam Bench, inspect `desktop schema remote`.
 Use `remote_host_configure` with credentials from stdin or a private file,
 then `remote_claim`, `remote_host_prepare`, `remote_review` and
 `remote_start` with the reviewed transfer ID. Use `remote_release` when
-finished. Each of these operations requires `--confirm-external`. Preparing
+finished. With Standard checks these operations require `--confirm-external`. Preparing
 a transfer uses the current project on the sending host. Starting it also
 requires motion and laser confirmation. `machine ports` lists devices on
 the selected API host, while `ports` lists devices beside the CLI.

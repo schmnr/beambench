@@ -52,6 +52,7 @@ export function UnsavedChangesDialog() {
     <MovableResizableDialogFrame
       title={t('dialog.unsaved_changes.title')}
       titleId="unsaved-changes-title"
+      agentControls={{ apply: busy ? undefined : handleSave }}
       testId="unsaved-changes-dialog"
       rememberFrame={false}
       initialWidth={400}
@@ -65,6 +66,7 @@ export function UnsavedChangesDialog() {
           leading={(
             <DialogButton
               data-testid="unsaved-changes-discard"
+              data-discard-project
               onClick={handleDiscard}
               disabled={busy}
             >

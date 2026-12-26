@@ -52,6 +52,17 @@ pub fn write_ruida_settings(
     ctx: &ServiceContext,
     writes: Vec<RuidaSettingWriteItem>,
 ) -> ServiceResult<RuidaSettingsWriteResult> {
+    write_ruida_settings_checked(ctx, writes, None)
+}
+
+pub type BeforeWrite<'a> = &'a dyn Fn(&[RuidaSettingValue]) -> ServiceResult<()>;
+
+/// Snapshot the actual connected controller while holding the same session lock as the write.
+pub fn write_ruida_settings_checked(
+    ctx: &ServiceContext,
+    writes: Vec<RuidaSettingWriteItem>,
+    backup: Option<BeforeWrite<'_>>,
+) -> ServiceResult<RuidaSettingsWriteResult> {
     if writes.is_empty() {
         return Err(ServiceError::invalid_input(
             "At least one Ruida setting change is required",
@@ -94,6 +105,9 @@ pub fn write_ruida_settings(
         return Err(ServiceError::invalid_input(
             "Duplicate Ruida register in settings batch",
         ));
+    }
+    if let Some(save) = backup {
+        save(&ruida.read_settings().map_err(ServiceError::machine)?)?;
     }
     if addresses.contains(&MIN) || addresses.contains(&MAX) {
         let current = ruida.read_settings().map_err(ServiceError::machine)?;

@@ -3,6 +3,7 @@
 
 pub mod commands;
 pub mod config;
+pub mod permissions;
 pub mod response;
 pub mod routes;
 pub mod server;

@@ -546,7 +546,7 @@ export function RemoteHostPanel() {
               wrap
               className="w-full"
               disabled={!owned || busy || !jobCanResume(progress)}
-              onClick={() => void action(HOST_PATH.RESUME)}
+              onClick={() => void action(HOST_PATH.RESUME, { confirm_motion: motion, confirm_laser_on: laser })}
             >
               {t('remote_host.resume')}
             </Button>

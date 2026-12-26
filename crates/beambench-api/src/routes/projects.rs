@@ -68,36 +68,54 @@ async fn get_current(
 }
 
 #[derive(Deserialize)]
+pub(crate) struct Discard {
+    #[serde(default)]
+    pub confirm_destructive: bool,
+}
+
+#[derive(Deserialize)]
 struct CreateBody {
     name: String,
     #[serde(default)]
     starter_layer: bool,
+    #[serde(default)]
+    confirm_destructive: bool,
 }
 
 async fn create_project(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<CreateBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let new_project = if body.starter_layer {
-        beambench_service::ops::workflows::project::create_project(&ctx, body.name)
-            .map_err(|e| map_service_error(beambench_service::ServiceError::invalid_state(e)))?
-    } else {
-        project::create_project(&ctx, &body.name).map_err(map_service_error)?
-    };
+    let new_project = project::create_project_checked(
+        &ctx,
+        &body.name,
+        body.starter_layer
+            .then(beambench_service::ops::workflows::project::starter_layer),
+        policy.discard_mode(body.confirm_destructive),
+    )
+    .map_err(map_service_error)?;
     Ok(Json(serde_json::to_value(new_project).unwrap_or_default()))
 }
 
 #[derive(Deserialize)]
 struct OpenBody {
+    #[serde(default)]
+    confirm_destructive: bool,
     path: String,
 }
 
 async fn open_project(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<OpenBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let loaded =
-        persistence::open_project_from_path(&ctx, &body.path).map_err(map_service_error)?;
+    let loaded = persistence::open_project_checked(
+        &ctx,
+        &body.path,
+        policy.discard_mode(body.confirm_destructive),
+    )
+    .map_err(map_service_error)?;
     Ok(Json(serde_json::to_value(loaded).unwrap_or_default()))
 }
 
@@ -123,17 +141,31 @@ async fn save_project_as(
 }
 
 async fn close_project(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
+    body: Option<Json<Discard>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    project::close_project(&ctx).map_err(map_service_error)?;
+    project::close_project_checked(
+        &ctx,
+        policy.discard_mode(body.is_some_and(|b| b.confirm_destructive)),
+    )
+    .map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "closed": true })))
 }
 
 async fn replace_project(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
+    axum::extract::Query(discard): axum::extract::Query<Discard>,
     Json(project_body): Json<Project>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    project::replace_project_document(&ctx, project_body).map_err(map_service_error)?;
+    project::install_project_document(
+        &ctx,
+        project_body,
+        false,
+        policy.discard_mode(discard.confirm_destructive),
+    )
+    .map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "replaced": true })))
 }
 
@@ -169,24 +201,30 @@ struct RecoveryBody {
 }
 
 async fn restore_recovery(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<RecoveryBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if !body.confirm_destructive {
+    if !body.confirm_destructive && !policy.automatic("recovery") {
         return Err(crate::response::confirmation_required(&[
             "confirm_destructive",
         ]));
     }
-    let project =
-        persistence::restore_recovery_file(&ctx, &body.path).map_err(map_service_error)?;
+    let project = persistence::restore_recovery_checked(
+        &ctx,
+        &body.path,
+        policy.discard_mode(body.confirm_destructive),
+    )
+    .map_err(map_service_error)?;
     Ok(Json(serde_json::to_value(project).unwrap_or_default()))
 }
 
 async fn discard_recovery(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<RecoveryBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if !body.confirm_destructive {
+    if !body.confirm_destructive && !policy.automatic("recovery") {
         return Err(crate::response::confirmation_required(&[
             "confirm_destructive",
         ]));

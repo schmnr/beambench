@@ -2,6 +2,10 @@
 
 These commands extend the original CLI to use the same project and editing implementations as the desktop. They require the matching version of Beam Bench with its local API enabled. Run `beambench-cli agent workflows --json` for the full command and field catalog, including serialized examples for quality tests, variable text, nesting, and slot resizing.
 
+Before making changes, check `beambench-cli agent permissions --json`.
+The host starts in Read Only. See [Agent access](agent-permissions.md) for
+levels, individual settings and when these examples need flags.
+
 ## Work with the current machine connection
 
 `job start` uses the current serial, network, or USB connection. It preserves the open project and its placement settings. Start with `job check` to inspect preflight. Review warnings before using `--confirm-advisories`; failures remain blocking.

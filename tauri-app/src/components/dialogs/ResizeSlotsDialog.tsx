@@ -1,3 +1,4 @@
+import { optionsControls } from '../../commands/dialogControl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -76,6 +77,7 @@ export function ResizeSlotsDialog({ objectIds, onClose }: ResizeSlotsDialogProps
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={optionsControls(options, setOptions, isValid ? () => apply(true) : undefined)}
       title={t('dialog.resize_slots.title')}
       titleId="resize-slots-dialog-title"
       testId="resize-slots-dialog"

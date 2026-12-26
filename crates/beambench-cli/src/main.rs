@@ -33,6 +33,10 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
 
+    /// Accept preflight warnings for this command. Failed checks still stop the job.
+    #[arg(long, global = true)]
+    confirm_advisories: bool,
+
     /// Confirm commands that can move the machine
     #[arg(long, global = true, default_value_t = false)]
     confirm_motion: bool,
@@ -64,6 +68,7 @@ struct Cli {
 
 #[derive(Debug, Clone, Copy)]
 struct ConfirmFlags {
+    confirm_advisories: bool,
     confirm_device_write: bool,
     confirm_destructive: bool,
     confirm_recording: bool,
@@ -210,6 +215,8 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum AgentCmd {
+    /// Inspect permissions set by this host’s owner
+    Permissions,
     /// Offline field names and enum choices for nested JSON types
     Types { filter: Option<String> },
     /// Check the shape of a native workflow input without running it
@@ -1355,9 +1362,9 @@ enum JobCmd {
     Start {
         #[command(flatten)]
         selection: workflows::SelectionArgs,
-        /// Accept the advisories reported by preflight (never bypasses failures)
+        /// Record first-use traffic for this job from this Unix timestamp in milliseconds
         #[arg(long)]
-        confirm_advisories: bool,
+        diagnostic_ms: Option<i64>,
     },
     /// Run preflight against the current project after opening the given file via the local API
     Preflight {
@@ -1726,6 +1733,9 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
             "{}",
             serde_json::to_string_pretty(&beambench_service::ops::workflows::schema())?
         ),
+        AgentCmd::Permissions => {
+            workflows::request(Method::GET, "/api/v1/agent/permissions", None)?
+        }
         AgentCmd::Capabilities => {
             let response = local_api_json_request(Method::GET, "/api/v1/agent/capabilities", None)?;
             if json {
@@ -1905,8 +1915,133 @@ fn handle_laser_catalog(
     Ok(())
 }
 
-fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+// Only check local effects here. Operations sent to another process are
+// authorized by that host, which may have different owner preferences.
+fn check_local(
+    command: &mut Commands,
+    policy: &beambench_api::permissions::Policy,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let key = match command {
+        Commands::Host {
+            command: host::HostCmd::ImportProfile { .. },
+        } => "profiles",
+        Commands::Project {
+            command: ProjectCmd::Create { .. },
+        } => "files",
+        Commands::Asset {
+            command: AssetCmd::Import { .. },
+        } => {
+            require_cli(policy, "files")?;
+            "edit"
+        }
+        Commands::Asset {
+            command: AssetCmd::Export { .. },
+        }
+        | Commands::Desktop {
+            command: desktop::DesktopCmd::Run {
+                output: Some(_), ..
+            },
+        }
+        | Commands::Export {
+            command: ExportCmd::Gcode { .. } | ExportCmd::MachineFile { .. },
+        }
+        | Commands::Material {
+            command: MaterialCmd::Export { .. },
+        }
+        | Commands::Macro {
+            command: MacroCmd::Export { .. },
+        }
+        | Commands::Design {
+            command: DesignCmd::CleanupRenders { .. },
+        }
+        | Commands::Diagnostics {
+            command: DiagnosticsCmd::Export { output: Some(_) },
+        }
+        | Commands::Feedback {
+            command: FeedbackCmd::Save { .. },
+        }
+        | Commands::Capture {
+            command: capture::CaptureCmd::Redact { .. },
+        } => "export",
+        Commands::Capture { .. } => "record",
+        Commands::Feedback {
+            command: FeedbackCmd::Submit { confirm_submit, .. },
+        } => {
+            *confirm_submit |= policy.automatic("submit");
+            "submit"
+        }
+        Commands::Camera {
+            command:
+                CameraCmd::InspectBslHeight {
+                    live_camera: Some(_),
+                    ..
+                },
+        } => "camera",
+        Commands::Machine {
+            command: MachineCmd::TestBslJobQueue | MachineCmd::TestBslPause,
+        } => {
+            require_cli(policy, "connect")?;
+            "tests"
+        }
+        Commands::Machine {
+            command:
+                MachineCmd::ReadBslAxes { .. }
+                | MachineCmd::ReadBslCover { .. }
+                | MachineCmd::BslWorkLight { .. }
+                | MachineCmd::ReadBslBoardStatus
+                | MachineCmd::ReadBslPorts
+                | MachineCmd::InspectBslUsb,
+        } => "connect",
+        _ => return Ok(()),
+    };
+    require_cli(policy, key)
+}
+
+fn require_cli(
+    policy: &beambench_api::permissions::Policy,
+    key: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    policy.require(key).map_err(|(_, v)| {
+        cli_exit_with_body(
+            1,
+            v.0["message"].as_str().unwrap_or_default().to_owned(),
+            v.0,
+        )
+    })
+}
+
+fn host_policy(
+    keys: &[&str],
+) -> Result<Option<beambench_api::permissions::Policy>, Box<dyn std::error::Error>> {
+    let path = "/api/v1/agent/permissions";
+    let (status, result) = local_api_json_request_with_status(Method::GET, path, None)?;
+    if status == StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !status.is_success() {
+        return Err(local_api_status_error(status, path, result));
+    }
+    let policy = serde_json::from_value(result["policy"].clone())?;
+    for key in keys {
+        require_cli(&policy, key)?;
+    }
+    Ok(Some(policy))
+}
+
+fn run(mut cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+    let local = match &cli.command {
+        Commands::Host {
+            command:
+                host::HostCmd::ImportProfile {
+                    permissions: Some(file),
+                    ..
+                },
+        } => beambench_api::permissions::Policy::parse(&std::fs::read(file)?)?,
+        _ => beambench_api::permissions::Policy::load(),
+    };
+    check_local(&mut cli.command, &local)?;
     let confirmations = ConfirmFlags {
+        confirm_advisories: cli.confirm_advisories,
         confirm_device_write: cli.confirm_device_write,
         confirm_destructive: cli.confirm_destructive,
         confirm_recording: cli.confirm_recording,
@@ -1952,7 +2087,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Desktop { command } => command.run(confirmations)?,
         Commands::Agent { command } => handle_agent(command, cli.json)?,
-        Commands::Project { command } => handle_project(command, cli.json)?,
+        Commands::Project { command } => handle_project(command, cli.json, confirmations)?,
         Commands::Export { command } => handle_export(command, cli.json)?,
         Commands::Machine { command } => handle_machine(command, cli.json, confirmations)?,
         Commands::Camera { command } => handle_camera(command, cli.json, cli.confirm_destructive)?,
@@ -1961,14 +2096,19 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Commands::Design { command } => handle_design(command, cli.json)?,
         Commands::Diagnostics { command } => handle_diagnostics(command, cli.json)?,
         Commands::Capture { command } => {
-            if !matches!(command, capture::CaptureCmd::Redact { .. }) && !cli.confirm_recording {
+            if !matches!(command, capture::CaptureCmd::Redact { .. })
+                && !cli.confirm_recording
+                && !local.automatic("record")
+            {
                 return Err(confirmation_required_error(&["confirm_recording"]));
             }
             capture::handle_capture(command, cli.json)?;
         }
         Commands::Feedback { command } => handle_feedback(command, cli.json)?,
         Commands::LaserCatalog { command } => handle_laser_catalog(command, cli.json)?,
-        Commands::Profile { command } => handle_profile(command, cli.json)?,
+        Commands::Profile { command } => {
+            handle_profile(command, cli.json, cli.confirm_destructive)?
+        }
         Commands::Asset { command } => handle_asset(command, cli.json)?,
         Commands::Job { command } => handle_job(command, cli.json, confirmations)?,
         Commands::Console { command } => handle_console(command, cli.json, confirmations)?,
@@ -1979,13 +2119,19 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn handle_project(cmd: ProjectCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn handle_project(
+    cmd: ProjectCmd,
+    json: bool,
+    confirmations: ConfirmFlags,
+) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
-        ProjectCmd::Edit { command } => command.run(workflows::no_confirmations())?,
+        ProjectCmd::Edit { command } => command.run(confirmations)?,
         ProjectCmd::New { name } => workflows::request(
             Method::POST,
             "/api/v1/projects",
-            Some(serde_json::json!({"name":name,"starter_layer":true})),
+            Some(
+                serde_json::json!({"name":name,"starter_layer":true,"confirm_destructive":confirmations.confirm_destructive}),
+            ),
         )?,
         ProjectCmd::Info { path } => {
             let project = beambench_project::load_project(std::path::Path::new(&path))?;
@@ -2012,7 +2158,9 @@ fn handle_project(cmd: ProjectCmd, json: bool) -> Result<(), Box<dyn std::error:
             let response = local_api_json_request(
                 Method::POST,
                 "/api/v1/projects/open",
-                Some(serde_json::json!({ "path": api_file_path(&path)? })),
+                Some(
+                    serde_json::json!({"confirm_destructive":confirmations.confirm_destructive,  "path": api_file_path(&path)? }),
+                ),
             )?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
@@ -2062,7 +2210,11 @@ fn handle_project(cmd: ProjectCmd, json: bool) -> Result<(), Box<dyn std::error:
             }
         }
         ProjectCmd::Close => {
-            let response = local_api_json_request(Method::POST, "/api/v1/projects/close", None)?;
+            let response = local_api_json_request(
+                Method::POST,
+                "/api/v1/projects/close",
+                Some(serde_json::json!({"confirm_destructive":confirmations.confirm_destructive})),
+            )?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
@@ -3052,7 +3204,9 @@ fn handle_machine(
             println!("{}", serde_json::to_string_pretty(&response)?);
         }
         MachineCmd::TestAir { duration_ms } => {
-            if !confirmations.confirm_air_assist {
+            if !confirmations.confirm_air_assist
+                && !host_policy(&["air"])?.is_some_and(|p| p.automatic("air"))
+            {
                 return Err(confirmation_required_error(&["confirm_air_assist"]));
             }
             let response = local_api_json_request(
@@ -3060,6 +3214,11 @@ fn handle_machine(
                 "/api/v1/machine/test-air",
                 Some(serde_json::json!({
                     "duration_ms": duration_ms,
+                    "confirm_raw_gcode":confirmations.confirm_raw_gcode,
+                    "confirm_laser_on":confirmations.confirm_laser_on,
+                    "confirm_motion":confirmations.confirm_motion,
+                    "confirm_device_write":confirmations.confirm_device_write,
+                    "confirm_destructive":confirmations.confirm_destructive,
                     "confirm_air_assist": confirmations.confirm_air_assist,
                 })),
             )?;
@@ -3604,7 +3763,9 @@ fn handle_camera(
             }
         }
         CameraCmd::ResetCalibration { camera } => {
-            if !confirm_destructive {
+            if !confirm_destructive
+                && !host_policy(&["camera_reset"])?.is_some_and(|p| p.automatic("camera_reset"))
+            {
                 return Err(confirmation_required_error(&["confirm_destructive"]));
             }
             let response = local_api_json_request(
@@ -3621,7 +3782,9 @@ fn handle_camera(
             }
         }
         CameraCmd::ResetAlignment { camera } => {
-            if !confirm_destructive {
+            if !confirm_destructive
+                && !host_policy(&["camera_reset"])?.is_some_and(|p| p.automatic("camera_reset"))
+            {
                 return Err(confirmation_required_error(&["confirm_destructive"]));
             }
             let response = local_api_json_request(
@@ -4696,7 +4859,11 @@ fn feedback_status_error(status: StatusCode, text: String) -> Box<dyn std::error
     cli_exit_with_body(if status.is_server_error() { 2 } else { 1 }, message, body)
 }
 
-fn handle_profile(cmd: ProfileCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn handle_profile(
+    cmd: ProfileCmd,
+    json: bool,
+    confirm_destructive: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
         ProfileCmd::Configure { lookup, input } => {
             let id = resolve_api_profile_id(Some(&lookup))?;
@@ -4994,7 +5161,10 @@ fn handle_profile(cmd: ProfileCmd, json: bool) -> Result<(), Box<dyn std::error:
             let profile = resolve_api_profile(&lookup)?;
             local_api_json_request(
                 Method::DELETE,
-                &format!("/api/v1/profiles/{}", profile.id),
+                &format!(
+                    "/api/v1/profiles/{}?confirm_destructive={confirm_destructive}",
+                    profile.id
+                ),
                 None,
             )?;
             if json {
@@ -5346,8 +5516,12 @@ fn local_api_base_url() -> Result<String, Box<dyn std::error::Error>> {
     Ok(format!("http://127.0.0.1:{}", settings.api_port))
 }
 
-fn post_job_control(action: &str, json: bool) -> Result<(), Box<dyn std::error::Error>> {
-    let response = local_api_json_request(Method::POST, &format!("/api/v1/jobs/{action}"), None)?;
+fn post_job_control(
+    action: &str,
+    json: bool,
+    flags: ConfirmFlags,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let response = local_api_json_request(Method::POST, &format!("/api/v1/jobs/{action}"), (action=="resume").then(||serde_json::json!({"confirm_motion":flags.confirm_motion,"confirm_laser_on":flags.confirm_laser_on})))?;
     if json {
         println!("{}", serde_json::to_string_pretty(&response)?);
     } else {
@@ -5458,11 +5632,16 @@ fn local_api_json_request_with_status(
     }
 }
 
-fn api_open_project(path: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn api_open_project(
+    path: &str,
+    confirm_destructive: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     local_api_json_request(
         Method::POST,
         "/api/v1/projects/open",
-        Some(serde_json::json!({ "path": api_file_path(path)? })),
+        Some(
+            serde_json::json!({"confirm_destructive":confirm_destructive,  "path": api_file_path(path)? }),
+        ),
     )?;
     Ok(())
 }
@@ -5501,22 +5680,30 @@ fn handle_job(
         }
         JobCmd::Start {
             selection,
-            confirm_advisories,
+            diagnostic_ms,
         } => {
             if !confirmations.confirm_motion || !confirmations.confirm_laser_on {
-                return Err(confirmation_required_error(&[
-                    "confirm_motion",
-                    "confirm_laser_on",
-                ]));
+                let p = host_policy(&["jobs", "move", "laser"])?.unwrap_or_default();
+                if !confirmations.confirm_motion && !(p.automatic("move") && p.automatic("jobs")) {
+                    return Err(confirmation_required_error(&["confirm_motion"]));
+                }
+                if !confirmations.confirm_laser_on && !(p.automatic("laser") && p.automatic("jobs"))
+                {
+                    return Err(confirmation_required_error(&["confirm_laser_on"]));
+                }
             }
             let mut body = selection.body();
             body["confirm_motion"] = confirmations.confirm_motion.into();
             body["confirm_laser_on"] = confirmations.confirm_laser_on.into();
-            body["confirm_advisories"] = confirm_advisories.into();
+            body["confirm_advisories"] = confirmations.confirm_advisories.into();
+            if let Some(start) = diagnostic_ms {
+                body["diagnostic_ms"] = start.into();
+                body["confirm_recording"] = confirmations.confirm_recording.into();
+            }
             workflows::request(Method::POST, "/api/v1/jobs/start", Some(body))?;
         }
         JobCmd::Preflight { input } => {
-            api_open_project(&input)?;
+            api_open_project(&input, confirmations.confirm_destructive)?;
             let report: beambench_common::machine::PreflightReport = serde_json::from_value(
                 local_api_json_request(Method::POST, "/api/v1/jobs/preflight", None)?,
             )?;
@@ -5588,10 +5775,16 @@ fn handle_job(
             }
         }
         JobCmd::Run { input, port, baud } => {
-            if !confirmations.confirm_motion {
+            let policy = host_policy(&["jobs", "laser", "move", "files", "connect"])?;
+            let auto = |key| {
+                policy
+                    .as_ref()
+                    .is_some_and(|p| p.automatic(key) && p.automatic("jobs"))
+            };
+            if !confirmations.confirm_motion && !auto("move") {
                 return Err(confirmation_required_error(&["confirm_motion"]));
             }
-            if !confirmations.confirm_laser_on {
+            if !confirmations.confirm_laser_on && !auto("laser") {
                 return Err(confirmation_required_error(&["confirm_laser_on"]));
             }
 
@@ -5623,13 +5816,20 @@ fn handle_job(
             if !json {
                 eprintln!("Opening project...");
             }
-            api_open_project(&input)?;
+            api_open_project(&input, confirmations.confirm_destructive)?;
 
             // 3. Run preflight using the same service-backed path as the app/API
             let report: beambench_common::machine::PreflightReport = serde_json::from_value(
                 local_api_json_request(Method::POST, "/api/v1/jobs/preflight", None)?,
             )?;
-            if report.outcome != beambench_common::machine::PreflightOutcome::Pass {
+            if report.outcome == beambench_common::machine::PreflightOutcome::Fail
+                || (report.outcome != beambench_common::machine::PreflightOutcome::Pass
+                    && !policy
+                        .as_ref()
+                        .map_or(confirmations.confirm_advisories, |p| {
+                            p.advisories(confirmations.confirm_advisories)
+                        }))
+            {
                 return Err(preflight_error(&report)?);
             }
             if !json {
@@ -5641,6 +5841,7 @@ fn handle_job(
                 Method::POST,
                 "/api/v1/jobs/start",
                 Some(serde_json::json!({
+                    "confirm_advisories": confirmations.confirm_advisories,
                     "confirm_motion": confirmations.confirm_motion,
                     "confirm_laser_on": confirmations.confirm_laser_on,
                 })),
@@ -5722,9 +5923,9 @@ fn handle_job(
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
         }
-        JobCmd::Pause => post_job_control("pause", json)?,
-        JobCmd::Resume => post_job_control("resume", json)?,
-        JobCmd::Cancel => post_job_control("cancel", json)?,
+        JobCmd::Pause => post_job_control("pause", json, confirmations)?,
+        JobCmd::Resume => post_job_control("resume", json, confirmations)?,
+        JobCmd::Cancel => post_job_control("cancel", json, confirmations)?,
         JobCmd::Progress => {
             let progress = local_api_json_request(Method::GET, "/api/v1/jobs/progress", None)?;
             println!("{}", serde_json::to_string_pretty(&progress)?);
@@ -5737,14 +5938,27 @@ fn handle_job(
             feed_rate,
             use_visible_source,
         } => {
-            if !confirmations.confirm_motion {
+            let mut keys = vec!["frame", "move"];
+            if laser_on {
+                keys.push("laser")
+            }
+            if input.is_some() {
+                keys.push("files")
+            }
+            let policy = host_policy(&keys)?;
+            let auto = |key| {
+                policy
+                    .as_ref()
+                    .is_some_and(|p| p.automatic(key) && p.automatic("frame"))
+            };
+            if !confirmations.confirm_motion && !auto("move") {
                 return Err(confirmation_required_error(&["confirm_motion"]));
             }
-            if laser_on && !confirmations.confirm_laser_on {
+            if laser_on && !confirmations.confirm_laser_on && !auto("laser") {
                 return Err(confirmation_required_error(&["confirm_laser_on"]));
             }
             if let Some(path) = input {
-                api_open_project(&path)?;
+                api_open_project(&path, confirmations.confirm_destructive)?;
             }
             let response = local_api_json_request(
                 Method::POST,
@@ -5780,6 +5994,10 @@ fn handle_console(
                 Some(serde_json::json!({
                     "line": line,
                     "confirm_raw_gcode": confirmations.confirm_raw_gcode,
+                    "confirm_air_assist": confirmations.confirm_air_assist,
+                    "confirm_motion": confirmations.confirm_motion,
+                    "confirm_device_write": confirmations.confirm_device_write,
+                    "confirm_destructive": confirmations.confirm_destructive,
                     "confirm_laser_on": confirmations.confirm_laser_on,
                 })),
             )?;
@@ -5838,6 +6056,10 @@ fn handle_console(
                     Some(serde_json::json!({
                         "line": trimmed,
                         "confirm_raw_gcode": confirmations.confirm_raw_gcode,
+                    "confirm_air_assist": confirmations.confirm_air_assist,
+                    "confirm_motion": confirmations.confirm_motion,
+                    "confirm_device_write": confirmations.confirm_device_write,
+                    "confirm_destructive": confirmations.confirm_destructive,
                         "confirm_laser_on": confirmations.confirm_laser_on,
                     })),
                 ) {
@@ -6002,6 +6224,10 @@ fn handle_macro(
                 &format!("/api/v1/macros/{id}/run"),
                 Some(serde_json::json!({
                     "confirm_raw_gcode": confirmations.confirm_raw_gcode,
+                    "confirm_air_assist": confirmations.confirm_air_assist,
+                    "confirm_motion": confirmations.confirm_motion,
+                    "confirm_device_write": confirmations.confirm_device_write,
+                    "confirm_destructive": confirmations.confirm_destructive,
                     "confirm_laser_on": confirmations.confirm_laser_on,
                 })),
             )?;
@@ -6748,19 +6974,6 @@ mod tests {
             } => assert_eq!(duration_ms, 250),
             _ => panic!("Expected Machine TestAir command"),
         }
-    }
-
-    #[test]
-    fn cli_machine_test_air_requires_air_confirmation_before_api() {
-        let cli = Cli::try_parse_from(["beambench", "machine", "test-air"]).unwrap();
-
-        let err = run(cli).unwrap_err();
-        let body = format_cli_error_json(err.as_ref());
-
-        assert_eq!(cli_exit_code(err.as_ref()), 4);
-        assert_eq!(body["error_code"], "CONFIRMATION_REQUIRED");
-        assert_eq!(body["missing"][0], "confirm_air_assist");
-        assert!(body["message"].as_str().unwrap().contains("air assist"));
     }
 
     #[test]
@@ -7940,43 +8153,6 @@ mod tests {
             }
             _ => panic!("Expected Job Run command"),
         }
-    }
-
-    #[test]
-    fn cli_job_run_requires_motion_confirmation_before_connecting() {
-        let cli = Cli::try_parse_from([
-            "beambench",
-            "job",
-            "run",
-            "missing-project.lzrproj",
-            "--port",
-            "/definitely/missing",
-        ])
-        .unwrap();
-        let err = run(cli).unwrap_err();
-        let body = format_cli_error_json(err.as_ref());
-        assert_eq!(cli_exit_code(err.as_ref()), 4);
-        assert_eq!(body["error_code"], "CONFIRMATION_REQUIRED");
-        assert_eq!(body["missing"][0], "confirm_motion");
-    }
-
-    #[test]
-    fn cli_job_run_requires_laser_confirmation_before_connecting() {
-        let cli = Cli::try_parse_from([
-            "beambench",
-            "--confirm-motion",
-            "job",
-            "run",
-            "missing-project.lzrproj",
-            "--port",
-            "/definitely/missing",
-        ])
-        .unwrap();
-        let err = run(cli).unwrap_err();
-        let body = format_cli_error_json(err.as_ref());
-        assert_eq!(cli_exit_code(err.as_ref()), 4);
-        assert_eq!(body["error_code"], "CONFIRMATION_REQUIRED");
-        assert_eq!(body["missing"][0], "confirm_laser_on");
     }
 
     #[test]

@@ -34,6 +34,7 @@ const IDLE_LEASE: Duration = Duration::from_secs(30);
 struct RemoteState {
     owner: Option<(Uuid, Instant)>,
     prepared: Option<Prepared>,
+    transferred: Option<String>,
 }
 struct Prepared {
     id: Uuid,
@@ -126,6 +127,22 @@ pub async fn guard(
         return Ok(next.run(request).await);
     }
     let desktop = path == "/api/v1/desktop/run";
+    // Stop commands forwarded through a desktop must remain available while
+    // another client owns the machine. Match only the exact typed operation.
+    if desktop {
+        let (parts, body) = request.into_parts();
+        let bytes = axum::body::to_bytes(body, 64 * 1024 * 1024)
+            .await
+            .map_err(|e| map_service_error(ServiceError::invalid_input(e.to_string())))?;
+        let stop = super::desktop::is_stop(&bytes);
+        request = Request::from_parts(parts, bytes.into());
+        if stop {
+            request
+                .extensions_mut()
+                .insert(Arc::new(remote.desktop.clone().read_owned().await));
+            return Ok(next.run(request).await);
+        }
+    }
     let gate = if desktop {
         remote
             .gate
@@ -326,8 +343,11 @@ struct ConnectBody {
     profile_id: MachineProfileId,
     #[serde(default)]
     confirm_motion: bool,
+    #[serde(default)]
+    skip_home: bool,
 }
 async fn connect(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Extension(remote): Extension<Arc<RemoteControl>>,
     Json(body): Json<ConnectBody>,
@@ -346,17 +366,20 @@ async fn connect(
     tokio::task::spawn_blocking(move || {
         let _busy = busy;
         profiles::set_active_profile(&ctx, Some(body.profile_id)).map_err(map_service_error)?;
-        let (state, skipped) = machine::connect_with_motion(body.confirm_motion, || {
-            machine::connect_machine(
-                &ctx,
-                machine::ConnectMachineInput {
-                    target: beambench_common::machine::MachineConnectionTarget::GrblSerial {
-                        port_name: body.port,
-                        baud_rate: body.baud_rate,
+        let (state, skipped) = machine::connect_with_motion(
+            !body.skip_home && policy.auto_home(body.confirm_motion),
+            || {
+                machine::connect_machine(
+                    &ctx,
+                    machine::ConnectMachineInput {
+                        target: beambench_common::machine::MachineConnectionTarget::GrblSerial {
+                            port_name: body.port,
+                            baud_rate: body.baud_rate,
+                        },
                     },
-                },
-            )
-        })
+                )
+            },
+        )
         .map_err(map_service_error)?;
         Ok(Json(super::machine::connection_notice(
             json!({"session_state":state}),
@@ -372,12 +395,15 @@ async fn connect(
 }
 #[derive(Deserialize)]
 struct PrepareBody {
+    #[serde(default)]
+    confirm_destructive: bool,
     archive_base64: String,
     profile_id: MachineProfileId,
     #[serde(default)]
     options: SessionJobOptions,
 }
 async fn prepare(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Extension(remote): Extension<Arc<RemoteControl>>,
     body: Bytes,
@@ -399,11 +425,11 @@ async fn prepare(
         )));
     }
     // Invalidate the old receipt even if the new transfer fails validation.
-    remote
-        .state
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .prepared = None;
+    let transferred = {
+        let mut state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.prepared = None;
+        state.transferred.clone()
+    };
     let stop_generation = ctx
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
@@ -419,11 +445,17 @@ async fn prepare(
         let document = beambench_project::persistence::load_project_from_bytes(&bytes).map_err(|e| map_service_error(ServiceError::invalid_input(e.to_string())))?;
         // Bind to an explicitly chosen host profile; laptop profile IDs never select a laser.
         let profile = profiles::get_profile(&ctx, profiles::ProfileLookup::Id(body.profile_id)).map_err(map_service_error)?;
+        let discard = match (policy.discard(body.confirm_destructive), transferred) {
+            (false, Some(hash)) => project::DiscardChanges::IfUnchanged(hash),
+            _ => policy.discard_mode(body.confirm_destructive),
+        };
+        project::install_project_document(&ctx, document, true, discard).map_err(map_service_error)?;
         profiles::set_active_profile(&ctx, Some(body.profile_id)).map_err(map_service_error)?;
-        project::install_transferred_project(&ctx, document).map_err(map_service_error)?;
         *ctx.last_job_progress.lock().unwrap_or_else(PoisonError::into_inner) = None;
         *ctx.last_terminal_job.lock().unwrap_or_else(PoisonError::into_inner) = None;
         let document = project::bind_active_machine_profile(&ctx).map_err(map_service_error)?;
+        let hash = planning::hash_document(&document, true).map_err(map_service_error)?;
+        remote.state.lock().unwrap_or_else(PoisonError::into_inner).transferred = Some(hash);
         let preflight = machine::run_preflight_check_with_options(&ctx, &body.options).map_err(map_service_error)?;
         let preview = planning::generate_preview_with_options(&ctx, &body.options).map_err(map_service_error)?;
         let mut receipt = Prepared { id: Uuid::new_v4(), options: body.options, revision: planning::revision_hash(&document).map_err(map_service_error)?, session_epoch: ctx.session_epoch.load(std::sync::atomic::Ordering::Acquire), consumed: false, stop_generation, profile: json!(profile), review: Value::Null };
@@ -526,14 +558,19 @@ fn options(
     Ok((p.options.clone(), p.stop_generation))
 }
 async fn start(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Extension(remote): Extension<Arc<RemoteControl>>,
     Json(body): Json<ActionBody>,
 ) -> Result<Json<Value>, ApiError> {
-    if !body.confirm_motion {
+    if !body.confirm_motion
+        && !(policy.automatic("move") && policy.automatic("jobs") && policy.automatic("remote"))
+    {
         return Err(confirmation_required(&["confirm_motion"]));
     }
-    if !body.confirm_laser_on {
+    if !body.confirm_laser_on
+        && !(policy.automatic("laser") && policy.automatic("jobs") && policy.automatic("remote"))
+    {
         return Err(confirmation_required(&["confirm_laser_on"]));
     }
     let (job_options, stop_generation) = options(&ctx, &remote, body.transfer_id, true)?;
@@ -546,7 +583,7 @@ async fn start(
             machine::start_job_at_generation(
                 &start_ctx,
                 &job_options,
-                body.confirm_advisories,
+                policy.advisories(body.confirm_advisories),
                 stop_generation,
             )
         })
@@ -560,11 +597,14 @@ async fn start(
     .map_err(|_| map_service_error(ServiceError::internal("Remote job start task failed")))?
 }
 async fn frame(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Extension(remote): Extension<Arc<RemoteControl>>,
     Json(body): Json<ActionBody>,
 ) -> Result<Json<Value>, ApiError> {
-    if !body.confirm_motion {
+    if !body.confirm_motion
+        && !(policy.automatic("move") && policy.automatic("frame") && policy.automatic("remote"))
+    {
         return Err(confirmation_required(&["confirm_motion"]));
     }
     let (options, stop_generation) = options(&ctx, &remote, body.transfer_id, false)?;

@@ -5,6 +5,7 @@ use beambench_service::ops::pin_point::{
     self, PinPointBoundaryResult, PinPointCoord, PinPointMode,
 };
 
+/// Add a non-burning rectangle or polygon material guide outline inside bed bounds on a Tool layer.
 pub fn apply_pin_point_boundary(
     svc: Arc<ServiceContext>,
     mode: PinPointMode,
@@ -16,6 +17,7 @@ pub fn apply_pin_point_boundary(
         .map_err(|e| e.to_string())
 }
 
+/// Capture the live laser head position in canvas mm or validate manual X and Y coordinates inside bed bounds.
 pub async fn capture_pin_point_position(
     svc: Arc<ServiceContext>,
     manual_x_mm: Option<f64>,

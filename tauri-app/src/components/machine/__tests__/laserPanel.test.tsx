@@ -1578,6 +1578,32 @@ describe('starting the next part by itself', () => {
     expect(useAutoStartStore.getState()).toMatchObject({ enabled: true, countdown: null });
   });
 
+  it('keeps a selected API run intact through the panel and honors automatic warning approval', async () => {
+    const { startJob, partDone } = countingDown(0, 'pass_with_warnings');
+    const selection = ['selected'];
+    const jobOptions = { cut_selected_graphics: true, use_selection_origin: true, pause_between_layers: true };
+    useAutoStartStore.setState({ repeatOptions: { ...jobOptions, selected_object_ids: selection, allowAdvisories: true } });
+    useProjectStore.setState({ selectedObjectIds: selection });
+    useUiStore.setState({ jobOptions });
+    render(<LaserPanel />);
+    expect(screen.getByTestId('cut-selected-graphics-checkbox')).toBeTruthy();
+    expect(useUiStore.getState().jobOptions).toEqual(jobOptions);
+    partDone();
+    await waitFor(() => expect(startJob).toHaveBeenCalledWith(true));
+  });
+
+  it('cancels a selected API repeat when the operator changes the selection', async () => {
+    const { startJob, partDone } = countingDown(0);
+    const jobOptions = { cut_selected_graphics: true, use_selection_origin: false };
+    useAutoStartStore.setState({ repeatOptions: { ...jobOptions, selected_object_ids: ['first'], allowAdvisories: true } });
+    useProjectStore.setState({ selectedObjectIds: ['second'] });
+    useUiStore.setState({ jobOptions });
+    render(<LaserPanel />);
+    partDone();
+    await waitFor(() => expect(useAutoStartStore.getState().enabled).toBe(false));
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
   it('does not accept a warning by itself: it stops and tells the user', async () => {
     const { startJob, openPreflightDialog, partDone } = countingDown(0, 'pass_with_warnings');
     render(<LaserPanel />);

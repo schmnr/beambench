@@ -103,6 +103,7 @@ pub fn start_job_diagnostics(start: Option<i64>) -> job_diagnostics::Guard {
     job_diagnostics::scope(active)
 }
 
+/// Consume and return wire or job console entries in start_ms to end_ms for a matching first-use run, or null.
 pub fn first_use_console(
     svc: Arc<ServiceContext>,
     start_ms: i64,
@@ -157,16 +158,19 @@ pub fn first_use_console(
     Ok(result)
 }
 
+/// Return a diagnostics snapshot of recent connection events, detected ports and controller status.
 pub fn get_connection_diagnostics(
     svc: Arc<ServiceContext>,
 ) -> Result<ConnectionDiagnosticsSnapshot, String> {
     feedback::get_connection_diagnostics(&svc).map_err(Into::into)
 }
 
+/// Return active state, listen address, frame counts, redaction count and output path for protocol capture.
 pub fn get_protocol_capture_status() -> Result<ProtocolCaptureStatus, String> {
     Ok(protocol_capture::protocol_capture_status())
 }
 
+/// Build and return the redacted diagnostic feedback bundle for review without saving or uploading it.
 pub fn preview_feedback_report(
     svc: Arc<ServiceContext>,
     input: FeedbackReportInput,
@@ -194,6 +198,7 @@ pub fn preview_onboarding_report(
     serde_json::from_slice(&request.body).map_err(|e| e.to_string())
 }
 
+/// Save the diagnostic feedback report and optional discovery attachment to path and return saved metadata.
 pub fn save_feedback_report(
     svc: Arc<ServiceContext>,
     input: FeedbackReportInput,
@@ -204,16 +209,19 @@ pub fn save_feedback_report(
         .map_err(Into::into)
 }
 
+/// Start a loopback auto-redacting TCP, UDP or serial capture proxy and return status, failing if already active.
 pub fn start_protocol_capture(
     config: ProtocolCaptureConfig,
 ) -> Result<ProtocolCaptureStatus, String> {
     protocol_capture::start_protocol_capture(config).map_err(Into::into)
 }
 
+/// Stop the active protocol capture proxy, write its redacted ZIP archive to disk and return the summary.
 pub fn stop_protocol_capture() -> Result<ProtocolCaptureResult, String> {
     protocol_capture::stop_protocol_capture().map_err(Into::into)
 }
 
+/// Upload a consented laser onboarding discovery report with attachment, verify its receipt and return report_id.
 pub async fn submit_discovery_report(
     svc: Arc<ServiceContext>,
     input: FeedbackReportInput,
@@ -277,6 +285,7 @@ pub async fn submit_discovery_report(
     Ok(result)
 }
 
+/// Upload a diagnostic feedback report, clear included panic files on success and return report_id.
 pub async fn submit_feedback_report(
     svc: Arc<ServiceContext>,
     input: FeedbackReportInput,

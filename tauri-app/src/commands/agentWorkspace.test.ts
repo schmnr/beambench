@@ -1,3 +1,4 @@
+import { runWorkspaceTool } from './agentTools';
 import { afterEach, describe, expect, it } from 'vitest';
 import { APP_COMMANDS as C } from './appCommandIds';
 import { applyWorkspaceAction } from './agentWorkspace';
@@ -56,6 +57,17 @@ describe('agent workspace', () => {
     await expect(pending).rejects.toThrow('Open cancelled');
   });
 
+  it('reports missing selection requirements before accepting an edit', async () => {
+    const project = makeProject({ objects: [] });
+    useProjectStore.setState({ project, selectedObjectIds: [] });
+    const state = await applyWorkspaceAction({ kind: 'state' });
+    for (const action of [C.ARRANGE_MAKE_SAME_WIDTH, C.ARRANGE_MAKE_SAME_HEIGHT,
+      C.ARRANGE_DISTRIBUTE_HORIZONTAL, C.ARRANGE_DISTRIBUTE_VERTICAL, C.FILE_SAVE_PROCESSED_BITMAP]) {
+      expect(state.actions.find(a => a.id === action)?.enabled).toBe(false);
+      await expect(applyWorkspaceAction({ kind: 'action', action, selected_ids: [], project_id: state.project_id })).rejects.toThrow('disabled');
+    }
+  });
+
   it('applies absolute view settings idempotently and reports actual state', async () => {
     const view = { kind: 'view', zoom: 116, offset: [10, 12], grid: false, snap_to_grid: true, mode: 'run' } as const;
     for (let i = 0; i < 2; i++) {
@@ -98,5 +110,27 @@ describe('agent menu policy', () => {
     }
     expect(actions.find(a => a.id === 'machine.setup')?.enabled).toBe(true);
     expect(actions.find(a => a.id === 'file.print_black')?.enabled).toBe(true);
+  });
+});
+
+describe('agent tools', () => {
+  it('reads the same desktop measurement results without changing the selection', async () => {
+    expect(await runWorkspaceTool({ kind: 'measure', mode: 'linear', points: [[1, 1], [4, 5]] })).toMatchObject({ lengthMm: 5 });
+    expect(await runWorkspaceTool({ kind: 'measure', mode: 'angle', points: [[0, 0], [0, 1], [0, 0], [1, 0]] })).toMatchObject({ angleDeg: 90 });
+    await expect(runWorkspaceTool({ kind: 'measure', mode: 'radius', object_ids: ['missing'] })).rejects.toThrow('Unknown object');
+  });
+
+  it('changes the actual jog and job defaults and rejects invalid fields', async () => {
+    await runWorkspaceTool({ kind: 'preferences', jog_mm: 3, jog_feed: 450, job_options: { cut_selected_graphics: true } });
+    expect(await runWorkspaceTool({ kind: 'preferences' })).toMatchObject({ jog_mm: 3, jog_feed: 450, job_options: { cut_selected_graphics: true } });
+    await expect(runWorkspaceTool({ kind: 'preferences', jog_mm: -5 })).rejects.toThrow('positive');
+    await expect(runWorkspaceTool({ kind: 'preferences', text_defaults: { unknown: true } as never })).rejects.toThrow('Unknown preference');
+  });
+
+  it('keeps position-laser gestures out of the general canvas input', async () => {
+    const project = makeProject();
+    useProjectStore.setState({ project });
+    useUiStore.setState({ workspaceMode: 'design', activeTool: 'laser_position' });
+    await expect(runWorkspaceTool({ kind: 'canvas', project_id: project.metadata.project_id, tool: 'laser_position', command: 'click', points: [[10, 10]] })).rejects.toThrow('artwork tool');
   });
 });

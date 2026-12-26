@@ -1,3 +1,4 @@
+import { productionPanel } from '../../commands/workspaceControls';
 import { BslSourcePass } from './BslSourcePass';
 import { GcodeSourceSummary, GcodeVisibleFrameNotice } from './GcodeSourceSummary';
 import { isMultiSourceGcodeProfile, visibleFramingGcodeSource } from '../../utils/gcodeSource';
@@ -407,8 +408,11 @@ function LocalLaserPanel() {
   const isAbsoluteStart = startFrom === 'absolute_coords';
   const isAlarmState = sessionState === 'alarm' || machineStatus?.run_state === 'alarm';
   const effectiveSessionState = isAlarmState ? 'alarm' : sessionState;
-  const hiddenSelectionJobOptionsActive =
-    jobOptions.cut_selected_graphics || jobOptions.use_selection_origin;
+  const repeatOptions = useAutoStartStore((s) => s.repeatOptions);
+  const requestedSelectionOptions = useUiStore((s) => s.showSelectionJobOptions);
+  const showSelectionOptions = requestedSelectionOptions || !!repeatOptions?.cut_selected_graphics || !!repeatOptions?.use_selection_origin;
+  const hiddenSelectionJobOptionsActive = !showSelectionOptions &&
+    (jobOptions.cut_selected_graphics || jobOptions.use_selection_origin);
 
   const machineTone = useMachineTone();
 
@@ -651,9 +655,12 @@ function LocalLaserPanel() {
 
       const report = await runPreflight();
       if (!report || !stillValid()) return false;
-      if (report.outcome === 'pass') {
+      const acceptWarnings = !!automatic && report.outcome === 'pass_with_warnings'
+        && useAutoStartStore.getState().repeatOptions?.allowAdvisories === true;
+      if (report.outcome === 'pass' || acceptWarnings) {
         if (automatic) useAutoStartStore.getState().clearCountdown();
-        await startJob();
+        if (acceptWarnings) await startJob(true);
+        else await startJob();
         const started = useMachineStore.getState().error === null;
         if (!started && automatic) useAutoStartStore.getState().stop(true);
         return started;
@@ -1089,6 +1096,24 @@ function LocalLaserPanel() {
               {stopButton}
             </div>
           </div>
+        )}
+        {showSelectionOptions && (
+          <>
+            <Toggle
+              testId="cut-selected-graphics-checkbox"
+              label={t('agentAccess.cut_selected')}
+              checked={jobOptions.cut_selected_graphics}
+              disabled={placementLocked || !!autoStartPart}
+              onChange={(cut_selected_graphics) => updateJobOptions({ cut_selected_graphics })}
+            />
+            <Toggle
+              testId="use-selection-origin-checkbox"
+              label={t('agentAccess.selection_origin')}
+              checked={jobOptions.use_selection_origin}
+              disabled={placementLocked || !!autoStartPart}
+              onChange={(use_selection_origin) => updateJobOptions({ use_selection_origin })}
+            />
+          </>
         )}
         {isLihuiyu && (
           <Toggle
@@ -1956,6 +1981,7 @@ function LocalLaserPanel() {
 
 
 export function LaserPanel() {
+  useEffect(() => productionPanel.register(() => true), []);
   const enabled = useRemoteHostStore((s) => s.enabled);
   const { orientation } = usePanelHost();
   const isGalvo = useActiveMachineIsGalvo();

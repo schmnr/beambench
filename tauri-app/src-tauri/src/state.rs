@@ -36,6 +36,7 @@ struct RunningApiServer {
 
 #[derive(Clone, Default)]
 pub struct ApiRuntime {
+    pub owner: beambench_api::permissions::Owner,
     pub desktop: Option<beambench_api::routes::desktop::Desktop>,
     server: Arc<Mutex<Option<RunningApiServer>>>,
 }
@@ -114,6 +115,7 @@ impl ApiRuntime {
                                     ctx.clone(),
                                     listener,
                                     self.desktop.clone(),
+                                    self.owner.clone(),
                                 ));
                             })
                             .is_ok();
@@ -137,6 +139,7 @@ impl ApiRuntime {
             ctx,
             listener,
             self.desktop.clone(),
+            self.owner.clone(),
         ));
         tracing::info!("API server started");
 
@@ -176,8 +179,11 @@ fn spawn_api_server(
     ctx: Arc<ServiceContext>,
     std_listener: std::net::TcpListener,
     desktop: Option<beambench_api::routes::desktop::Desktop>,
+    owner: beambench_api::permissions::Owner,
 ) -> RunningApiServer {
-    let server = ApiServer::new(config.clone(), ctx).with_desktop(desktop);
+    let server = ApiServer::new(config.clone(), ctx)
+        .with_desktop(desktop)
+        .with_permissions(owner);
     let task_config = config.clone();
     let handle = tauri::async_runtime::spawn(async move {
         let listener = match tokio::net::TcpListener::from_std(std_listener) {

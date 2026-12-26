@@ -6,6 +6,7 @@ use std::sync::Arc;
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
+/// Return offline simulator machine targets, built-in test fixtures and whether a project is open.
 #[tauri::command]
 pub async fn virtual_machine_catalog(
     svc: State<'_, Arc<ServiceContext>>,
@@ -16,6 +17,7 @@ pub async fn virtual_machine_catalog(
         .map_err(|e| e.to_string())?
 }
 
+/// Simulate and validate up to 200,000 offline moves for one target_id and fixture_id or current project.
 #[tauri::command]
 pub async fn virtual_machine_trace(
     svc: State<'_, Arc<ServiceContext>>,
@@ -28,6 +30,7 @@ pub async fn virtual_machine_trace(
         .map_err(|e| e.to_string())?
 }
 
+/// Run all offline simulator fixtures against 1 to 12 target IDs and return per-fixture status rows.
 #[tauri::command]
 pub async fn virtual_machine_matrix(
     svc: State<'_, Arc<ServiceContext>>,
@@ -39,6 +42,7 @@ pub async fn virtual_machine_matrix(
         .map_err(|e| e.to_string())?
 }
 
+/// Prompt for a .json path to save a validated simulation-only machine report, returning false if cancelled.
 #[tauri::command]
 pub async fn save_virtual_machine_report(
     app: tauri::AppHandle,

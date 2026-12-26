@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { ToolButton } from '../shared/ToolButton';
 import { useMachineStore } from '../../stores/machineStore';
 import { activeCapabilities } from '../../utils/machineCapabilities';
@@ -648,6 +649,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={draftControls({ contrast, brightness, gamma, threshold, saturation, sharpen, edgeEnhance, enhanceRadius, enhanceAmount, enhanceDenoise }, { contrast: setContrast, brightness: setBrightness, gamma: setGamma, threshold: setThreshold, saturation: setSaturation, sharpen: setSharpen, edgeEnhance: setEdgeEnhance, enhanceRadius: setEnhanceRadius, enhanceAmount: setEnhanceAmount, enhanceDenoise: setEnhanceDenoise }, busy ? undefined : handleOk)}
       title={t('dialog.adjust_image.title')}
       titleId="adjust-image-title"
       testId="adjust-image-dialog"

@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -223,6 +224,7 @@ export function BarcodeDialog({ layerId, objectId, onClose }: BarcodeDialogProps
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={draftControls({ data, width, height, showText, dataMatrixForceSquare }, { data: setData, width: setWidth, height: setHeight, showText: setShowText, dataMatrixForceSquare: setDataMatrixForceSquare }, payload.trim() && !serialProblem ? handleSubmit : undefined)}
       title={t('dialog.barcode.title')}
       titleId="barcode-dialog-title"
       testId="barcode-dialog"

@@ -23,6 +23,7 @@ where
         .map_err(|e| format!("Settings update worker failed: {e}"))?
 }
 
+/// Remove a saved raster image adjustment preset by name and persist settings.
 pub fn delete_image_preset(svc: Arc<ServiceContext>, name: String) -> Result<(), String> {
     {
         let _settings_edit = svc.lock_settings_edits();
@@ -33,18 +34,22 @@ pub fn delete_image_preset(svc: Arc<ServiceContext>, name: String) -> Result<(),
     Ok(())
 }
 
+/// Write portable user preferences without machine profiles or API settings to path and return the path.
 pub fn export_preferences(svc: Arc<ServiceContext>, path: String) -> Result<String, String> {
     export_preferences_to_path(&svc, &PathBuf::from(path)).map_err(Into::into)
 }
 
+/// Return the running Beam Bench version and readiness state.
 pub fn get_app_status(svc: Arc<ServiceContext>) -> Result<AppStatus, String> {
     app::get_app_status(&svc).map_err(Into::into)
 }
 
+/// Return version, git SHA, build timestamp, target triple, compiler version and release channel.
 pub fn get_build_info() -> Result<BuildInfo, String> {
     Ok(app::get_build_info())
 }
 
+/// List all saved raster image adjustment presets from settings.
 pub fn get_image_presets(svc: Arc<ServiceContext>) -> Result<Vec<ImagePreset>, String> {
     let settings = svc.settings.lock().map_err(|e| format!("{e}"))?;
     Ok(settings.image_presets.clone())
@@ -61,6 +66,7 @@ pub fn get_system_fonts() -> Result<Vec<String>, String> {
     Ok(beambench_core::vector::text_to_path::available_font_families())
 }
 
+/// Import preferences from path after backing up current settings, keeping machine profiles and API settings.
 pub async fn import_preferences(
     svc: Arc<ServiceContext>,
     path: String,
@@ -71,14 +77,17 @@ pub async fn import_preferences(
     .await
 }
 
+/// Reset user preferences and image presets to defaults after backup, preserving profiles and API settings.
 pub async fn reset_preferences(svc: Arc<ServiceContext>) -> Result<AppSettings, String> {
     run_settings_update(svc.clone(), reset_preferences_to_defaults_op).await
 }
 
+/// Restore the latest kept settings copy including machine profiles and return settings with repair notices.
 pub async fn restore_kept_settings(svc: Arc<ServiceContext>) -> Result<RestoredSettings, String> {
     run_settings_update(svc.clone(), restore_kept_settings_op).await
 }
 
+/// Create or overwrite a named raster image adjustment preset and persist settings.
 pub fn save_image_preset(
     svc: Arc<ServiceContext>,
     name: String,

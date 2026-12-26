@@ -8,6 +8,8 @@ pub enum ServiceErrorCode {
     InvalidInput,
     InvalidState,
     DeviceWriteConfirmationRequired,
+    DestructiveConfirmationRequired,
+    DiscardNotAllowed,
     Busy,
     Conflict,
     StaleRevision,

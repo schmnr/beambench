@@ -77,6 +77,11 @@ export function FontPicker({
   const [activeIndex, setActiveIndex] = useState(0);
   const [recentFonts, setRecentFonts] = useState<string[]>(() => readStoredFonts(RECENT_FONTS_KEY));
   const [favoriteFonts, setFavoriteFonts] = useState<string[]>(() => readStoredFonts(FAVORITE_FONTS_KEY));
+  useEffect(() => {
+    const refresh = () => { setFavoriteFonts(readStoredFonts(FAVORITE_FONTS_KEY)); setRecentFonts(readStoredFonts(RECENT_FONTS_KEY)); };
+    window.addEventListener('beambench:library-preferences', refresh);
+    return () => window.removeEventListener('beambench:library-preferences', refresh);
+  }, []);
   const [position, setPosition] = useState({ left: 0, top: 0, width: 240 });
 
   const availableFonts = useMemo(() => uniqueFonts([value, ...fonts]), [fonts, value]);

@@ -108,7 +108,10 @@ pub fn nested_paths(operation: &str) -> &'static [&'static str] {
 #[derive(Clone, Copy)]
 pub(crate) struct LocalAutomationOnly;
 
-async fn schema(extension: Option<Extension<Desktop>>) -> Json<Value> {
+async fn schema(
+    Extension(policy): Extension<crate::permissions::Policy>,
+    extension: Option<Extension<Desktop>>,
+) -> Json<Value> {
     let desktop = extension.is_some();
     let mut ops = OPERATIONS.iter().collect::<Vec<_>>();
     let mut desktop_only = Vec::new();
@@ -118,7 +121,7 @@ async fn schema(extension: Option<Extension<Desktop>>) -> Json<Value> {
     }
     ops.sort_unstable_by_key(|op| op.name);
     Json(
-        json!({"schema_version":1,"desktop":desktop,"desktop_only":desktop_only,"platform":std::env::consts::OS,"version":env!("CARGO_PKG_VERSION"),"operations":ops}),
+        json!({"permissions":policy.describe(),"schema_version":1,"desktop":desktop,"desktop_only":desktop_only,"platform":std::env::consts::OS,"version":env!("CARGO_PKG_VERSION"),"operations":ops}),
     )
 }
 
@@ -134,12 +137,25 @@ struct Request {
     confirmations: Vec<String>,
 }
 
+pub(super) fn is_stop(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Request>(bytes).is_ok_and(|r| {
+        matches!(
+            r.operation.as_str(),
+            "remote_emergency_stop" | "laser_fire_stop" | "machine_jog_cancel" | "finish_framing"
+        ) || (r.operation == "production_auto_start"
+            && r.input.get("enabled") == Some(&Value::Bool(false)))
+            || (r.operation == "set_galvo_foot_pedal_armed"
+                && r.input.get("armed") == Some(&Value::Bool(false)))
+    })
+}
+
 async fn run(
+    Extension(policy): Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     extension: Option<Extension<Desktop>>,
     Extension(services): Extension<Arc<crate::commands::Integrations>>,
     Extension(permit): Extension<Arc<tokio::sync::OwnedRwLockReadGuard<()>>>,
-    Json(req): Json<Request>,
+    Json(mut req): Json<Request>,
 ) -> Result<Json<Value>, ApiError> {
     let desktop = extension.map(|e| e.0);
     let invalid = |message: String| map_service_error(ServiceError::invalid_input(message));
@@ -189,6 +205,36 @@ async fn run(
     // The height command is a tagged union. Status reads and resets do
     // not take pictures. ResetTest centers the mirrors before deleting its file.
     let (confirmation, needs_camera): (&[&str], bool) = match op.name {
+        "workspace_dialog"
+            if req.input.get("command").and_then(Value::as_str) == Some("apply")
+                && req
+                    .input
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.starts_with("print-dialog-")) =>
+        {
+            (&["confirm_print"], false)
+        }
+        "set_galvo_foot_pedal_armed" if req.input.get("armed") == Some(&Value::Bool(false)) => {
+            (&[], false)
+        }
+        "production_auto_start" if req.input.get("enabled") == Some(&Value::Bool(false)) => {
+            (&[], false)
+        }
+        "frame_job"
+            if !beambench_service::ops::machine::framing_fires_laser(
+                &ctx,
+                req.input.get("laser_on_override") == Some(&Value::Bool(true)),
+            )
+            .unwrap_or(true) =>
+        {
+            (&["confirm_motion"], false)
+        }
+        "record_transfers" | "onboarding_payload"
+            if req.input.get("adapter").and_then(Value::as_str) == Some("offline") =>
+        {
+            (&[], false)
+        }
         "bsl_height_action" => match req.input.get("action").and_then(|v| v["kind"].as_str()) {
             Some("status" | "test_status") => (&[], false),
             Some("restore") => (&["confirm_destructive"], false),
@@ -202,7 +248,88 @@ async fn run(
         _ => (op.confirmation, false),
     };
     let needs_window = needs_camera && cfg!(target_os = "macos") && desktop.is_none();
+    let keys = policy.requirements(op, &req.input, confirmation);
+    let allowed = keys.iter().all(|key| policy.allows(key));
+    let confirmation: Vec<_> = confirmation
+        .iter()
+        .copied()
+        .filter(|flag| {
+            let relevant = match *flag {
+                "confirm_motion" if keys.contains(&"home") => "home",
+                "confirm_motion" => "move",
+                "confirm_laser_on" => "laser",
+                "confirm_device_write" if keys.contains(&"upload") => "upload",
+                "confirm_device_write" if keys.contains(&"erase") => "erase",
+                "confirm_device_write" => "controller",
+                "confirm_external" if op.group == "remote_host" => "remote",
+                _ => keys.first().copied().unwrap_or(""),
+            };
+            !(policy.automatic(relevant)
+                && (!keys.contains(&"jobs") || policy.automatic("jobs"))
+                && (!keys.contains(&"account") || policy.automatic("account"))
+                && keys
+                    .first()
+                    .is_some_and(|primary| policy.automatic(primary)))
+        })
+        .collect();
     if !req.validate_only {
+        for key in &keys {
+            policy.require(key)?;
+        }
+        if matches!(
+            op.name,
+            "connect_machine_candidate"
+                | "connect_serial_manually"
+                | "begin_usb_controller_connection"
+        ) {
+            let home = policy.auto_home(req.confirmations.iter().any(|v| v == "confirm_motion"));
+            req.confirmations.retain(|v| v != "confirm_motion");
+            if home {
+                req.confirmations.push("confirm_motion".into())
+            }
+        }
+        if op.name == "frame_job" {
+            if !keys.contains(&"laser") {
+                req.confirmations.retain(|v| v != "confirm_laser_on");
+            }
+            if keys.contains(&"laser") && !confirmation.contains(&"confirm_laser_on") {
+                req.confirmations.push("confirm_laser_on".into())
+            }
+        }
+        if op.name == "remote_connect" {
+            req.confirmations.retain(|v| v != "skip_home");
+            if !policy.auto_home(req.confirmations.iter().any(|v| v == "confirm_motion")) {
+                req.confirmations.push("skip_home".into());
+            }
+        }
+        if op.name == "restore_recovery" {
+            let discard =
+                policy.discard(req.confirmations.iter().any(|v| v == "confirm_destructive"));
+            if discard && policy.automatic("recovery") {
+                req.confirmations.push("confirm_destructive".into());
+            }
+            if !discard && policy.automatic("recovery") {
+                req.confirmations.retain(|v| v != "confirm_destructive");
+            }
+            if !policy.allows("discard_changes") {
+                req.confirmations.push("deny_discard".into());
+            }
+            if !policy.allows("discard_changes")
+                && ctx
+                    .project
+                    .lock()
+                    .is_ok_and(|g| g.as_ref().is_some_and(|p| p.dirty))
+            {
+                policy.require("discard_changes")?;
+            }
+        }
+        // A local Allow never supplies a confirmation to another host.
+        if op.name == "remote_host_prepare" && !policy.allows("discard_changes") {
+            req.confirmations.retain(|v| v != "confirm_destructive")
+        }
+        if op.name == "remote_start" && !policy.allows("advisories") {
+            req.confirmations.retain(|v| v != "confirm_advisories")
+        }
         let missing: Vec<_> = confirmation
             .iter()
             .copied()
@@ -216,7 +343,7 @@ async fn run(
     // The desktop callback may synchronously wait for blocking controller IO.
     tokio::task::spawn_blocking(move || {
         // Keep the lease exclusion alive even if the HTTP client disconnects.
-        let _permit = permit;
+        let hold_lease=desktop.is_none() && matches!(op.name,"production_auto_start"|"set_galvo_foot_pedal_armed");
         let edit = op.edits_project && !req.validate_only;
         let _guard = if edit {
             Some(
@@ -263,9 +390,10 @@ async fn run(
         })?;
         if req.validate_only {
             return Ok(Json(
-                json!({"operation":op.name,"valid":true,"confirmation":confirmation,"needs_desktop":needs_window}),
+                json!({"operation":op.name,"valid":true,"allowed":allowed,"permissions":keys,"confirmation":confirmation,"needs_desktop":needs_window}),
             ));
         }
+        if hold_lease {services.production.retain_lease(permit);}
         crate::response::redact_profiles(&mut result);
         if edit {
             beambench_service::ops::planning::invalidate_plan_cache(&ctx)?;
@@ -406,7 +534,7 @@ mod tests {
         for (name, flag) in [
             ("reset_preferences", "confirm_destructive"),
             ("reset_camera_alignment", "confirm_destructive"),
-            ("remote_status", "confirm_external"),
+            ("remote_unlock", "confirm_external"),
             ("discard_job_recovery", "confirm_destructive"),
         ] {
             let (status, error) = post(host.clone(), json!({"operation":name})).await;

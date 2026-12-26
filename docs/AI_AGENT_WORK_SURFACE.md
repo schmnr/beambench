@@ -11,6 +11,7 @@ Run `beambench-cli --help` to discover namespaces, run `beambench-cli <namespace
 ```bash
 beambench-cli agent commands --json
 beambench-cli agent workflows --json
+beambench-cli agent permissions --json
 beambench-cli desktop schema --json
 beambench-cli agent types SessionJobOptions --json
 beambench-cli agent capabilities --json
@@ -23,6 +24,10 @@ beambench-cli design plan plan.json --json
 Use `agent validate GROUP OPERATION --input FILE` offline or `desktop validate OPERATION --input FILE` against a running desktop or background host. Validation checks input types without executing the operation. Use `desktop run` to execute it. Read the [CLI guide](cli.md) for network setup and examples.
 
 ## Safety
+
+Start with `agent permissions --json`. Read Only is the default. The owner controls permissions in Settings. A flag cannot unlock a blocked action. Allow skips the corresponding flag. Emergency stop remains available after authentication. Manual hold-to-fire stays on the operator’s screen. The operator must monitor the laser at all times. See [Agent permissions](agent-permissions.md).
+
+With Standard checks, confirm each effect of the command. Raw instructions and macros may need several flags. Use `--confirm-advisories` only after reviewing warnings and `--confirm-print` to send a paper print. Failed preflight checks always block starting.
 
 - Motion commands require `--confirm-motion` or `confirm_motion: true`.
 - Laser-emitting commands require `--confirm-laser-on` or `confirm_laser_on: true`.

@@ -111,7 +111,13 @@ pub fn restore_recovery(
     recovery_path: String,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<RestoredRecovery, String> {
-    beambench_api::commands::persistence::restore_recovery(recovery_path, svc.inner().clone())
+    beambench_api::commands::persistence::restore_recovery(
+        beambench_api::commands::RestorePolicy(
+            beambench_service::ops::project::DiscardChanges::confirmed(true),
+        ),
+        recovery_path,
+        svc.inner().clone(),
+    )
 }
 
 #[tauri::command]

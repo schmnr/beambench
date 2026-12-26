@@ -1165,12 +1165,55 @@ pub fn create_project(ctx: &ServiceContext, name: &str) -> ServiceResult<Project
     create_project_with_initial_layer(ctx, name, None)
 }
 
+/// Check while holding the document lock, including after slow file reads.
+pub enum DiscardChanges {
+    Confirmed,
+    IfClean,
+    Denied,
+    // A prepared remote copy is marked dirty by installation. Only that exact
+    // snapshot can be superseded without discarding an operator's edits.
+    IfUnchanged(String),
+}
+impl DiscardChanges {
+    pub fn confirmed(yes: bool) -> Self {
+        if yes { Self::Confirmed } else { Self::IfClean }
+    }
+    pub(crate) fn check(&self, current: Option<&Project>) -> ServiceResult<()> {
+        let Some(doc) = current.filter(|p| p.dirty) else {
+            return Ok(());
+        };
+        match self {
+            Self::Confirmed => Ok(()),
+            Self::Denied => Err(ServiceError::new(
+                crate::ServiceErrorCode::DiscardNotAllowed,
+                "The project has unsaved changes. Save them first. Discarding changes is disabled in Agent permissions.",
+            )),
+            Self::IfUnchanged(hash) if super::planning::hash_document(doc, true)? == *hash => {
+                Ok(())
+            }
+            _ => Err(ServiceError::new(
+                crate::ServiceErrorCode::DestructiveConfirmationRequired,
+                "Save the current project or confirm discarding unsaved changes.",
+            )),
+        }
+    }
+}
+
 /// Include the desktop's starter layer in the clean document baseline, before
 /// publishing the project or accepting edits.
 pub fn create_project_with_initial_layer(
     ctx: &ServiceContext,
     name: &str,
     initial_layer: Option<Layer>,
+) -> ServiceResult<Project> {
+    create_project_checked(ctx, name, initial_layer, DiscardChanges::Confirmed)
+}
+
+pub fn create_project_checked(
+    ctx: &ServiceContext,
+    name: &str,
+    initial_layer: Option<Layer>,
+    discard: DiscardChanges,
 ) -> ServiceResult<Project> {
     let _edit_guard = ctx.lock_project_edits();
     let active_profile = {
@@ -1199,6 +1242,7 @@ pub fn create_project_with_initial_layer(
 
     {
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        discard.check(project_guard.as_ref())?;
         let mut path_guard = ctx
             .project_path
             .lock()
@@ -1239,9 +1283,14 @@ pub fn require_project(ctx: &ServiceContext) -> ServiceResult<Project> {
 }
 
 pub fn close_project(ctx: &ServiceContext) -> ServiceResult<()> {
+    close_project_checked(ctx, DiscardChanges::Confirmed)
+}
+
+pub fn close_project_checked(ctx: &ServiceContext, discard: DiscardChanges) -> ServiceResult<()> {
     let _edit_guard = ctx.lock_project_edits();
     let (closed_project, path) = {
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        discard.check(project_guard.as_ref())?;
         let mut path_guard = ctx
             .project_path
             .lock()
@@ -1292,18 +1341,19 @@ pub fn replace_project(ctx: &ServiceContext, project: Project) -> ServiceResult<
 }
 
 pub fn replace_project_document(ctx: &ServiceContext, project: Project) -> ServiceResult<()> {
-    install_project_document(ctx, project, false)
+    install_project_document(ctx, project, false, DiscardChanges::Confirmed)
 }
 
 /// Install an archive whose assets have already been validated by the project reader.
 pub fn install_transferred_project(ctx: &ServiceContext, project: Project) -> ServiceResult<()> {
-    install_project_document(ctx, project, true)
+    install_project_document(ctx, project, true, DiscardChanges::Confirmed)
 }
 
-fn install_project_document(
+pub fn install_project_document(
     ctx: &ServiceContext,
     mut project: Project,
     include_assets: bool,
+    discard: DiscardChanges,
 ) -> ServiceResult<()> {
     project
         .validate_structure()
@@ -1311,6 +1361,7 @@ fn install_project_document(
     let _edit_guard = ctx.lock_project_edits();
     {
         let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        discard.check(guard.as_ref())?;
         let mut path_guard = ctx
             .project_path
             .lock()
@@ -1657,6 +1708,8 @@ pub fn undo_project(ctx: &ServiceContext) -> ServiceResult<Project> {
     carry_run_state(&current, &mut restored);
     *project_guard = Some(restored.clone());
     drop(project_guard);
+    ctx.artwork_epoch
+        .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     invalidate_plan(ctx)?;
     ctx.emit_event(
         "project.undo",
@@ -1684,6 +1737,8 @@ pub fn redo_project(ctx: &ServiceContext) -> ServiceResult<Project> {
     carry_run_state(&current, &mut restored);
     *project_guard = Some(restored.clone());
     drop(project_guard);
+    ctx.artwork_epoch
+        .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     invalidate_plan(ctx)?;
     ctx.emit_event(
         "project.redo",

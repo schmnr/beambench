@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { matchesRepeat, sessionJobOptions } from '../../types/jobOptions';
+import { useUiStore } from '../../stores/uiStore';
 import { useAutoStartStore } from '../../stores/autoStartStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -104,7 +106,13 @@ export function useAutoStart(canStart: boolean, start: (valid: () => boolean) =>
         && machine.machineStatus?.run_state === 'idle' && machine.capabilities?.can_run_job
         && machine.bslFrame === null && machine.activeJobPurpose !== 'frame' && machine.emergencyStopGeneration === stopCount;
     };
-    const valid = () => current() && useAutoStartStore.getState().enabled
+    const sameOptions = () => {
+      const expected = useAutoStartStore.getState().repeatOptions;
+      return !expected || matchesRepeat(expected, sessionJobOptions(
+        useUiStore.getState().jobOptions, useProjectStore.getState().selectedObjectIds,
+      ));
+    };
+    const valid = () => current() && useAutoStartStore.getState().enabled && sameOptions()
       && !!ready() && !obstructed() && !aSerialIsDone();
     // Completion can arrive before the status poll catches up. Only this
     // initial running state can wait. Give the operator the entire delay

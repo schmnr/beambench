@@ -1,3 +1,4 @@
+import { agentTransport, agentTransportError, agentPreviewError, agentSpeedError, agentTimeError } from '../../commands/dialogControl';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -554,6 +555,29 @@ export function PreviewWindow({
     <MovableResizableDialogFrame
       title={title ?? t('dialog.preview.title')}
       titleId="preview-window-title"
+      agentControls={{
+        state: { playing, seconds: currentTime, duration: playbackDuration, speed: playbackSpeed,
+          speeds: SPEED_OPTIONS, travel: showTravel, ready: !!timeline, plan: data?.plan_id },
+        preview: ({ transport, seconds, speed, travel }) => {
+          if (transport && !agentTransport.includes(transport)) {
+            throw agentTransportError();
+          }
+          if ((transport || seconds != null) && !timeline) throw agentPreviewError();
+          if (speed != null && !SPEED_OPTIONS.some(s => s === speed)) throw agentSpeedError();
+          if (seconds != null && (seconds < 0 || seconds > playbackDuration)) throw agentTimeError();
+          if (speed != null) setPlaybackSpeed(speed);
+          if (travel != null) setShowTravel(travel);
+          if (seconds != null) { pausePlayback(); setPlaybackTime(seconds); }
+          switch (transport) {
+            case 'play': if (!playingRef.current) togglePlay(); break;
+            case 'pause': pausePlayback(); break;
+            case 'start': goToStart(); break;
+            case 'end': goToEnd(); break;
+            case 'next': stepForward(); break;
+            case 'previous': stepBack(); break;
+          }
+        },
+      }}
       testId="preview-window"
       initialWidth={900}
       initialHeight={680}

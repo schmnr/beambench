@@ -14,6 +14,7 @@ pub async fn onboarding_network_lasers(
 ) -> Result<Vec<String>, String> {
     payload::onboarding_network_lasers(svc.inner().clone()).await
 }
+/// Capture live network traffic for 1 to 12 seconds or pick an offline pcap or hex log file, returning trace data.
 #[tauri::command]
 pub async fn onboarding_payload(
     svc: State<'_, Arc<ServiceContext>>,
@@ -59,6 +60,7 @@ pub async fn onboarding_payload(
     .await
 }
 
+/// Open a folder picker for a laser settings directory and return sanitized configuration evidence or null.
 #[tauri::command]
 pub async fn onboarding_settings(
     svc: State<'_, Arc<ServiceContext>>,
@@ -95,6 +97,7 @@ pub async fn onboarding_settings(
     .map_err(|_| "Could not read these settings.".to_owned())?
 }
 
+/// Prompt for a new .json path and save a beam-bench-transfers-v1 recording, returning false if cancelled.
 #[tauri::command]
 pub async fn onboarding_save_payload(window: tauri::Window, trace: Value) -> Result<bool, String> {
     tokio::task::spawn_blocking(move || {

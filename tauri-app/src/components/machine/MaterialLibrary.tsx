@@ -147,6 +147,11 @@ export function MaterialLibrary() {
   // The preset just added: its editor scrolls into view and takes focus once.
   const [revealId, setRevealId] = useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState(readCollapsedGroups);
+  useEffect(() => {
+    const refresh = () => { setCollapsedGroups(readCollapsedGroups()); };
+    window.addEventListener('beambench:library-preferences', refresh);
+    return () => window.removeEventListener('beambench:library-preferences', refresh);
+  }, []);
   const storeCollapsedGroups = (next: Set<string>) => {
     setCollapsedGroups(next);
     try {

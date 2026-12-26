@@ -565,7 +565,8 @@ pub async fn begin_usb_controller_connection(
     galvo: Option<machine::GalvoConnectionOptions>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<ControllerConnectionResult, String> {
-    beambench_api::commands::machine::begin_usb_controller_connection(
+    beambench_api::commands::machine::connect_usb_with_notice(
+        beambench_api::commands::Motion(true),
         bus_id,
         device_address,
         port_numbers,
@@ -574,6 +575,7 @@ pub async fn begin_usb_controller_connection(
         svc.inner().clone(),
     )
     .await
+    .map(|(result, _)| result)
 }
 
 #[tauri::command]
@@ -988,7 +990,7 @@ pub async fn set_galvo_foot_pedal_armed(
     armed: bool,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bool, String> {
-    beambench_api::commands::machine::set_galvo_foot_pedal_armed(armed, svc.inner().clone()).await
+    beambench_api::commands::machine::set_pedal_native(armed, svc.inner().clone()).await
 }
 
 /// Runs off the main thread: it waits for the settings and session locks.
@@ -1207,6 +1209,7 @@ pub async fn frame_job(
     use_visible_source: Option<bool>,
 ) -> Result<JobProgress, ServiceError> {
     beambench_api::commands::machine::frame_job(
+        beambench_api::commands::Laser(true),
         svc.inner().clone(),
         frame_mode,
         selected_object_ids,
@@ -1545,7 +1548,8 @@ pub fn write_ruida_settings(
     svc: State<'_, Arc<ServiceContext>>,
     writes: Vec<beambench_service::ops::ruida_settings::RuidaSettingWriteItem>,
 ) -> Result<beambench_service::ops::ruida_settings::RuidaSettingsWriteResult, String> {
-    beambench_api::commands::machine::write_ruida_settings(svc.inner().clone(), writes)
+    beambench_service::ops::ruida_settings::write_ruida_settings(svc.inner(), writes)
+        .map_err(Into::into)
 }
 
 #[cfg(test)]
@@ -1665,7 +1669,7 @@ pub fn set_grbl_setting(
     key: GrblSettingId,
     value: f64,
 ) -> Result<(), String> {
-    beambench_api::commands::machine::set_grbl_setting(svc.inner().clone(), key, value)
+    beambench_api::commands::machine::set_grbl_native(svc.inner().clone(), key, value)
 }
 
 #[tauri::command]

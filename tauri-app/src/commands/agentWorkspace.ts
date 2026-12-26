@@ -1,3 +1,6 @@
+import { flushSync } from 'react-dom';
+import { runWorkspaceTool } from './agentTools';
+import { controlDialog, dialogSnapshot, type DialogRequest } from './dialogControl';
 import { getSelectionBounds } from './arrangeActions';
 import { withFocusCamera } from '../components/machine/bslUi';
 import { expandArrangementSelectionMembers } from '../utils/arrangementSelection';
@@ -16,6 +19,7 @@ import { executeAppCommand, getAppCommandState, requiresDesignMode } from './app
 import { WINDOW_ARTWORK_DISPLAY_ITEMS, WINDOW_PANEL_MENU_ITEMS, WINDOW_PANEL_NAVIGATION_ITEMS, WINDOW_TOOLBAR_MENU_ITEMS } from './windowMenuDefinitions';
 
 type Action =
+  | DialogRequest
   | { kind: 'state' }
   | { kind: 'select'; project_id: string; object_ids: string[]; layer_id?: string | null }
   | { kind: 'view'; zoom?: number; offset?: [number, number]; grid?: boolean; snap_to_grid?: boolean; snap_to_objects?: boolean; side_panels?: boolean; mode?: 'design' | 'run' }
@@ -101,6 +105,7 @@ function snapshot() {
     selection_bounds_mm: getSelectionBounds(ps.project, ps.selectedObjectIds),
     jog_distance_mm: ui.moveWindowJogDistanceMm, jog_feed_mm_min: ui.moveWindowJogFeedRateMmMin,
     object_count: ps.project?.objects.length ?? 0, has_clipboard: hasClipboardData(),
+    dialog: dialogSnapshot(),
     busy, mode: ui.workspaceMode, tool: ui.activeTool, zoom: ui.zoom, offset: [ui.viewportOffset.x, ui.viewportOffset.y],
     viewport: getCanvasViewportSize(), grid: ui.gridVisible, snap_to_grid: ui.snapToGrid,
     snap_to_objects: ui.snapToObjects, side_panels: ui.sidePanelsVisible, artwork_display: ui.artworkDisplayMode,
@@ -113,6 +118,22 @@ function snapshot() {
 export async function applyWorkspaceAction(action: Action) {
   const before = snapshot();
   if (action.kind === 'state') return before;
+  if (action.kind === 'dialog' || action.kind === 'discard' || action.kind === 'preview') {
+    const prior = useNotificationStore.getState().notifications;
+    await flushSync(() => controlDialog(action));
+    // Some dialogs leave the DOM after an async save or a closing transition.
+    const closing = action.kind === 'discard' || (action.kind === 'dialog' && ['close', 'apply'].includes(action.command));
+    for (let i = 0; closing && i < 25 && dialogSnapshot()?.id === action.id; ++i) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    const failure = useNotificationStore.getState().notifications.find(n => n.type === 'error' && !prior.includes(n));
+    if (failure) throw new Error(failure.message);
+    const after = snapshot();
+    if (action.kind === 'dialog' && action.command === 'close' && after.dialog?.id === action.id) {
+      throw new Error('The dialog is still open. Inspect its current state.');
+    }
+    return after;
+  }
   if (action.kind === 'action' && action.action === 'welcome.close' && before.welcome_open && action.project_id === before.project_id) {
     useWelcomeStore.getState().closeDialog();
     return snapshot();
@@ -193,6 +214,8 @@ export function handleWorkspaceRequest(event: AppEvent<{ id: string; action: Act
   } else if (action.kind === 'focus.end') {
     sessions.get(action.session)?.();
     void reply(true);
+  } else if (!['state', 'select', 'view', 'action', 'dialog', 'discard', 'preview'].includes(action.kind)) {
+    void runWorkspaceTool(action as Parameters<typeof runWorkspaceTool>[0]).then(reply, fail);
   } else {
     void applyWorkspaceAction(action as Action).then(reply, fail);
   }

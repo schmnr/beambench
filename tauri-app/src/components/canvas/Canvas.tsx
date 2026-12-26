@@ -1,3 +1,4 @@
+import { canvasControl } from '../../commands/workspaceControls';
 import i18n from '../../i18n';
 import { useRef, useEffect, useCallback, useMemo, useState, type DragEvent as ReactDragEvent } from 'react';
 import { decorateProject, getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
@@ -2193,6 +2194,30 @@ export function Canvas() {
     );
     setArtLibraryDragState(null);
   }, [insertArtLibraryItem, setArtLibraryDragState, vp]);
+
+  useEffect(() => canvasControl.register(async request => {
+    const canvas = overlayCanvasRef.current;
+    if (!request || !canvas || request.tool !== activeTool || activeTool === 'laser_position') throw new Error('Artwork tool changed.');
+    const tool = TOOL_INSTANCES[activeTool];
+    const ctx = buildToolContext();
+    const rect = canvas.getBoundingClientRect();
+    const events = request.points.map(([x, y]) => {
+      const p = worldToScreen({ x, y }, vp);
+      return buildMouseEvent({ clientX: rect.left + p.x, clientY: rect.top + p.y, button: 0,
+        shiftKey: request.shift, ctrlKey: request.ctrl, altKey: request.alt });
+    });
+    const event = events[0];
+    if (!event) throw new Error('Supply at least one point.');
+    if (request.command === 'hover') tool.onMouseMove(event, ctx);
+    else if (request.command === 'double' && tool.onDoubleClick) await tool.onDoubleClick(event, ctx);
+    else if (request.command === 'click' || (request.command === 'drag' && events.length > 1)) {
+      await tool.onMouseDown(event, ctx);
+      for (const point of events.slice(1)) tool.onMouseMove(point, ctx);
+      await tool.onMouseUp(events[events.length - 1], ctx);
+    } else throw new Error('Unsupported gesture for this tool.');
+    requestRender();
+    return { events, overlay: tool.getOverlay(), cursor: tool.getCursor(ctx), measurement: useMeasurementStore.getState() };
+  }));
 
   return (
     <div

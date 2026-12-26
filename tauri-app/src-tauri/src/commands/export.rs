@@ -28,6 +28,7 @@ pub struct ArtworkExportPickerFormat {
     extension: String,
 }
 
+/// Show the macOS-only artwork save dialog with format picker and return the chosen path or null.
 #[tauri::command]
 pub fn pick_artwork_export_path(
     app: tauri::AppHandle,
@@ -450,6 +451,7 @@ pub fn export_bitmap_document(
     )
 }
 
+/// Open the native print dialog for the current desktop webview window.
 #[tauri::command]
 pub fn print_current_webview(window: WebviewWindow) -> Result<(), String> {
     window

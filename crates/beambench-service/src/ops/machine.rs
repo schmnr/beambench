@@ -7933,6 +7933,19 @@ pub fn start_job_at_generation(
     allow_advisories: bool,
     estop_generation: u64,
 ) -> ServiceResult<JobProgress> {
+    start_job_while(ctx, job_options, allow_advisories, estop_generation, || {
+        true
+    })
+}
+
+/// Repeat starts also have to remain armed through planning.
+pub fn start_job_while(
+    ctx: &ServiceContext,
+    job_options: &planning::SessionJobOptions,
+    allow_advisories: bool,
+    estop_generation: u64,
+    authorized: impl Fn() -> bool,
+) -> ServiceResult<JobProgress> {
     let gate = begin_job_launch(ctx, estop_generation)?;
     if let Ok(profile) = active_profile(ctx) {
         enforce_custom_gcode_dialect_live_policy(&profile)?;
@@ -7958,6 +7971,9 @@ pub fn start_job_at_generation(
         }
     }
 
+    if !authorized() {
+        return Err(ServiceError::invalid_state("Automatic start cancelled"));
+    }
     let run = preflight_plan.as_ref().and_then(|(_, project, _, _)| {
         run_record_for(
             ctx,
@@ -7992,7 +8008,12 @@ pub(super) fn start_prepared_job(
     let session_epoch = launch.epoch;
     launch.check(ctx)?;
     let (preflight, preflight_plan) = run_preflight_for_snapshot(ctx, snapshot)?;
-    if preflight.outcome == PreflightOutcome::Fail {
+    if preflight.outcome == PreflightOutcome::Fail
+        || (preflight.outcome == PreflightOutcome::PassWithWarnings
+            && AUTOMATION_OUTPUT
+                .try_with(|(_, allow)| !allow)
+                .unwrap_or(false))
+    {
         let reasons: Vec<&str> = preflight
             .checks
             .iter()
@@ -9764,8 +9785,45 @@ fn bounds_of(objects: &[beambench_core::ProjectObject]) -> Bounds {
         .unwrap_or_else(|| Bounds::new(Point2D::zero(), Point2D::zero()))
 }
 
-/// True when framing would run with the laser on at low power: asked for,
-/// or set on the active machine profile.
+tokio::task_local! {
+    static AUTOMATION_OUTPUT: (bool,bool);
+}
+
+/// Carry the request decision to the profile snapshot used for final output.
+/// Desktop actions without an API request use their normal interactive checks.
+pub fn with_automation_output<T>(laser: bool, advisories: bool, run: impl FnOnce() -> T) -> T {
+    AUTOMATION_OUTPUT.sync_scope((laser, advisories), run)
+}
+
+pub(super) fn check_frame_output(
+    armed: bool,
+    config: &mut beambench_grbl::GcodeConfig,
+) -> ServiceResult<()> {
+    let Ok((allowed, _)) = AUTOMATION_OUTPUT.try_with(|v| *v) else {
+        return Ok(());
+    };
+    if armed && !allowed {
+        return Err(ServiceError::invalid_state(
+            "Framing power changed. Check the profile and confirm laser use.",
+        ));
+    }
+    if !armed {
+        if config.custom_dialect.is_some() {
+            return Err(ServiceError::invalid_state(
+                "Cannot verify a beam-off frame with a custom G-code dialect. Use the standard controller dialect.",
+            ));
+        }
+        config.gcode_prefix.clear();
+        config.gcode_suffix.clear();
+        config.gcode_sources.clear();
+        config.frame_gcode_source_id = None;
+        config.air_assist_cut_entry_ids.clear();
+        config.air_assist_on_gcode.clear();
+        config.air_assist_off_gcode.clear();
+    }
+    Ok(())
+}
+
 pub fn framing_fires_laser(ctx: &ServiceContext, laser_on_override: bool) -> ServiceResult<bool> {
     Ok(laser_on_override || active_profile(ctx)?.laser_on_when_framing)
 }
@@ -10628,6 +10686,13 @@ fn start_frame_with_policy(
             use_visible_source,
         );
     }
+    if laser_off_once {
+        with_automation_output(false, false, || {
+            check_frame_output(false, &mut frame_gcode_config)
+        })?;
+    } else {
+        check_frame_output(frame_power > 0., &mut frame_gcode_config)?;
+    }
 
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
@@ -10917,6 +10982,7 @@ fn start_grbl_frame_in_work_coordinates_inner(
     // No job header or footer: this frame is not a job, and the saved job's
     // own start is rebuilt when it continues.
     let mut config = super::output::build_gcode_config(&Default::default(), &profile);
+    check_frame_output(false, &mut config)?;
     config.gcode_prefix = "\nG94".to_string();
     config.gcode_suffix.clear();
 
@@ -12926,6 +12992,19 @@ pub fn test_air_assist(
     ctx: &ServiceContext,
     duration_ms: u64,
 ) -> ServiceResult<TestAirAssistResult> {
+    test_air_assist_checked(ctx, duration_ms, None)
+}
+
+pub fn air_assist_commands(ctx: &ServiceContext) -> ServiceResult<(String, String)> {
+    let p = active_profile(ctx)?;
+    Ok((p.air_assist_on_gcode, p.air_assist_off_gcode))
+}
+
+pub fn test_air_assist_checked(
+    ctx: &ServiceContext,
+    duration_ms: u64,
+    expected: Option<(String, String)>,
+) -> ServiceResult<TestAirAssistResult> {
     if duration_ms > TEST_AIR_ASSIST_MAX_MS {
         return Err(ServiceError::invalid_input(format!(
             "An air-assist test can run for at most {} seconds",
@@ -12940,6 +13019,11 @@ pub fn test_air_assist(
     let profile = active_profile(ctx)?;
     let on_gcode = profile.air_assist_on_gcode.clone();
     let off_gcode = profile.air_assist_off_gcode.clone();
+    if expected.is_some_and(|(on, off)| on != on_gcode || off != off_gcode) {
+        return Err(ServiceError::invalid_state(
+            "Air-assist commands changed. Review the active profile.",
+        ));
+    }
     if on_gcode.trim().is_empty() || off_gcode.trim().is_empty() {
         return Err(ServiceError::invalid_input(
             "Active profile air-assist on/off G-code must not be empty",

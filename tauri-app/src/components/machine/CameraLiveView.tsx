@@ -1,3 +1,4 @@
+import { cameraControl } from '../../commands/workspaceControls';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CameraDeviceInfo } from '../../types/camera';
@@ -199,10 +200,6 @@ export function useCameraLiveView(
     return () => { cancelled = true; };
   }, [playing, placement, correction]);
 
-  if (!device || remote) {
-    return { watching: false, error: '', button: null, preview: null };
-  }
-
   const toggle = () => {
     if (watching) {
       owner.current?.abort();
@@ -212,6 +209,16 @@ export function useCameraLiveView(
       setWatchKey(sessionKey);
     }
   };
+
+  useEffect(() => cameraControl.register(request => {
+    if (request && (!sessionKey || (busy && !watching))) throw new Error('Camera unavailable or busy.');
+    if (request != null && request !== watching) toggle();
+    return { cameraId, watching, playing, fps, error };
+  }));
+
+  if (!device || remote) {
+    return { watching: false, error: '', button: null, preview: null };
+  }
 
   const button = (
     <ToolButton

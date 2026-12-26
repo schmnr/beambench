@@ -4,11 +4,10 @@ use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use beambench_core::MacroDefinition;
+use beambench_service::ServiceContext;
 use beambench_service::persist;
-use beambench_service::{ServiceContext, agent};
-use serde::Deserialize;
 
-use crate::response::{ApiError, confirmation_required};
+use crate::response::ApiError;
 
 fn bad_request(error: impl Into<String>) -> ApiError {
     (
@@ -79,19 +78,12 @@ async fn delete_macro(
     })))
 }
 
-#[derive(Default, Deserialize)]
-struct RunMacroBody {
-    #[serde(default)]
-    confirm_raw_gcode: bool,
-    #[serde(default)]
-    confirm_laser_on: bool,
-}
-
 /// Run a macro by ID (executes all commands in sequence).
 async fn run_macro(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Path(id): Path<String>,
-    body: Option<Json<RunMacroBody>>,
+    body: Option<Json<super::console::RawConfirmations>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let uuid = uuid::Uuid::parse_str(&id).map_err(|e| {
         (
@@ -107,19 +99,8 @@ async fn run_macro(
         .ok_or_else(|| bad_request(format!("Macro {uuid} not found")))?;
 
     let confirmation = body.map(|Json(body)| body).unwrap_or_default();
-    if !confirmation.confirm_raw_gcode {
-        return Err(confirmation_required(&["confirm_raw_gcode"]));
-    }
-    // Check the whole macro before sending its first command. Otherwise an
-    // unconfirmed laser command later in the macro could leave partial motion.
-    if !confirmation.confirm_laser_on
-        && macro_def
-            .commands
-            .iter()
-            .any(|line| agent::raw_gcode_requires_laser_confirmation(line))
-    {
-        return Err(confirmation_required(&["confirm_laser_on"]));
-    }
+    // Check all commands before the first send, using this same snapshot.
+    confirmation.check(&ctx, &policy, macro_def.commands.iter().map(String::as_str))?;
 
     // Each line waits for the controller's acknowledgement, which can take
     // as long as homing does, so the macro runs off the async runtime.
@@ -256,7 +237,9 @@ mod tests {
                     .method("POST")
                     .uri(format!("/api/v1/macros/{}/run", macro_def.id))
                     .header("content-type", "application/json")
-                    .body(axum::body::Body::from(r#"{"confirm_raw_gcode":true}"#))
+                    .body(axum::body::Body::from(
+                        r#"{"confirm_raw_gcode":true,"confirm_motion":true}"#,
+                    ))
                     .unwrap(),
             )
             .await
@@ -271,7 +254,7 @@ mod tests {
         for (body, missing) in [
             (serde_json::json!({}), "confirm_raw_gcode"),
             (
-                serde_json::json!({"confirm_raw_gcode":true}),
+                serde_json::json!({"confirm_raw_gcode":true,"confirm_motion":true}),
                 "confirm_laser_on",
             ),
         ] {

@@ -116,14 +116,14 @@ machine::discard_job_recovery run destructive
 machine::discover_bsl_setup run
 machine::export_machine_profile run
 machine::finish_framing run
-machine::frame_galvo_rotary_centerline run motion laser_on
+machine::frame_galvo_rotary_centerline run motion
 machine::frame_job run motion laser_on
-machine::frame_job_continue_remainder run motion laser_on
+machine::frame_job_continue_remainder run motion
 machine::galvo_burn_field_cal_pattern run motion laser_on
 machine::galvo_burn_red_dot_test_square run motion laser_on
-machine::galvo_frame_center_crosshair run motion laser_on
-machine::galvo_frame_field_cal_pattern run motion laser_on
-machine::galvo_frame_red_dot_test_square run motion laser_on
+machine::galvo_frame_center_crosshair run motion
+machine::galvo_frame_field_cal_pattern run motion
+machine::galvo_frame_red_dot_test_square run motion
 machine::galvo_rotary_turn run motion
 machine::gcode_rotary_test_turn run motion
 machine::get_controller_info run
@@ -149,11 +149,11 @@ machine::move_laser_to_machine run motion
 machine::move_laser_to_project_point run motion
 machine::observe_bsl_cover run
 machine::pair_xtool_v2 run device_write
-machine::preview_bsl_frame run motion laser_on
+machine::preview_bsl_frame run motion
 machine::preview_clb_material_library run
 machine::preview_custom_gcode_dialect run
 machine::preview_device_file_import run
-machine::quality_test_bsl_frame run motion laser_on
+machine::quality_test_bsl_frame run motion
 machine::read_bsl_axes run
 machine::read_bsl_board_status run
 machine::read_bsl_from_board run
@@ -185,8 +185,8 @@ machine::set_jcz_hardware_params run
 machine::start_job_continue run motion laser_on
 machine::start_machine_discovery run
 machine::step_bsl_lift run motion
-machine::update_bsl_frame run motion laser_on
-machine::update_frame run motion laser_on
+machine::update_bsl_frame run motion
+machine::update_frame run motion
 machine::write_ruida_settings run device_write
 machine::xtool_v2_measure edit motion laser_on
 onboarding::laser_catalog_presets run
@@ -231,26 +231,35 @@ print_and_cut::capture_print_and_cut_machine_position edit
 print_and_cut::clear_print_and_cut edit
 print_and_cut::get_print_and_cut_state run
 print_and_cut::set_print_and_cut_target edit
-remote_host::remote_cancel custom external
+remote_host::remote_cancel custom
 remote_host::remote_claim custom external
 remote_host::remote_connect custom external
-remote_host::remote_emergency_stop custom external
+remote_host::remote_emergency_stop custom
 remote_host::remote_frame custom external motion
 remote_host::remote_home custom external motion
 remote_host::remote_host_configure run external
 remote_host::remote_host_prepare run external
 remote_host::remote_host_settings run external
 remote_host::remote_origin custom external
-remote_host::remote_pause custom external
+remote_host::remote_pause custom
 remote_host::remote_ports custom external
 remote_host::remote_release custom external
-remote_host::remote_resume custom external
+remote_host::remote_resume custom external motion laser_on
 remote_host::remote_review custom external
 remote_host::remote_start custom external motion laser_on
-remote_host::remote_status custom external
+remote_host::remote_status custom
 remote_host::remote_unlock custom external
 ruida_files::ruida_delete_files run device_write destructive
 ruida_files::ruida_list_files run
 ruida_files::ruida_run_file run motion laser_on
 ruida_files::ruida_send_job run device_write
 ruida_files::ruida_upload_rd_file run device_write
+production::production_status custom
+production::production_auto_start custom motion laser_on
+
+backups::controller_backups custom
+backups::restore_controller_backup custom device_write
+
+export::list_printers custom
+export::print_to_printer custom print
+measure::measure_artwork custom

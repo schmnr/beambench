@@ -168,12 +168,28 @@ fn macos_update_environment_blocker(exe: &std::path::Path) -> Option<String> {
     None
 }
 
+/// Open an http, https or mailto URL in the system handler, rejecting all other schemes.
 #[tauri::command]
 pub fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) {
         return Err(format!("Refusing to open non-http(s)/mailto URL: {url}"));
     }
     crate::host_opener::open_url(&app, &url).map_err(|e| format!("Failed to open URL: {e}"))
+}
+
+// Only the local settings panel can grant automation access. Keep these
+// separate from update_app_settings, import and every automation command.
+#[tauri::command]
+pub fn get_agent_permissions(api: State<'_, crate::state::ApiRuntime>) -> serde_json::Value {
+    api.owner.current().describe()
+}
+#[tauri::command]
+pub fn save_agent_permissions(
+    api: State<'_, crate::state::ApiRuntime>,
+    policy: beambench_api::permissions::Policy,
+) -> Result<serde_json::Value, String> {
+    api.owner.save(policy)?;
+    Ok(api.owner.current().describe())
 }
 
 #[tauri::command]
@@ -303,6 +319,7 @@ pub async fn restore_kept_settings(
     beambench_api::commands::app::restore_kept_settings(svc.inner().clone()).await
 }
 
+/// Open the Beam Bench preferences directory in the system file manager, creating it if missing.
 #[tauri::command]
 pub fn open_preferences_folder(app: tauri::AppHandle) -> Result<(), String> {
     let dir = persist::config_dir().ok_or("Could not determine config directory")?;

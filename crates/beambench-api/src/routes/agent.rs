@@ -9,16 +9,52 @@ use crate::response::{ApiError, map_service_error};
 
 pub fn router() -> Router<Arc<ServiceContext>> {
     Router::new()
+        .route(
+            "/permissions",
+            get(
+                |axum::Extension(policy): axum::Extension<crate::permissions::Policy>| async move {
+                    Json(policy.describe())
+                },
+            ),
+        )
         .route("/capabilities", get(get_capabilities))
         .route("/state", get(get_state))
         .route("/guide", get(get_guide))
 }
 
 async fn get_capabilities(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     desktop: Option<axum::Extension<super::desktop::Desktop>>,
     local_only: Option<axum::Extension<super::desktop::LocalAutomationOnly>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let mut result = agent::capabilities_response();
+    result["permissions"] = policy.describe();
+    // The offline guide describes the product. Live discovery describes this host.
+    for capability in result["capabilities"].as_array_mut().into_iter().flatten() {
+        let id = capability["id"].as_str().unwrap_or_default();
+        let window = matches!(
+            id,
+            "edit.selection_and_clipboard"
+                | "window.view_controls"
+                | "view.canvas_controls"
+                | "help.menu"
+        );
+        if (window && desktop.is_none())
+            || (local_only.is_some() && (window || id == "desktop.schema"))
+        {
+            capability["status"] = "unavailable".into();
+            capability["notes"] = serde_json::json!([if window && desktop.is_none() {
+                "Use the desktop app for this window operation."
+            } else {
+                "Network automation is disabled on this host."
+            }]);
+            capability["cli"] = serde_json::Value::Null;
+            capability["api"] = serde_json::Value::Null;
+        }
+    }
+    if let Some(values) = result["status_values"].as_array_mut() {
+        values.push("unavailable".into());
+    }
     let mut groups = std::collections::BTreeMap::<_, usize>::new();
     if local_only.is_none() {
         for op in super::desktop::shared_operations()

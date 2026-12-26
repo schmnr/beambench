@@ -3,10 +3,10 @@ use std::sync::Arc;
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
-use beambench_service::{ServiceContext, agent};
+use beambench_service::ServiceContext;
 use serde::Deserialize;
 
-use crate::response::{ApiError, confirmation_required};
+use crate::response::ApiError;
 
 pub fn router() -> Router<Arc<ServiceContext>> {
     Router::new().route("/", get(get_console_log).post(send_gcode_line_handler))
@@ -22,13 +22,86 @@ fn default_limit() -> usize {
     100
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub(super) struct RawConfirmations {
+    confirm_raw_gcode: bool,
+    pub(super) confirm_air_assist: bool,
+    confirm_motion: bool,
+    confirm_laser_on: bool,
+    confirm_device_write: bool,
+    confirm_destructive: bool,
+}
+
+impl RawConfirmations {
+    pub(super) fn check<'a>(
+        &self,
+        ctx: &ServiceContext,
+        policy: &crate::permissions::Policy,
+        lines: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), ApiError> {
+        policy.require("raw")?;
+        if !self.confirm_raw_gcode && !policy.automatic("raw") {
+            return Err(crate::response::confirmation_required(&[
+                "confirm_raw_gcode",
+            ]));
+        }
+        let mut missing = Vec::new();
+        let mut backup = false;
+        for line in lines {
+            let e = beambench_service::agent::raw_effects(line);
+            backup |= e.grbl_setting;
+            if e.unlock {
+                policy.require("unlock")?;
+            }
+            for (applies, key, flag, provided) in [
+                (e.air, "air", "confirm_air_assist", self.confirm_air_assist),
+                (e.job, "jobs", "confirm_motion", self.confirm_motion),
+                (e.job, "jobs", "confirm_laser_on", self.confirm_laser_on),
+                (e.home, "home", "confirm_motion", self.confirm_motion),
+                (e.movement, "move", "confirm_motion", self.confirm_motion),
+                (e.laser, "laser", "confirm_laser_on", self.confirm_laser_on),
+                (
+                    e.write,
+                    "controller",
+                    "confirm_device_write",
+                    self.confirm_device_write,
+                ),
+                (
+                    e.erase,
+                    "erase",
+                    "confirm_destructive",
+                    self.confirm_destructive,
+                ),
+            ] {
+                if applies {
+                    policy.require(key)?;
+                    if !provided && !policy.automatic(key) && !missing.contains(&flag) {
+                        missing.push(flag)
+                    }
+                }
+            }
+        }
+        if missing.is_empty() {
+            if backup {
+                crate::commands::backups::backup_grbl(ctx).map_err(|e| {
+                    crate::response::map_service_error(
+                        beambench_service::ServiceError::invalid_state(e),
+                    )
+                })?;
+            }
+            Ok(())
+        } else {
+            Err(crate::response::confirmation_required(&missing))
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct SendGcodeBody {
     line: String,
-    #[serde(default)]
-    confirm_raw_gcode: bool,
-    #[serde(default)]
-    confirm_laser_on: bool,
+    #[serde(flatten)]
+    confirmations: super::console::RawConfirmations,
 }
 
 /// Get console log entries (sent/received G-code).
@@ -51,14 +124,11 @@ async fn get_console_log(
 /// Send a G-code line to the active machine session.
 async fn send_gcode_line_handler(
     State(ctx): State<Arc<ServiceContext>>,
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     Json(body): Json<SendGcodeBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if !body.confirm_raw_gcode {
-        return Err(confirmation_required(&["confirm_raw_gcode"]));
-    }
-    if agent::raw_gcode_requires_laser_confirmation(&body.line) && !body.confirm_laser_on {
-        return Err(confirmation_required(&["confirm_laser_on"]));
-    }
+    body.confirmations
+        .check(&ctx, &policy, [body.line.as_str()])?;
     ctx.send_gcode_line(&body.line).map_err(|e| {
         (
             axum::http::StatusCode::BAD_REQUEST,
@@ -112,7 +182,7 @@ mod tests {
                     .uri("/api/v1/console")
                     .header("content-type", "application/json")
                     .body(axum::body::Body::from(
-                        r#"{"line": "G0 X10", "confirm_raw_gcode": true}"#,
+                        r#"{"line": "G0 X10", "confirm_raw_gcode": true, "confirm_motion": true}"#,
                     ))
                     .unwrap(),
             )

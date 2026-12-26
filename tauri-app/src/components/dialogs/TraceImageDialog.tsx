@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { ToolButton } from '../shared/ToolButton';
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -686,6 +687,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={draftControls({ threshold, cutoff, turdsize, alphamax, opttolerance, traceAlpha, sketchTrace, deleteSource, fadeImage, showPoints }, { threshold: setThreshold, cutoff: setCutoff, turdsize: setTurdsize, alphamax: setAlphamax, opttolerance: setOpttolerance, traceAlpha: setTraceAlpha, sketchTrace: setSketchTrace, deleteSource: setDeleteSource, fadeImage: setFadeImage, showPoints: setShowPoints }, submitting ? undefined : handleSubmit)}
       title={t('dialog.trace_image.title')}
       titleId="trace-dialog-title"
       testId="trace-dialog"

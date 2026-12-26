@@ -5,6 +5,15 @@ export interface SessionJobOptions {
   pause_between_layers?: boolean;
 }
 
+/** Preserve the exact object order because it can also determine the cut order. */
+export function matchesRepeat(expected: SessionJobOptions, current: SessionJobOptions): boolean {
+  return expected.cut_selected_graphics === current.cut_selected_graphics
+    && expected.use_selection_origin === current.use_selection_origin
+    && !!expected.pause_between_layers === !!current.pause_between_layers
+    && expected.selected_object_ids.length === current.selected_object_ids.length
+    && expected.selected_object_ids.every((id, index) => current.selected_object_ids[index] === id);
+}
+
 export function sessionJobOptions(
   options: {
     cut_selected_graphics: boolean;

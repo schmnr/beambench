@@ -325,6 +325,15 @@ impl RuidaRuntimeSession {
             .map_err(|error| error.to_string())
     }
 
+    pub fn restore_rotary_settings(
+        &mut self,
+        settings: RuidaRotarySettings,
+    ) -> Result<RuidaRotaryReadback, String> {
+        self.runtime
+            .restore_rotary_settings(settings)
+            .map_err(|e| e.to_string())
+    }
+
     pub fn rotary_test_turn_360(
         &mut self,
         axis: RuidaRotaryAxisChannel,

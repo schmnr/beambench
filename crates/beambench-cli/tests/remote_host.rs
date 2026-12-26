@@ -20,6 +20,11 @@ fn headless_host_uses_imported_profile_and_requires_network_authentication() {
         .prefix("Beam Bench remote host ")
         .tempdir()
         .unwrap();
+    std::fs::write(
+        directory.path().join("automation-permissions.json"),
+        r#"{"level":"setup","overrides":{"profiles":"allow"}}"#,
+    )
+    .unwrap();
     let path = directory.path().join("laser.bbprofile");
     let profile = MachineProfile {
         name: "Stationary laser".into(),

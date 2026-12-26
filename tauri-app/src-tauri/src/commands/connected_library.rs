@@ -24,6 +24,7 @@ pub async fn connected_library_status(
     .await
 }
 
+/// Start browser OAuth sign-in for a library provider with a 120 second timeout and return connection status.
 #[tauri::command]
 pub async fn connected_library_connect(
     app: tauri::AppHandle,
@@ -119,6 +120,7 @@ pub async fn connected_library_search(
     .await
 }
 
+/// Open a connected-library provider files page or optional Printcutcarve item slug in the default browser.
 #[tauri::command]
 pub fn connected_library_open_website(
     app: tauri::AppHandle,

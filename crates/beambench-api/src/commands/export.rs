@@ -45,6 +45,7 @@ fn export_design(
     Ok(output.path.unwrap_or(path))
 }
 
+/// Clear the saved recent-files list and persist settings.
 pub fn clear_recent_files(svc: Arc<ServiceContext>) -> Result<(), String> {
     {
         let _settings_edit = svc.lock_settings_edits();
@@ -55,6 +56,7 @@ pub fn clear_recent_files(svc: Arc<ServiceContext>) -> Result<(), String> {
     Ok(())
 }
 
+/// Export the open project or selected objects to an Adobe Illustrator file at path and return the written path.
 pub fn export_ai(
     svc: Arc<ServiceContext>,
     path: String,
@@ -64,6 +66,7 @@ pub fn export_ai(
     export_design(&svc, path, selection_only, &selected_ids, ExportFormat::Ai)
 }
 
+/// Render the open project or selection to a png, jpg or bmp file at pixels_per_mm and return path.
 pub fn export_bitmap_document(
     svc: Arc<ServiceContext>,
     path: String,
@@ -111,6 +114,7 @@ pub fn export_bitmap_document(
     Ok(path)
 }
 
+/// Export the open project or selected objects to a DXF file at path and return the written path.
 pub fn export_dxf(
     svc: Arc<ServiceContext>,
     path: String,
@@ -120,6 +124,7 @@ pub fn export_dxf(
     export_design(&svc, path, selection_only, &selected_ids, ExportFormat::Dxf)
 }
 
+/// Export the open project or selected objects to an EPS file at path and return the written path.
 pub fn export_eps(
     svc: Arc<ServiceContext>,
     path: String,
@@ -149,6 +154,7 @@ pub fn export_offline_machine_file(
     .map_err(Into::into)
 }
 
+/// Export the open project or selected objects to a PDF file at path and return the written path.
 pub fn export_pdf(
     svc: Arc<ServiceContext>,
     path: String,
@@ -169,6 +175,7 @@ pub fn export_ruida_rd(
         .map_err(Into::into)
 }
 
+/// Export the open project or selected objects to an SVG file at path and return the written path.
 pub fn export_svg(
     svc: Arc<ServiceContext>,
     path: String,
@@ -178,11 +185,13 @@ pub fn export_svg(
     export_design(&svc, path, selection_only, &selected_ids, ExportFormat::Svg)
 }
 
+/// Return the list of recently opened or saved project files from settings.
 pub fn get_recent_files(svc: Arc<ServiceContext>) -> Result<Vec<RecentFile>, String> {
     let settings = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
     Ok(settings.get_recent_files().to_vec())
 }
 
+/// Render the open project as a printable SVG using black or color mode and operation or outline appearance.
 pub fn render_print_document(
     svc: Arc<ServiceContext>,
     mode: String,
@@ -214,6 +223,7 @@ pub fn render_print_document(
     })
 }
 
+/// Save the processed raster bitmap for a project image object to path and return path.
 pub fn save_processed_bitmap(
     svc: Arc<ServiceContext>,
     object_id: String,
@@ -225,4 +235,145 @@ pub fn save_processed_bitmap(
     let project = guard.as_ref().ok_or("No project open")?;
     beambench_core::save_processed_bitmap(project, object_id, &path_buf)?;
     Ok(path)
+}
+
+// Pass the printer as data, never as a command or a script fragment.
+#[cfg(windows)]
+fn spooler(script: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+    cmd
+}
+
+/// List installed paper printer queues. Use an exact queue name when printing.
+pub fn list_printers() -> Result<Vec<String>, String> {
+    #[cfg(windows)]
+    let result=spooler("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Drawing; [System.Drawing.Printing.PrinterSettings]::InstalledPrinters").output();
+    #[cfg(not(windows))]
+    let result = std::process::Command::new("lpstat")
+        .args(["-a"])
+        .env("LC_ALL", "C")
+        .output();
+    let output = result.map_err(|e| format!("Paper printing service unavailable: {e}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            #[cfg(windows)]
+            let name = line.trim();
+            #[cfg(not(windows))]
+            let name = line.split_whitespace().next()?;
+            (!name.is_empty()).then(|| name.to_owned())
+        })
+        .collect())
+}
+
+/// Submit the current design to a named paper printer, fitted to the printable page. Returns spooler acceptance.
+pub fn print_to_printer(
+    svc: Arc<ServiceContext>,
+    printer: String,
+    mode: Option<String>,
+    appearance: Option<String>,
+    selected_ids: Option<Vec<String>>,
+    crop_to_content: Option<bool>,
+    copies: Option<u16>,
+) -> Result<serde_json::Value, String> {
+    use beambench_core::{PrintAppearance, PrintMode};
+    use std::{io::Write, process::Stdio};
+    let mode = match mode.as_deref().unwrap_or("color") {
+        "color" => PrintMode::Color,
+        "black" => PrintMode::Black,
+        _ => return Err("Choose black or color".into()),
+    };
+    let appearance = match appearance.as_deref().unwrap_or("operation") {
+        "operation" => PrintAppearance::Operation,
+        "outline" => PrintAppearance::Outline,
+        _ => return Err("Choose operation or outline".into()),
+    };
+    let copies = copies.unwrap_or(1);
+    if copies == 0 || copies > i16::MAX as u16 {
+        return Err("Invalid copy count".into());
+    }
+    if !list_printers()?.contains(&printer) {
+        return Err("Choose a queue returned by list_printers".into());
+    }
+    let ids: Vec<ObjectId> = selected_ids
+        .unwrap_or_default()
+        .iter()
+        .map(|s| parse_id(s))
+        .collect::<Result<_, _>>()?;
+    let project = beambench_service::ops::planning::current_project(&svc).map_err(String::from)?;
+    let png = beambench_core::render_print_png_with_options(
+        &project,
+        mode,
+        appearance,
+        !ids.is_empty(),
+        &ids,
+        crop_to_content.unwrap_or(true),
+        300.0 / 25.4,
+    )?;
+    #[cfg(not(windows))]
+    let mut command = std::process::Command::new("lp");
+    #[cfg(not(windows))]
+    command.args([
+        "-d",
+        &printer,
+        "-n",
+        &copies.to_string(),
+        "-o",
+        "fit-to-page",
+        "-t",
+        "Beam Bench",
+        "-",
+    ]);
+    #[cfg(windows)]
+    let mut command = spooler(
+        r#"
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Drawing
+$data = New-Object System.IO.MemoryStream
+[Console]::OpenStandardInput().CopyTo($data)
+$data.Position=0
+$image=[Drawing.Image]::FromStream($data)
+$doc=New-Object Drawing.Printing.PrintDocument
+$doc.PrinterSettings.PrinterName=$env:BB_PRINTER
+if (!$doc.PrinterSettings.IsValid) { throw 'Unknown printer' }
+$doc.PrinterSettings.Copies=[int16]$env:BB_COPIES
+$doc.PrintController=New-Object Drawing.Printing.StandardPrintController
+$doc.add_PrintPage({
+    param($sender,$e)
+    $box=$e.MarginBounds
+    $scale=[Math]::Min($box.Width/$image.Width,$box.Height/$image.Height)
+    $e.Graphics.DrawImage($image,[int]$box.X,[int]$box.Y,[int]($image.Width*$scale),[int]($image.Height*$scale))
+})
+$doc.Print()
+$doc.Dispose()
+$image.Dispose()
+"#,
+    );
+    #[cfg(windows)]
+    command
+        .env("BB_PRINTER", &printer)
+        .env("BB_COPIES", copies.to_string());
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let sent = child
+        .stdin
+        .take()
+        .ok_or("No printer input")?
+        .write_all(&png);
+    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    sent.map_err(|e| e.to_string())?;
+    Ok(
+        serde_json::json!({"queued":true,"printer":printer,"copies":copies,"receipt":String::from_utf8_lossy(&output.stdout).trim()}),
+    )
 }

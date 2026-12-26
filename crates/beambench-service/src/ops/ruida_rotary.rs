@@ -112,6 +112,14 @@ pub fn ruida_apply_rotary_settings(
     ctx: &ServiceContext,
     input: RuidaRotaryApplyInput,
 ) -> ServiceResult<RuidaRotaryApplyResult> {
+    ruida_apply_rotary_checked(ctx, input, None, false)
+}
+pub fn ruida_apply_rotary_checked(
+    ctx: &ServiceContext,
+    input: RuidaRotaryApplyInput,
+    backup: Option<&dyn Fn(serde_json::Value) -> ServiceResult<()>>,
+    restore: bool,
+) -> ServiceResult<RuidaRotaryApplyResult> {
     let profile = active_profile(ctx)?;
     let enabled = input.enabled.unwrap_or(profile.rotary_enabled);
     let axis = input.axis.unwrap_or(profile.ruida_rotary_axis);
@@ -133,7 +141,13 @@ pub fn ruida_apply_rotary_settings(
     let diameter_mm = if enabled {
         resolve_effective_diameter_mm(rotary_type, roller_diameter_mm, object_diameter_mm)?
     } else {
-        0.0
+        if restore {
+            input
+                .object_diameter_mm
+                .ok_or_else(|| ServiceError::invalid_input("Missing rotary diameter"))?
+        } else {
+            0.0
+        }
     };
 
     let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
@@ -161,14 +175,28 @@ pub fn ruida_apply_rotary_settings(
         ));
     }
 
-    let readback = ruida
-        .apply_rotary_settings(RuidaRotarySettings {
-            enabled,
-            axis: to_ruida_axis(axis),
-            steps_per_rotation,
-            diameter_mm,
-        })
-        .map_err(ServiceError::machine)?;
+    if let Some(save) = backup {
+        let previous = ruida
+            .read_rotary_settings()
+            .map_err(ServiceError::machine)?;
+        save(
+            json!({"enabled":previous.enabled, "axis":from_ruida_axis(previous.axis),
+            "steps_per_rotation":previous.steps_per_rotation, "object_diameter_mm":previous.diameter_mm,
+            "roller_diameter_mm":previous.diameter_mm}),
+        )?;
+    }
+    let settings = RuidaRotarySettings {
+        enabled,
+        axis: to_ruida_axis(axis),
+        steps_per_rotation,
+        diameter_mm,
+    };
+    let readback = if restore {
+        ruida.restore_rotary_settings(settings)
+    } else {
+        ruida.apply_rotary_settings(settings)
+    }
+    .map_err(ServiceError::machine)?;
 
     let result = RuidaRotaryApplyResult {
         verified: true,

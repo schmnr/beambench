@@ -28,6 +28,7 @@ pub async fn laser_catalog_refresh(svc: Arc<ServiceContext>) -> Result<CatalogRe
     .map_err(|error| error.to_string())?
 }
 
+/// Snapshot attached hardware, diff against baseline and return triage results, hiding hints when blind is true.
 pub async fn onboarding_capture_attached(
     blind: Option<bool>,
     svc: Arc<ServiceContext>,
@@ -45,6 +46,7 @@ pub async fn onboarding_capture_attached(
     .map_err(|error| error.to_string())?
 }
 
+/// Start an onboarding session with a read-only hardware baseline snapshot and return the device count.
 pub async fn onboarding_capture_baseline(svc: Arc<ServiceContext>) -> Result<usize, String> {
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || onboarding::capture_baseline(&svc).map_err(Into::into))
@@ -52,6 +54,7 @@ pub async fn onboarding_capture_baseline(svc: Arc<ServiceContext>) -> Result<usi
         .map_err(|error| error.to_string())?
 }
 
+/// Discard the active onboarding scan, triage results, probe transcript and staged dossier.
 pub async fn onboarding_clear_session(svc: Arc<ServiceContext>) -> Result<(), String> {
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || {
@@ -61,6 +64,7 @@ pub async fn onboarding_clear_session(svc: Arc<ServiceContext>) -> Result<(), St
     .map_err(|error| error.to_string())
 }
 
+/// Save an inactive draft machine profile from the probed onboarding session matching port, adapter and baud.
 pub async fn onboarding_create_draft_profile(
     svc: Arc<ServiceContext>,
     dossier: OnboardingDossierInput,
@@ -83,6 +87,7 @@ pub async fn onboarding_create_draft_profile(
     .map_err(|error| error.to_string())?
 }
 
+/// Return scrubbed serial replies, numeric settings and cached USB endpoint descriptors for the current scan.
 pub async fn onboarding_discovery_details(
     svc: Arc<ServiceContext>,
 ) -> Result<serde_json::Value, String> {
@@ -92,6 +97,7 @@ pub async fn onboarding_discovery_details(
         .map_err(|error| error.to_string())?
 }
 
+/// Dismiss support-progress notices for a remembered laser ID until app_version or the laser catalog changes.
 pub async fn onboarding_dismiss_notice(
     svc: Arc<ServiceContext>,
     id: String,
@@ -105,6 +111,7 @@ pub async fn onboarding_dismiss_notice(
     .map_err(|error| error.to_string())?
 }
 
+/// Check or enable Windows USB discovery setup for the scanned VID and PID, returning a status code or unsupported.
 pub async fn onboarding_enable_discovery(
     svc: Arc<ServiceContext>,
     vid: u16,
@@ -128,10 +135,12 @@ pub async fn onboarding_enable_discovery(
     }
 }
 
+/// Signal an active passive USB onboarding recording to stop early and return whether one was running.
 pub fn onboarding_finish_recording() -> bool {
     onboarding::passive::finish_recording()
 }
 
+/// Remove a remembered laser entry by ID from saved onboarding history.
 pub async fn onboarding_forget_laser(svc: Arc<ServiceContext>, id: String) -> Result<(), String> {
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || onboarding::forget_laser(&svc, &id).map_err(Into::into))
@@ -147,6 +156,7 @@ pub fn onboarding_galvo_setup(
     onboarding::galvo_setup_record_by_id(&svc, record_id.as_deref()).map_err(Into::into)
 }
 
+/// Return all remembered lasers stored in onboarding history.
 pub async fn onboarding_list_lasers(
     svc: Arc<ServiceContext>,
 ) -> Result<Vec<RememberedLaser>, String> {
@@ -158,6 +168,7 @@ pub async fn onboarding_list_lasers(
     .map_err(|error| error.to_string())?
 }
 
+/// Return undismissed catalog progress updates, recording requests and galvo facts for remembered lasers.
 pub async fn onboarding_news(svc: Arc<ServiceContext>) -> Result<Vec<LaserNews>, String> {
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || {
@@ -167,6 +178,7 @@ pub async fn onboarding_news(svc: Arc<ServiceContext>) -> Result<Vec<LaserNews>,
     .map_err(|error| error.to_string())?
 }
 
+/// Save a laser fingerprint and dossier to onboarding history, optionally recording a sent report and sample ID.
 pub async fn onboarding_remember_laser(
     svc: Arc<ServiceContext>,
     fingerprint: LaserFingerprint,
@@ -194,6 +206,7 @@ pub async fn onboarding_remember_laser(
     .map_err(|error| error.to_string())?
 }
 
+/// Run a read-only serial probe on a scanned onboarding port without resetting it and return updated triage.
 pub async fn onboarding_run_safe_probe(
     svc: Arc<ServiceContext>,
     port_name: String,
@@ -206,6 +219,7 @@ pub async fn onboarding_run_safe_probe(
     .map_err(|error| error.to_string())?
 }
 
+/// Exclude selected device keys from the onboarding hardware diff and return recomputed triage results.
 pub async fn onboarding_set_excluded_devices(
     svc: Arc<ServiceContext>,
     excluded_item_keys: Vec<String>,
@@ -218,6 +232,7 @@ pub async fn onboarding_set_excluded_devices(
     .map_err(|error| error.to_string())?
 }
 
+/// Store the laser brand, model and workspace dossier in the active onboarding session for report generation.
 pub async fn onboarding_stage_dossier(
     svc: Arc<ServiceContext>,
     dossier: OnboardingDossierInput,
@@ -250,6 +265,7 @@ pub async fn onboarding_stage_galvo_review(
     .await
     .map_err(|error| error.to_string())?
 }
+/// Run the Windows local device observer for 1 to 12 seconds on a network, serial, bluetooth or file target.
 pub async fn onboarding_observe(
     svc: Arc<ServiceContext>,
     ready: impl Fn(u64) + Send + 'static,
@@ -309,7 +325,102 @@ pub async fn onboarding_observe(
     }).await.map_err(|e|e.to_string())?
 }
 
-/// Record the selected USB device. Optionally annotate full recordings from a local log directory.
+type Samples = Vec<(i64, serde_json::Value)>;
+pub fn observe_visible(
+    file: std::path::PathBuf,
+    seconds: u64,
+    progress: impl Fn(u8) + Send + 'static,
+) -> Result<(std::process::Child, std::thread::JoinHandle<Samples>), String> {
+    if !cfg!(windows) {
+        return Err("Visible settings capture requires Windows".into());
+    }
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    if !file.is_absolute()
+        || file.to_string_lossy().starts_with('\\')
+        || file
+            .extension()
+            .is_none_or(|x| !x.eq_ignore_ascii_case("exe"))
+    {
+        return Err("Choose a local executable.".into());
+    }
+    let mut command = Command::new(
+        std::env::current_exe()
+            .map_err(|_| "Missing application.")?
+            .with_file_name("BeamBench-Visible.exe"),
+    );
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command
+        .arg(file)
+        .arg(seconds.saturating_add(45).min(180).to_string())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|_| "Visible settings helper unavailable.")?;
+    let stdout = child.stdout.take().ok_or("No settings channel.")?;
+
+    let reader = std::thread::spawn(move || {
+        let mut mask = 0u8;
+        let mut events = Vec::new();
+        for line in BufReader::new(stdout)
+            .lines()
+            .take(1600)
+            .map_while(Result::ok)
+        {
+            let parts: Vec<_> = line.split_whitespace().collect();
+            let [time, key, unit, value] = parts.as_slice() else {
+                continue;
+            };
+            let (Ok(t), Ok(v)) = (time.parse::<i64>(), value.parse::<f64>()) else {
+                continue;
+            };
+            if !(0.0..=1e9).contains(&v) {
+                continue;
+            }
+            let flag = match (*key, *unit) {
+                ("power", "%") if v <= 100.0 => 1,
+                ("frequency", "Hz" | "kHz") if v > 0.0 => 2,
+                ("pulse", "ns" | "µs") => 4,
+                _ => continue,
+            };
+            if mask & flag == 0 {
+                mask |= flag;
+                progress(mask);
+            }
+            events.push((
+                t,
+                serde_json::json!({"parameter":key,"unit":unit,"value":v}),
+            ));
+        }
+        events
+    });
+    Ok((child, reader))
+}
+pub fn annotate_visible(data: &mut serde_json::Value, samples: Option<Samples>) {
+    if let (Some(samples), Some(origin), Some(end)) = (
+        samples,
+        data["localOriginUs"].as_i64(),
+        data["frames"]
+            .as_array()
+            .and_then(|a| a.last())
+            .and_then(|f| f["us"].as_i64()),
+    ) {
+        let mut markers = data["markers"].as_array().cloned().unwrap_or_default();
+        for (time, setting) in samples {
+            let us = time.saturating_sub(origin);
+            if (-500000..=end).contains(&us) {
+                markers.push(serde_json::json!({"label":"visible","us":us,"precisionUs":350000,"setting":setting}));
+            }
+        }
+        data["markers"] = serde_json::Value::Array(markers);
+    }
+}
+
+/// Record USB traffic. Full captures accept a log folder and a running Windows manufacturer application path.
+#[allow(clippy::too_many_arguments)]
 pub fn record_usb(
     svc: Arc<ServiceContext>,
     vid: u16,
@@ -318,8 +429,20 @@ pub fn record_usb(
     full: Option<bool>,
     unknown: Option<bool>,
     path: Option<String>,
+    application_path: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let mut data = onboarding::passive::capture(
+    let observer = if let Some(path) = application_path {
+        if !full.unwrap_or_default() {
+            return Err("Visible settings need a full recording".into());
+        }
+        let events = svc.clone();
+        Some(observe_visible(path.into(), seconds, move |mask| {
+            events.emit_event("onboarding-visible", serde_json::json!(mask))
+        })?)
+    } else {
+        None
+    };
+    let result = onboarding::passive::capture(
         &svc,
         vid,
         pid,
@@ -332,7 +455,14 @@ pub fn record_usb(
                 serde_json::json!([sent, received, bytes]),
             );
         },
-    )?;
+    );
+    let samples = observer.map(|(mut child, reader)| {
+        let _ = child.kill();
+        let _ = child.wait();
+        reader.join().unwrap_or_default()
+    });
+    let mut data = result?;
+    annotate_visible(&mut data, samples);
     if full.unwrap_or(false)
         && let Some(folder) = path
     {

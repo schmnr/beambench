@@ -113,6 +113,8 @@ async fn request(
     let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if !status.is_success() {
         return Err(match status.as_u16() {
+            428 if value["missing"].as_array().is_some_and(|m| m.iter().any(|v| v == "confirm_destructive")) => "The receiving host has unsaved edits. Save them first or use --confirm-destructive to discard them.".into(),
+            403 if value["error_code"]=="PERMISSION_DENIED" || value["error"]["code"]=="PERMISSION_DENIED" => value["message"].as_str().or_else(||value["error"]["message"].as_str()).unwrap_or("The receiving host blocks this operation. Check Agent access there.").to_owned(),
             401 | 403 => "Remote authentication failed. Check the host token and address.".into(),
             _ => value["error"]["message"]
                 .as_str()
@@ -123,6 +125,7 @@ async fn request(
     }
     Ok(value)
 }
+/// Return the saved remote host URL and configured flag without exposing the stored bearer token.
 pub async fn remote_host_settings(remote: &RemoteHost) -> Result<Value, String> {
     match remote.connection().await {
         Ok(saved) => Ok(json!({"url":saved.url,"configured":true})),
@@ -130,6 +133,7 @@ pub async fn remote_host_settings(remote: &RemoteHost) -> Result<Value, String> 
         Err(e) => Err(e),
     }
 }
+/// Verify a remote host URL and 32+ character token, save credentials to the OS keyring and return host status.
 pub async fn remote_host_configure(
     remote: &RemoteHost,
     url: String,
@@ -201,7 +205,9 @@ pub async fn remote_host_request(
     let saved = remote.connection().await?;
     request(&saved, method, &path, body).await
 }
+/// Transfer the current project. Use --confirm-destructive to discard unsaved edits on the receiving host.
 pub async fn remote_host_prepare(
+    discard: super::Destructive,
     remote: &RemoteHost,
     ctx: Arc<ServiceContext>,
     profile_id: String,
@@ -229,19 +235,23 @@ pub async fn remote_host_prepare(
         &saved,
         Method::POST,
         "/api/v1/remote/prepare",
-        Some(json!({"archive_base64":archive,"profile_id":profile_id,"options":options})),
+        Some(json!({"confirm_destructive":discard.0,"archive_base64":archive,"profile_id":profile_id,"options":options})),
     )
     .await
 }
+/// Return remote host ownership, machine state, job progress, transfer status and redacted profiles.
 pub async fn remote_status(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/remote/status".into(), None).await
 }
+/// Return the prepared remote job preview, workspace and refreshed preflight check from the remote host.
 pub async fn remote_review(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/remote/review".into(), None).await
 }
+/// Claim exclusive control of the configured remote host, failing if another client or local job is active.
 pub async fn remote_claim(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/remote/claim".into(), None).await
 }
+/// Release remote control ownership on the configured host when idle and clear any prepared transfer.
 pub async fn remote_release(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/remote/release".into(), None).await
 }
@@ -252,12 +262,13 @@ pub async fn remote_connect(
     baud_rate: u32,
     profile_id: uuid::Uuid,
     motion: super::Motion,
+    skip_home: super::SkipHome,
 ) -> Result<Value, String> {
     let mut result = remote_host_request(
         remote,
         "/api/v1/remote/connect".into(),
         Some(json!({
-            "port":port, "baud_rate":baud_rate, "profile_id":profile_id, "confirm_motion":motion.0
+            "port":port, "baud_rate":baud_rate, "profile_id":profile_id, "confirm_motion":motion.0, "skip_home":skip_home.0
         })),
     )
     .await?;
@@ -266,47 +277,72 @@ pub async fn remote_connect(
     }
     Ok(result)
 }
+/// Read the live work position from the remote host controller when no host job is running.
 pub async fn remote_origin(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/remote/origin".into(), None).await
 }
+/// Consume a prepared transfer_id and start the laser job on the remote host once.
 pub async fn remote_start(
     remote: &RemoteHost,
     transfer_id: uuid::Uuid,
     advisories: super::Advisories,
+    motion: super::Motion,
+    laser: super::Laser,
 ) -> Result<Value, String> {
-    remote_host_request(remote,"/api/v1/remote/start".into(),Some(json!({"transfer_id":transfer_id,"confirm_motion":true,"confirm_laser_on":true,"confirm_advisories":advisories.0}))).await
+    remote_host_request(remote,"/api/v1/remote/start".into(),Some(json!({"transfer_id":transfer_id,"confirm_motion":motion.0,"confirm_laser_on":laser.0,"confirm_advisories":advisories.0}))).await
 }
-pub async fn remote_frame(remote: &RemoteHost, transfer_id: uuid::Uuid) -> Result<Value, String> {
+/// Run one laser-off frame on the remote host for a prepared transfer_id without consuming it.
+pub async fn remote_frame(
+    remote: &RemoteHost,
+    motion: super::Motion,
+    transfer_id: uuid::Uuid,
+) -> Result<Value, String> {
     remote_host_request(
         remote,
         "/api/v1/remote/frame".into(),
-        Some(json!({"transfer_id":transfer_id,"confirm_motion":true})),
+        Some(json!({"transfer_id":transfer_id,"confirm_motion":motion.0})),
     )
     .await
 }
+/// List available serial ports detected on the configured remote host.
 pub async fn remote_ports(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/machine/ports".into(), None).await
 }
-pub async fn remote_home(remote: &RemoteHost) -> Result<Value, String> {
+/// Home the connected machine on the configured remote host.
+pub async fn remote_home(remote: &RemoteHost, motion: super::Motion) -> Result<Value, String> {
     remote_host_request(
         remote,
         "/api/v1/machine/home".into(),
-        Some(json!({"confirm_motion":true})),
+        Some(json!({"confirm_motion":motion.0})),
     )
     .await
 }
+/// Clear an alarm lock on the connected machine on the configured remote host.
 pub async fn remote_unlock(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/machine/unlock".into(), None).await
 }
+/// Send an immediate emergency stop to the configured remote host, bypassing ownership locks.
 pub async fn remote_emergency_stop(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/machine/emergency-stop".into(), None).await
 }
+/// Pause the active job on the configured remote host.
 pub async fn remote_pause(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/jobs/pause".into(), None).await
 }
-pub async fn remote_resume(remote: &RemoteHost) -> Result<Value, String> {
-    remote_host_request(remote, "/api/v1/jobs/resume".into(), None).await
+/// Resume a paused job on the configured remote host.
+pub async fn remote_resume(
+    remote: &RemoteHost,
+    motion: super::Motion,
+    laser: super::Laser,
+) -> Result<Value, String> {
+    remote_host_request(
+        remote,
+        "/api/v1/jobs/resume".into(),
+        Some(json!({"confirm_motion":motion.0,"confirm_laser_on":laser.0})),
+    )
+    .await
 }
+/// Cancel the active job on the configured remote host.
 pub async fn remote_cancel(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/jobs/cancel".into(), None).await
 }

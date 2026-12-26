@@ -78,6 +78,7 @@ pub async fn submit_discovery_report(
     .await
 }
 
+/// Reveal the saved feedback report file at path in the system file manager.
 #[tauri::command]
 pub fn reveal_feedback_report(app: tauri::AppHandle, path: String) -> Result<(), String> {
     app.opener()

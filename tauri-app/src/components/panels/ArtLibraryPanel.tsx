@@ -147,6 +147,11 @@ export function ArtLibraryPanel() {
   const [renameDialog, setRenameDialog] = useState<RenameDialogState | null>(null);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [iconSize, setIconSize] = useState<number>(readStoredIconSize);
+  useEffect(() => {
+    const refresh = () => { setIconSize(readStoredIconSize()); };
+    window.addEventListener('beambench:library-preferences', refresh);
+    return () => window.removeEventListener('beambench:library-preferences', refresh);
+  }, []);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const iconSizeId = useId();
 

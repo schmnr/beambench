@@ -2,8 +2,21 @@
 
 ## Unreleased
 
-- CLI connections skip automatic homing unless you pass `--confirm-motion`.
-  A skipped home includes instructions for homing separately.
+- Added [Agent access](docs/agent-permissions.md) to Settings. CLI and API
+  clients now start in Read Only. Choose Design, Setup or Full Control and
+  customize individual actions. Export the choices for a background host.
+  Emergency stop stays available. Manual hold-to-fire stays with the operator.
+- Setup skips automatic homing and explains how to home separately. Full
+  Control follows the machine preference and accepts reviewable warnings.
+  Agents can protect unsaved edits, validate permissions before running and
+  see which confirmation words are needed. Raw instructions and macros are
+  checked for common machine effects before the first line is sent.
+- The CLI can now measure artwork, play and seek through previews, work with
+  supported dialog fields, manage layouts, defaults, selections, work lights
+  and live camera controls, run first-use checks and control app updates.
+- Added commands for repeated parts, foot pedal starts, paper printing and
+  Windows recording setup. Agents can inspect and restore dated GRBL and
+  Ruida settings backups, including Ruida rotary calibration.
 - Agents can discover CLI commands, inspect nested JSON fields and validate
   inputs before running them. The live catalog covers desktop and background
   workflows for artwork, exports, calibration, machine setup and recovery.
@@ -12,7 +25,7 @@
 - Added explicit confirmations for controller writes, destructive changes,
   signed-in libraries, remote-host operations, clipboard access, diagnostic
   recording and report submission. Existing capture and feedback commands
-  now require the matching flags. See the [CLI guide](docs/cli.md).
+  use the matching flags with Standard checks. See the [CLI guide](docs/cli.md).
 - Added host selection with `BEAMBENCH_API_URL` and a separate opt-in for
   network access to the extended commands. Machine and job commands now
   include host port listing, UV galvos, framing options and layer pauses.

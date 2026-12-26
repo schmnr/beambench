@@ -188,7 +188,11 @@ async fn laptop_disconnect_does_not_own_streaming_and_receipt_cannot_replay() {
     };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let app = crate::ApiServer::new(config, ctx.clone()).router();
+    let app = crate::ApiServer::new(config, ctx.clone())
+        .with_permissions(crate::permissions::Owner::new(
+            crate::permissions::Policy::interactive(),
+        ))
+        .router();
     let server = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
@@ -452,4 +456,103 @@ async fn unhomed_host_can_prepare_frame_and_start_from_current_position() {
         let (_, snapshot) = call(&app, id, "remote/status", None).await;
         assert_eq!(snapshot["progress"]["state"], "completed", "{snapshot}");
     }
+}
+
+#[tokio::test]
+async fn headless_repeat_releases_control_on_an_edit_and_allows_disarm_without_content_length() {
+    let (ctx, _, project, controller) = fixture();
+    *ctx.project.lock().unwrap() = Some(project);
+    beambench_service::ops::project::set_production_run(&ctx, true, 2).unwrap();
+    let app = super::build_router(ctx.clone());
+    let id = Uuid::new_v4();
+    let arm = json!({"operation":"production_auto_start","input":{"enabled":true,"delay_secs":3},"confirmations":["confirm_motion","confirm_laser_on"]});
+    let (status, value) = call(&app, id, "desktop/run", Some(arm.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(
+        call(&app, id, "remote/claim", Some(json!({}))).await.0,
+        StatusCode::CONFLICT
+    );
+    let before = controller.lock().unwrap().lines.len();
+    ctx.emit_event(
+        "job.api.started",
+        json!({"options":{"cut_selected_graphics":true,"selected_object_ids":["one"]}}),
+    );
+    ctx.emit_event("job.completed", json!({}));
+    let status = || {
+        call(
+            &app,
+            id,
+            "desktop/run",
+            Some(json!({"operation":"production_status"})),
+        )
+    };
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while status().await.1["remaining_ms"].is_null() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    ctx.atomic_edit(|| -> beambench_service::ServiceResult<()> {
+        let mut doc = ctx.project.lock().unwrap();
+        let p = doc.as_mut().unwrap();
+        ctx.push_project_undo_snapshot(p).unwrap();
+        p.objects.clear();
+        Ok(())
+    })
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while status().await.1["enabled"] == true {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(controller.lock().unwrap().lines.len(), before);
+    assert_eq!(
+        call(&app, id, "remote/claim", Some(json!({}))).await.0,
+        StatusCode::OK
+    );
+    let (status, value) = call(
+        &app,
+        Uuid::new_v4(),
+        "desktop/run",
+        Some(json!({"operation":"production_auto_start","input":{"enabled":false}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(value["enabled"], false);
+    assert_eq!(
+        call(&app, Uuid::new_v4(), "desktop/run", Some(arm)).await.0,
+        StatusCode::CONFLICT
+    );
+}
+
+#[tokio::test]
+async fn setup_refuses_custom_air_commands_and_profile_writes_before_delivery() {
+    let (ctx, _, _, controller) = fixture();
+    ctx.settings.lock().unwrap().machine_profiles[0].air_assist_on_gcode = "M8\nM3".into();
+    let policy = crate::permissions::Policy {
+        level: crate::permissions::Level::Setup,
+        ..Default::default()
+    };
+    let app = super::build_routes(ctx)
+        .layer(axum::Extension(policy.clone()))
+        .layer(axum::middleware::from_fn_with_state(
+            crate::permissions::Owner::new(policy),
+            crate::permissions::guard,
+        ));
+    let before = controller.lock().unwrap().lines.len();
+    let id = Uuid::new_v4();
+    for (path, body) in [
+        ("profiles", json!({})),
+        (
+            "machine/test-air",
+            json!({"confirm_air_assist":true,"confirm_raw_gcode":true,"confirm_laser_on":true}),
+        ),
+    ] {
+        let (status, v) = call(&app, id, path, Some(body)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path} {v}");
+    }
+    assert_eq!(controller.lock().unwrap().lines.len(), before);
 }

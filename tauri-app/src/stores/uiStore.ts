@@ -242,6 +242,7 @@ interface UiStoreState {
 
   // Session-only job controls. These are intentionally not serialized.
   jobOptions: JobOptions;
+  showSelectionJobOptions: boolean;
   updateJobOptions: (partial: Partial<JobOptions>) => void;
 
   // Clipboard state (for menu disabled gating)
@@ -615,6 +616,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   printAndCutEnabled: false,
   cameraWindowOpen: false,
   jobOptions: { ...DEFAULT_JOB_OPTIONS },
+  showSelectionJobOptions: false,
   hasClipboard: false,
   layerSettingsClipboard: null,
   layerSettingsGlobalPasses: null,

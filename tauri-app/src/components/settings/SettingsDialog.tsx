@@ -1,3 +1,8 @@
+import { agentPreferenceError, agentPreferenceTypeError } from '../../commands/dialogControl';
+import { useAutoStartStore } from '../../stores/autoStartStore';
+import { useFootPedalStore } from '../../stores/footPedalStore';
+import { AgentPermissions, type AgentPolicy } from './AgentPermissions';
+import { invoke } from '../../services/invoke';
 import { ToolButton } from '../shared/ToolButton';
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -80,7 +85,7 @@ const SETTINGS_DRAFT_KEYS = [
 ] as const;
 
 type SettingsDraftKey = (typeof SETTINGS_DRAFT_KEYS)[number];
-type TabId = 'general' | 'units_grid' | 'display' | 'file_import' | 'shortcuts' | 'accounts';
+type TabId = 'general' | 'units_grid' | 'display' | 'file_import' | 'shortcuts' | 'accounts' | 'agents';
 const accountProviders = ['craftgineer', 'printcutcarve'] as const;
 const THEME_HELP_ID = 'settings-ui-theme-help';
 
@@ -212,9 +217,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     { id: 'display' as const, label: t('dialog.settings.tab.display'), icon: <Monitor size={14} /> },
     { id: 'file_import' as const, label: t('dialog.settings.tab.file_import'), icon: <FileInput size={14} /> },
     { id: 'shortcuts' as const, label: t('dialog.hotkey_editor.title'), icon: <Keyboard size={14} /> },
+    { id: 'agents' as const, label: t('agentAccess.tab'), icon: <Settings2 size={14} /> },
     { id: 'accounts' as const, label: t('connected_accounts.title'), icon: <UserRound size={14} /> },
   ];
   const [draft, setDraft] = useState<SettingsDraft | null>(() => (settings ? createDraft(settings) : null));
+  const [permissions, setPermissions] = useState<AgentPolicy | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('general');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -266,7 +273,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   const ready = draft !== null;
   const content = useMemo(() => draft ?? FALLBACK_DRAFT, [draft]);
-  const accountsOnly = activeTab === 'accounts' && dirtyFieldsRef.current.size === 0;
+  const accountsOnly = activeTab === 'accounts' && !permissions && dirtyFieldsRef.current.size === 0;
 
   const updateDraft = <K extends keyof SettingsDraft>(key: K, value: SettingsDraft[K]) => {
     setDraft((current) => (current ? { ...current, [key]: value } : current));
@@ -291,13 +298,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     setConflictFields([]);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (fromOwner = false) => {
     if (!draft) return;
 
     try {
       setIsSaving(true);
       setSaveError(null);
-      await updateSettings({
+      if (!permissions || dirtyFieldsRef.current.size > 0) await updateSettings({
         display_unit: draft.displayUnit,
         speed_time_unit: draft.speedTimeUnit,
         autosave_enabled: draft.autosaveEnabled,
@@ -321,6 +328,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         allow_importing_to_tool_layers: draft.allowImportingToToolLayers,
         custom_hotkeys: draft.customHotkeys,
       });
+      if (fromOwner && permissions) {
+        await invoke('save_agent_permissions', { policy: permissions });
+        useAutoStartStore.getState().stop();
+        useFootPedalStore.getState().disarm();
+      }
       onClose();
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : String(e));
@@ -424,6 +436,24 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <MovableResizableDialogFrame
         title={t('dialog.settings.title')}
         titleId="dialog-title"
+        agentControls={permissions || activeTab === 'agents' || accountsOnly ? undefined : {
+          state: { ...draft, conflicts: conflictFields, error: saveError },
+          apply: ready && !isSaving && !conflictFields.length ? handleSave : undefined,
+          change: (key, value) => {
+            if (!draft || isSaving || !Object.prototype.hasOwnProperty.call(draft, key)) throw agentPreferenceError();
+            const field = key as SettingsDraftKey;
+            const current = draft[field];
+            const allowed: Partial<Record<SettingsDraftKey, readonly string[]>> = {
+              displayUnit: displayUnits, speedTimeUnit: speedUnits.map(([unit]) => unit),
+              uiTheme: themeOptions.map(item => item.value), artworkDisplayMode: artworkDisplayOptions.map(item => item.value),
+            };
+            if (typeof value === 'string' && !allowed[field]?.includes(value)) throw agentPreferenceTypeError();
+            if (typeof current !== typeof value || typeof current === 'object' || value === null || (typeof value === 'number' && !Number.isFinite(value))) {
+              throw agentPreferenceTypeError();
+            }
+            updateDraft(field, value as SettingsDraft[SettingsDraftKey]);
+          },
+        }}
         testId="settings-dialog"
         initialWidth={760}
         initialHeight={620}
@@ -463,7 +493,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 <DialogButton
                   tone={DIALOG_TONE.primary}
                   icon={<Save size={13} />}
-                  onClick={() => void handleSave()}
+                  onClick={() => void handleSave(true)}
                   disabled={!ready || isSaving || conflictFields.length > 0}
                 >
                   {t('common.save')}
@@ -483,6 +513,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               <div className={`mx-auto flex w-full max-w-3xl flex-col ${fillHeight}`}>
                 <DialogSectionHeader icon={activeTabInfo?.icon} title={activeTabInfo?.label} />
                 <div className={`flex flex-col pb-2 pt-3 ${fillHeight}`}>
+                  {activeTab === 'agents' && <AgentPermissions draft={permissions} change={setPermissions} />}
                   {activeTab === 'accounts' && (
                     <div className="px-3">
                       <p className="m-0 text-hint text-bb-text-muted">{t('connected_accounts.help')}</p>

@@ -165,6 +165,7 @@ pub async fn apply_bsl_import(
     saved
 }
 
+/// Save reviewed device-file machine profiles as new inactive profiles without changing the active profile.
 pub fn apply_device_file_import(
     profiles: Vec<MachineProfile>,
     svc: Arc<ServiceContext>,
@@ -185,6 +186,7 @@ pub fn apply_material_preset_to_seed(
     svc.apply_preset_to_seed(pid, seed)
 }
 
+/// Run camera-guided BSL autofocus for the named laser source and move the lift into focus.
 pub async fn autofocus_bsl(
     svc: Arc<ServiceContext>,
     source: String,
@@ -210,30 +212,59 @@ pub async fn backup_bsl_board_to(
     .await
 }
 
+/// Open a direct USB connection to a Lihuiyu Nano or JCZ galvo controller, requiring galvo options for JCZ.
 pub async fn begin_usb_controller_connection(
+    motion: super::Motion,
     bus_id: String,
     device_address: u8,
     port_numbers: Vec<u8>,
     selection: ControllerSelection,
     galvo: Option<machine::GalvoConnectionOptions>,
     svc: Arc<ServiceContext>,
-) -> Result<ControllerConnectionResult, String> {
+) -> Result<serde_json::Value, String> {
+    let (result, skipped) = connect_usb_with_notice(
+        motion,
+        bus_id,
+        device_address,
+        port_numbers,
+        selection,
+        galvo,
+        svc,
+    )
+    .await?;
+    Ok(crate::routes::machine::connection_notice(
+        serde_json::to_value(result).map_err(|e| e.to_string())?,
+        skipped,
+    ))
+}
+
+pub async fn connect_usb_with_notice(
+    motion: super::Motion,
+    bus_id: String,
+    device_address: u8,
+    port_numbers: Vec<u8>,
+    selection: ControllerSelection,
+    galvo: Option<machine::GalvoConnectionOptions>,
+    svc: Arc<ServiceContext>,
+) -> Result<(ControllerConnectionResult, bool), String> {
     tokio::task::spawn_blocking(move || {
-        let result = machine::begin_usb_controller_connection(
-            &svc,
-            machine::BeginUsbControllerConnectionInput {
-                bus_id,
-                device_address,
-                port_numbers,
-                selection,
-                galvo,
-            },
-        )
+        let (result, skipped) = machine::connect_with_motion(motion.0, || {
+            machine::begin_usb_controller_connection(
+                &svc,
+                machine::BeginUsbControllerConnectionInput {
+                    bus_id,
+                    device_address,
+                    port_numbers,
+                    selection,
+                    galvo,
+                },
+            )
+        })
         .map_err(String::from)?;
         if matches!(result, ControllerConnectionResult::Connected { .. }) {
             galvo_io::ensure_monitor_if_stop_configured(&svc);
         }
-        Ok(result)
+        Ok((result, skipped))
     })
     .await
     .map_err(|error| format!("USB controller connection task failed: {error}"))?
@@ -252,6 +283,7 @@ pub async fn bsl_focus_reference(
     .map_err(String::from)
 }
 
+/// Return the imported BSL autofocus height table points for a profile without changing focus references.
 pub async fn bsl_height_points(profile_id: MachineProfileId) -> Result<Vec<[f64; 3]>, String> {
     tokio::task::spawn_blocking(move || {
         bsl_setup::bsl_height_points(profile_id).map_err(Into::into)
@@ -265,14 +297,17 @@ pub fn bsl_status_available() -> bool {
     discovery::bsl_status_available()
 }
 
+/// Return whether this host supports controlling a connected BSL laser work light over USB.
 pub fn bsl_work_light_configured() -> bool {
     discovery::bsl_work_light_configured()
 }
 
+/// Cancel an active machine discovery scan and return the updated discovery state.
 pub fn cancel_machine_discovery(svc: Arc<ServiceContext>) -> Result<DiscoveryScanState, String> {
     discovery::cancel_discovery(&svc).map_err(Into::into)
 }
 
+/// Capture a bed photo from an idle Aliencell Wi-Fi controller and cache it for camera overlay use.
 pub async fn capture_aliencell_camera(
     svc: Arc<ServiceContext>,
 ) -> Result<beambench_common::CameraFrameHandle, String> {
@@ -283,6 +318,7 @@ pub async fn capture_aliencell_camera(
     .map_err(|error| format!("Aliencell camera capture task failed: {error}"))?
 }
 
+/// Capture a snapshot from an idle xTool V2 camera and cache it for overlay or alignment use.
 pub async fn capture_xtool_v2_camera(
     camera_kind: Option<String>,
     svc: Arc<ServiceContext>,
@@ -294,6 +330,7 @@ pub async fn capture_xtool_v2_camera(
     .map_err(|error| format!("xTool V2 camera capture task failed: {error}"))?
 }
 
+/// Run a stop-verification check on an idle connected BSL board and return the wait outcome.
 pub async fn check_bsl_stop(svc: Arc<ServiceContext>) -> Result<discovery::WaitOutcome, String> {
     let generation = svc
         .emergency_stop_generation
@@ -312,6 +349,7 @@ pub async fn check_job_continue(svc: Arc<ServiceContext>) -> Result<JobContinueP
         .map_err(|error| ServiceError::internal(format!("Continue check task failed: {error}")))?
 }
 
+/// Clear all stored controller console log entries for the current session.
 pub fn clear_console_log(svc: Arc<ServiceContext>) -> Result<(), String> {
     svc.clear_console_log()
 }
@@ -366,6 +404,7 @@ pub fn connect_serial_manually(
     .map_err(String::from)
 }
 
+/// Delete a lens slot from a BSL or JCZ profile while idle and disconnected on JCZ, returning the profile.
 pub async fn delete_galvo_lens_slot(
     profile_id: MachineProfileId,
     slot_id: String,
@@ -378,6 +417,7 @@ pub async fn delete_galvo_lens_slot(
     .map_err(|e| format!("Deleting galvo lens slot failed: {e}"))?
 }
 
+/// Remove a saved machine position by id or index and return the remaining saved positions.
 pub fn delete_saved_position(
     svc: Arc<ServiceContext>,
     id: Option<String>,
@@ -406,6 +446,7 @@ pub fn delete_saved_position(
     Ok(positions)
 }
 
+/// Wait for a single input pin toggle on an idle connected BSL or JCZ board and return its bit and polarity.
 pub async fn detect_galvo_input_pin(
     timeout_ms: Option<u64>,
     svc: Arc<ServiceContext>,
@@ -417,6 +458,7 @@ pub async fn detect_galvo_input_pin(
     .map_err(|error| format!("Detecting galvo input pin failed: {error}"))?
 }
 
+/// Discard any saved stopped-job recovery data and clear its last check status.
 pub fn discard_job_recovery(svc: Arc<ServiceContext>) -> Result<(), ServiceError> {
     continue_job::discard_job_recovery(&svc)
 }
@@ -437,6 +479,7 @@ pub async fn discover_bsl_setup(
     found
 }
 
+/// Export a machine profile to a portable .bbprofile file, stripping host-local connection and camera data.
 pub fn export_machine_profile(
     profile_id: MachineProfileId,
     path: String,
@@ -446,10 +489,12 @@ pub fn export_machine_profile(
         .map_err(Into::into)
 }
 
+/// Stop repeating a continuous frame after its active lap completes without aborting the current return path.
 pub fn finish_framing(svc: Arc<ServiceContext>, frame_id: Uuid) -> Result<(), String> {
     machine::finish_framing(&svc, frame_id).map_err(Into::into)
 }
 
+/// Trace the rotary apex centerline and strip window with the red dot on an idle BSL or JCZ galvo laser.
 pub async fn frame_galvo_rotary_centerline(
     svc: Arc<ServiceContext>,
 ) -> Result<Option<JobProgress>, String> {
@@ -468,7 +513,9 @@ pub async fn frame_galvo_rotary_centerline(
     .map_err(String::from)
 }
 
+/// Trace the open project or selected objects on the connected laser in rectangular, rubber-band, or contour mode.
 pub async fn frame_job(
+    permitted: super::Laser,
     svc: Arc<ServiceContext>,
     frame_mode: Option<String>,
     selected_object_ids: Option<Vec<String>>,
@@ -480,14 +527,16 @@ pub async fn frame_job(
     let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
     let ids = machine::frame_selection(selected_object_ids)?;
     let progress = tokio::task::spawn_blocking(move || {
-        machine::frame_job_with_visible_source(
-            &svc,
-            &mode,
-            &ids,
-            laser_on_override.unwrap_or(false),
-            feed_rate,
-            use_visible_source,
-        )
+        machine::with_automation_output(permitted.0, false, || {
+            machine::frame_job_with_visible_source(
+                &svc,
+                &mode,
+                &ids,
+                laser_on_override.unwrap_or(false),
+                feed_rate,
+                use_visible_source,
+            )
+        })
     })
     .await
     .map_err(|error| ServiceError::internal(format!("Frame start task failed: {error}")))??;
@@ -503,7 +552,9 @@ pub async fn frame_job_continue_remainder(
 ) -> Result<JobProgress, ServiceError> {
     let tick_svc = svc.clone();
     let progress = tokio::task::spawn_blocking(move || {
-        continue_job::frame_job_continue_remainder(&svc, restart_line)
+        machine::with_automation_output(false, false, || {
+            continue_job::frame_job_continue_remainder(&svc, restart_line)
+        })
     })
     .await
     .map_err(|error| ServiceError::internal(format!("Continue frame task failed: {error}")))??;
@@ -511,6 +562,7 @@ pub async fn frame_job_continue_remainder(
     Ok(progress)
 }
 
+/// Burn a centered field-calibration grid on an idle flat BSL or JCZ galvo laser and return job progress.
 pub async fn galvo_burn_field_cal_pattern(
     svc: Arc<ServiceContext>,
     size_mm: f64,
@@ -537,6 +589,7 @@ pub async fn galvo_burn_field_cal_pattern(
     .map_err(String::from)
 }
 
+/// Burn a 10 to 80 mm reference square and center crosshair on an idle flat BSL or JCZ galvo laser.
 pub async fn galvo_burn_red_dot_test_square(
     svc: Arc<ServiceContext>,
     size_mm: f64,
@@ -563,6 +616,7 @@ pub async fn galvo_burn_red_dot_test_square(
     .map_err(String::from)
 }
 
+/// Start continuous laser-off red-dot framing of a crosshair at the galvo field or job center.
 pub async fn galvo_frame_center_crosshair(
     svc: Arc<ServiceContext>,
     arm_length_mm: Option<f64>,
@@ -584,6 +638,7 @@ pub async fn galvo_frame_center_crosshair(
     .map_err(String::from)
 }
 
+/// Start continuous laser-off red-dot framing of the outer field-calibration square on an idle flat galvo laser.
 pub async fn galvo_frame_field_cal_pattern(
     svc: Arc<ServiceContext>,
     size_mm: f64,
@@ -605,6 +660,7 @@ pub async fn galvo_frame_field_cal_pattern(
     .map_err(String::from)
 }
 
+/// Start or live-update laser-off red-dot framing of the test square with candidate offset and scale values.
 pub async fn galvo_frame_red_dot_test_square(
     svc: Arc<ServiceContext>,
     size_mm: f64,
@@ -629,6 +685,7 @@ pub async fn galvo_frame_red_dot_test_square(
     .map_err(String::from)
 }
 
+/// Turn the rotary motor on an idle BSL or JCZ galvo laser by signed motor steps and return whether it completed.
 pub async fn galvo_rotary_turn(
     svc: Arc<ServiceContext>,
     steps: i64,
@@ -646,6 +703,7 @@ pub async fn galvo_rotary_turn(
     .map_err(String::from)
 }
 
+/// Run a laser-off 360-degree rotary test turn in direction +1 or -1 on an idle GRBL controller.
 pub async fn gcode_rotary_test_turn(
     svc: Arc<ServiceContext>,
     direction: i8,
@@ -661,6 +719,7 @@ pub async fn gcode_rotary_test_turn(
     .map_err(String::from)
 }
 
+/// Query and return controller identity metadata from an active GRBL session.
 pub fn get_controller_info(svc: Arc<ServiceContext>) -> Result<HashMap<String, String>, String> {
     let mut guard = svc.session.lock().map_err(|e| format!("lock: {e}"))?;
     let session = guard.as_mut().ok_or("No active machine session")?;
@@ -676,6 +735,7 @@ pub fn get_controller_info(svc: Arc<ServiceContext>) -> Result<HashMap<String, S
     }
 }
 
+/// Query and return all GRBL controller settings as a key-value map from an active GRBL session.
 pub fn get_grbl_settings(svc: Arc<ServiceContext>) -> Result<HashMap<String, String>, String> {
     let mut guard = svc.session.lock().map_err(|e| format!("lock: {e}"))?;
     let session = guard.as_mut().ok_or("No active machine session")?;
@@ -691,26 +751,31 @@ pub fn get_grbl_settings(svc: Arc<ServiceContext>) -> Result<HashMap<String, Str
     }
 }
 
+/// Return summary details and any blocker for a saved stopped job, or null if none exists.
 pub fn get_job_recovery(
     svc: Arc<ServiceContext>,
 ) -> Result<Option<JobRecoverySummary>, ServiceError> {
     continue_job::get_job_recovery(&svc)
 }
 
+/// Return whether the current session has trusted homed machine coordinates.
 pub fn get_machine_coordinates_valid(svc: Arc<ServiceContext>) -> bool {
     machine::machine_coordinates_valid(&svc)
 }
 
+/// Return the latest machine discovery scan phase, status text, and found candidates.
 pub fn get_machine_discovery_state(svc: Arc<ServiceContext>) -> Result<DiscoveryScanState, String> {
     discovery::get_discovery_state(&svc).map_err(Into::into)
 }
 
+/// Poll and return full runtime state including controller metadata, session status, and active job progress.
 pub fn get_machine_runtime_state(
     svc: Arc<ServiceContext>,
 ) -> Result<machine::MachineRuntimeState, String> {
     machine::runtime_state(&svc).map_err(Into::into)
 }
 
+/// Return all saved named machine positions.
 pub fn get_saved_positions(
     svc: Arc<ServiceContext>,
 ) -> Result<Vec<beambench_core::SavedPosition>, String> {
@@ -718,10 +783,12 @@ pub fn get_saved_positions(
     Ok(guard.saved_positions.clone())
 }
 
+/// Poll idle connection health and return the current machine session state.
 pub fn get_session_state(svc: Arc<ServiceContext>) -> Result<SessionState, String> {
     machine::session_state(&svc).map_err(Into::into)
 }
 
+/// Import a .bbprofile file as a new inactive machine profile with host-local fields stripped.
 pub fn import_machine_profile(
     path: String,
     svc: Arc<ServiceContext>,
@@ -753,6 +820,7 @@ pub async fn inspect_bsl_import(
     .await
 }
 
+/// Inspect attached BSL-family USB devices and return formatted interface and endpoint summaries.
 pub async fn inspect_bsl_usb() -> Result<Vec<String>, String> {
     tokio::task::spawn_blocking(|| {
         let boards = discovery::inspect_bsl_usb()?;
@@ -762,6 +830,7 @@ pub async fn inspect_bsl_usb() -> Result<Vec<String>, String> {
     .map_err(|error| format!("BSL USB inspection task failed: {error}"))?
 }
 
+/// Stop an active manual test fire on the connected controller, optionally validating the fire token.
 pub fn laser_fire_stop(svc: Arc<ServiceContext>, token: Option<String>) -> Result<(), String> {
     if let Some(token) = token {
         return machine::laser_fire_stop(&svc, &token).map_err(Into::into);
@@ -773,6 +842,7 @@ pub fn laser_fire_stop(svc: Arc<ServiceContext>, token: Option<String>) -> Resul
     Ok(())
 }
 
+/// Enumerate attached JCZ LMC USB boards in read-only mode without opening any device.
 pub async fn list_jcz_usb_devices() -> Result<serde_json::Value, String> {
     tokio::task::spawn_blocking(|| {
         let devices = machine::list_jcz_usb_devices().map_err(String::from)?;
@@ -783,6 +853,7 @@ pub async fn list_jcz_usb_devices() -> Result<serde_json::Value, String> {
     .map_err(|error| format!("USB controller enumeration task failed: {error}"))?
 }
 
+/// Jog an idle controller by relative distances, returning a step token when continuous GRBL jogging is enabled.
 pub fn machine_jog(
     x_mm: f64,
     y_mm: f64,
@@ -808,14 +879,17 @@ pub fn machine_jog(
     }
 }
 
+/// Cancel an active continuous jog on a connected GRBL controller.
 pub fn machine_jog_cancel(svc: Arc<ServiceContext>) -> Result<(), String> {
     machine::jog_cancel(&svc).map_err(Into::into)
 }
 
+/// Run pin-probe Z autofocus on an idle supported Two Trees TS2 laser and wait until completion.
 pub fn machine_probe_autofocus(svc: Arc<ServiceContext>) -> Result<(), String> {
     machine::probe_autofocus(&svc).map_err(Into::into)
 }
 
+/// Jog a motorized JCZ or non-G3 BSL galvo Z axis while idle, restricted to downward moves on BSL.
 pub async fn move_galvo_z_axis(
     svc: Arc<ServiceContext>,
     delta_mm: f64,
@@ -832,6 +906,7 @@ pub async fn move_galvo_z_axis(
     .map_err(String::from)
 }
 
+/// Move an idle non-rotary gantry or Ruida laser to absolute work coordinates at the requested feed rate.
 pub fn move_laser_to(
     svc: Arc<ServiceContext>,
     x: f64,
@@ -851,6 +926,7 @@ pub fn move_laser_to(
     .map_err(Into::into)
 }
 
+/// Move an idle homed non-rotary laser to absolute machine coordinates, failing if homing is not valid.
 pub fn move_laser_to_machine(
     svc: Arc<ServiceContext>,
     x: f64,
@@ -870,6 +946,7 @@ pub fn move_laser_to_machine(
     .map_err(Into::into)
 }
 
+/// Move an idle connected laser to a point specified in open project canvas coordinates.
 pub fn move_laser_to_project_point(
     svc: Arc<ServiceContext>,
     x: f64,
@@ -889,6 +966,7 @@ pub fn move_laser_to_project_point(
     .map_err(Into::into)
 }
 
+/// Record a closed, open, or reclosed cover sensor reading on an idle BSL board for interlock calibration.
 pub async fn observe_bsl_cover(
     svc: Arc<ServiceContext>,
     position: discovery::CoverPosition,
@@ -903,6 +981,7 @@ pub async fn observe_bsl_cover(
     .map_err(String::from)
 }
 
+/// Pair with an xTool V2 controller over the network via physical button press, saving credentials and connecting.
 pub async fn pair_xtool_v2(
     host: String,
     port: u16,
@@ -915,6 +994,7 @@ pub async fn pair_xtool_v2(
     .map_err(|error| format!("xTool V2 pairing task failed: {error}"))?
 }
 
+/// Frame the open project or selected objects on an idle BSL galvo laser using its positioning light.
 pub async fn preview_bsl_frame(
     project_id: Uuid,
     frame_mode: Option<String>,
@@ -958,6 +1038,7 @@ pub async fn preview_clb_material_library(
     .map_err(|e| format!("Import preview failed: {e}"))?
 }
 
+/// Validate custom G-code dialect templates and return sample generated G-code lines and errors.
 pub fn preview_custom_gcode_dialect(
     dialect: beambench_core::CustomGcodeDialect,
     s_value_max: Option<u32>,
@@ -965,6 +1046,7 @@ pub fn preview_custom_gcode_dialect(
     beambench_grbl::preview_custom_gcode_dialect(&dialect, s_value_max.unwrap_or(1000))
 }
 
+/// Parse a .lbdev, .lbzip, or .lbvendor device file into a review report without saving profiles.
 pub async fn preview_device_file_import(
     path: String,
 ) -> Result<beambench_core::import_lbdev::DeviceFileImportReport, String> {
@@ -995,6 +1077,7 @@ pub async fn quality_test_bsl_frame(
     })?
 }
 
+/// Read extension axis counters from an idle connected BSL galvo board.
 pub async fn read_bsl_axes(svc: Arc<ServiceContext>) -> Result<discovery::AxisReadback, String> {
     tokio::task::spawn_blocking(move || discovery::read_session_bsl_axes(&svc))
         .await
@@ -1002,6 +1085,7 @@ pub async fn read_bsl_axes(svc: Arc<ServiceContext>) -> Result<discovery::AxisRe
         .map_err(String::from)
 }
 
+/// Read live connection, cache readiness, free block count, and list state from a BSL board.
 pub async fn read_bsl_board_status(
     svc: Arc<ServiceContext>,
 ) -> Result<discovery::BoardStatus, String> {
@@ -1036,6 +1120,7 @@ pub async fn read_bsl_from_board(
     read
 }
 
+/// Read the current digital input bitmask and previous mask from an idle connected BSL board.
 pub async fn read_bsl_inputs(svc: Arc<ServiceContext>) -> Result<discovery::InputReading, String> {
     tokio::task::spawn_blocking(move || discovery::read_bsl_inputs(&svc))
         .await
@@ -1043,12 +1128,14 @@ pub async fn read_bsl_inputs(svc: Arc<ServiceContext>) -> Result<discovery::Inpu
         .map_err(String::from)
 }
 
+/// Read allowlisted machine configuration registers from a connected Ruida controller.
 pub fn read_ruida_settings(
     svc: Arc<ServiceContext>,
 ) -> Result<Vec<beambench_service::ops::ruida_settings::RuidaSettingValue>, String> {
     beambench_service::ops::ruida_settings::read_ruida_settings(&svc).map_err(Into::into)
 }
 
+/// Summarize planned BSL galvo marking groups, stroke counts, and warnings offline without sending to hardware.
 pub async fn rehearse_bsl_artwork(
     svc: Arc<ServiceContext>,
 ) -> Result<beambench_service::ops::planning::BslArtworkSummary, String> {
@@ -1062,6 +1149,7 @@ pub async fn rehearse_bsl_artwork(
     .map_err(|error| error.to_string())?
 }
 
+/// Plan and return the offline BSL mirror-only frame outline and calibration data without moving hardware.
 pub async fn rehearse_bsl_frame(
     svc: Arc<ServiceContext>,
 ) -> Result<beambench_service::ops::planning::BslFrameRehearsal, String> {
@@ -1074,23 +1162,32 @@ pub async fn rehearse_bsl_frame(
     .map_err(String::from)
 }
 
+/// Return an idle homed non-rotary laser to its post-homing XY position without moving Z.
 pub fn return_to_homed_xy(svc: Arc<ServiceContext>, feed_rate: Option<f64>) -> Result<(), String> {
     machine::return_to_homed_xy(&svc, feed_rate.unwrap_or(3000.0)).map_err(Into::into)
 }
 
+/// Write rotary parameters to an idle Ruida controller EEPROM and verify them by readback.
 pub async fn ruida_apply_rotary_settings(
     svc: Arc<ServiceContext>,
     input: Option<beambench_service::ops::ruida_rotary::RuidaRotaryApplyInput>,
 ) -> Result<beambench_service::ops::ruida_rotary::RuidaRotaryApplyResult, String> {
     let input = input.unwrap_or_default();
+    let profile = super::backups::profile(&svc)?;
     tokio::task::spawn_blocking(move || {
-        beambench_service::ops::ruida_rotary::ruida_apply_rotary_settings(&svc, input)
+        beambench_service::ops::ruida_rotary::ruida_apply_rotary_checked(
+            &svc,
+            input,
+            Some(&|s| super::backups::save_rotary(&profile, s)),
+            false,
+        )
     })
     .await
     .map_err(|e| format!("Ruida rotary setup apply failed: {e}"))?
     .map_err(String::from)
 }
 
+/// Run a laser-off 360-degree rotary test turn on an idle Ruida controller after rotary settings are applied.
 pub async fn ruida_rotary_test_turn(
     svc: Arc<ServiceContext>,
     input: Option<beambench_service::ops::ruida_rotary::RuidaRotaryTestTurnInput>,
@@ -1119,6 +1216,7 @@ pub async fn save_bsl_focus(
     .map_err(String::from)
 }
 
+/// Create or update an F-Theta lens slot on a BSL or JCZ profile while idle and disconnected on JCZ.
 pub async fn save_galvo_lens_slot(
     profile_id: MachineProfileId,
     slot: beambench_core::GalvoLensSlot,
@@ -1131,6 +1229,7 @@ pub async fn save_galvo_lens_slot(
     .map_err(|e| format!("Saving galvo lens slot failed: {e}"))?
 }
 
+/// Create or update a machine profile, sync active workspace bounds, and return the saved profile.
 pub fn save_machine_profile(
     profile: MachineProfile,
     svc: Arc<ServiceContext>,
@@ -1219,12 +1318,14 @@ pub fn save_machine_profile(
     .map_err(Into::into)
 }
 
+/// Create or update a saved G-code macro definition and store it on disk.
 pub fn save_macro(svc: Arc<ServiceContext>, macro_def: MacroDefinition) -> Result<(), String> {
     svc.save_macro(macro_def)?;
     let macros = svc.get_macros()?;
     persist::save_macros(&macros).map_err(|e| format!("Failed to persist macros: {e}"))
 }
 
+/// Create or update a material preset and store the updated library on disk.
 pub fn save_material_preset(
     svc: Arc<ServiceContext>,
     preset: MaterialPreset,
@@ -1236,6 +1337,7 @@ pub fn save_material_preset(
         .map_err(|e| format!("Failed to persist materials: {e}"))
 }
 
+/// Save a named XYZ machine position, keeping at most the 10 most recent entries, and return the list.
 pub fn save_position(
     svc: Arc<ServiceContext>,
     name: String,
@@ -1263,6 +1365,7 @@ pub fn save_position(
     Ok(positions)
 }
 
+/// Switch the active F-Theta lens slot on a BSL or JCZ profile while idle and disconnected on JCZ.
 pub async fn select_galvo_lens_slot(
     profile_id: MachineProfileId,
     slot_id: String,
@@ -1288,6 +1391,7 @@ pub async fn set_bsl_door_check(
     .map_err(|error| format!("Saving the door check setting failed: {error}"))?
 }
 
+/// Save framing pointer XY offset within plus or minus 25 mm on a galvo profile while idle, preserving scale.
 pub async fn set_bsl_pointer(
     profile_id: MachineProfileId,
     offset: [f64; 2],
@@ -1300,6 +1404,7 @@ pub async fn set_bsl_pointer(
     .map_err(|e| format!("Saving pointer offset failed: {e}"))?
 }
 
+/// Save scanner jump and laser delays on a disconnected galvo profile, rejecting negative laser-on delay on BSL.
 pub async fn set_bsl_timing(
     profile_id: MachineProfileId,
     timing: beambench_core::galvo::GalvoTiming,
@@ -1312,6 +1417,7 @@ pub async fn set_bsl_timing(
     .map_err(|e| format!("Saving scanner timing failed: {e}"))?
 }
 
+/// Set the camera work light preset level on an idle connected BSL galvo laser.
 pub async fn set_bsl_work_light(
     svc: Arc<ServiceContext>,
     level: discovery::BslWorkLight,
@@ -1322,16 +1428,23 @@ pub async fn set_bsl_work_light(
         .map_err(String::from)
 }
 
-pub async fn set_galvo_foot_pedal_armed(
+/// Arm or disarm guarded job starts from the configured galvo input.
+pub fn set_galvo_foot_pedal_armed(
     armed: bool,
     svc: Arc<ServiceContext>,
+    services: &super::Integrations,
 ) -> Result<bool, String> {
+    super::production::pedal(svc, services, armed)
+}
+
+pub async fn set_pedal_native(armed: bool, svc: Arc<ServiceContext>) -> Result<bool, String> {
     let request = galvo_io::PedalRequest::capture(&svc, armed).map_err(String::from)?;
     tokio::task::spawn_blocking(move || request.apply(&svc).map_err(String::from))
         .await
         .map_err(|error| format!("Updating foot pedal arm state failed: {error}"))?
 }
 
+/// Save external digital IO pin settings on a galvo profile while idle and sync the active session.
 pub async fn set_galvo_io_config(
     profile_id: MachineProfileId,
     io: beambench_core::galvo::GalvoIoConfig,
@@ -1349,6 +1462,7 @@ pub async fn set_galvo_io_config(
     .map_err(Into::into)
 }
 
+/// Save framing pointer offset within plus or minus 25 mm and optional 50 to 150 percent scale while idle.
 pub async fn set_galvo_pointer(
     profile_id: MachineProfileId,
     offset: [f64; 2],
@@ -1375,6 +1489,7 @@ pub async fn set_galvo_source_limits(
     .map_err(|error| format!("Saving laser source limits failed: {error}"))?
 }
 
+/// Save scanner jump and laser delays on a disconnected JCZ or BSL galvo profile and return the profile.
 pub async fn set_galvo_timing(
     profile_id: MachineProfileId,
     timing: beambench_core::galvo::GalvoTiming,
@@ -1387,7 +1502,16 @@ pub async fn set_galvo_timing(
     .map_err(|e| format!("Saving scanner timing failed: {e}"))?
 }
 
+/// Write a single numeric GRBL setting register to the active GRBL controller session.
 pub fn set_grbl_setting(
+    svc: Arc<ServiceContext>,
+    key: GrblSettingId,
+    value: f64,
+) -> Result<(), String> {
+    super::backups::write_grbl(&svc, vec![(key, value)]).map(|_| ())
+}
+
+pub fn set_grbl_native(
     svc: Arc<ServiceContext>,
     key: GrblSettingId,
     value: f64,
@@ -1402,6 +1526,7 @@ pub fn set_grbl_setting(
     }
 }
 
+/// Save JCZ board hardware settings such as pointer pin, MO delay, standby, and FPK while disconnected.
 pub async fn set_jcz_hardware_params(
     profile_id: MachineProfileId,
     params: profiles::JczHardwareParamsInput,
@@ -1414,6 +1539,7 @@ pub async fn set_jcz_hardware_params(
     .map_err(|e| format!("Saving JCZ hardware parameters failed: {e}"))?
 }
 
+/// Stream the remainder of a verified stopped GRBL job from a chosen restart line without reading the project.
 pub async fn start_job_continue(
     svc: Arc<ServiceContext>,
     restart_line: usize,
@@ -1429,6 +1555,7 @@ pub async fn start_job_continue(
     Ok(progress)
 }
 
+/// Scan serial ports, attached USB boards, and optional TCP or USB targets and return the discovery state.
 pub fn start_machine_discovery(
     tcp_targets: Option<Vec<DiscoveryTcpTarget>>,
     usb_targets: Option<Vec<DiscoveryUsbTarget>>,
@@ -1444,6 +1571,7 @@ pub fn start_machine_discovery(
     .map_err(Into::into)
 }
 
+/// Step a calibrated idle BSL focus lift up or down by 0.1, 0.5, 1, 2, 5, or 10 mm and return axis readback.
 pub async fn step_bsl_lift(
     svc: Arc<ServiceContext>,
     up: bool,
@@ -1505,13 +1633,21 @@ pub async fn update_frame(
     .map_err(|error| ServiceError::internal(format!("Frame update task failed: {error}")))?
 }
 
+/// Validate, write, and read back a batch of allowlisted EEPROM registers on an idle Ruida controller.
 pub fn write_ruida_settings(
     svc: Arc<ServiceContext>,
     writes: Vec<beambench_service::ops::ruida_settings::RuidaSettingWriteItem>,
 ) -> Result<beambench_service::ops::ruida_settings::RuidaSettingsWriteResult, String> {
-    beambench_service::ops::ruida_settings::write_ruida_settings(&svc, writes).map_err(Into::into)
+    let profile = super::backups::profile(&svc)?;
+    beambench_service::ops::ruida_settings::write_ruida_settings_checked(
+        &svc,
+        writes,
+        Some(&|s| super::backups::save_ruida(&profile, s)),
+    )
+    .map_err(Into::into)
 }
 
+/// Measure material height on an idle xTool V2 laser, updating profile focus reference and project material height.
 pub async fn xtool_v2_measure(
     x_mm: Option<f64>,
     y_mm: Option<f64>,

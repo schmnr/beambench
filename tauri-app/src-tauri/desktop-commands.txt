@@ -6,6 +6,8 @@
 
 agent::agent_sync_selection internal
 app::confirm_window_close internal
+app::get_agent_permissions internal
+app::save_agent_permissions internal
 app::get_app_settings existing
 app::get_update_environment_blocker run
 app::mark_frontend_ready internal
@@ -30,7 +32,7 @@ camera::save_camera_overlay_alignment existing
 camera::unregister_camera_agent_bridge internal
 camera::update_camera_overlay_display existing
 connected_library::connected_library_connect run external
-connected_library::connected_library_open_website run external
+connected_library::connected_library_open_website run
 desktop_instance::begin_instance_update internal
 desktop_instance::check_instance_update internal
 desktop_instance::end_instance_update internal
@@ -39,7 +41,7 @@ desktop_instance::open_laser_window run
 export::export_gcode existing
 export::nest_selected existing
 export::pick_artwork_export_path run
-export::print_current_webview run
+export::print_current_webview run print
 export::write_export_bytes internal
 feedback::reveal_feedback_report run
 import::import_ai_file existing
@@ -119,3 +121,23 @@ agent::workspace_action custom
 
 machine::set_work_origin existing
 machine::reset_work_origin existing
+agent::workspace_dialog custom
+agent::workspace_discard custom destructive
+agent::workspace_preview custom
+agent::workspace_status custom
+agent::workspace_preferences custom
+agent::workspace_layout custom
+agent::workspace_light custom
+agent::workspace_remote_mode custom external
+agent::workspace_live_camera custom
+agent::workspace_update_status custom
+agent::workspace_update custom
+agent::workspace_measure custom
+agent::workspace_canvas custom
+agent::workspace_window custom
+
+agent::workspace_first_use_status custom
+agent::workspace_first_use custom recording
+agent::workspace_first_use_report custom
+agent::workspace_first_use_finish custom destructive
+agent::workspace_backups custom

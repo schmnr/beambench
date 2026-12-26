@@ -45,6 +45,9 @@ struct StartJobBody {
     confirm_laser_on: bool,
     #[serde(default)]
     confirm_advisories: bool,
+    diagnostic_ms: Option<i64>,
+    #[serde(default)]
+    confirm_recording: bool,
 }
 
 async fn run_preflight(
@@ -66,23 +69,32 @@ async fn run_preflight(
 }
 
 async fn start_job(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<StartJobBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let options = body.map(|Json(value)| value).unwrap_or_default();
-    if !options.confirm_motion {
+    if !options.confirm_motion && !(policy.automatic("move") && policy.automatic("jobs")) {
         return Err(confirmation_required(&["confirm_motion"]));
     }
-    if !options.confirm_laser_on {
+    if !options.confirm_laser_on && !(policy.automatic("laser") && policy.automatic("jobs")) {
         return Err(confirmation_required(&["confirm_laser_on"]));
     }
+    if options.diagnostic_ms.is_some() {
+        policy.require("record")?;
+        if !options.confirm_recording && !policy.automatic("record") {
+            return Err(confirmation_required(&["confirm_recording"]));
+        }
+    }
     let job_ctx = ctx.clone();
-    let job_options = options.options;
+    let allow_warnings = policy.automatic("advisories");
+    let job_options = options.options.clone();
     let progress = tokio::task::spawn_blocking(move || {
+        let _diagnostics = crate::commands::feedback::start_job_diagnostics(options.diagnostic_ms);
         machine::start_job_with_options_confirming_advisories(
             &job_ctx,
             &job_options,
-            options.confirm_advisories,
+            policy.advisories(options.confirm_advisories),
         )
     })
     .await
@@ -92,6 +104,10 @@ async fn start_job(
         )))
     })?
     .map_err(map_service_error)?;
+    ctx.emit_event(
+        "job.api.started",
+        serde_json::json!({"options":options.options,"advisories":allow_warnings}),
+    );
     machine::spawn_job_tick_loop(ctx.clone());
     Ok(Json(serde_json::json!({
         "started": true,
@@ -107,8 +123,17 @@ async fn pause_job(
 }
 
 async fn resume_job(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
+    body: Option<Json<StartJobBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let options = body.map(|Json(value)| value).unwrap_or_default();
+    if !options.confirm_motion && !(policy.automatic("move") && policy.automatic("jobs")) {
+        return Err(confirmation_required(&["confirm_motion"]));
+    }
+    if !options.confirm_laser_on && !(policy.automatic("laser") && policy.automatic("jobs")) {
+        return Err(confirmation_required(&["confirm_laser_on"]));
+    }
     machine::resume_job(&ctx).map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "resumed": true })))
 }
@@ -121,17 +146,22 @@ async fn cancel_job(
 }
 
 async fn frame_job(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<FrameJobBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let body = body.map(|Json(body)| body).unwrap_or_default();
-    if !body.confirm_motion {
+    if !body.confirm_motion && !(policy.automatic("frame") && policy.automatic("move")) {
         return Err(confirmation_required(&["confirm_motion"]));
     }
     // The machine profile can turn the laser on for framing too.
     let fires = machine::framing_fires_laser(&ctx, body.laser_on_override.unwrap_or(false))
         .unwrap_or(false);
-    if fires && !body.confirm_laser_on {
+    if fires {
+        policy.require("laser")?;
+    }
+    if fires && !body.confirm_laser_on && !(policy.automatic("laser") && policy.automatic("frame"))
+    {
         return Err(confirmation_required(&["confirm_laser_on"]));
     }
     let frame_mode = body.frame_mode.unwrap_or_else(|| "rectangular".to_string());
@@ -141,14 +171,16 @@ async fn frame_job(
     let feed_rate = body.feed_rate;
     let use_visible_source = body.use_visible_source;
     let progress = tokio::task::spawn_blocking(move || {
-        machine::frame_job_with_visible_source(
-            &frame_ctx,
-            &frame_mode,
-            &selected_object_ids,
-            laser_on_override,
-            feed_rate,
-            use_visible_source,
-        )
+        machine::with_automation_output(fires, false, || {
+            machine::frame_job_with_visible_source(
+                &frame_ctx,
+                &frame_mode,
+                &selected_object_ids,
+                laser_on_override,
+                feed_rate,
+                use_visible_source,
+            )
+        })
     })
     .await
     .map_err(|error| {

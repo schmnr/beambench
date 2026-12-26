@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -61,6 +62,7 @@ export function CopyAlongPathDialog({ objectIds, pathObjectId, onClose }: CopyAl
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={draftControls({ count, rotateCopies, scaleCopies, finalScalePercent }, { count: setCount, rotateCopies: setRotateCopies, scaleCopies: setScaleCopies, finalScalePercent: setFinalScalePercent }, isValid ? apply : undefined)}
       title={t('dialog.copy_along_path.title')}
       titleId="copy-along-path-dialog-title"
       testId="copy-along-path-dialog"

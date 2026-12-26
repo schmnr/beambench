@@ -85,6 +85,7 @@ fn artwork_payload_from_file(path: &std::path::Path) -> Option<ClipboardArtworkP
     })
 }
 
+/// Read SVG, bitmap or copied artwork file contents from the system clipboard as base64, or return null.
 #[tauri::command]
 pub fn read_clipboard_artwork() -> Result<Option<ClipboardArtworkPayload>, String> {
     // A copied FILE wins over every other flavor: import its contents, or
@@ -141,6 +142,7 @@ pub fn read_clipboard_artwork() -> Result<Option<ClipboardArtworkPayload>, Strin
     Ok(None)
 }
 
+/// Read plain text from the system clipboard, returning null when no text is available.
 #[tauri::command]
 pub fn read_clipboard_text() -> Result<Option<String>, String> {
     let mut clipboard =
@@ -152,6 +154,7 @@ pub fn read_clipboard_text() -> Result<Option<String>, String> {
     }
 }
 
+/// Write a plain text string to the system clipboard.
 #[tauri::command]
 pub fn write_clipboard_text(text: String) -> Result<(), String> {
     let mut clipboard =
@@ -227,6 +230,7 @@ pub fn import_file_data(
     )
 }
 
+/// Open a native file picker to import artwork onto layer_id, returning created objects or an empty list.
 #[tauri::command]
 pub fn pick_and_import_files(
     app: tauri::AppHandle,

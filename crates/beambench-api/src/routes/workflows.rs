@@ -30,6 +30,7 @@ fn invalid(message: impl Into<String>) -> ApiError {
 }
 
 async fn execute(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Path(group): Path<String>,
     Json(mut body): Json<Value>,
@@ -37,6 +38,16 @@ async fn execute(
     let fields = body
         .as_object_mut()
         .ok_or_else(|| invalid("Expected an operation object"))?;
+    let advisories = policy.advisories(
+        fields
+            .remove("confirm_advisories")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+    );
+    let destructive = fields
+        .remove("confirm_destructive")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let motion = fields
         .remove("confirm_motion")
         .and_then(|v| v.as_bool())
@@ -50,6 +61,14 @@ async fn execute(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_owned();
+    policy.check_workflow(&group, &operation)?;
+    if group == "art_library"
+        && operation == "delete_art_library"
+        && !destructive
+        && !policy.automatic("delete_library")
+    {
+        return Err(confirmation_required(&["confirm_destructive"]));
+    }
     if group == "quality_test"
         && matches!(
             operation.as_str(),
@@ -57,13 +76,21 @@ async fn execute(
         )
     {
         let mut missing = Vec::new();
-        if !motion {
+        let primary = if operation == "quality_test_frame" {
+            "frame"
+        } else {
+            "tests"
+        };
+        if !motion && !(policy.automatic("move") && policy.automatic(primary)) {
             missing.push("confirm_motion");
         }
         // Framing a test has the laser on when the profile frames that way.
         let fires = operation == "quality_test_start"
             || beambench_service::ops::machine::framing_fires_laser(&ctx, false).unwrap_or(false);
-        if fires && !laser {
+        if fires {
+            policy.require("laser")?;
+        }
+        if fires && !laser && !(policy.automatic("laser") && policy.automatic(primary)) {
             missing.push("confirm_laser_on");
         }
         if !missing.is_empty() {
@@ -114,11 +141,22 @@ async fn execute(
                     .map_err(command_error)?
                     .execute(&ctx),
             ),
-            "quality_test" => runtime.block_on(
-                serde_json::from_value::<workflows::quality_test::Command>(body)
-                    .map_err(command_error)?
-                    .execute(&ctx),
-            ),
+            "quality_test" => {
+                let command = serde_json::from_value::<workflows::quality_test::Command>(body)
+                    .map_err(command_error)?;
+                beambench_service::ops::machine::with_automation_output(
+                    policy.allows("laser")
+                        && (laser
+                            || (policy.automatic("laser")
+                                && policy.automatic(if operation == "quality_test_start" {
+                                    "tests"
+                                } else {
+                                    "frame"
+                                }))),
+                    advisories,
+                    || runtime.block_on(command.execute(&ctx)),
+                )
+            }
             _ => return Err(invalid("Unknown workflow group")),
         }
         .map_err(|e| {

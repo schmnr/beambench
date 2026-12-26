@@ -2205,7 +2205,9 @@ pub fn quality_test_frame(
     if let Some(error) = bounds_exceeded_error(&frame_plan.bounds, &profile) {
         return Err(error);
     }
-    let gcode_config = quality_test_frame_gcode_config(&synthetic, &profile, request);
+    let mut gcode_config = quality_test_frame_gcode_config(&synthetic, &profile, request);
+    machine::check_frame_output(profile.laser_on_when_framing, &mut gcode_config)
+        .map_err(refused)?;
     stream_job(
         ctx,
         &mut job_lock,

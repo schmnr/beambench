@@ -1003,6 +1003,9 @@ pub fn guide_response() -> Value {
             }
         ],
         "safety_summary": {
+            "permissions":"Run beambench-cli agent permissions --json first. The host starts read-only. Blocked actions cannot be confirmed.",
+            "advisories_flag":"--confirm-advisories",
+            "print_flag":"--confirm-print",
             "motion_flag": "--confirm-motion",
             "laser_flag": "--confirm-laser-on",
             "raw_gcode_flag": "--confirm-raw-gcode",
@@ -1037,6 +1040,7 @@ pub fn guide_markdown() -> String {
     out.push_str("```bash\n");
     out.push_str("beambench-cli agent commands --json\n");
     out.push_str("beambench-cli agent workflows --json\n");
+    out.push_str("beambench-cli agent permissions --json\n");
     out.push_str("beambench-cli desktop schema --json\n");
     out.push_str("beambench-cli agent types SessionJobOptions --json\n");
     out.push_str("beambench-cli agent capabilities --json\n");
@@ -1047,6 +1051,8 @@ pub fn guide_markdown() -> String {
     out.push_str("```\n\n");
     out.push_str("Use `agent validate GROUP OPERATION --input FILE` offline or `desktop validate OPERATION --input FILE` against a running desktop or background host. Validation checks input types without executing the operation. Use `desktop run` to execute it. Read the [CLI guide](cli.md) for network setup and examples.\n\n");
     out.push_str("## Safety\n\n");
+    out.push_str("Start with `agent permissions --json`. Read Only is the default. The owner controls permissions in Settings. A flag cannot unlock a blocked action. Allow skips the corresponding flag. Emergency stop remains available after authentication. Manual hold-to-fire stays on the operator’s screen. The operator must monitor the laser at all times. See [Agent permissions](agent-permissions.md).\n\n");
+    out.push_str("With Standard checks, confirm each effect of the command. Raw instructions and macros may need several flags. Use `--confirm-advisories` only after reviewing warnings and `--confirm-print` to send a paper print. Failed preflight checks always block starting.\n\n");
     out.push_str("- Motion commands require `--confirm-motion` or `confirm_motion: true`.\n");
     out.push_str(
         "- Laser-emitting commands require `--confirm-laser-on` or `confirm_laser_on: true`.\n",
@@ -1514,8 +1520,54 @@ fn strip_line_comments(line: &str) -> String {
     out
 }
 
+#[derive(Debug, Default)]
+pub struct RawEffects {
+    pub air: bool,
+    pub unlock: bool,
+    pub job: bool,
+    pub grbl_setting: bool,
+    pub laser: bool,
+    pub movement: bool,
+    pub home: bool,
+    pub write: bool,
+    pub erase: bool,
+}
+
 pub fn raw_gcode_requires_laser_confirmation(line: &str) -> bool {
+    raw_effects(line).laser
+}
+
+/// Recognize standard controller words even on compact or numbered lines.
+/// Raw access remains a separate permission for vendor-specific dialects.
+pub fn raw_effects(line: &str) -> RawEffects {
+    let mut effects = RawEffects::default();
     let stripped = strip_gcode_comments(line).to_ascii_uppercase();
+    for command in stripped.split(['\n', '\r']) {
+        let command: String = command
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace())
+            .collect();
+        effects.home |= command.contains("$H");
+        effects.air |= command.contains("$COOLANT");
+        effects.unlock |= command.contains("$X");
+        effects.job |=
+            command.contains('~') || command.contains("$SD/RUN=") || command.contains("$F/RUN=");
+        effects.grbl_setting |= command.contains("$RST")
+            || command
+                .split_once('$')
+                .and_then(|(_, s)| s.split_once('='))
+                .is_some_and(|(key, _)| key.parse::<u16>().is_ok());
+        effects.movement |=
+            command.contains("$J=") || command.contains("$SD/RUN=") || command.contains("$F/RUN=");
+        effects.laser |= command.contains("$SD/RUN=") || command.contains("$F/RUN=");
+        effects.erase |= command.contains("$SD/DELETE=")
+            || command.contains("$F/DELETE=")
+            || command.contains("$FORMAT");
+        effects.erase |= command.contains("$RST") || command.contains('\u{18}');
+        effects.write |= command
+            .split_once('$')
+            .is_some_and(|(_, setting)| setting.contains('=') && !setting.starts_with("J="));
+    }
     let chars: Vec<char> = stripped.chars().collect();
     let mut i = 0;
     while i < chars.len() {
@@ -1537,15 +1589,35 @@ pub fn raw_gcode_requires_laser_confirmation(line: &str) -> bool {
         }
         let word: String = chars[start..i].iter().collect();
         let value = word.parse::<f64>().ok();
-        if letter == 'M' && value.is_some_and(|v| (v - 3.0).abs() < 1e-9 || (v - 4.0).abs() < 1e-9)
-        {
-            return true;
-        }
-        if letter == 'S' && value.is_some_and(|v| v > 0.0) {
-            return true;
+        if let Some(v) = value {
+            let code = v.trunc() as i32;
+            match letter {
+                'G' => {
+                    effects.home |= code == 28 && v == 28.;
+                    effects.movement |= matches!(code,0..=3 | 5 | 6 | 29 | 30 | 32 | 33 | 38 | 53 | 73 | 76 | 81..=89)
+                        && v != 30.1;
+                    effects.write |= matches!(code, 10 | 92) || v == 28.1 || v == 30.1;
+                }
+                'M' => {
+                    effects.laser |= matches!(code, 3 | 4 | 24 | 32 | 106);
+                    effects.air |= matches!(code, 7..=9);
+                    effects.job |= matches!(code, 24 | 32);
+                    effects.movement |= matches!(code, 24 | 32 | 48 | 600 | 701 | 702);
+                    effects.erase |= matches!(code, 30 | 502 | 999);
+                    effects.write |=
+                        matches!(code,28|29|30|92|201|203..=206|218|301|500..=502|550|551|851|999);
+                }
+                'S' if v > 0. => effects.laser = true,
+                // Axis words alone can repeat a modal move.
+                'X' | 'Y' | 'Z' | 'A' | 'B' | 'C' => effects.movement = true,
+                _ => (),
+            }
         }
     }
-    false
+    effects.write |= effects.erase;
+    effects.movement |= effects.job;
+    effects.laser |= effects.job;
+    effects
 }
 
 #[cfg(test)]

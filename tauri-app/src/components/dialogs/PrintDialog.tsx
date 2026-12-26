@@ -1,3 +1,5 @@
+import { agentPrintModes, agentPrintAppearances } from '../../commands/dialogControl';
+import { draftControls } from '../../commands/dialogControl';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -65,6 +67,7 @@ export function PrintDialog({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={draftControls({ mode, appearance }, { mode: setMode, appearance: setAppearance }, printing ? undefined : print, { mode: agentPrintModes, appearance: agentPrintAppearances })}
       title={t('dialog.print.title')}
       titleId="print-dialog-title"
       testId="print-dialog"

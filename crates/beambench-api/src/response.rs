@@ -14,6 +14,17 @@ pub fn map_service_error(err: ServiceError) -> ApiError {
         ServiceErrorCode::StaleRevision => StatusCode::PRECONDITION_FAILED,
         ServiceErrorCode::MachineIo => StatusCode::BAD_GATEWAY,
         ServiceErrorCode::Persistence => StatusCode::INTERNAL_SERVER_ERROR,
+        ServiceErrorCode::DiscardNotAllowed => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(
+                    serde_json::json!({"error_code":"PERMISSION_DENIED","message":err.message,"permission":"discard_changes"}),
+                ),
+            );
+        }
+        ServiceErrorCode::DestructiveConfirmationRequired => {
+            return confirmation_required(&["confirm_destructive"]);
+        }
         ServiceErrorCode::DeviceWriteConfirmationRequired => {
             return confirmation_required(&["confirm_device_write"]);
         }

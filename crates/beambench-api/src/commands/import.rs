@@ -275,6 +275,7 @@ pub fn replace_image_inner(
     Ok(updated)
 }
 
+/// Render an image adjustment and dither preview without mutating the project, superseding older request_id calls.
 #[allow(clippy::too_many_arguments)]
 pub async fn adjust_image_preview(
     svc: Arc<ServiceContext>,
@@ -333,6 +334,7 @@ pub async fn adjust_image_preview(
         .map_err(Into::into)
 }
 
+/// Compute recommended brightness, contrast and gamma adjustments for a raster image object without mutating it.
 pub fn auto_adjust_image(
     svc: Arc<ServiceContext>,
     object_id: String,
@@ -340,16 +342,19 @@ pub fn auto_adjust_image(
     imports::auto_adjust_image(&svc, parse_id(&object_id)?).map_err(Into::into)
 }
 
+/// Supersede in-flight image adjustment preview jobs up to request_id so stale previews abort early.
 pub fn cancel_adjust_image_preview(svc: Arc<ServiceContext>, request_id: u64) {
     svc.latest_adjust_preview_request_id
         .fetch_max(request_id, std::sync::atomic::Ordering::AcqRel);
 }
 
+/// Supersede in-flight image trace preview jobs up to request_id so stale previews abort early.
 pub fn cancel_trace_image_preview(svc: Arc<ServiceContext>, request_id: u64) {
     svc.latest_trace_preview_request_id
         .fetch_max(request_id, std::sync::atomic::Ordering::AcqRel);
 }
 
+/// Import base64 SVG or raster clipboard artwork onto layer_id, optionally placed at drop_x and drop_y together.
 pub fn import_clipboard_artwork(
     svc: Arc<ServiceContext>,
     data_base64: String,
@@ -390,6 +395,7 @@ pub fn import_clipboard_artwork(
     apply_drop_position_after_import(&svc, created, drop_position)
 }
 
+/// Import vector paths from an EPS file at file_path onto layer_id and return the created objects.
 pub fn import_eps_file(
     svc: Arc<ServiceContext>,
     file_path: String,
@@ -436,6 +442,7 @@ pub fn import_file_data(
     )
 }
 
+/// Import artwork files from file_paths onto layer_id, returning created objects or a multi-page PDF page prompt.
 pub fn import_files(
     svc: Arc<ServiceContext>,
     file_paths: Vec<String>,
@@ -464,6 +471,7 @@ pub fn import_files(
     )
 }
 
+/// Import vector toolpaths from a G-code file at file_path onto layer_id and return the created objects.
 pub fn import_gcode_file(
     svc: Arc<ServiceContext>,
     file_path: String,
@@ -479,6 +487,7 @@ pub fn import_gcode_file(
     .map_err(Into::into)
 }
 
+/// Reload a raster image object from its stored source_path on disk, keeping adjustments and failing if unlinked.
 pub fn refresh_image(svc: Arc<ServiceContext>, object_id: String) -> Result<ProjectObject, String> {
     refresh_image_inner(&svc, parse_id(&object_id)?)
 }
@@ -584,6 +593,7 @@ pub fn render_dither_sample(mode: String) -> Result<Vec<u8>, String> {
     Ok(out_png)
 }
 
+/// Replace a raster image from file_path, keeping adjustments and clearing masks, and return the object.
 pub fn replace_image(
     svc: Arc<ServiceContext>,
     object_id: String,
@@ -592,6 +602,7 @@ pub fn replace_image(
     replace_image_inner(&svc, parse_id(&object_id)?, file_path, false)
 }
 
+/// Replace a raster image object from file_path while preserving its canvas bounds and adjustments, clearing masks.
 pub fn replace_image_to_fit(
     svc: Arc<ServiceContext>,
     object_id: String,
@@ -600,6 +611,7 @@ pub fn replace_image_to_fit(
     replace_image_inner(&svc, parse_id(&object_id)?, file_path, true)
 }
 
+/// Trace a raster image object into vector paths, optionally deleting the source, and return the created objects.
 #[allow(clippy::too_many_arguments)]
 pub async fn trace_image(
     svc: Arc<ServiceContext>,
@@ -636,6 +648,7 @@ pub async fn trace_image(
     Ok(objects)
 }
 
+/// Preview vector tracing for a raster image without mutating the project, superseding older request_id calls.
 #[allow(clippy::too_many_arguments)]
 pub async fn trace_image_preview(
     svc: Arc<ServiceContext>,

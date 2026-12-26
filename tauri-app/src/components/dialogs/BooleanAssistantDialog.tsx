@@ -1,3 +1,5 @@
+import { agentBooleanOptions } from '../../commands/dialogControl';
+import { draftControls } from '../../commands/dialogControl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { wrapBackendError } from '../../i18n/errors';
 import { createPortal } from 'react-dom';
@@ -153,6 +155,7 @@ export function BooleanAssistantDialog({ objectIds, onClose }: BooleanAssistantD
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={draftControls({ operation }, { operation: setOperation }, canCommit ? handleCommit : undefined, { operation: agentBooleanOptions })}
       title={t('dialog.boolean_assistant.title')}
       titleId="boolean-assistant-title"
       testId="boolean-assistant-dialog"

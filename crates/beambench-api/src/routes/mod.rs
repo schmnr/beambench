@@ -85,7 +85,14 @@ async fn refresh_desktop(
 }
 
 /// Build the full API router with all endpoint groups.
+#[cfg(test)]
 pub fn build_router(ctx: Arc<ServiceContext>) -> Router {
+    // Exercise handler-level checks independently of owner policy.
+    let policy = crate::permissions::Policy::interactive();
+    build_routes(ctx).layer(axum::Extension(policy))
+}
+
+pub(crate) fn build_routes(ctx: Arc<ServiceContext>) -> Router {
     let remote = remote::RemoteControl::new(ctx.clone());
     Router::new()
         .nest("/api/v1/remote", remote::router())

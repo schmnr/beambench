@@ -74,6 +74,7 @@ fn adapters() -> Result<Vec<(String, String)>, String> {
     }
     Ok(list)
 }
+/// List eligible local network capture adapters via installed dumpcap as id and label pairs.
 pub async fn onboarding_adapters() -> Result<Vec<(String, String)>, String> {
     tokio::task::spawn_blocking(adapters)
         .await
@@ -404,6 +405,7 @@ pub async fn record_transfers(
     )
     .await
 }
+/// Inspect a local laser software settings folder at path and return sanitized structured configuration evidence.
 pub fn inspect_onboarding_settings(path: String, unknown: Option<bool>) -> Result<Value, String> {
     let path = std::path::Path::new(&path);
     if unknown.unwrap_or(false) {
@@ -412,6 +414,7 @@ pub fn inspect_onboarding_settings(path: String, unknown: Option<bool>) -> Resul
         onboarding::configuration::inspect(path)
     }
 }
+/// Write a beam-bench-transfers-v1 recording up to 24 MiB to a new .json file at path without overwriting.
 pub fn save_recording(path: String, trace: Value) -> Result<bool, String> {
     let path = std::path::PathBuf::from(path);
     let data = serde_json::to_vec_pretty(&trace).map_err(|_| BAD)?;

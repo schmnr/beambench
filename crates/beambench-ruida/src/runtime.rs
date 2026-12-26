@@ -1024,10 +1024,27 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         &mut self,
         settings: RuidaRotarySettings,
     ) -> Result<RuidaRotaryReadback, RuidaRuntimeError> {
+        self.write_rotary_configuration(settings, false)
+    }
+
+    /// Restore a saved calibration including the axis and dimensions even if
+    /// rotary was switched off when the snapshot was taken.
+    pub fn restore_rotary_settings(
+        &mut self,
+        settings: RuidaRotarySettings,
+    ) -> Result<RuidaRotaryReadback, RuidaRuntimeError> {
+        self.write_rotary_configuration(settings, true)
+    }
+
+    fn write_rotary_configuration(
+        &mut self,
+        settings: RuidaRotarySettings,
+        restore: bool,
+    ) -> Result<RuidaRotaryReadback, RuidaRuntimeError> {
         self.require_phase("apply rotary settings", &[RuidaRuntimePhase::Ready])?;
         // A flat-bed setup must not overwrite the controller's rotary
         // calibration with hidden (possibly uninitialized) draft fields.
-        if !settings.enabled {
+        if !settings.enabled && !restore {
             let current = self.storage.read_memory_register(MEMORY_SYSTEM_SETTINGS)?;
             self.storage.write_rotary_register_verified(
                 MEMORY_SYSTEM_SETTINGS,
@@ -1035,13 +1052,15 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             )?;
             return self.read_rotary_settings();
         }
-        if settings.steps_per_rotation == 0 || settings.steps_per_rotation > 1_000_000 {
+        if (settings.enabled && settings.steps_per_rotation == 0)
+            || settings.steps_per_rotation > 1_000_000
+        {
             return Err(RuidaRuntimeError::InvalidRotarySettings {
                 reason: "steps per rotation must be between 1 and 1,000,000",
             });
         }
         if !settings.diameter_mm.is_finite()
-            || settings.diameter_mm <= 0.0
+            || settings.diameter_mm < 0.0
             || settings.diameter_mm > 1_000.0
         {
             return Err(RuidaRuntimeError::InvalidRotarySettings {
@@ -1050,7 +1069,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         }
 
         let diameter_um = (settings.diameter_mm * 1_000.0).round() as u64;
-        if diameter_um == 0 {
+        if diameter_um == 0 && settings.enabled {
             return Err(RuidaRuntimeError::InvalidRotarySettings {
                 reason: "rotary diameter must be at least 0.001 mm",
             });
@@ -1085,7 +1104,11 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         };
         let verified_system_settings = self.storage.write_rotary_register_verified(
             MEMORY_SYSTEM_SETTINGS,
-            current_system_settings | SYSTEM_SETTINGS_ROTARY_ENABLE_BIT,
+            if settings.enabled {
+                current_system_settings | SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
+            } else {
+                current_system_settings & !SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
+            },
         )?;
         Ok(RuidaRotaryReadback {
             enabled: verified_system_settings & SYSTEM_SETTINGS_ROTARY_ENABLE_BIT != 0,
@@ -2739,6 +2762,19 @@ mod tests {
             .expect("disable rotary");
         assert!(!disabled.enabled);
         assert_eq!(disabled.system_settings_raw, 0x4000);
+        let restored = runtime
+            .restore_rotary_settings(RuidaRotarySettings {
+                enabled: false,
+                axis: RuidaRotaryAxisChannel::Y,
+                steps_per_rotation: 5000,
+                diameter_mm: 32.125,
+            })
+            .unwrap();
+        assert!(!restored.enabled);
+        assert_eq!(restored.axis, RuidaRotaryAxisChannel::Y);
+        assert_eq!(restored.steps_per_rotation, 5000);
+        assert_eq!(restored.diameter_mm, 32.125);
+        assert_eq!(restored.system_settings_raw, 0x4000);
     }
 
     #[test]

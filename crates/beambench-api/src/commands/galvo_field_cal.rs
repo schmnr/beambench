@@ -9,6 +9,7 @@ use beambench_service::ops::galvo_field_cal::{
 /// Upper bound on an uploaded calibration photo or flatbed scan (64 MiB).
 const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
 
+/// Analyze a calibration photo or scan up to 64 MB and return detected marks, paper, DPI, and a preview.
 pub async fn galvo_field_cal_analyze_photo(
     path: String,
     paper: String,
@@ -39,6 +40,7 @@ pub async fn galvo_field_cal_analyze_photo(
     .map_err(|e| format!("Calibration photo analysis failed: {e}"))?
 }
 
+/// Export a solved field correction as a BSL lens map JSON file at the given path and return that path.
 pub fn galvo_field_cal_export_bsl_lens_map(
     request: FieldCalExportBslLensMapRequest,
     path: String,
@@ -48,6 +50,7 @@ pub fn galvo_field_cal_export_bsl_lens_map(
     Ok(path)
 }
 
+/// Export a solved field correction as a 65x65 JCZ .cor file at the given path and return that path.
 pub fn galvo_field_cal_export_jcz_cor(
     request: FieldCalExportJczCorRequest,
     path: String,
@@ -57,6 +60,7 @@ pub fn galvo_field_cal_export_jcz_cor(
     Ok(path)
 }
 
+/// Plan a printable galvo calibration sheet and burn grid for the paper size and field dimensions.
 pub fn galvo_field_cal_plan_sheet(
     paper: String,
     field_width_mm: f64,
@@ -72,6 +76,7 @@ pub fn galvo_field_cal_plan_sheet(
     .map_err(String::from)
 }
 
+/// Write a 1-to-1 mm SVG of the galvo field calibration burn pattern and return the saved path.
 pub fn galvo_field_cal_save_burn_svg(
     paper: String,
     field_width_mm: f64,
@@ -90,24 +95,28 @@ pub fn galvo_field_cal_save_burn_svg(
     Ok(path)
 }
 
+/// Generate a one-page printable vector PDF calibration sheet for the chosen paper size and return the path.
 pub fn galvo_field_cal_save_sheet_pdf(paper: String, path: String) -> Result<String, String> {
     let bytes = galvo_field_cal::generate_sheet_pdf(&paper).map_err(String::from)?;
     std::fs::write(&path, bytes).map_err(|e| format!("Failed to save calibration PDF: {e}"))?;
     Ok(path)
 }
 
+/// Generate a 300 DPI printable PNG calibration sheet for the chosen paper size and return the saved path.
 pub fn galvo_field_cal_save_sheet_png(paper: String, path: String) -> Result<String, String> {
     let bytes = galvo_field_cal::generate_sheet_png(&paper).map_err(String::from)?;
     std::fs::write(&path, bytes).map_err(|e| format!("Failed to save calibration PNG: {e}"))?;
     Ok(path)
 }
 
+/// Solve galvo field distortion from an analyzed photo or scan and measured edge lengths, returning the correction.
 pub fn galvo_field_cal_solve_photo(
     request: FieldCalSolveFromPhotoRequest,
 ) -> Result<FieldCalSolveResult, String> {
     galvo_field_cal::solve_from_photo(&request).map_err(String::from)
 }
 
+/// Solve galvo field distortion from six manual corner ruler measurements and return the fitted correction.
 pub fn galvo_field_cal_solve_ruler(
     request: FieldCalSolveFromRulerRequest,
 ) -> Result<FieldCalSolveResult, String> {

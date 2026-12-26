@@ -483,6 +483,14 @@ fn load_project_with_migrations(file_path: &str) -> ServiceResult<(Project, Vec<
 }
 
 pub fn open_project_from_path(ctx: &ServiceContext, file_path: &str) -> ServiceResult<Project> {
+    open_project_checked(ctx, file_path, super::project::DiscardChanges::Confirmed)
+}
+
+pub fn open_project_checked(
+    ctx: &ServiceContext,
+    file_path: &str,
+    discard: super::project::DiscardChanges,
+) -> ServiceResult<Project> {
     let open_path = PathBuf::from(file_path);
     // Taken before reading: if the file changes in between, the stamp is the
     // older of the two, and a later save is refused rather than allowed.
@@ -515,6 +523,7 @@ pub fn open_project_from_path(ctx: &ServiceContext, file_path: &str) -> ServiceR
     {
         let _edit_guard = ctx.lock_project_edits();
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        discard.check(project_guard.as_ref())?;
         let mut path_guard = ctx
             .project_path
             .lock()
@@ -639,6 +648,17 @@ pub fn check_recovery_files() -> ServiceResult<Vec<RecoveryInfo>> {
 }
 
 pub fn restore_recovery_file(ctx: &ServiceContext, recovery_path: &str) -> ServiceResult<Project> {
+    restore_recovery_checked(
+        ctx,
+        recovery_path,
+        super::project::DiscardChanges::Confirmed,
+    )
+}
+pub fn restore_recovery_checked(
+    ctx: &ServiceContext,
+    recovery_path: &str,
+    discard: super::project::DiscardChanges,
+) -> ServiceResult<Project> {
     let path = PathBuf::from(recovery_path);
     let mut project = load_recovery(&path)
         .map_err(|e| ServiceError::persistence(format!("Failed to restore recovery: {e}")))?;
@@ -653,6 +673,7 @@ pub fn restore_recovery_file(ctx: &ServiceContext, recovery_path: &str) -> Servi
     {
         let _edit_guard = ctx.lock_project_edits();
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        discard.check(project_guard.as_ref())?;
         let mut path_guard = ctx
             .project_path
             .lock()

@@ -536,6 +536,7 @@ async fn restored(
     })
 }
 
+/// Return connection and subscription status for a library provider, optionally restoring saved keyring tokens.
 pub async fn connected_library_status(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,
@@ -1000,6 +1001,7 @@ pub async fn connected_library_connect(
     manager.publish(&status);
     Ok(status)
 }
+/// Cancel an active sign-in or disconnect the connected-library provider, clearing stored credentials.
 pub async fn connected_library_cancel(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,
@@ -1021,6 +1023,7 @@ async fn revoke_remote(provider: LibraryProvider, token: &str) -> bool {
     .await
     .is_ok_and(|result| result.is_ok())
 }
+/// Disconnect a connected-library provider, remove saved keyring credentials and revoke the remote token.
 pub async fn connected_library_disconnect(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,
@@ -1075,6 +1078,7 @@ async fn fetch_page<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&bounded(response, 512 * 1024).await?)
         .map_err(|_| error("invalid_response"))
 }
+/// List up to 24 design collections matching a query and cursor for the Printcutcarve provider.
 pub async fn connected_library_collections(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,
@@ -1108,6 +1112,7 @@ pub async fn connected_library_collections(
     .await;
     finish_request(manager, generation, result).await
 }
+/// List up to 24 design files for a connected-library provider, requiring a collection ID on Printcutcarve.
 pub async fn connected_library_files(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,
@@ -1282,6 +1287,7 @@ fn mime(value: &LibraryMimeType) -> (&'static str, &'static str) {
         LibraryMimeType::Webp => ("image/webp", "webp"),
     }
 }
+/// Download a connected-library file thumbnail and return it as a WebP base64 data URI.
 pub async fn connected_library_thumbnail(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,
@@ -1306,12 +1312,14 @@ pub async fn connected_library_thumbnail(
     .await;
     finish_request(manager, generation, result).await
 }
+/// Verify project_id matches the open project and return its current document epoch for a library insert.
 pub fn connected_library_prepare_insert(
     svc: Arc<ServiceContext>,
     project_id: String,
 ) -> Result<u64> {
     imports::connected_library_document_epoch(&svc, &project_id).map_err(Into::into)
 }
+/// Download, verify and import a library file at expected_epoch, deduplicated by UUID request_id.
 #[allow(clippy::too_many_arguments)]
 pub async fn connected_library_insert(
     alive: impl Fn() -> bool + Send + Sync + 'static,

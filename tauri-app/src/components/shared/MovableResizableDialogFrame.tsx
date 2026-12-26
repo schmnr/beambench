@@ -2,6 +2,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -16,10 +17,12 @@ import {
   type ResizeEdge,
   type WindowFrame,
 } from '../../utils/windowFrame';
+import { registerDialog, type DialogControls } from '../../commands/dialogControl';
 import { IconButton } from './IconButton';
 import { ResizeEdges } from './ResizeEdges';
 
 interface MovableResizableDialogFrameProps {
+  agentControls?: DialogControls;
   title: string;
   titleId: string;
   /** Also names the window when its size and position are remembered. */
@@ -104,6 +107,7 @@ export function MovableResizableDialogFrame({
   fitContent = false,
   minWidth,
   minHeight,
+  agentControls,
   onRequestClose,
   closeDisabled = false,
   closeOnBackdropClick = false,
@@ -167,6 +171,22 @@ export function MovableResizableDialogFrame({
     document.addEventListener('keydown', handleDocumentKeyDown);
     return () => document.removeEventListener('keydown', handleDocumentKeyDown);
   }, [onRequestClose, closeOnEscape]);
+
+  useLayoutEffect(() => {
+    if (!backdropRef.current) return;
+    return registerDialog(backdropRef.current, {
+      ...agentControls, name: testId ?? titleId, title, frame,
+      close: closeDisabled ? undefined : onRequestClose,
+      resize: (requested) => {
+        const next = fitFrameToApp(requested, { width: minWidth, height: minHeight });
+        frameRef.current = next;
+        userSizedRef.current = true;
+        setUserSized(true);
+        setFrame(next);
+        if (frameId) saveWindowFrame(frameId, next);
+      },
+    });
+  });
 
   // Runs after the initial-focus effect above, so the backdrop (or the
   // initialFocus element) keeps focus while Tab cycling stays inside the dialog.

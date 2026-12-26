@@ -69,6 +69,7 @@ pub(super) fn no_confirmations() -> ConfirmFlags {
         confirm_motion: false,
         confirm_laser_on: false,
         confirm_raw_gcode: false,
+        confirm_advisories: false,
         confirm_air_assist: false,
     }
 }
@@ -116,7 +117,9 @@ fn native_request(
     };
     let object = body.as_object_mut().ok_or("Input must be a JSON object")?;
     if object.contains_key("command")
+        || object.contains_key("confirm_destructive")
         || object.contains_key("confirm_motion")
+        || object.contains_key("confirm_advisories")
         || object.contains_key("confirm_laser_on")
     {
         return Err("Choose the operation and hardware confirmations through CLI arguments".into());
@@ -128,6 +131,13 @@ fn native_request(
         }
     }
     object.insert("command".into(), operation.into());
+    object.insert(
+        "confirm_destructive".into(),
+        confirmations.confirm_destructive.into(),
+    );
+    if confirmations.confirm_advisories {
+        object.insert("confirm_advisories".into(), true.into());
+    }
     object.insert("confirm_motion".into(), confirmations.confirm_motion.into());
     object.insert(
         "confirm_laser_on".into(),

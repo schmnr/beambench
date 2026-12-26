@@ -110,7 +110,13 @@ fn bsl_frame_rehearsal_uses_workspace_origin_and_ends_at_center_offline() {
 
 impl Sandbox {
     fn new() -> Self {
-        Self(tempfile::tempdir().unwrap())
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("automation-permissions.json"),
+            r#"{"level":"full","overrides":{"record":"confirm","submit":"confirm"}}"#,
+        )
+        .unwrap();
+        Self(dir)
     }
 
     fn settings(&self, settings: &AppSettings) {
@@ -240,7 +246,12 @@ fn shipped_cli_edits_previews_exports_and_undoes_against_real_api() {
         .unwrap();
     let _entered = runtime.enter();
     let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-    let api = beambench_api::server::ApiServer::new(api_config, ctx.clone());
+    let api = beambench_api::server::ApiServer::new(api_config, ctx.clone()).with_permissions(
+        beambench_api::permissions::Owner::new(beambench_api::permissions::Policy {
+            level: beambench_api::permissions::Level::Full,
+            ..Default::default()
+        }),
+    );
     let server = runtime.spawn(async move {
         api.run_with_listener(listener).await.unwrap();
     });
@@ -407,7 +418,7 @@ fn current_session_start_uses_no_reconnect_and_forwards_selection_and_advisories
 }
 
 #[test]
-fn current_session_start_requires_both_hardware_confirmations_without_api_calls() {
+fn current_session_start_requires_both_hardware_confirmations_before_start() {
     let sandbox = Sandbox::new();
     let api = MockApi::new(&sandbox, vec![]);
     json_output(
@@ -611,9 +622,17 @@ impl MockApi {
                             .unwrap()
                     },
                 });
-                let response = replies
-                    .next()
-                    .unwrap_or_else(|| reply(500, json!({"error":"Unexpected request"})));
+                let response = if headers.starts_with("GET /api/v1/agent/permissions ") {
+                    captured.lock().unwrap().pop();
+                    reply(
+                        200,
+                        json!({"policy":{"level":"full","overrides":{"jobs":"confirm","move":"confirm","laser":"confirm","frame":"confirm","advisories":"confirm","air":"confirm"}}}),
+                    )
+                } else {
+                    replies
+                        .next()
+                        .unwrap_or_else(|| reply(500, json!({"error":"Unexpected request"})))
+                };
                 let length = response.body.len() + if response.truncate { 100 } else { 0 };
                 write!(stream, "HTTP/1.1 {} Test\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{}", response.status, response.body).unwrap();
             }
@@ -964,6 +983,73 @@ fn failed_preflight_has_nonzero_exit_and_one_json_report() {
 }
 
 #[test]
+fn standard_checks_require_explicit_flags_before_connecting_or_testing_air() {
+    let sandbox = Sandbox::new();
+    let server = MockApi::new(&sandbox, vec![]);
+    for (args, missing) in [
+        (
+            vec!["job", "run", "missing.lzrproj", "--port", "mock", "--json"],
+            "confirm_motion",
+        ),
+        (
+            vec![
+                "job",
+                "run",
+                "missing.lzrproj",
+                "--port",
+                "mock",
+                "--confirm-motion",
+                "--json",
+            ],
+            "confirm_laser_on",
+        ),
+        (vec!["machine", "test-air", "--json"], "confirm_air_assist"),
+    ] {
+        let body = json_output(&sandbox.run(&args), 4);
+        assert_eq!(body["error_code"], "CONFIRMATION_REQUIRED");
+        assert_eq!(body["missing"][0], missing);
+    }
+    assert!(server.requests().is_empty());
+}
+
+#[test]
+fn job_run_confirms_reviewed_warnings_but_never_failures() {
+    for outcome in [PreflightOutcome::Fail, PreflightOutcome::PassWithWarnings] {
+        let sandbox = Sandbox::new();
+        std::fs::write(sandbox.0.path().join("input.lzrproj"), b"mock").unwrap();
+        let failed = outcome == PreflightOutcome::Fail;
+        let server = MockApi::new(
+            &sandbox,
+            vec![
+                reply(200, json!({})),
+                reply(200, json!({})),
+                reply(200, preflight(outcome)),
+                reply(409, json!({"message":"mock stop"})),
+            ],
+        );
+        json_output(
+            &sandbox.run(&[
+                "job",
+                "run",
+                "input.lzrproj",
+                "--port",
+                "mock",
+                "--confirm-motion",
+                "--confirm-laser-on",
+                "--confirm-advisories",
+                "--json",
+            ]),
+            1,
+        );
+        let calls = server.requests();
+        assert_eq!(calls.len(), if failed { 3 } else { 4 });
+        if !failed {
+            assert_eq!(calls[3].body["confirm_advisories"], true);
+        }
+    }
+}
+
+#[test]
 fn job_run_preflight_failures_and_warnings_preserve_report() {
     for outcome in [PreflightOutcome::Fail, PreflightOutcome::PassWithWarnings] {
         let sandbox = Sandbox::new();
@@ -1064,7 +1150,7 @@ fn macro_passes_confirmation_flags_to_api() {
     );
     assert_eq!(
         server.requests()[0].body,
-        json!({"confirm_raw_gcode":true,"confirm_laser_on":true})
+        json!({"confirm_air_assist":false,"confirm_raw_gcode":true,"confirm_laser_on":true,"confirm_motion":false,"confirm_device_write":false,"confirm_destructive":false})
     );
 }
 

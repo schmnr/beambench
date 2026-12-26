@@ -21,9 +21,9 @@ pub(super) enum DesktopCmd {
         /// Permit sending a diagnostic report
         #[arg(long)]
         confirm_submit: bool,
-        /// Accept reviewed job advisories
+        /// Send a paper document to an installed printer
         #[arg(long)]
-        confirm_advisories: bool,
+        confirm_print: bool,
         /// Write a byte array result (e.g. a raster preview) to this local file
         #[arg(long)]
         output: Option<std::path::PathBuf>,
@@ -73,7 +73,7 @@ impl DesktopCmd {
                 confirm_external,
                 confirm_clipboard,
                 confirm_submit,
-                confirm_advisories,
+                confirm_print,
                 output,
             } => {
                 for (flag, name) in [
@@ -85,7 +85,8 @@ impl DesktopCmd {
                     (confirm_clipboard, "confirm_clipboard"),
                     (flags.confirm_recording, "confirm_recording"),
                     (confirm_submit, "confirm_submit"),
-                    (confirm_advisories, "confirm_advisories"),
+                    (confirm_print, "confirm_print"),
+                    (flags.confirm_advisories, "confirm_advisories"),
                 ] {
                     if flag {
                         confirmations.push(name)

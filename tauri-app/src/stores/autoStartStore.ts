@@ -1,3 +1,4 @@
+import type { SessionJobOptions } from '../types/jobOptions';
 import { create } from 'zustand';
 import i18n from '../i18n';
 import { useNotificationStore } from './notificationStore';
@@ -21,6 +22,7 @@ interface AutoStartState {
    * project, so a file from someone else cannot arm it.
    */
   enabled: boolean;
+  repeatOptions: (SessionJobOptions & { allowAdvisories: boolean }) | null;
   delaySecs: number;
   countdown: Countdown | null;
   setEnabled: (enabled: boolean) => void;
@@ -42,10 +44,11 @@ interface AutoStartState {
 
 export const useAutoStartStore = create<AutoStartState>((set, get) => ({
   enabled: false,
+  repeatOptions: null,
   delaySecs: 5,
   countdown: null,
 
-  setEnabled: (enabled) => set({ enabled, countdown: null }),
+  setEnabled: (enabled) => set({ enabled, countdown: null, repeatOptions: null }),
 
   setDelaySecs: (secs) => {
     if (!Number.isFinite(secs)) return;
@@ -56,7 +59,7 @@ export const useAutoStartStore = create<AutoStartState>((set, get) => ({
     const { enabled, delaySecs } = get();
     if (!enabled) return;
     if (part.wanted <= 0 || part.number >= part.wanted) {
-      set({ enabled: false, countdown: null });
+      set({ enabled: false, countdown: null, repeatOptions: null });
       return;
     }
     set({
@@ -69,7 +72,7 @@ export const useAutoStartStore = create<AutoStartState>((set, get) => ({
   stop: (notify = false) => {
     const { enabled, countdown } = get();
     if (!enabled && !countdown) return;
-    set({ enabled: false, countdown: null });
+    set({ enabled: false, countdown: null, repeatOptions: null });
     if (notify) {
       useNotificationStore.getState().push(i18n.t('notifications.auto_start_stopped', { start: i18n.t('panels.machine.laser.start') }), 'warning', {
         // The operator may be at the laser, not the screen.

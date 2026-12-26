@@ -184,6 +184,9 @@ pub struct ServiceContext {
     pub session_epoch: AtomicU64,
     /// Changes whenever a document is opened, created, closed or recovered.
     pub document_epoch: AtomicU64,
+    /// Changes to artwork invalidate an armed repeat. Counting a completed
+    /// part and advancing its serial number deliberately leave this unchanged.
+    pub artwork_epoch: AtomicU64,
     /// The connected xTool's address, readable without the session lock so
     /// Emergency Stop can reach it while the session is busy.
     pub xtool_stop_endpoint: Mutex<Option<(String, u16, beambench_common::ControllerDriverId)>>,
@@ -351,6 +354,7 @@ impl ServiceContext {
             failed_grbl_stop: Mutex::new(None),
             session_epoch: AtomicU64::new(0),
             document_epoch: AtomicU64::new(0),
+            artwork_epoch: AtomicU64::new(0),
             xtool_stop_endpoint: Mutex::new(None),
             xtool_d1_serial_stop: Mutex::new(None),
             xtool_v2_stop_flag: Mutex::new(None),
@@ -438,6 +442,7 @@ impl ServiceContext {
             failed_grbl_stop: Mutex::new(None),
             session_epoch: AtomicU64::new(0),
             document_epoch: AtomicU64::new(0),
+            artwork_epoch: AtomicU64::new(0),
             xtool_stop_endpoint: Mutex::new(None),
             xtool_d1_serial_stop: Mutex::new(None),
             xtool_v2_stop_flag: Mutex::new(None),
@@ -919,6 +924,9 @@ impl ServiceContext {
             *project = before;
             history.rollback_edit();
         } else {
+            if history.has_edit_snapshot() {
+                self.artwork_epoch.fetch_add(1, Ordering::AcqRel);
+            }
             history.commit_edit(before);
         }
         result

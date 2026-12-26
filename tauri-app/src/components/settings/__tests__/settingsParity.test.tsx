@@ -174,6 +174,25 @@ describe('Preferences: frame and dismissal', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('keeps agent permission changes local until the owner saves them', async () => {
+    const { onClose } = openSettings();
+    mockInvoke.mockImplementation(async key => key === 'get_agent_permissions' ? {
+      policy: { level: 'read_only', overrides: {} },
+      permissions: [{ key: 'laser', level: 'full' }, { key: 'edit', level: 'design' }],
+    } : null);
+    openTab('agents');
+    expect(await screen.findByTestId('access-read_only')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(t('agentAccess.notice'))).toBeVisible();
+    fireEvent.click(screen.getByTestId('access-full'));
+    expect(screen.getByTestId('access-full')).toHaveAttribute('aria-pressed', 'true');
+    expect(mockInvoke.mock.calls.some(([key]) => key === 'save_agent_permissions')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(mockInvoke.mock.calls.find(([key]) => key === 'save_agent_permissions')?.[1]).toEqual({
+      policy: { level: 'full', overrides: {} },
+    });
+  });
+
   it('Save saves every setting and then closes', async () => {
     const { onClose, save } = openSettings();
     fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
@@ -224,11 +243,11 @@ describe('Preferences: frame and dismissal', () => {
 });
 
 describe('Preferences: tabs', () => {
-  it('has the six tabs in order, General first, each heading its page', () => {
+  it('has the seven tabs in order, General first, each heading its page', () => {
     openSettings();
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((el) => el.getAttribute('data-testid'))).toEqual([
-      'tab-general', 'tab-units_grid', 'tab-display', 'tab-file_import', 'tab-shortcuts', 'tab-accounts',
+      'tab-general', 'tab-units_grid', 'tab-display', 'tab-file_import', 'tab-shortcuts', 'tab-agents', 'tab-accounts',
     ]);
     expect(tabs.map((el) => el.textContent)).toEqual([
       t('dialog.settings.tab.general'),
@@ -236,6 +255,7 @@ describe('Preferences: tabs', () => {
       t('dialog.settings.tab.display'),
       t('dialog.settings.tab.file_import'),
       t('dialog.hotkey_editor.title'),
+      t('agentAccess.tab'),
       t('connected_accounts.title'),
     ]);
     expect(tab('general')).toHaveAttribute('aria-selected', 'true');

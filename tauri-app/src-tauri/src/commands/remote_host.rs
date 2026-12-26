@@ -35,6 +35,7 @@ pub async fn remote_host_prepare(
     options: SessionJobOptions,
 ) -> Result<Value, String> {
     beambench_api::commands::remote_host::remote_host_prepare(
+        beambench_api::commands::Destructive(false),
         &remote.remote,
         ctx.inner().clone(),
         profile_id,

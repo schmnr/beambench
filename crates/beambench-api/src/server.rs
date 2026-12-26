@@ -19,6 +19,7 @@ pub struct ApiServer {
     ctx: Arc<ServiceContext>,
     desktop: Option<routes::desktop::Desktop>,
     network_automation: bool,
+    owner: crate::permissions::Owner,
 }
 
 impl ApiServer {
@@ -27,8 +28,14 @@ impl ApiServer {
             config,
             ctx,
             desktop: None,
+            owner: Default::default(),
             network_automation: std::env::var("BEAMBENCH_NETWORK_AUTOMATION").as_deref() == Ok("1"),
         }
+    }
+
+    pub fn with_permissions(mut self, owner: crate::permissions::Owner) -> Self {
+        self.owner = owner;
+        self
     }
 
     pub fn with_desktop(mut self, desktop: Option<routes::desktop::Desktop>) -> Self {
@@ -43,7 +50,9 @@ impl ApiServer {
 
     /// Build the Axum router (useful for testing with `oneshot`).
     pub fn router(&self) -> Router {
-        let mut router = routes::build_router(self.ctx.clone());
+        let mut router = routes::build_routes(self.ctx.clone()).layer(
+            middleware::from_fn_with_state(self.owner.clone(), crate::permissions::guard),
+        );
         if let Some(desktop) = self.desktop.clone() {
             router = router.layer(axum::Extension(desktop));
         }

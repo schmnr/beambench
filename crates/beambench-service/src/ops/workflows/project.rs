@@ -30,9 +30,14 @@ pub fn parse_id<T>(id_str: &str) -> Result<Id<T>, String> {
 }
 
 pub fn create_project(svc: &Arc<ServiceContext>, name: String) -> Result<Project, String> {
+    project_ops::create_project_with_initial_layer(svc, &name, Some(starter_layer()))
+        .map_err(Into::into)
+}
+
+pub fn starter_layer() -> Layer {
     let mut layer = Layer::new_single_entry("C00", OperationType::Line);
     layer.color_tag = ColorTag(PALETTE_COLORS[0].hex.to_string());
-    project_ops::create_project_with_initial_layer(svc, &name, Some(layer)).map_err(Into::into)
+    layer
 }
 
 pub fn get_project(svc: &Arc<ServiceContext>) -> Result<Option<Project>, String> {

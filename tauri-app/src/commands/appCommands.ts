@@ -1363,6 +1363,11 @@ export function getAppCommandState(): NativeMenuStateUpdate {
     items: [
       ...nativeAcceleratorUpdates(customHotkeys),
       ...viewItems,
+      { id: APP_COMMANDS.FILE_SAVE_PROCESSED_BITMAP, enabled: selectedRasterImageId() !== null },
+      { id: APP_COMMANDS.ARRANGE_MAKE_SAME_WIDTH, enabled: selectedIds.length >= 2 },
+      { id: APP_COMMANDS.ARRANGE_MAKE_SAME_HEIGHT, enabled: selectedIds.length >= 2 },
+      { id: APP_COMMANDS.ARRANGE_DISTRIBUTE_HORIZONTAL, enabled: designMode && canDistribute },
+      { id: APP_COMMANDS.ARRANGE_DISTRIBUTE_VERTICAL, enabled: designMode && canDistribute },
       { id: APP_COMMANDS.FILE_SAVE, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_SAVE) },
       { id: APP_COMMANDS.FILE_SAVE_AS, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_SAVE_AS) },
       {

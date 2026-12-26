@@ -1,3 +1,4 @@
+import { optionsControls } from '../../commands/dialogControl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -71,6 +72,7 @@ export function NestDialog({ objectIds, onClose }: NestDialogProps) {
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={optionsControls(settings, setSettings, nestingInProgress ? undefined : runNest)}
       title={t('dialog.nest.title')}
       titleId="nest-dialog-title"
       testId="nest-dialog"

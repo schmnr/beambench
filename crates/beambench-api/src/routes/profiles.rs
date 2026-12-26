@@ -546,6 +546,7 @@ async fn preset_diff(
 }
 
 async fn apply_preset(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Path(id): Path<String>,
     Json(body): Json<ApplyPresetRequest>,
@@ -553,7 +554,7 @@ async fn apply_preset(
     let profile_id = parse_profile_id(&id)?;
     let diff = profiles::profile_preset_diff(&ctx, profile_id, &body.preset_id)
         .map_err(map_service_error)?;
-    if !body.confirm_diff {
+    if !body.confirm_diff && !policy.automatic("profiles") {
         return Err((
             StatusCode::PRECONDITION_REQUIRED,
             Json(serde_json::json!({
@@ -693,9 +694,16 @@ async fn bootstrap_profile(
 }
 
 async fn delete_profile(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
+    axum::extract::Query(discard): axum::extract::Query<super::projects::Discard>,
     State(ctx): State<Arc<ServiceContext>>,
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if !discard.confirm_destructive && !policy.automatic("delete_profile") {
+        return Err(crate::response::confirmation_required(&[
+            "confirm_destructive",
+        ]));
+    }
     profiles::delete_profile(&ctx, parse_profile_id(&id)?).map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "deleted": true })))
 }
@@ -982,7 +990,9 @@ mod tests {
             .oneshot(
                 axum::http::Request::builder()
                     .method("DELETE")
-                    .uri(format!("/api/v1/profiles/{profile_id}"))
+                    .uri(format!(
+                        "/api/v1/profiles/{profile_id}?confirm_destructive=true"
+                    ))
                     .body(axum::body::Body::empty())
                     .unwrap(),
             )

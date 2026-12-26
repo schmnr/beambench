@@ -305,10 +305,11 @@ async fn save_calibration(
 }
 
 async fn reset_calibration(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<CameraQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if !body.confirm_destructive {
+    if !body.confirm_destructive && !policy.automatic("camera_reset") {
         return Err(crate::response::confirmation_required(&[
             "confirm_destructive",
         ]));
@@ -350,10 +351,11 @@ async fn save_alignment(
 }
 
 async fn reset_alignment(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<CameraQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    if !body.confirm_destructive {
+    if !body.confirm_destructive && !policy.automatic("camera_reset") {
         return Err(crate::response::confirmation_required(&[
             "confirm_destructive",
         ]));

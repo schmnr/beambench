@@ -88,6 +88,7 @@ import { matchesHotkey } from './utils/hotkeyMatch';
 import { partDoneText } from './utils/partText';
 import { formatClock } from './utils/batchTime';
 import { playJobCompletedSound, playJobFailedSound } from './utils/jobSound';
+import { matchesRepeat, sessionJobOptions, type SessionJobOptions } from './types/jobOptions';
 import { useAutoStartStore } from './stores/autoStartStore';
 import { shouldCanvasHandleTab } from './utils/canvasTabKey';
 import { createSelectionContext, isBooleanCompatible } from './commands/selectionContext';
@@ -1319,6 +1320,26 @@ function App() {
         activeJobPurpose: 'frame',
         ...(frameProgress ? { jobProgress: frameProgress, error: null } : {}),
       });
+    } else if (event.type === 'job.api.started' && useAutoStartStore.getState().enabled) {
+      const options = (event.payload as { options?: SessionJobOptions } | undefined)?.options;
+      if (!options || !Array.isArray(options.selected_object_ids)) {
+        useAutoStartStore.getState().stop(true);
+      } else {
+        const expected = sessionJobOptions(options, options.selected_object_ids);
+        const { cut_selected_graphics, use_selection_origin, pause_between_layers = false } = expected;
+        useUiStore.getState().updateJobOptions({ cut_selected_graphics, use_selection_origin, pause_between_layers });
+        if (cut_selected_graphics || use_selection_origin) {
+          useProjectStore.getState().selectObjects(expected.selected_object_ids);
+        }
+        const current = sessionJobOptions(useUiStore.getState().jobOptions, useProjectStore.getState().selectedObjectIds);
+        if (matchesRepeat(expected, current)) {
+          const allowAdvisories = (event.payload as { advisories?: boolean }).advisories === true;
+          useAutoStartStore.setState({ repeatOptions: { ...expected, allowAdvisories } });
+          useMachineStore.setState({ activeJobPurpose: 'job' });
+        } else {
+          useAutoStartStore.getState().stop(true);
+        }
+      }
     } else if (event.type === 'job.started') {
       // Clear any leftover frame tag without upgrading external/API jobs to a
       // locally initiated Start (auto-start requires activeJobPurpose === 'job').
