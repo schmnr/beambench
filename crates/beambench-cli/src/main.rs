@@ -574,7 +574,7 @@ enum MachineCmd {
     },
     /// Reset feed and power overrides
     ResetOverrides,
-    /// Connect to a machine through the legacy GRBL serial path. Home on connect can move the machine
+    /// Connect to a machine through the legacy GRBL serial path. Pass --confirm-motion to allow Home on connect
     Connect {
         /// Serial port name
         #[arg(short, long)]
@@ -583,7 +583,7 @@ enum MachineCmd {
         #[arg(short, long, default_value = "115200")]
         baud: u32,
     },
-    /// Connect to an explicitly selected or auto-detected serial controller. Home on connect can move the machine
+    /// Connect to an explicitly selected or auto-detected serial controller. Pass --confirm-motion to allow Home on connect
     ConnectSerial {
         /// Serial port name
         #[arg(short, long)]
@@ -595,7 +595,7 @@ enum MachineCmd {
         #[arg(long, value_enum, default_value = "auto-detect")]
         controller: SerialControllerArg,
     },
-    /// Connect to an explicitly selected or auto-detected network controller. Home on connect can move the machine
+    /// Connect to an explicitly selected or auto-detected network controller. Pass --confirm-motion to allow Home on connect
     ConnectNetwork {
         /// Controller hostname or IP address
         #[arg(long)]
@@ -607,7 +607,7 @@ enum MachineCmd {
         #[arg(long, value_enum, default_value = "auto-detect")]
         controller: NetworkControllerArg,
     },
-    /// Continue a controller-choice challenge returned by a connection command. Home on connect can move the machine
+    /// Continue a controller-choice challenge returned by a connection command. Pass --confirm-motion to allow Home on connect
     ContinueController {
         /// Backend-owned connection attempt ID
         attempt_id: String,
@@ -618,7 +618,7 @@ enum MachineCmd {
         #[arg(long, value_enum)]
         decision: Option<ControllerDecisionArg>,
     },
-    /// Connect to a discovered candidate. Home on connect can move the machine
+    /// Connect to a discovered candidate. Pass --confirm-motion to allow Home on connect
     ConnectCandidate {
         /// Discovery candidate id
         candidate_id: String,
@@ -2398,6 +2398,14 @@ fn offline_preview_plan(
     Ok(plan)
 }
 
+fn print_home_notice(response: &Value) {
+    if response["home_on_connect_skipped"] == true {
+        println!(
+            "Automatic homing was skipped. To home separately when ready, run beambench-cli machine home --confirm-motion"
+        );
+    }
+}
+
 fn print_controller_connection_response(
     response: &Value,
     json: bool,
@@ -2406,6 +2414,7 @@ fn print_controller_connection_response(
         println!("{}", serde_json::to_string_pretty(response)?);
         return Ok(());
     }
+    print_home_notice(response);
     match response["status"].as_str() {
         Some("connected") => {
             let driver = response["choice"]["driver"]
@@ -2453,6 +2462,7 @@ fn handle_machine(
                 Method::POST,
                 "/api/v1/machine/connect",
                 Some(serde_json::json!({
+                    "confirm_motion": confirmations.confirm_motion,
                     "port": port,
                     "baud_rate": baud,
                 })),
@@ -2460,6 +2470,7 @@ fn handle_machine(
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
+                print_home_notice(&response);
                 println!("Machine connect requested successfully");
             }
         }
@@ -2472,6 +2483,7 @@ fn handle_machine(
                 Method::POST,
                 "/api/v1/machine/connect/controller/serial",
                 Some(serde_json::json!({
+                    "confirm_motion": confirmations.confirm_motion,
                     "port_name": port,
                     "baud_rate": baud,
                     "selection": controller.selection_json(),
@@ -2488,6 +2500,7 @@ fn handle_machine(
                 Method::POST,
                 "/api/v1/machine/connect/controller/network",
                 Some(serde_json::json!({
+                    "confirm_motion": confirmations.confirm_motion,
                     "host": host,
                     "port": port.unwrap_or_else(|| controller.default_port()),
                     "selection": controller.selection_json(),
@@ -2504,6 +2517,7 @@ fn handle_machine(
                 Method::POST,
                 "/api/v1/machine/connect/controller/continue",
                 Some(serde_json::json!({
+                    "confirm_motion": confirmations.confirm_motion,
                     "attempt_id": attempt_id,
                     "selection": controller.selection_json(),
                     "decision": decision.map(ControllerDecisionArg::as_api_str),
@@ -2516,12 +2530,14 @@ fn handle_machine(
                 Method::POST,
                 "/api/v1/machine/connect",
                 Some(serde_json::json!({
+                    "confirm_motion": confirmations.confirm_motion,
                     "candidate_id": candidate_id,
                 })),
             )?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
+                print_home_notice(&response);
                 println!("Machine connect-by-candidate requested successfully");
             }
         }
@@ -2566,6 +2582,7 @@ fn handle_machine(
                 Method::POST,
                 "/api/v1/machine/connect/usb",
                 Some(serde_json::json!({
+                    "confirm_motion": confirmations.confirm_motion,
                     "bus_id": bus_id,
                     "device_address": device_address,
                     "port_numbers": port_numbers,
@@ -2881,6 +2898,7 @@ fn handle_machine(
                 Method::POST,
                 "/api/v1/machine/connect/usb",
                 Some(serde_json::json!({
+                    "confirm_motion": confirmations.confirm_motion,
                     "bus_id": bus_id,
                     "device_address": device_address,
                     "port_numbers": port_numbers,
@@ -5585,6 +5603,7 @@ fn handle_job(
                 Method::POST,
                 "/api/v1/machine/connect",
                 Some(serde_json::json!({
+                    "confirm_motion": confirmations.confirm_motion,
                     "port": port,
                     "baud_rate": baud,
                 })),

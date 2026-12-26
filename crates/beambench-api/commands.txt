@@ -233,7 +233,7 @@ print_and_cut::get_print_and_cut_state run
 print_and_cut::set_print_and_cut_target edit
 remote_host::remote_cancel custom external
 remote_host::remote_claim custom external
-remote_host::remote_connect custom external motion
+remote_host::remote_connect custom external
 remote_host::remote_emergency_stop custom external
 remote_host::remote_frame custom external motion
 remote_host::remote_home custom external motion

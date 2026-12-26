@@ -337,6 +337,49 @@ fn shipped_cli_edits_previews_exports_and_undoes_against_real_api() {
 }
 
 #[test]
+fn connections_only_forward_motion_on_the_command_that_authorized_it() {
+    let sandbox = Sandbox::new();
+    let connected = json!({"status":"connected"});
+    let skipped = json!({"status":"connected","home_on_connect_skipped":true});
+    let api = MockApi::new(
+        &sandbox,
+        vec![
+            reply(200, skipped.clone()),
+            reply(200, connected.clone()),
+            reply(200, skipped.clone()),
+            reply(200, connected),
+            reply(200, skipped),
+        ],
+    );
+    for (args, confirmed) in [
+        (vec!["connect", "--port", "test"], false),
+        (vec!["connect-serial", "--port", "test"], true),
+        (vec!["connect-network", "--host", "test"], false),
+        (
+            vec!["continue-controller", "attempt", "--controller", "grbl"],
+            true,
+        ),
+        (vec!["connect-candidate", "id"], false),
+    ] {
+        let mut command = vec!["machine"];
+        command.extend(args);
+        if confirmed {
+            command.push("--confirm-motion");
+        }
+        let output = sandbox.run(&command);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).contains("machine home --confirm-motion"),
+            !confirmed
+        );
+        assert_eq!(
+            api.requests().last().unwrap().body["confirm_motion"],
+            confirmed
+        );
+    }
+}
+
+#[test]
 fn current_session_start_uses_no_reconnect_and_forwards_selection_and_advisories() {
     let sandbox = Sandbox::new();
     let api = MockApi::new(&sandbox, vec![reply(200, json!({"started":true}))]);

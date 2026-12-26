@@ -332,9 +332,6 @@ async fn connect(
     Extension(remote): Extension<Arc<RemoteControl>>,
     Json(body): Json<ConnectBody>,
 ) -> Result<Json<Value>, ApiError> {
-    if !body.confirm_motion {
-        return Err(confirmation_required(&["confirm_motion"]));
-    }
     if remote.active() {
         return Err(conflict(
             "Wait for the active host job before reconnecting the controller",
@@ -349,17 +346,22 @@ async fn connect(
     tokio::task::spawn_blocking(move || {
         let _busy = busy;
         profiles::set_active_profile(&ctx, Some(body.profile_id)).map_err(map_service_error)?;
-        let state = machine::connect_machine(
-            &ctx,
-            machine::ConnectMachineInput {
-                target: beambench_common::machine::MachineConnectionTarget::GrblSerial {
-                    port_name: body.port,
-                    baud_rate: body.baud_rate,
+        let (state, skipped) = machine::connect_with_motion(body.confirm_motion, || {
+            machine::connect_machine(
+                &ctx,
+                machine::ConnectMachineInput {
+                    target: beambench_common::machine::MachineConnectionTarget::GrblSerial {
+                        port_name: body.port,
+                        baud_rate: body.baud_rate,
+                    },
                 },
-            },
-        )
+            )
+        })
         .map_err(map_service_error)?;
-        Ok(Json(json!({"session_state":state})))
+        Ok(Json(super::machine::connection_notice(
+            json!({"session_state":state}),
+            skipped,
+        )))
     })
     .await
     .map_err(|_| {

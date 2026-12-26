@@ -327,7 +327,7 @@ pub async fn confirm_bsl_focus_controller(
         .map_err(String::from)
 }
 
-/// Connect a discovered machine. The profile's Home on connect setting can move the machine.
+/// Connect a discovered machine. Pass --confirm-motion to allow Home on connect.
 pub fn connect_machine_candidate(
     candidate_id: String,
     record_id: Option<String>,
@@ -346,28 +346,24 @@ pub fn connect_machine_candidate(
 }
 
 /// Connect at exactly the chosen port and speed, with no detection. Offered
-/// for when the normal connection fails. Home on connect can move the machine.
-pub async fn connect_serial_manually(
+/// for when the normal connection fails. Pass --confirm-motion to allow Home on connect.
+pub fn connect_serial_manually(
     port_name: String,
     baud_rate: u32,
     controller: machine::ManualSerialController,
     confirmed_s_value_max: u32,
     svc: Arc<ServiceContext>,
 ) -> Result<ControllerConnectionResult, String> {
-    tokio::task::spawn_blocking(move || {
-        machine::connect_serial_manually(
-            &svc,
-            machine::ManualSerialConnectionInput {
-                port_name,
-                baud_rate,
-                controller,
-                confirmed_s_value_max,
-            },
-        )
-        .map_err(String::from)
-    })
-    .await
-    .map_err(|error| format!("Controller connection task failed: {error}"))?
+    machine::connect_serial_manually(
+        &svc,
+        machine::ManualSerialConnectionInput {
+            port_name,
+            baud_rate,
+            controller,
+            confirmed_s_value_max,
+        },
+    )
+    .map_err(String::from)
 }
 
 pub async fn delete_galvo_lens_slot(

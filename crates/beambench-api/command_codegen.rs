@@ -146,7 +146,13 @@ pub fn generate(portable: bool) {
             } else if ty == "&ConnectedLibrary" {
                 quote!(&services.library)
             } else if ty == "super::Advisories" {
-                quote!(crate::commands::Advisories(advisories))
+                quote!(crate::commands::Advisories(
+                    confirmations.iter().any(|v| v == "confirm_advisories")
+                ))
+            } else if ty == "super::Motion" {
+                quote!(crate::commands::Motion(
+                    confirmations.iter().any(|v| v == "confirm_motion")
+                ))
             } else if field == "alive" && group == "connected_library" {
                 quote!({
                     let alive = services.alive.clone();
@@ -195,9 +201,27 @@ pub fn generate(portable: bool) {
             .to_token_stream()
             .to_string()
             .replace(' ', "");
+        // These functions run directly on the API's blocking worker. Scope
+        // auto-home to that worker through registration of the live session.
+        if matches!(
+            name,
+            "connect_machine_candidate" | "connect_serial_manually"
+        ) {
+            assert!(
+                func.sig.asyncness.is_none(),
+                "Scope motion inside the connection worker"
+            );
+            invoke = quote!({
+                let (result,skipped)=beambench_service::ops::machine::connect_with_motion(
+                    confirmations.iter().any(|v| v=="confirm_motion"),
+                    || #invoke
+                ).map_err(command_error)?;
+                crate::routes::machine::connection_notice(encode(result)?,skipped)
+            });
+        }
         // Match the outer result type even if the function uses a fully
         // qualified path. Never serialize Err as a successful JSON response.
-        if let syn::ReturnType::Type(_, ty) = &func.sig.output
+        else if let syn::ReturnType::Type(_, ty) = &func.sig.output
             && let syn::Type::Path(path) = ty.as_ref()
             && let Some(segment) = path.path.segments.last()
         {
@@ -230,7 +254,7 @@ pub fn generate(portable: bool) {
         registered.0
     );
     let context = if portable {
-        quote!(ctx:&Arc<ServiceContext>,services:&crate::commands::Integrations,advisories:bool)
+        quote!(ctx:&Arc<ServiceContext>,services:&crate::commands::Integrations,confirmations:&[String])
     } else {
         quote!(app:&tauri::AppHandle)
     };

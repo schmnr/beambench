@@ -4159,6 +4159,29 @@ fn register_machine_session(
     Ok(state)
 }
 
+// All connection paths register the live controller synchronously on the
+// calling thread. Scope the decision to that single call, including a choice
+// continuation, without changing saved profiles or another window's connection.
+// sync_scope restores the previous value even when the driver unwinds.
+tokio::task_local! {
+    static SKIP_AUTO_HOME: std::cell::Cell<bool>;
+}
+
+/// Return whether an otherwise eligible automatic home was skipped. Invoke
+/// inside the blocking worker, never around the future that schedules it.
+pub fn connect_with_motion<T, E>(
+    confirm_motion: bool,
+    connect: impl FnOnce() -> Result<T, E>,
+) -> Result<(T, bool), E> {
+    if confirm_motion {
+        return connect().map(|result| (result, false));
+    }
+    SKIP_AUTO_HOME.sync_scope(std::cell::Cell::new(false), || {
+        let result = connect()?;
+        Ok((result, SKIP_AUTO_HOME.with(std::cell::Cell::get)))
+    })
+}
+
 fn home_after_connect(ctx: &ServiceContext) -> ServiceResult<()> {
     let profile = active_profile(ctx)?;
     if !profile.home_on_connect || profile.rotary_enabled {
@@ -4183,6 +4206,16 @@ fn home_after_connect(ctx: &ServiceContext) -> ServiceResult<()> {
             }
             _ => return Ok(()),
         }
+    }
+    if SKIP_AUTO_HOME.try_with(|skipped| skipped.set(true)).is_ok() {
+        ctx.push_connection_event(
+            "home_on_connect_skipped",
+            None,
+            None,
+            Some("Connected without motion confirmation. Home separately when ready.".into()),
+            None,
+        );
+        return Ok(());
     }
     // Reuse all manual Home guards and completion tracking. A failure to home
     // must not turn a successful connection into a misleading connection error.
@@ -14045,6 +14078,41 @@ pub(crate) mod tests {
                 session.as_ref().unwrap().machine_status().run_state,
                 MachineRunState::Idle
             );
+        }
+    }
+
+    #[test]
+    fn api_connections_skip_only_unconfirmed_automatic_homing() {
+        for (enabled, confirmed, skipped, moved) in [
+            (true, false, true, false),
+            (true, true, false, true),
+            (false, false, false, false),
+        ] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile {
+                home_on_connect: enabled,
+                ..MachineProfile::default()
+            });
+            let session = ctx.session.lock().unwrap().take().unwrap();
+            let (_, did_skip) = connect_with_motion(confirmed, || {
+                register_machine_session(&ctx, session, json!({}), None, None)
+            })
+            .unwrap();
+            assert_eq!(did_skip, skipped);
+            assert!(ctx.session.lock().unwrap().is_some());
+            assert_eq!(active_profile(&ctx).unwrap().home_on_connect, enabled);
+            assert_eq!(
+                transport
+                    .lock()
+                    .unwrap()
+                    .lines
+                    .iter()
+                    .any(|line| line == "$H"),
+                moved
+            );
+            if skipped {
+                home(&ctx).unwrap();
+                assert_eq!(transport.lock().unwrap().lines, vec!["$H"]);
+            }
         }
     }
 

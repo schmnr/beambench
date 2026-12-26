@@ -76,8 +76,8 @@ pub fn connect_machine_candidate(
 
 /// Connect at exactly the chosen port and speed, with no detection. Offered
 /// for when the normal connection fails.
-#[tauri::command]
-pub async fn connect_serial_manually(
+#[tauri::command(async)]
+pub fn connect_serial_manually(
     port_name: String,
     baud_rate: u32,
     controller: machine::ManualSerialController,
@@ -91,7 +91,6 @@ pub async fn connect_serial_manually(
         confirmed_s_value_max,
         svc.inner().clone(),
     )
-    .await
 }
 
 #[tauri::command]

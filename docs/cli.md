@@ -95,10 +95,14 @@ each intended effect explicitly. A JSON input file cannot set these flags.
 | `--confirm-recording` | Starting diagnostic recordings, including the standalone TCP, UDP and serial capture commands. |
 | `--confirm-submit` | Submitting feedback or a discovery report, including `feedback submit`. |
 
-Check the machine profile before connecting. If **Home on connect** is enabled,
-a successful connection can move the machine automatically. This includes
-manually selected serial connections, discovered machines and completion of
-a controller selection. Keep the work area clear before connecting.
+With **Home on connect** enabled, the CLI connects without automatically
+homing unless the connection command includes `--confirm-motion`. For a
+controller selection prompt, pass the flag on the command that completes
+the connection. The saved preference and desktop behavior stay unchanged.
+When the host returns `home_on_connect_skipped: true`, home separately when
+ready with `beambench-cli machine home --confirm-motion`. For a saved remote
+host, use `beambench-cli actions run remote_home --confirm-external --confirm-motion`.
+Use matching client and host versions. Older hosts can still home automatically.
 
 Existing motion, laser, air assist, raw G-code and advisory confirmations
 still apply. For example, deleting a file from the laser requires both

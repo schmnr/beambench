@@ -81,6 +81,8 @@ async fn observe_bsl_cover(
 #[derive(Deserialize)]
 struct ConnectBody {
     #[serde(default)]
+    confirm_motion: bool,
+    #[serde(default)]
     port: Option<String>,
     #[serde(default)]
     baud_rate: Option<u32>,
@@ -90,6 +92,8 @@ struct ConnectBody {
 
 #[derive(Deserialize)]
 struct UsbConnectBody {
+    #[serde(default)]
+    confirm_motion: bool,
     bus_id: String,
     device_address: u8,
     #[serde(default)]
@@ -105,6 +109,8 @@ struct UsbConnectBody {
 
 #[derive(Deserialize)]
 struct SerialControllerConnectBody {
+    #[serde(default)]
+    confirm_motion: bool,
     port_name: String,
     #[serde(default)]
     baud_rate: Option<u32>,
@@ -114,6 +120,8 @@ struct SerialControllerConnectBody {
 
 #[derive(Deserialize)]
 struct NetworkControllerConnectBody {
+    #[serde(default)]
+    confirm_motion: bool,
     host: String,
     #[serde(default)]
     port: Option<u16>,
@@ -123,6 +131,8 @@ struct NetworkControllerConnectBody {
 
 #[derive(Deserialize)]
 struct ContinueControllerConnectionBody {
+    #[serde(default)]
+    confirm_motion: bool,
     attempt_id: String,
     selection: ControllerSelection,
     #[serde(default)]
@@ -236,6 +246,20 @@ async fn get_session(
     Ok(Json(serde_json::to_value(runtime).unwrap_or_default()))
 }
 
+pub(crate) fn connection_notice(
+    mut response: serde_json::Value,
+    skipped: bool,
+) -> serde_json::Value {
+    if skipped {
+        if !response.is_object() {
+            response = serde_json::json!({"session_state":response});
+        }
+        response["home_on_connect_skipped"] = true.into();
+        response["message"]="Connected. Automatic homing was skipped. To home separately when ready, run beambench-cli machine home --confirm-motion".into();
+    }
+    response
+}
+
 async fn connect(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<ConnectBody>,
@@ -254,20 +278,25 @@ async fn connect(
             ));
         }
     };
-    let state = machine::connect_machine(&ctx, ConnectMachineInput { target })
-        .map_err(map_service_error)?;
+    let (state, skipped) = machine::connect_with_motion(body.confirm_motion, || {
+        machine::connect_machine(&ctx, ConnectMachineInput { target })
+    })
+    .map_err(map_service_error)?;
 
     beambench_service::ops::galvo_io::ensure_monitor_if_stop_configured(&ctx);
     let runtime = machine::runtime_state(&ctx).map_err(map_service_error)?;
 
-    Ok(Json(serde_json::json!({
-        "connected": true,
-        "session_state": state,
-        "controller_family": runtime.controller_family,
-        "controller_model": runtime.controller_model,
-        "transport_kind": runtime.transport_kind,
-        "capabilities": runtime.capabilities,
-    })))
+    Ok(Json(connection_notice(
+        serde_json::json!({
+            "connected": true,
+            "session_state": state,
+            "controller_family": runtime.controller_family,
+            "controller_model": runtime.controller_model,
+            "transport_kind": runtime.transport_kind,
+            "capabilities": runtime.capabilities,
+        }),
+        skipped,
+    )))
 }
 
 fn finish_controller_connection(ctx: Arc<ServiceContext>, result: &ControllerConnectionResult) {
@@ -288,12 +317,15 @@ fn finish_controller_connection(ctx: Arc<ServiceContext>, result: &ControllerCon
 
 fn controller_connection_json(
     result: ControllerConnectionResult,
+    skipped: bool,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    serde_json::to_value(result).map(Json).map_err(|error| {
-        map_service_error(beambench_service::ServiceError::internal(format!(
-            "Serializing controller connection result failed: {error}"
-        )))
-    })
+    serde_json::to_value(result)
+        .map(|v| Json(connection_notice(v, skipped)))
+        .map_err(|error| {
+            map_service_error(beambench_service::ServiceError::internal(format!(
+                "Serializing controller connection result failed: {error}"
+            )))
+        })
 }
 
 async fn connect_controller_serial(
@@ -301,15 +333,17 @@ async fn connect_controller_serial(
     Json(body): Json<SerialControllerConnectBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let connection_ctx = ctx.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        machine::begin_controller_connection(
-            &connection_ctx,
-            machine::BeginControllerConnectionInput {
-                port_name: body.port_name,
-                baud_rate: body.baud_rate.unwrap_or(115200),
-                selection: body.selection,
-            },
-        )
+    let (result, skipped) = tokio::task::spawn_blocking(move || {
+        machine::connect_with_motion(body.confirm_motion, || {
+            machine::begin_controller_connection(
+                &connection_ctx,
+                machine::BeginControllerConnectionInput {
+                    port_name: body.port_name,
+                    baud_rate: body.baud_rate.unwrap_or(115200),
+                    selection: body.selection,
+                },
+            )
+        })
     })
     .await
     .map_err(|error| {
@@ -319,7 +353,7 @@ async fn connect_controller_serial(
     })?
     .map_err(map_service_error)?;
     finish_controller_connection(ctx, &result);
-    controller_connection_json(result)
+    controller_connection_json(result, skipped)
 }
 
 async fn connect_controller_network(
@@ -345,15 +379,17 @@ async fn connect_controller_network(
         _ => 23,
     });
     let connection_ctx = ctx.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        machine::begin_network_controller_connection(
-            &connection_ctx,
-            machine::BeginNetworkControllerConnectionInput {
-                host: body.host,
-                port,
-                selection: body.selection,
-            },
-        )
+    let (result, skipped) = tokio::task::spawn_blocking(move || {
+        machine::connect_with_motion(body.confirm_motion, || {
+            machine::begin_network_controller_connection(
+                &connection_ctx,
+                machine::BeginNetworkControllerConnectionInput {
+                    host: body.host,
+                    port,
+                    selection: body.selection,
+                },
+            )
+        })
     })
     .await
     .map_err(|error| {
@@ -363,7 +399,7 @@ async fn connect_controller_network(
     })?
     .map_err(map_service_error)?;
     finish_controller_connection(ctx, &result);
-    controller_connection_json(result)
+    controller_connection_json(result, skipped)
 }
 
 async fn continue_controller_connection(
@@ -371,15 +407,17 @@ async fn continue_controller_connection(
     Json(body): Json<ContinueControllerConnectionBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let connection_ctx = ctx.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        machine::continue_controller_connection(
-            &connection_ctx,
-            machine::ContinueControllerConnectionInput {
-                attempt_id: body.attempt_id,
-                selection: body.selection,
-                decision: body.decision,
-            },
-        )
+    let (result, skipped) = tokio::task::spawn_blocking(move || {
+        machine::connect_with_motion(body.confirm_motion, || {
+            machine::continue_controller_connection(
+                &connection_ctx,
+                machine::ContinueControllerConnectionInput {
+                    attempt_id: body.attempt_id,
+                    selection: body.selection,
+                    decision: body.decision,
+                },
+            )
+        })
     })
     .await
     .map_err(|error| {
@@ -389,7 +427,7 @@ async fn continue_controller_connection(
     })?
     .map_err(map_service_error)?;
     finish_controller_connection(ctx, &result);
-    controller_connection_json(result)
+    controller_connection_json(result, skipped)
 }
 
 async fn list_lihuiyu_usb_devices() -> Result<Json<serde_json::Value>, ApiError> {
@@ -409,19 +447,21 @@ async fn connect_usb(
     Json(body): Json<UsbConnectBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let connection_ctx = ctx.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        machine::begin_usb_controller_connection(
-            &connection_ctx,
-            machine::BeginUsbControllerConnectionInput {
-                bus_id: body.bus_id,
-                device_address: body.device_address,
-                port_numbers: body.port_numbers,
-                selection: ControllerSelection::KnownDriver {
-                    driver: body.driver.unwrap_or(ControllerDriverId::Lihuiyu),
+    let (result, skipped) = tokio::task::spawn_blocking(move || {
+        machine::connect_with_motion(body.confirm_motion, || {
+            machine::begin_usb_controller_connection(
+                &connection_ctx,
+                machine::BeginUsbControllerConnectionInput {
+                    bus_id: body.bus_id,
+                    device_address: body.device_address,
+                    port_numbers: body.port_numbers,
+                    selection: ControllerSelection::KnownDriver {
+                        driver: body.driver.unwrap_or(ControllerDriverId::Lihuiyu),
+                    },
+                    galvo: body.galvo,
                 },
-                galvo: body.galvo,
-            },
-        )
+            )
+        })
     })
     .await
     .map_err(|error| {
@@ -431,7 +471,7 @@ async fn connect_usb(
     })?
     .map_err(map_service_error)?;
     finish_controller_connection(ctx, &result);
-    controller_connection_json(result)
+    controller_connection_json(result, skipped)
 }
 
 async fn list_jcz_usb_devices() -> Result<Json<serde_json::Value>, ApiError> {

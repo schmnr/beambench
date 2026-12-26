@@ -245,13 +245,26 @@ pub async fn remote_claim(remote: &RemoteHost) -> Result<Value, String> {
 pub async fn remote_release(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/remote/release".into(), None).await
 }
+/// Connect the saved host. Pass --confirm-motion to allow Home on connect.
 pub async fn remote_connect(
     remote: &RemoteHost,
     port: String,
     baud_rate: u32,
     profile_id: uuid::Uuid,
+    motion: super::Motion,
 ) -> Result<Value, String> {
-    remote_host_request(remote,"/api/v1/remote/connect".into(),Some(json!({"port":port,"baud_rate":baud_rate,"profile_id":profile_id,"confirm_motion":true}))).await
+    let mut result = remote_host_request(
+        remote,
+        "/api/v1/remote/connect".into(),
+        Some(json!({
+            "port":port, "baud_rate":baud_rate, "profile_id":profile_id, "confirm_motion":motion.0
+        })),
+    )
+    .await?;
+    if result["home_on_connect_skipped"] == true {
+        result["message"]="Connected. Automatic homing was skipped. To home separately when ready, run beambench-cli actions run remote_home --confirm-external --confirm-motion".into();
+    }
+    Ok(result)
 }
 pub async fn remote_origin(remote: &RemoteHost) -> Result<Value, String> {
     remote_host_request(remote, "/api/v1/remote/origin".into(), None).await

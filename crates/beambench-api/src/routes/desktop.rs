@@ -249,7 +249,7 @@ async fn run(
                     .as_ref()
                     .map(|d| d.services.as_ref())
                     .unwrap_or(&services),
-                req.confirmations.iter().any(|k| k == "confirm_advisories"),
+                &req.confirmations,
                 op.name,
                 req.input,
                 req.validate_only,

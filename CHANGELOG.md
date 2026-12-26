@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CLI connections skip automatic homing unless you pass `--confirm-motion`.
+  A skipped home includes instructions for homing separately.
 - Agents can discover CLI commands, inspect nested JSON fields and validate
   inputs before running them. The live catalog covers desktop and background
   workflows for artwork, exports, calibration, machine setup and recovery.

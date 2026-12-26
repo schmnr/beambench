@@ -26,3 +26,4 @@ pub struct Integrations {
     pub alive: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 pub struct Advisories(pub bool);
+pub struct Motion(pub bool);
