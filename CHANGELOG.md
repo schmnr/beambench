@@ -37,6 +37,9 @@
   while the laser goes on burning. Stop now works after a lost connection too. If
   the laser does not confirm it, Beam Bench sends it again for several seconds,
   and the warning goes away by itself once the laser confirms.
+- Sending a job to a Ruida laser no longer fails when one answer is late or
+  lost. Beam Bench waits for a late answer. If a part of the job got lost, it
+  removes the half-sent file from the laser and sends the job again.
 - Emergency Stop on a Ruida laser now also works while the laser homes or runs a
   job started on its own panel.
 - **Optimize Selected Shapes** keeps curves as curves. It used to turn them into

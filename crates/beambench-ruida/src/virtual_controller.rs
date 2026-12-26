@@ -53,6 +53,9 @@ pub struct RuidaVirtualController {
     machine_status: u64,
     files: Vec<RuidaVirtualFile>,
     pending_upload: Option<PendingUpload>,
+    answers_while_uploading: bool,
+    lists_before_delete: usize,
+    postponed_deletes: Vec<(usize, usize)>,
     selected_filename: Option<String>,
     execution_state: RuidaVirtualExecutionState,
     position_micrometres: (i32, i32),
@@ -85,6 +88,9 @@ impl RuidaVirtualController {
             machine_status: 0,
             files: Vec::new(),
             pending_upload: None,
+            answers_while_uploading: false,
+            lists_before_delete: 0,
+            postponed_deletes: Vec::new(),
             selected_filename: None,
             execution_state: RuidaVirtualExecutionState::Idle,
             position_micrometres: (0, 0),
@@ -155,6 +161,18 @@ impl RuidaVirtualController {
 
     pub fn file(&self, name: &str) -> Option<&RuidaVirtualFile> {
         self.files.iter().find(|file| file.name == name)
+    }
+
+    /// Answer questions during an upload instead of storing them. Which of the
+    /// two a real controller does is not known, so both must be safe.
+    pub fn answer_while_uploading(&mut self, answer: bool) {
+        self.answers_while_uploading = answer;
+    }
+
+    /// Acknowledge a delete at once, but carry it out only when the files were
+    /// listed `lists` times after it.
+    pub fn postpone_deletes(&mut self, lists: usize) {
+        self.lists_before_delete = lists;
     }
 
     pub fn has_pending_upload(&self) -> bool {
@@ -288,8 +306,30 @@ impl RuidaVirtualController {
         self.process_clear_payload(clear, false)
     }
 
+    fn remove_file(&mut self, offset: usize) {
+        if offset < self.files.len() {
+            let removed = self.files.remove(offset);
+            if self.selected_filename.as_deref() == Some(removed.name.as_str()) {
+                self.selected_filename = None;
+            }
+        }
+    }
+
+    fn run_postponed_deletes(&mut self) {
+        for (offset, mut lists) in std::mem::take(&mut self.postponed_deletes) {
+            lists -= 1;
+            if lists == 0 {
+                self.remove_file(offset);
+            } else {
+                self.postponed_deletes.push((offset, lists));
+            }
+        }
+    }
+
     fn process_clear_payload(&mut self, clear: Vec<u8>, emit_ack: bool) -> RuidaVirtualResponse {
-        if self.pending_upload.is_some() {
+        let answers_now = self.answers_while_uploading
+            && matches!(clear.as_slice(), [0xDA, 0x00, ..] | [0xE8, 0x01, ..]);
+        if self.pending_upload.is_some() && !answers_now {
             return self.receive_upload_chunk(clear, emit_ack);
         }
 
@@ -313,6 +353,7 @@ impl RuidaVirtualController {
                 replies.push(self.reply_memory(MEMORY_MACHINE_STATUS, self.machine_status))
             }
             [0xDA, 0x00, 0x04, 0x05] => {
+                self.run_postponed_deletes();
                 replies.push(self.reply_memory(MEMORY_FILE_COUNT, self.files.len() as u64))
             }
             [0xDA, 0x00, 0x04, 0x21] => replies.push(self.reply_memory(
@@ -392,9 +433,11 @@ impl RuidaVirtualController {
                     if offset >= self.files.len() {
                         return self.error_response();
                     }
-                    let removed = self.files.remove(offset);
-                    if self.selected_filename.as_deref() == Some(removed.name.as_str()) {
-                        self.selected_filename = None;
+                    if self.lists_before_delete == 0 {
+                        self.remove_file(offset);
+                    } else {
+                        self.postponed_deletes
+                            .push((offset, self.lists_before_delete));
                     }
                 } else if clear.starts_with(&[0xE8, 0x03]) {
                     let Ok(index) = parse_select_document_command(&clear) else {

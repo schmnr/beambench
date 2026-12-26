@@ -27,6 +27,7 @@ use crate::{
         file_transfer_command, is_rotary_writable_address, memory_read_command,
         memory_write_command, normalize_controller_filename, normalize_upload_filename,
         parse_document_name_reply, parse_memory_reply, parse_memory_text_reply,
+        select_document_command,
     },
     settings::{RUIDA_SETTING_ALLOWLIST, RuidaSettingValue, RuidaSettingsError},
     target::{
@@ -101,6 +102,28 @@ pub trait RuidaTransport {
         expectation: RuidaReplyExpectation,
         send_attempts: &mut usize,
     ) -> Result<Option<Vec<u8>>, RuidaTransferError>;
+
+    /// Wait once more for the answer to a packet that was already sent.
+    /// `false` when the controller refused the packet. A transport without
+    /// acknowledgements has nothing to wait for.
+    fn await_acknowledgement(
+        &mut self,
+        _codec: RuidaCodec,
+        _config: &RuidaTransferConfig,
+    ) -> Result<bool, RuidaTransferError> {
+        Err(RuidaTransferError::AcknowledgementTimeout { attempts: 1 })
+    }
+
+    /// Read the value at `address` to throw away every older answer. A laser
+    /// answers in order, so after this one nothing older is on its way.
+    fn settle(
+        &mut self,
+        _codec: RuidaCodec,
+        _config: &RuidaTransferConfig,
+        _address: u16,
+    ) -> Result<(), RuidaTransferError> {
+        Ok(())
+    }
 }
 
 impl RuidaTransport for Box<dyn RuidaTransport + Send> {
@@ -125,6 +148,23 @@ impl RuidaTransport for Box<dyn RuidaTransport + Send> {
         send_attempts: &mut usize,
     ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
         (**self).exchange(codec, config, clear_payload, expectation, send_attempts)
+    }
+
+    fn await_acknowledgement(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+    ) -> Result<bool, RuidaTransferError> {
+        (**self).await_acknowledgement(codec, config)
+    }
+
+    fn settle(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+        address: u16,
+    ) -> Result<(), RuidaTransferError> {
+        (**self).settle(codec, config, address)
     }
 }
 
@@ -183,6 +223,57 @@ fn exchange_datagram_io<I: RuidaDatagramIo>(
     Err(RuidaTransferError::AcknowledgementTimeout {
         attempts: config.max_attempts,
     })
+}
+
+fn await_datagram_acknowledgement<I: RuidaDatagramIo>(
+    io: &mut I,
+    codec: RuidaCodec,
+    config: &RuidaTransferConfig,
+) -> Result<bool, RuidaTransferError> {
+    let answer = match io.receive(config.acknowledgement_timeout) {
+        Ok(answer) => codec.decode_reply(&answer)?,
+        Err(error) if is_timeout(&error) => {
+            return Err(RuidaTransferError::AcknowledgementTimeout { attempts: 1 });
+        }
+        Err(error) => return Err(error.into()),
+    };
+    match answer.as_slice() {
+        [ACK] => Ok(true),
+        [NAK] => Ok(false),
+        [ERR] => Err(RuidaTransferError::ControllerError),
+        _ => Err(RuidaTransferError::UnexpectedReply(answer)),
+    }
+}
+
+fn settle_datagram_io<I: RuidaDatagramIo>(
+    io: &mut I,
+    codec: RuidaCodec,
+    config: &RuidaTransferConfig,
+    address: u16,
+) -> Result<(), RuidaTransferError> {
+    // Bounded, so a device that never stops sending cannot hold this up.
+    const MAX_OLDER_ANSWERS: usize = 64;
+    let [high, low] = address.to_be_bytes();
+    let deadline = Instant::now() + config.reply_timeout * u32::from(config.max_attempts);
+    let mut waits = 0;
+    io.discard_pending()?;
+    io.send(&codec.encode_datagram(&memory_read_command(address))?)?;
+    for _ in 0..MAX_OLDER_ANSWERS {
+        match io.receive(config.reply_timeout) {
+            Ok(answer) => {
+                let answer = codec.decode_reply(&answer).unwrap_or_default();
+                if answer.starts_with(&[0xDA, 0x01, high, low]) {
+                    return Ok(());
+                }
+            }
+            Err(error) if is_timeout(&error) => waits += 1,
+            Err(error) => return Err(error.into()),
+        }
+        if waits >= config.max_attempts || Instant::now() >= deadline {
+            break;
+        }
+    }
+    Err(RuidaTransferError::ReplyTimeout)
 }
 
 #[derive(Debug)]
@@ -293,18 +384,55 @@ impl RuidaTransport for RuidaUdpIo {
             send_attempts,
         )
     }
+
+    fn await_acknowledgement(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+    ) -> Result<bool, RuidaTransferError> {
+        await_datagram_acknowledgement(self, codec, config)
+    }
+
+    fn settle(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+        address: u16,
+    ) -> Result<(), RuidaTransferError> {
+        settle_datagram_io(self, codec, config, address)
+    }
+}
+
+/// What goes wrong with one datagram on its way to or from the simulator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuidaVirtualFault {
+    /// It never arrives.
+    Lost,
+    /// It arrives damaged and is refused.
+    Refused,
+    /// It arrives, but the answer to it does not.
+    AnswerLost,
+    /// It arrives, but the answer comes just after the wait for it.
+    AnswerLate,
+    /// It arrives, but the answer comes while the next one is awaited.
+    AnswerVeryLate,
 }
 
 #[derive(Debug, Clone)]
 pub struct RuidaVirtualIo {
     controller: RuidaVirtualController,
-    replies: VecDeque<Vec<u8>>,
+    /// Answers with the time of their arrival.
+    replies: VecDeque<(Duration, Vec<u8>)>,
+    /// Time that was spent waiting. The simulator does not really wait.
+    clock: Duration,
+    answer_delay: Duration,
     drop_next_sends: usize,
     nak_next_sends: usize,
     drop_after_sends: Option<usize>,
     nak_after_sends: Option<usize>,
     late_replies: usize,
-    late: Vec<Vec<u8>>,
+    sends: usize,
+    faults: std::collections::BTreeMap<usize, RuidaVirtualFault>,
 }
 
 impl Default for RuidaVirtualIo {
@@ -322,12 +450,15 @@ impl RuidaVirtualIo {
         Self {
             controller,
             replies: VecDeque::new(),
+            clock: Duration::ZERO,
+            answer_delay: Duration::ZERO,
             drop_next_sends: 0,
             nak_next_sends: 0,
             drop_after_sends: None,
             nak_after_sends: None,
             late_replies: 0,
-            late: Vec::new(),
+            sends: 0,
+            faults: std::collections::BTreeMap::new(),
         }
     }
 
@@ -345,11 +476,45 @@ impl RuidaVirtualIo {
         self.late_replies = self.late_replies.saturating_add(count);
     }
 
+    /// Let every answer take this long. Answers never overtake each other.
+    pub fn delay_answers(&mut self, delay: Duration) {
+        self.answer_delay = delay;
+    }
+
+    /// Let `count` more sends through, then apply `fault` to one.
+    pub fn fault_after(&mut self, count: usize, fault: RuidaVirtualFault) {
+        self.faults.insert(self.sends + count, fault);
+    }
+
+    /// The datagrams sent so far.
+    pub const fn sends(&self) -> usize {
+        self.sends
+    }
+
     /// Clear every scheduled loss and delay.
     pub fn answer_on_time(&mut self) {
         self.late_replies = 0;
+        self.answer_delay = Duration::ZERO;
         self.drop_next_sends = 0;
         self.drop_after_sends = None;
+        self.faults.clear();
+    }
+
+    fn answer(&mut self, datagrams: impl IntoIterator<Item = Vec<u8>>, delay: Duration) {
+        let arrival = self
+            .replies
+            .back()
+            .map_or(Duration::ZERO, |(last, _)| *last)
+            .max(self.clock + delay);
+        self.replies
+            .extend(datagrams.into_iter().map(|datagram| (arrival, datagram)));
+    }
+
+    fn refuse(&mut self) {
+        let refusal = RuidaCodec::default()
+            .encode_reply(&[NAK])
+            .expect("virtual NAK is encodable");
+        self.answer([refusal], self.answer_delay);
     }
 
     pub fn drop_next_sends(&mut self, count: usize) {
@@ -374,15 +539,31 @@ impl RuidaVirtualIo {
 
 impl RuidaDatagramIo for RuidaVirtualIo {
     fn send(&mut self, datagram: &[u8]) -> io::Result<()> {
+        /// The usual wait for an answer.
+        const LATE: Duration = Duration::from_millis(250);
+        const VERY_LATE: Duration = Duration::from_millis(400);
+        let mut delay = self.answer_delay;
+        let fault = self.faults.remove(&self.sends);
+        self.sends += 1;
+        match fault {
+            None => {}
+            Some(RuidaVirtualFault::Lost) => return Ok(()),
+            Some(RuidaVirtualFault::Refused) => {
+                self.refuse();
+                return Ok(());
+            }
+            Some(RuidaVirtualFault::AnswerLost) => {
+                self.controller.receive_datagram(datagram);
+                return Ok(());
+            }
+            Some(RuidaVirtualFault::AnswerLate) => delay = LATE,
+            Some(RuidaVirtualFault::AnswerVeryLate) => delay = VERY_LATE,
+        }
         if scheduled_fault_due(&mut self.drop_after_sends) {
             return Ok(());
         }
         if scheduled_fault_due(&mut self.nak_after_sends) {
-            self.replies.push_back(
-                RuidaCodec::default()
-                    .encode_reply(&[NAK])
-                    .expect("virtual NAK is encodable"),
-            );
+            self.refuse();
             return Ok(());
         }
         if self.drop_next_sends > 0 {
@@ -391,35 +572,38 @@ impl RuidaDatagramIo for RuidaVirtualIo {
         }
         if self.nak_next_sends > 0 {
             self.nak_next_sends -= 1;
-            self.replies.push_back(
-                RuidaCodec::default()
-                    .encode_reply(&[NAK])
-                    .expect("virtual NAK is encodable"),
-            );
+            self.refuse();
             return Ok(());
         }
-        let response = self.controller.receive_datagram(datagram);
         if self.late_replies > 0 {
             self.late_replies -= 1;
-            self.late.extend(response.datagrams);
-        } else {
-            self.replies.extend(response.datagrams);
+            delay = LATE;
         }
+        let response = self.controller.receive_datagram(datagram);
+        self.answer(response.datagrams, delay);
         Ok(())
     }
 
-    fn receive(&mut self, _timeout: Duration) -> io::Result<Vec<u8>> {
-        self.replies.pop_front().ok_or_else(|| {
-            self.replies.extend(self.late.drain(..));
-            io::Error::new(
-                io::ErrorKind::TimedOut,
-                "virtual Ruida controller has no queued reply",
-            )
-        })
+    fn receive(&mut self, timeout: Duration) -> io::Result<Vec<u8>> {
+        let give_up = self.clock + timeout;
+        match self.replies.front() {
+            Some((arrival, _)) if *arrival <= self.clock || *arrival < give_up => {
+                let (arrival, datagram) = self.replies.pop_front().expect("an answer is there");
+                self.clock = self.clock.max(arrival);
+                Ok(datagram)
+            }
+            _ => {
+                self.clock = give_up;
+                Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "virtual Ruida controller has no queued reply",
+                ))
+            }
+        }
     }
 
     fn discard_pending(&mut self) -> io::Result<()> {
-        self.replies.clear();
+        self.replies.retain(|(arrival, _)| *arrival > self.clock);
         Ok(())
     }
 }
@@ -449,6 +633,23 @@ impl RuidaTransport for RuidaVirtualIo {
             expectation,
             send_attempts,
         )
+    }
+
+    fn await_acknowledgement(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+    ) -> Result<bool, RuidaTransferError> {
+        await_datagram_acknowledgement(self, codec, config)
+    }
+
+    fn settle(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+        address: u16,
+    ) -> Result<(), RuidaTransferError> {
+        settle_datagram_io(self, codec, config, address)
     }
 }
 
@@ -1055,6 +1256,7 @@ pub struct RuidaVirtualUsbPort {
     drop_replies: bool,
     eof_on_read: bool,
     cts_ready: Option<Arc<AtomicBool>>,
+    writes_before_stall: Option<usize>,
     output_clear_count: Arc<AtomicUsize>,
     read_sleep_on_empty: bool,
 }
@@ -1084,6 +1286,7 @@ impl RuidaVirtualUsbPort {
             drop_replies: false,
             eof_on_read: false,
             cts_ready: None,
+            writes_before_stall: None,
             output_clear_count: Arc::new(AtomicUsize::new(0)),
             read_sleep_on_empty: false,
         }
@@ -1092,6 +1295,12 @@ impl RuidaVirtualUsbPort {
     pub fn with_cts_line(mut self, cts_ready: Arc<AtomicBool>) -> Self {
         self.cts_ready = Some(cts_ready);
         self
+    }
+
+    /// Take `count` more writes, then hold back the rest until the sender
+    /// gives up on it.
+    pub fn stall_after(&mut self, count: usize) {
+        self.writes_before_stall = Some(count);
     }
 
     pub fn output_clear_count(&self) -> usize {
@@ -1147,6 +1356,9 @@ impl RuidaUsbPort for RuidaVirtualUsbPort {
                 "injected virtual Ruida USB write error",
             ));
         }
+        if let Some(count) = self.writes_before_stall.as_mut() {
+            *count = count.saturating_sub(1);
+        }
         self.written_frames.push(bytes.to_vec());
         let response = self.controller.receive_usb_stream(bytes);
         if !self.drop_replies {
@@ -1194,10 +1406,14 @@ impl RuidaUsbPort for RuidaVirtualUsbPort {
 
     fn clear_output(&mut self) -> io::Result<()> {
         self.output_clear_count.fetch_add(1, Ordering::AcqRel);
+        self.writes_before_stall.take_if(|count| *count == 0);
         Ok(())
     }
 
     fn read_clear_to_send(&mut self) -> io::Result<bool> {
+        if self.writes_before_stall == Some(0) {
+            return Ok(false);
+        }
         match &self.cts_ready {
             Some(cts) => Ok(cts.load(Ordering::Acquire)),
             None => Err(io::Error::new(
@@ -1229,6 +1445,9 @@ pub struct RuidaTransferConfig {
     pub max_attempts: u8,
     pub storage_verification_attempts: u8,
     pub storage_verification_delay: Duration,
+    /// How long the laser may leave a piece of an upload unanswered. It can be
+    /// busy for seconds while it stores what it has.
+    pub upload_patience: Duration,
 }
 
 impl Default for RuidaTransferConfig {
@@ -1239,6 +1458,7 @@ impl Default for RuidaTransferConfig {
             max_attempts: 4,
             storage_verification_attempts: 4,
             storage_verification_delay: Duration::from_millis(100),
+            upload_patience: Duration::from_secs(5),
         }
     }
 }
@@ -1283,26 +1503,66 @@ pub struct RuidaUploadProgress {
 /// receiving it (see the compiler's END_OF_FILE emission).
 const UPLOAD_END_OF_FILE: &[u8] = &[0xD7];
 
+/// How often an upload is begun again after a piece of it got lost.
+const MAX_UPLOAD_RESTARTS: u8 = 2;
+
 /// Resumable upload cursor: tracks the announcement/chunk/verify stage so an
 /// upload can be advanced in bounded steps without holding shared locks for
 /// the whole file transfer.
 #[derive(Debug)]
 pub struct RuidaUploadCursor {
     filename: String,
+    /// A job gets a new name whenever it is sent anew. Other files keep the
+    /// name that the user gave them.
+    is_job: bool,
+    /// A half-sent file that could not be removed yet.
+    remainder: Option<String>,
     stage: RuidaUploadStage,
     bytes_sent: usize,
     packets_acknowledged: usize,
     total_packets: usize,
     attempts_before: usize,
+    /// The last packet is on its way, or arrived without an answer.
+    awaiting_answer: bool,
+    silent_since: Option<Instant>,
+    restarts: u8,
 }
 
 impl RuidaUploadCursor {
+    fn new(filename: String, is_job: bool, clear_byte_len: usize, attempts_before: usize) -> Self {
+        Self {
+            filename,
+            is_job,
+            remainder: None,
+            stage: RuidaUploadStage::AnnounceFile,
+            bytes_sent: 0,
+            packets_acknowledged: 0,
+            total_packets: clear_byte_len.div_ceil(MAX_UDP_PAYLOAD_SIZE),
+            attempts_before,
+            awaiting_answer: false,
+            silent_since: None,
+            restarts: 0,
+        }
+    }
+
     pub const fn packets_acknowledged(&self) -> usize {
         self.packets_acknowledged
     }
 
     pub const fn total_packets(&self) -> usize {
         self.total_packets
+    }
+
+    /// The laser did not answer. Whether it has now been silent for longer
+    /// than `patience`.
+    fn is_silent_for(&mut self, patience: Duration) -> bool {
+        self.silent_since.get_or_insert_with(Instant::now).elapsed() >= patience
+    }
+
+    fn go_to(&mut self, stage: RuidaUploadStage) {
+        self.stage = stage;
+        self.awaiting_answer = false;
+        self.silent_since = None;
     }
 }
 
@@ -1311,6 +1571,8 @@ enum RuidaUploadStage {
     AnnounceFile,
     Chunks,
     Verify,
+    /// A piece may be missing. Remove what the laser has, then begin again.
+    StartOver,
 }
 
 /// Outcome of one bounded upload advance.
@@ -1487,6 +1749,9 @@ pub struct RuidaStorageClient<I> {
     identity_probe: Option<RuidaIdentityProbe>,
     send_attempts: usize,
     recovery_required: bool,
+    /// A question or command was given up on. Its answer may still come.
+    late_answers_possible: bool,
+    settle_attempts: usize,
 }
 
 impl<I: RuidaTransport> RuidaStorageClient<I> {
@@ -1506,6 +1771,8 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             identity_probe: None,
             send_attempts: 0,
             recovery_required: false,
+            late_answers_possible: false,
+            settle_attempts: 0,
         })
     }
 
@@ -1654,35 +1921,11 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         index: u16,
         expected: &[RuidaStoredFile],
     ) -> Result<(), RuidaTransferError> {
-        let command = delete_document_command(index)?;
         let before = self.list_files_verified()?;
         if expected != before {
             return Err(RuidaTransferError::DirectoryChanged);
         }
-        let Some(target) = before.iter().find(|file| file.index == index).cloned() else {
-            return Err(RuidaTransferError::FileNotFound { index });
-        };
-        let target_is_unique = before
-            .iter()
-            .filter(|file| file.name.eq_ignore_ascii_case(&target.name))
-            .count()
-            == 1;
-        self.exchange(&command, RuidaReplyExpectation::None)?;
-        for attempt in 1..=self.config.storage_verification_attempts {
-            let after = self.list_files_verified()?;
-            let count_dropped = after.len() < before.len();
-            let name_removed = !target_is_unique
-                || !after
-                    .iter()
-                    .any(|listed| listed.name.eq_ignore_ascii_case(&target.name));
-            if count_dropped && name_removed {
-                return Ok(());
-            }
-            if attempt < self.config.storage_verification_attempts {
-                std::thread::sleep(self.config.storage_verification_delay);
-            }
-        }
-        Err(RuidaTransferError::DeleteNotConfirmed)
+        self.delete_from_list(index, &before)
     }
 
     /// Delete multiple stored controller files in strictly descending index
@@ -1747,32 +1990,17 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             return Err(RuidaTransferError::StorageFull);
         }
 
-        let attempts_before = self.send_attempts;
-        let header_cmd = controller_file_transfer_command(&filename)?;
-        if let Err(error) = self.exchange(&header_cmd, RuidaReplyExpectation::None) {
-            self.recovery_required = true;
-            return Err(error);
-        }
-        let total_packets = clear_bytes.len().div_ceil(MAX_UDP_PAYLOAD_SIZE);
-        for chunk in clear_bytes.chunks(MAX_UDP_PAYLOAD_SIZE) {
-            if let Err(error) = self.exchange(chunk, RuidaReplyExpectation::None) {
-                self.recovery_required = true;
-                return Err(error);
+        let mut cursor =
+            RuidaUploadCursor::new(filename, false, clear_bytes.len(), self.send_attempts);
+        loop {
+            match self.advance_upload_of(clear_bytes, &mut cursor, usize::MAX)? {
+                RuidaUploadStep::Complete(receipt) => return Ok(receipt),
+                RuidaUploadStep::Pending if cursor.silent_since.is_some() => {
+                    std::thread::sleep(self.config.storage_verification_delay);
+                }
+                RuidaUploadStep::Pending => {}
             }
         }
-        let file = self
-            .find_unique_file_with_retry(&filename)?
-            .ok_or(RuidaTransferError::UploadNotConfirmed)?;
-        Ok(RuidaUploadReceipt {
-            controller_card_id: self
-                .verified_card_id()
-                .expect("upload requires an exact verified controller identity"),
-            file,
-            clear_byte_len: clear_bytes.len(),
-            clear_sha256: sha256_hex(clear_bytes),
-            packets_acknowledged: total_packets,
-            send_attempts: self.send_attempts - attempts_before,
-        })
     }
 
     pub fn upload_job(
@@ -1837,38 +2065,60 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             return Err(RuidaTransferError::StorageFull);
         }
         let filename = allocate_upload_filename(&existing_files)?;
-        Ok(RuidaUploadCursor {
+        Ok(RuidaUploadCursor::new(
             filename,
-            stage: RuidaUploadStage::AnnounceFile,
-            bytes_sent: 0,
-            packets_acknowledged: 0,
-            total_packets: job.clear_bytes.len().div_ceil(MAX_UDP_PAYLOAD_SIZE),
-            attempts_before: self.send_attempts,
-        })
+            true,
+            job.clear_bytes.len(),
+            self.send_attempts,
+        ))
     }
 
     /// Advance an upload by a bounded amount of work: the file announcement,
     /// up to `max_chunks` acknowledged data chunks, or the final storage
     /// verification. Callers holding shared locks can advance in small steps
     /// so stop, cancel, and status stay reachable between steps.
+    ///
+    /// A piece without an answer is never sent again: the laser may have it,
+    /// and would put it into the file twice. A late answer is waited for, over
+    /// as many steps as it takes. If none comes, the file is removed from the
+    /// laser and sent anew.
     pub fn advance_upload(
         &mut self,
         job: &RuidaCompiledJob,
         cursor: &mut RuidaUploadCursor,
         max_chunks: usize,
     ) -> Result<RuidaUploadStep, RuidaTransferError> {
+        self.advance_upload_of(&job.clear_bytes, cursor, max_chunks)
+    }
+
+    fn advance_upload_of(
+        &mut self,
+        clear_bytes: &[u8],
+        cursor: &mut RuidaUploadCursor,
+        max_chunks: usize,
+    ) -> Result<RuidaUploadStep, RuidaTransferError> {
         self.ensure_connected()?;
         match cursor.stage {
             RuidaUploadStage::AnnounceFile => {
-                if let Err(error) = self.exchange(
-                    &file_transfer_command(&cursor.filename)?,
-                    RuidaReplyExpectation::None,
-                ) {
-                    self.recovery_required = true;
-                    return Err(error);
+                if !cursor.awaiting_answer {
+                    match self.settle() {
+                        Err(error)
+                            if error.is_unanswered()
+                                && !cursor.is_silent_for(self.config.upload_patience) =>
+                        {
+                            return Ok(RuidaUploadStep::Pending);
+                        }
+                        result => result?,
+                    }
                 }
-                cursor.stage = RuidaUploadStage::Chunks;
-                Ok(RuidaUploadStep::Pending)
+                let announcement = if cursor.is_job {
+                    file_transfer_command(&cursor.filename)?
+                } else {
+                    controller_file_transfer_command(&cursor.filename)?
+                };
+                if self.send_upload_packet(&announcement, cursor)? {
+                    cursor.go_to(RuidaUploadStage::Chunks);
+                }
             }
             RuidaUploadStage::Chunks => {
                 for _ in 0..max_chunks.max(1) {
@@ -1876,37 +2126,137 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
                         break;
                     }
                     let start = cursor.packets_acknowledged * MAX_UDP_PAYLOAD_SIZE;
-                    let end = (start + MAX_UDP_PAYLOAD_SIZE).min(job.clear_bytes.len());
-                    if let Err(error) =
-                        self.exchange(&job.clear_bytes[start..end], RuidaReplyExpectation::None)
-                    {
-                        self.recovery_required = true;
-                        return Err(error);
+                    let end = (start + MAX_UDP_PAYLOAD_SIZE).min(clear_bytes.len());
+                    if !self.send_upload_packet(&clear_bytes[start..end], cursor)? {
+                        return Ok(RuidaUploadStep::Pending);
                     }
                     cursor.packets_acknowledged += 1;
                     cursor.bytes_sent = end;
                 }
                 if cursor.packets_acknowledged >= cursor.total_packets {
-                    cursor.stage = RuidaUploadStage::Verify;
+                    cursor.go_to(RuidaUploadStage::Verify);
                 }
-                Ok(RuidaUploadStep::Pending)
             }
             RuidaUploadStage::Verify => {
-                let file = self
-                    .find_unique_file_with_retry(&cursor.filename)?
-                    .ok_or(RuidaTransferError::UploadNotConfirmed)?;
-                Ok(RuidaUploadStep::Complete(RuidaUploadReceipt {
+                if let Some(remainder) = cursor.remainder.take() {
+                    // If it stays, it only takes up space.
+                    let _ = self.remove_uploaded_file(&remainder);
+                }
+                let file = match self.find_unique_file_with_retry(&cursor.filename) {
+                    Err(error) if error.is_unanswered() => {
+                        if cursor.is_silent_for(self.config.upload_patience) {
+                            self.recovery_required = true;
+                            return Err(error);
+                        }
+                        return Ok(RuidaUploadStep::Pending);
+                    }
+                    found => found?.ok_or(RuidaTransferError::UploadNotConfirmed)?,
+                };
+                return Ok(RuidaUploadStep::Complete(RuidaUploadReceipt {
                     controller_card_id: self
                         .verified_card_id()
                         .expect("upload requires an exact verified controller identity"),
                     file,
-                    clear_byte_len: job.clear_bytes.len(),
-                    clear_sha256: sha256_hex(&job.clear_bytes),
+                    clear_byte_len: clear_bytes.len(),
+                    clear_sha256: sha256_hex(clear_bytes),
                     packets_acknowledged: cursor.total_packets,
                     send_attempts: self.send_attempts - cursor.attempts_before,
-                }))
+                }));
+            }
+            RuidaUploadStage::StartOver => {
+                match self.close_upload(&cursor.filename) {
+                    Ok(()) => {}
+                    // The upload is over, but the remainder is still there. A
+                    // job goes on under a new name, so it is not in the way.
+                    Err(RuidaTransferError::DeleteNotConfirmed) if cursor.is_job => {
+                        cursor.remainder = Some(cursor.filename.clone());
+                    }
+                    Err(error)
+                        if error.is_unanswered()
+                            && !cursor.is_silent_for(self.config.upload_patience) =>
+                    {
+                        return Ok(RuidaUploadStep::Pending);
+                    }
+                    Err(error) => {
+                        self.recovery_required = !error.proves_contact();
+                        return Err(error);
+                    }
+                }
+                if cursor.restarts >= MAX_UPLOAD_RESTARTS {
+                    return Err(RuidaTransferError::AcknowledgementTimeout { attempts: 1 });
+                }
+                if cursor.is_job {
+                    // A remainder that the laser lists later on must not pass
+                    // for the whole job.
+                    let files = self.list_files_verified()?;
+                    cursor.filename = allocate_upload_filename(&files)?;
+                }
+                cursor.restarts += 1;
+                cursor.bytes_sent = 0;
+                cursor.packets_acknowledged = 0;
+                cursor.go_to(RuidaUploadStage::AnnounceFile);
             }
         }
+        Ok(RuidaUploadStep::Pending)
+    }
+
+    /// Send the next piece of an upload, or go on waiting for the answer to
+    /// the last one. `true` once the laser has it.
+    fn send_upload_packet(
+        &mut self,
+        packet: &[u8],
+        cursor: &mut RuidaUploadCursor,
+    ) -> Result<bool, RuidaTransferError> {
+        let result = if cursor.awaiting_answer {
+            self.io.await_acknowledgement(self.codec, &self.config)
+        } else if self.io.is_usb_serial() {
+            self.write_upload_packet_over_usb(packet).map(|()| true)
+        } else {
+            self.exchange(packet, RuidaReplyExpectation::None)
+                .map(|_| true)
+        };
+        match result {
+            Ok(taken) => {
+                cursor.awaiting_answer = false;
+                if taken {
+                    cursor.silent_since = None;
+                }
+                Ok(taken)
+            }
+            Err(error) if error.is_unanswered() => {
+                cursor.awaiting_answer = true;
+                // Over USB nothing more will come: a part of the piece was
+                // written, and the rest of it was thrown away.
+                if self.io.is_usb_serial() || cursor.is_silent_for(self.config.upload_patience) {
+                    cursor.go_to(RuidaUploadStage::StartOver);
+                }
+                Ok(false)
+            }
+            Err(error) => {
+                self.recovery_required = true;
+                Err(error)
+            }
+        }
+    }
+
+    /// USB has no answers to wait for. Its flow control holds the piece back
+    /// while the laser is busy.
+    fn write_upload_packet_over_usb(&mut self, packet: &[u8]) -> Result<(), RuidaTransferError> {
+        let config = RuidaTransferConfig {
+            acknowledgement_timeout: self
+                .config
+                .acknowledgement_timeout
+                .max(self.config.upload_patience),
+            ..self.config
+        };
+        self.io.exchange(
+            self.codec,
+            &config,
+            packet,
+            RuidaReplyExpectation::None,
+            &mut self.send_attempts,
+        )?;
+        Ok(())
     }
 
     /// Verified abort of a staged upload. After the announcement the
@@ -1918,98 +2268,144 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     /// no leftover file; any error leaves the state ambiguous.
     pub fn abort_upload(&mut self, cursor: &RuidaUploadCursor) -> Result<(), RuidaTransferError> {
         self.ensure_connected()?;
-        match cursor.stage {
-            // Nothing has been sent: the controller never entered the
-            // upload state.
-            RuidaUploadStage::AnnounceFile => Ok(()),
-            RuidaUploadStage::Chunks => {
-                if let Err(error) = self.exchange(UPLOAD_END_OF_FILE, RuidaReplyExpectation::None) {
-                    self.recovery_required = true;
+        // Nothing has been sent, or it was refused: the controller never
+        // entered the upload state.
+        if cursor.stage == RuidaUploadStage::AnnounceFile && !cursor.awaiting_answer {
+            return Ok(());
+        }
+        let deadline = Instant::now() + self.config.upload_patience;
+        loop {
+            let result = if cursor.stage == RuidaUploadStage::Verify {
+                // Every byte was already sent; the file is complete on the
+                // controller and just needs deleting.
+                self.remove_uploaded_file(&cursor.filename)
+            } else {
+                self.close_upload(&cursor.filename)
+            };
+            match result {
+                Ok(()) => return Ok(()),
+                Err(error) if error.is_unanswered() && Instant::now() < deadline => {
+                    std::thread::sleep(self.config.storage_verification_delay);
+                }
+                Err(error) => {
+                    self.recovery_required =
+                        cursor.stage != RuidaUploadStage::Verify && !error.proves_contact();
                     return Err(error);
                 }
-                self.delete_file_by_name_confirmed(&cursor.filename)
             }
-            // Every byte was already sent; the file is complete on the
-            // controller and just needs deleting.
-            RuidaUploadStage::Verify => self.delete_file_by_name_confirmed(&cursor.filename),
         }
     }
 
-    fn delete_file_by_name_confirmed(&mut self, filename: &str) -> Result<(), RuidaTransferError> {
-        let Some(file) = self.find_unique_file_with_retry(filename)? else {
-            return Err(RuidaTransferError::UploadNotConfirmed);
-        };
-        self.exchange(
-            &delete_document_command(file.index)?,
-            RuidaReplyExpectation::None,
-        )?;
-        for attempt in 1..=self.config.storage_verification_attempts {
-            if !self
-                .list_files_verified()?
+    /// End an upload and remove what the laser has of the file.
+    fn close_upload(&mut self, filename: &str) -> Result<(), RuidaTransferError> {
+        // An open upload may take this question for file data. That does no
+        // harm: the file is thrown away.
+        match self.settle() {
+            Err(error) if !error.is_unanswered() => return Err(error),
+            _ => {}
+        }
+        match self.send_patiently(UPLOAD_END_OF_FILE) {
+            // An error means that no upload was open.
+            Ok(()) | Err(RuidaTransferError::ControllerError) => {}
+            Err(error) => return Err(error),
+        }
+        // Now the laser must answer questions again.
+        self.late_answers_possible = true;
+        self.remove_uploaded_file(filename)
+    }
+
+    /// Remove a file of ours, if the laser has it.
+    fn remove_uploaded_file(&mut self, filename: &str) -> Result<(), RuidaTransferError> {
+        let mut looks = 0;
+        while looks < self.config.storage_verification_attempts {
+            if looks > 0 {
+                std::thread::sleep(self.config.storage_verification_delay);
+            }
+            looks += 1;
+            let files = self.list_files_verified()?;
+            let ours: Vec<_> = files
                 .iter()
-                .any(|listed| listed.name.eq_ignore_ascii_case(filename))
-            {
+                .filter(|file| file.name.eq_ignore_ascii_case(filename))
+                .collect();
+            if let Some(file) = ours.last() {
+                self.delete_from_list(file.index, &files)?;
+                if ours.len() == 1 {
+                    return Ok(());
+                }
+                looks = 0;
+            }
+        }
+        Ok(())
+    }
+
+    /// Delete the file at `index` of the current list, and check that it is
+    /// gone. This is asked only once: the next file moves up to the same index,
+    /// and a slow laser could delete that one too.
+    fn delete_from_list(
+        &mut self,
+        index: u16,
+        before: &[RuidaStoredFile],
+    ) -> Result<(), RuidaTransferError> {
+        let command = delete_document_command(index)?;
+        let Some(target) = before.iter().find(|file| file.index == index) else {
+            return Err(RuidaTransferError::FileNotFound { index });
+        };
+        let has_name = |file: &&RuidaStoredFile| file.name.eq_ignore_ascii_case(&target.name);
+        let namesakes = before.iter().filter(has_name).count();
+        match self.send_for_certain(&command) {
+            // The list tells whether the laser got it.
+            Err(error) if !error.is_unanswered() => return Err(error),
+            _ => {}
+        }
+        for look in 1..=self.config.storage_verification_attempts {
+            let after = self.list_files_verified()?;
+            if after.len() < before.len() && after.iter().filter(has_name).count() < namesakes {
                 return Ok(());
             }
-            if attempt < self.config.storage_verification_attempts {
+            if look < self.config.storage_verification_attempts {
                 std::thread::sleep(self.config.storage_verification_delay);
             }
         }
         Err(RuidaTransferError::DeleteNotConfirmed)
+    }
+
+    /// Choose the file that Start will run. It must be certain that the laser
+    /// did, or Start would run another one. Choosing it twice does no harm.
+    pub(crate) fn select_file(&mut self, index: u16) -> Result<(), RuidaTransferError> {
+        let command = select_document_command(index)?;
+        self.ensure_connected()?;
+        self.repeat_until_answered(|client| client.send_for_certain(&command))
     }
 
     pub fn inspect_receipt(
         &mut self,
         receipt: &RuidaUploadReceipt,
     ) -> Result<RuidaStoredFile, RuidaTransferError> {
-        self.find_receipt(receipt)?
-            .ok_or(RuidaTransferError::ReceiptNoLongerUnique)
+        let files = self.list_files_for(receipt)?;
+        find_receipt(receipt, &files)?.ok_or(RuidaTransferError::ReceiptNoLongerUnique)
     }
 
-    fn find_receipt(
+    fn list_files_for(
         &mut self,
         receipt: &RuidaUploadReceipt,
-    ) -> Result<Option<RuidaStoredFile>, RuidaTransferError> {
+    ) -> Result<Vec<RuidaStoredFile>, RuidaTransferError> {
         self.ensure_connected()?;
         if receipt.controller_card_id != self.verified_card_id().unwrap_or_default() {
             return Err(RuidaTransferError::ReceiptNoLongerUnique);
         }
-        let mut matches: Vec<_> = self
-            .list_files_verified()?
-            .into_iter()
-            .filter(|file| file.name == receipt.file.name)
-            .collect();
-        if matches.len() > 1 {
-            return Err(RuidaTransferError::ReceiptNoLongerUnique);
-        }
-        Ok(matches.pop())
+        self.list_files_verified()
     }
 
     pub fn delete_receipt(
         &mut self,
         receipt: &RuidaUploadReceipt,
     ) -> Result<(), RuidaTransferError> {
+        let files = self.list_files_for(receipt)?;
         // An earlier attempt may have removed it without being told so.
-        let Some(file) = self.find_receipt(receipt)? else {
+        let Some(file) = find_receipt(receipt, &files)? else {
             return Ok(());
         };
-        self.exchange(
-            &delete_document_command(file.index)?,
-            RuidaReplyExpectation::None,
-        )?;
-        for attempt in 1..=self.config.storage_verification_attempts {
-            if !self
-                .list_files_verified()?
-                .iter()
-                .any(|listed| listed.name == receipt.file.name)
-            {
-                return Ok(());
-            }
-            if attempt < self.config.storage_verification_attempts {
-                std::thread::sleep(self.config.storage_verification_delay);
-            }
-        }
-        Err(RuidaTransferError::DeleteNotConfirmed)
+        self.delete_from_list(file.index, &files)
     }
 
     pub(crate) fn read_machine_status(&mut self) -> Result<u64, RuidaTransferError> {
@@ -2148,25 +2544,30 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     }
 
     fn list_files_verified(&mut self) -> Result<Vec<RuidaStoredFile>, RuidaTransferError> {
-        let count = self.read_memory_unverified(MEMORY_FILE_COUNT)?;
+        // An answer from before the last change could name the wrong file.
+        self.settle()?;
+        let count =
+            self.repeat_until_answered(|client| client.read_memory_unverified(MEMORY_FILE_COUNT))?;
         if count > u64::from(MAX_CONTROLLER_FILES) {
             return Err(RuidaTransferError::InvalidFileCount(count));
         }
-        let mut files = Vec::with_capacity(count as usize);
-        for index in 1..=count as u16 {
-            let reply = self
-                .exchange(
-                    &document_name_command(index)?,
-                    RuidaReplyExpectation::DocumentName(index),
-                )?
-                .expect("document-name query requests a reply");
-            let (reply_index, name) = parse_document_name_reply(&reply)?;
-            if reply_index != index {
-                return Err(RuidaTransferError::UnexpectedReply(reply));
-            }
-            files.push(RuidaStoredFile { index, name });
+        (1..=count as u16)
+            .map(|index| self.repeat_until_answered(|client| client.read_file_name(index)))
+            .collect()
+    }
+
+    fn read_file_name(&mut self, index: u16) -> Result<RuidaStoredFile, RuidaTransferError> {
+        let reply = self
+            .exchange(
+                &document_name_command(index)?,
+                RuidaReplyExpectation::DocumentName(index),
+            )?
+            .expect("document-name query requests a reply");
+        let (reply_index, name) = parse_document_name_reply(&reply)?;
+        if reply_index != index {
+            return Err(RuidaTransferError::UnexpectedReply(reply));
         }
-        Ok(files)
+        Ok(RuidaStoredFile { index, name })
     }
 
     fn find_unique_file_with_retry(
@@ -2222,13 +2623,85 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         clear_payload: &[u8],
         expectation: RuidaReplyExpectation,
     ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
-        self.io.exchange(
+        let result = self.io.exchange(
             self.codec,
             &self.config,
             clear_payload,
             expectation,
             &mut self.send_attempts,
-        )
+        );
+        if result
+            .as_ref()
+            .is_err_and(RuidaTransferError::is_unanswered)
+        {
+            self.late_answers_possible = true;
+        }
+        result
+    }
+
+    /// Make sure that the next answer belongs to the next packet. An older one
+    /// still on its way would hide that the packet got lost.
+    fn settle(&mut self) -> Result<(), RuidaTransferError> {
+        if self.late_answers_possible {
+            // Another question after each failure, or the answer to an earlier
+            // attempt could be taken for the answer to this one. All of these
+            // are rarely asked otherwise.
+            let address = std::iter::once(MEMORY_CARD_ID)
+                .chain(
+                    RUIDA_SETTING_ALLOWLIST
+                        .iter()
+                        .map(|setting| setting.address),
+                )
+                .cycle()
+                .nth(self.settle_attempts)
+                .unwrap_or(MEMORY_CARD_ID);
+            self.settle_attempts += 1;
+            self.io.settle(self.codec, &self.config, address)?;
+            self.late_answers_possible = false;
+            self.settle_attempts = 0;
+        }
+        Ok(())
+    }
+
+    /// Send a command that must not be taken for acknowledged by an older
+    /// answer.
+    fn send_for_certain(&mut self, command: &[u8]) -> Result<(), RuidaTransferError> {
+        self.settle()?;
+        self.send_patiently(command)
+    }
+
+    /// Send a command once and give a slow laser some time to answer it.
+    fn send_patiently(&mut self, command: &[u8]) -> Result<(), RuidaTransferError> {
+        let mut result = self
+            .exchange(command, RuidaReplyExpectation::None)
+            .map(|_| true);
+        for _ in 1..self.config.max_attempts {
+            match result {
+                Err(error) if error.is_unanswered() => {
+                    result = self.io.await_acknowledgement(self.codec, &self.config)
+                }
+                _ => break,
+            }
+        }
+        if result? {
+            Ok(())
+        } else {
+            Err(RuidaTransferError::AcknowledgementTimeout { attempts: 1 })
+        }
+    }
+
+    /// Repeat something that does no harm when the laser gets it twice.
+    fn repeat_until_answered<T>(
+        &mut self,
+        mut send: impl FnMut(&mut Self) -> Result<T, RuidaTransferError>,
+    ) -> Result<T, RuidaTransferError> {
+        for _ in 1..self.config.max_attempts {
+            match send(self) {
+                Err(error) if error.is_unanswered() => {}
+                result => return result,
+            }
+        }
+        send(self)
     }
 }
 
@@ -2472,6 +2945,23 @@ impl RuidaTransferError {
             _ => false,
         }
     }
+
+    /// The controller answered, so it is not taking file data any more.
+    fn proves_contact(&self) -> bool {
+        matches!(self, Self::DeleteNotConfirmed)
+    }
+}
+
+fn find_receipt(
+    receipt: &RuidaUploadReceipt,
+    files: &[RuidaStoredFile],
+) -> Result<Option<RuidaStoredFile>, RuidaTransferError> {
+    let mut matches = files.iter().filter(|file| file.name == receipt.file.name);
+    let file = matches.next().cloned();
+    if matches.next().is_some() {
+        return Err(RuidaTransferError::ReceiptNoLongerUnique);
+    }
+    Ok(file)
 }
 
 fn is_timeout(error: &io::Error) -> bool {
@@ -2682,16 +3172,21 @@ mod tests {
     }
 
     #[test]
-    fn ambiguous_data_timeout_requires_external_reset_before_more_io() {
-        let job = compiled_job();
-        let mut client =
-            RuidaStorageClient::new(RuidaVirtualIo::rdc6442s(), RuidaTransferConfig::default())
-                .unwrap();
-        client.connect().unwrap();
-        client.io_mut().drop_send_after(2);
+    fn a_laser_that_falls_silent_in_an_upload_needs_a_reset_before_more_io() {
+        let job = job_of_several_packets();
+        let mut client = impatient_client();
+        let mut cursor = client.begin_upload(&job).unwrap();
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        client.io_mut().drop_next_sends(usize::MAX);
+        let error = loop {
+            if let Err(error) = client.advance_upload(&job, &mut cursor, 1) {
+                break error;
+            }
+        };
         assert!(matches!(
-            client.upload_job(&job),
-            Err(RuidaTransferError::AcknowledgementTimeout { attempts: 1 })
+            error,
+            RuidaTransferError::AcknowledgementTimeout { attempts: 1 }
         ));
         assert!(client.recovery_required());
         assert!(client.io().controller().has_pending_upload());
@@ -2701,9 +3196,306 @@ mod tests {
         ));
 
         let mut io = client.into_inner();
+        io.answer_on_time();
         io.controller_mut().reset_connection();
         let mut recovered = RuidaStorageClient::new(io, RuidaTransferConfig::default()).unwrap();
         assert!(recovered.list_files().unwrap().is_empty());
+    }
+
+    fn impatient_client() -> RuidaStorageClient<RuidaVirtualIo> {
+        let mut client = RuidaStorageClient::new(
+            RuidaVirtualIo::rdc6442s(),
+            RuidaTransferConfig {
+                storage_verification_delay: Duration::ZERO,
+                upload_patience: Duration::from_millis(1),
+                ..RuidaTransferConfig::default()
+            },
+        )
+        .unwrap();
+        client.connect().unwrap();
+        client
+    }
+
+    fn job_of_several_packets() -> RuidaCompiledJob {
+        let job = compiled_vector_job(
+            (0..450)
+                .map(|index| {
+                    Point2D::new(
+                        1.0 + f64::from(index) * 0.02,
+                        2.0 + f64::from(index % 7) * 0.05,
+                    )
+                })
+                .collect(),
+        );
+        assert!(job.clear_bytes.len() > MAX_UDP_PAYLOAD_SIZE * 2);
+        job
+    }
+
+    /// The laser must have exactly the job, once, and nothing left over.
+    fn assert_only_holds(client: &RuidaStorageClient<RuidaVirtualIo>, name: &str, bytes: &[u8]) {
+        let controller = client.io().controller();
+        assert!(!controller.has_pending_upload());
+        assert_eq!(controller.files().len(), 1);
+        assert_eq!(controller.files()[0].name, name);
+        assert!(controller.files()[0].clear_bytes == bytes);
+    }
+
+    /// Milliseconds. The usual wait for an answer is 250.
+    const SLOW_ANSWERS: [u64; 14] = [
+        0, 90, 180, 240, 260, 340, 430, 520, 610, 740, 900, 1_100, 1_600, 2_300,
+    ];
+
+    const FAULTS: [RuidaVirtualFault; 5] = [
+        RuidaVirtualFault::Lost,
+        RuidaVirtualFault::Refused,
+        RuidaVirtualFault::AnswerLost,
+        RuidaVirtualFault::AnswerLate,
+        RuidaVirtualFault::AnswerVeryLate,
+    ];
+
+    #[test]
+    fn an_upload_survives_any_two_faults_and_the_file_is_exact() {
+        let job = job_of_several_packets();
+        let mut client = impatient_client();
+        let before = client.io().sends();
+        client.upload_job(&job).unwrap();
+        let sends = client.io().sends() - before;
+
+        for first in 0..sends {
+            for first_fault in FAULTS {
+                // Also with a second fault in the next few packets.
+                for second in 0..=4 {
+                    for second_fault in FAULTS {
+                        let mut client = impatient_client();
+                        client.io_mut().fault_after(first, first_fault);
+                        if second > 0 {
+                            client.io_mut().fault_after(first + second, second_fault);
+                        }
+                        let receipt = client.upload_job(&job).unwrap_or_else(|error| {
+                            panic!("{first_fault:?} at {first}, {second_fault:?} {second} later: {error}")
+                        });
+                        assert_only_holds(&client, &receipt.file().name, &job.clear_bytes);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_named_file_survives_the_same_faults() {
+        let job = job_of_several_packets();
+        let mut client = impatient_client();
+        let before = client.io().sends();
+        client.upload_named_job(&job, "PLATE", false).unwrap();
+        let sends = client.io().sends() - before;
+        for position in 0..sends {
+            for fault in FAULTS {
+                let mut client = impatient_client();
+                client.io_mut().fault_after(position, fault);
+                client
+                    .upload_named_job(&job, "PLATE", false)
+                    .unwrap_or_else(|error| panic!("{fault:?} at {position}: {error}"));
+                assert_only_holds(&client, "PLATE", &job.clear_bytes);
+            }
+        }
+    }
+
+    #[test]
+    fn replacing_a_file_survives_the_same_faults_and_spares_the_others() {
+        let job = job_of_several_packets();
+        let other = compiled_job();
+        let prepared = || {
+            let mut client = impatient_client();
+            client.upload_named_job(&other, "PLATE", false).unwrap();
+            client.upload_named_job(&other, "KEEP", false).unwrap();
+            client
+        };
+        let mut client = prepared();
+        let before = client.io().sends();
+        client.upload_named_job(&job, "PLATE", true).unwrap();
+        let sends = client.io().sends() - before;
+        for position in 0..sends {
+            for fault in [
+                RuidaVirtualFault::AnswerLost,
+                RuidaVirtualFault::AnswerLate,
+                RuidaVirtualFault::AnswerVeryLate,
+            ] {
+                let mut client = prepared();
+                client.io_mut().fault_after(position, fault);
+                client
+                    .upload_named_job(&job, "PLATE", true)
+                    .unwrap_or_else(|error| panic!("{fault:?} at {position}: {error}"));
+                let controller = client.io().controller();
+                assert_eq!(controller.files().len(), 2);
+                assert!(controller.file("KEEP").unwrap().clear_bytes == other.clear_bytes);
+                assert!(controller.file("PLATE").unwrap().clear_bytes == job.clear_bytes);
+            }
+            // A laser that is always slow, too. Whatever happens to the file
+            // that is replaced, the one after it in the list must stay.
+            for delay in SLOW_ANSWERS.map(Duration::from_millis) {
+                for fault in [RuidaVirtualFault::Lost, RuidaVirtualFault::AnswerLost] {
+                    let mut client = prepared();
+                    client.io_mut().delay_answers(delay);
+                    client.io_mut().fault_after(position, fault);
+                    let result = client.upload_named_job(&job, "PLATE", true);
+                    let controller = client.io().controller();
+                    assert!(controller.file("KEEP").unwrap().clear_bytes == other.clear_bytes);
+                    if result.is_ok() {
+                        assert!(controller.file("PLATE").unwrap().clear_bytes == job.clear_bytes);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_lost_or_slow_delete_never_costs_another_file() {
+        let job = compiled_job();
+        for lists in 0..10 {
+            for fault in [None, Some(RuidaVirtualFault::AnswerLost)] {
+                let mut client = impatient_client();
+                let receipt = client.upload_job(&job).unwrap();
+                client.upload_named_job(&job, "KEEP", false).unwrap();
+                client.io_mut().controller_mut().postpone_deletes(lists);
+                if let Some(fault) = fault {
+                    // Listing the two files takes three questions.
+                    client.io_mut().fault_after(3, fault);
+                }
+                let result = client.delete_receipt(&receipt);
+                assert_eq!(result.is_ok(), lists <= 4, "{lists} {fault:?}: {result:?}");
+                for _ in 0..10 {
+                    client.list_files().unwrap();
+                }
+                assert_only_holds(&client, "KEEP", &job.clear_bytes);
+            }
+        }
+
+        let mut client = impatient_client();
+        let receipt = client.upload_job(&job).unwrap();
+        client.upload_named_job(&job, "KEEP", false).unwrap();
+        client.io_mut().fault_after(3, RuidaVirtualFault::Lost);
+        assert!(matches!(
+            client.delete_receipt(&receipt),
+            Err(RuidaTransferError::DeleteNotConfirmed)
+        ));
+        client.delete_receipt(&receipt).unwrap();
+        assert_only_holds(&client, "KEEP", &job.clear_bytes);
+    }
+
+    #[test]
+    fn a_job_that_is_sent_anew_gets_a_new_name() {
+        let job = job_of_several_packets();
+        let mut client = impatient_client();
+        let mut cursor = client.begin_upload(&job).unwrap();
+        let first = cursor.filename.clone();
+        client.io_mut().fault_after(2, RuidaVirtualFault::Lost);
+        let receipt = loop {
+            if let RuidaUploadStep::Complete(receipt) =
+                client.advance_upload(&job, &mut cursor, 1).unwrap()
+            {
+                break receipt;
+            }
+        };
+        assert_ne!(receipt.file().name, first);
+        assert_only_holds(&client, &receipt.file().name, &job.clear_bytes);
+    }
+
+    #[test]
+    fn an_old_answer_is_never_taken_for_the_answer_to_a_lost_piece() {
+        let job = job_of_several_packets();
+        // A laser that is always slow, so that old answers keep coming.
+        for delay in SLOW_ANSWERS.map(Duration::from_millis) {
+            for lost in 0..16 {
+                let mut client = impatient_client();
+                client.config.upload_patience = Duration::from_millis(5);
+                client.io_mut().delay_answers(delay);
+                client.io_mut().fault_after(lost, RuidaVirtualFault::Lost);
+                match client.upload_job(&job) {
+                    Ok(receipt) => {
+                        assert_only_holds(&client, &receipt.file().name, &job.clear_bytes);
+                    }
+                    Err(error) => assert!(
+                        delay > Duration::from_millis(750),
+                        "{delay:?}, {lost} lost: {error}"
+                    ),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_slow_answer_is_waited_for_without_sending_the_piece_again() {
+        let job = job_of_several_packets();
+        let mut client = impatient_client();
+        client.config.upload_patience = Duration::from_secs(60);
+        let mut cursor = client.begin_upload(&job).unwrap();
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        client.io_mut().answer_late(1);
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        assert_eq!(cursor.packets_acknowledged(), 0);
+        let sends = client.io().sends();
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        assert_eq!(cursor.packets_acknowledged(), 1);
+        assert_eq!(client.io().sends(), sends);
+    }
+
+    #[test]
+    fn a_silent_laser_ends_the_upload_and_a_stop_during_the_wait_cleans_up() {
+        let job = job_of_several_packets();
+        let mut client = impatient_client();
+        client.io_mut().drop_next_sends(usize::MAX);
+        assert!(client.upload_job(&job).is_err());
+
+        // Stop while the answer to the announcement, or to a piece, is missing.
+        for (pieces, answers) in (0..3).flat_map(|pieces| [(pieces, false), (pieces, true)]) {
+            for (fault, lost) in FAULTS
+                .iter()
+                .flat_map(|fault| (1..6).map(move |n| (*fault, n)))
+            {
+                let mut client = impatient_client();
+                client.config.upload_patience = Duration::from_millis(200);
+                client
+                    .io_mut()
+                    .controller_mut()
+                    .answer_while_uploading(answers);
+                let mut cursor = client.begin_upload(&job).unwrap();
+                client.io_mut().fault_after(pieces, fault);
+                client
+                    .io_mut()
+                    .fault_after(pieces + lost, RuidaVirtualFault::Lost);
+                for _ in 0..=pieces {
+                    client.advance_upload(&job, &mut cursor, 1).unwrap();
+                }
+                client.abort_upload(&cursor).unwrap();
+                assert!(!client.recovery_required());
+                assert!(!client.io().controller().has_pending_upload());
+                assert!(client.io().controller().files().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_laser_that_keeps_losing_pieces_is_given_up_on_in_a_clean_state() {
+        let job = job_of_several_packets();
+        let mut client = impatient_client();
+        let mut cursor = client.begin_upload(&job).unwrap();
+        let error = loop {
+            if cursor.packets_acknowledged() == 1
+                && cursor.stage == RuidaUploadStage::Chunks
+                && !cursor.awaiting_answer
+            {
+                client.io_mut().fault_after(0, RuidaVirtualFault::Lost);
+            }
+            if let Err(error) = client.advance_upload(&job, &mut cursor, 1) {
+                break error;
+            }
+        };
+        assert!(error.is_unanswered(), "{error}");
+        assert!(!client.recovery_required());
+        assert!(!client.io().controller().has_pending_upload());
+        assert!(client.io().controller().files().is_empty());
+        client.io_mut().answer_on_time();
+        client.upload_job(&job).unwrap();
     }
 
     #[test]
@@ -2893,6 +3685,7 @@ mod tests {
             max_attempts: 2,
             storage_verification_attempts: 2,
             storage_verification_delay: Duration::ZERO,
+            upload_patience: Duration::from_millis(1),
         }
     }
 
@@ -3182,6 +3975,52 @@ mod tests {
             transport.port().output_clear_count() >= 1,
             "stalled write timeout must clear output buffer"
         );
+    }
+
+    #[test]
+    fn usb_upload_starts_over_when_the_laser_holds_a_piece_back_for_too_long() {
+        let job = job_of_several_packets();
+        let mut survived = 0;
+        for position in 0.. {
+            let port = RuidaVirtualUsbPort::rdc6442s();
+            let transport =
+                RuidaUsbTransport::new(port).with_write_timeout(Duration::from_millis(3));
+            let mut client = RuidaStorageClient::new(transport, fast_usb_config()).unwrap();
+            client.connect().unwrap();
+            client.io_mut().port_mut().stall_after(position);
+            let receipt = client.upload_job(&job).unwrap();
+            let port = client.io().port();
+            assert!(!port.controller().has_pending_upload());
+            assert_eq!(port.controller().files().len(), 1);
+            let stored = port.controller().file(&receipt.file().name).unwrap();
+            assert!(stored.clear_bytes == job.clear_bytes);
+            if port.output_clear_count() == 0 {
+                break;
+            }
+            survived += 1;
+        }
+        assert!(survived > job.clear_bytes.len() / RUIDA_USB_WRITE_CHUNK_BYTES);
+    }
+
+    #[test]
+    fn usb_upload_waits_for_a_laser_that_is_busy_storing() {
+        let job = job_of_several_packets();
+        let cts_ready = Arc::new(AtomicBool::new(true));
+        let port = RuidaVirtualUsbPort::rdc6442s().with_cts_line(Arc::clone(&cts_ready));
+        let transport = RuidaUsbTransport::new(port);
+        let mut client =
+            RuidaStorageClient::new(transport, RuidaTransferConfig::default()).unwrap();
+        let mut cursor = client.begin_upload(&job).unwrap();
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        cts_ready.store(false, Ordering::Release);
+        let laser = std::thread::spawn(move || {
+            std::thread::sleep(RUIDA_USB_DEFAULT_WRITE_TIMEOUT + Duration::from_millis(300));
+            cts_ready.store(true, Ordering::Release);
+        });
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        laser.join().unwrap();
+        assert_eq!(cursor.packets_acknowledged(), 1);
+        assert_eq!(client.io().port().output_clear_count(), 0);
     }
 
     #[test]

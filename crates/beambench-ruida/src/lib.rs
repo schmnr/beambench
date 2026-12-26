@@ -67,7 +67,7 @@ pub use transport::{
     RuidaIdentityProbe, RuidaProbeClassification, RuidaReplyExpectation, RuidaStorageClient,
     RuidaStoredFile, RuidaTransferConfig, RuidaTransferError, RuidaTransport, RuidaUdpIo,
     RuidaUploadPhase, RuidaUploadProgress, RuidaUploadReceipt, RuidaUsbPort, RuidaUsbTransport,
-    RuidaVirtualIo, RuidaVirtualUsbPort, SerialRuidaUsbPort, ValidatedRdFile,
+    RuidaVirtualFault, RuidaVirtualIo, RuidaVirtualUsbPort, SerialRuidaUsbPort, ValidatedRdFile,
     validate_swizzled_rd_file,
 };
 pub use virtual_controller::{

@@ -412,10 +412,16 @@ second confirmation or refuse the connection merely because the card ID is new.
 
 The experimental path uses the same acknowledged upload, uniquely named
 temporary file, verified cleanup, start/stop status, and completion checks as
-RDC6442S. A failed or ambiguous transfer stops the workflow instead of retrying
-a command whose effect is unknown. Physical RDC6445G compatibility has not yet
-been confirmed, so start with Preview and a zero-output frame and keep the
-machine's physical stop accessible for the first job.
+RDC6442S. Physical RDC6445G compatibility has not yet been confirmed, so start
+with Preview and a zero-output frame and keep the machine's physical stop
+accessible for the first job.
+
+Beam Bench never sends a part of a job twice unless the laser asks for it,
+because the laser could store it twice. It waits up to 5 seconds for a late
+answer. If none comes, it removes the half-sent file from the laser and sends
+the job again, at most two more times.
+The start command is sent only once. If the laser neither answers it nor starts
+to work, Beam Bench stops there and asks you to check the laser.
 
 Ruida controllers can be silent for some seconds, for example while homing or
 stopping. Beam Bench keeps the job for up to 10 seconds without an answer, and

@@ -18,7 +18,6 @@ use crate::{
     RuidaTransferError, RuidaTransport, RuidaUploadProgress, RuidaUploadReceipt,
     SYSTEM_SETTINGS_ROTARY_ENABLE_BIT, U_AXIS_CONTROL_ENABLE_BIT, absolute_move_command,
     home_xy_command, jog_speed_command, process_control_command, relative_jog_command,
-    select_document_command,
     transport::{RuidaUploadCursor, RuidaUploadStep},
 };
 
@@ -455,8 +454,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             });
         };
         let file = self.storage.inspect_receipt(&receipt)?;
-        let command = select_document_command(file.index).map_err(RuidaTransferError::from)?;
-        if let Err(error) = self.storage.send_acknowledged_command(&command) {
+        if let Err(error) = self.storage.select_file(file.index) {
             self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand { action: "queue" });
             return Err(error.into());
         }
@@ -555,8 +553,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         let Some(file) = files.into_iter().find(|entry| entry.index == index) else {
             return Err(RuidaRuntimeError::FileNotFound { index });
         };
-        let command = select_document_command(file.index).map_err(RuidaTransferError::from)?;
-        if let Err(error) = self.storage.send_acknowledged_command(&command) {
+        if let Err(error) = self.storage.select_file(file.index) {
             self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand {
                 action: "select stored file",
             });
@@ -627,8 +624,25 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         self.observed_active = false;
         self.observed_part_end = false;
         self.owned_output_unresolved = true;
-        self.send_process_command(RuidaProcessAction::Start, "start")?;
-        self.wait_for_phase("start", RuidaRuntimePhase::Running)
+        // Start is sent once. If its answer is missing, the laser may be
+        // running all the same, and says so itself.
+        let unanswered =
+            match self.send_command(&process_control_command(RuidaProcessAction::Start)) {
+                Ok(()) => None,
+                Err(error) if error.is_unanswered() => Some(error),
+                Err(error) => {
+                    self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand { action: "start" });
+                    return Err(error.into());
+                }
+            };
+        let result = self.wait_for_phase("start", RuidaRuntimePhase::Running);
+        match (result, unanswered) {
+            (Err(_), Some(error)) => {
+                self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand { action: "start" });
+                Err(error.into())
+            }
+            (result, _) => result,
+        }
     }
 
     pub fn pause(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
@@ -1347,18 +1361,6 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         Ok(())
     }
 
-    fn send_process_command(
-        &mut self,
-        action: RuidaProcessAction,
-        label: &'static str,
-    ) -> Result<(), RuidaRuntimeError> {
-        if let Err(error) = self.send_command(&process_control_command(action)) {
-            self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand { action: label });
-            return Err(error.into());
-        }
-        Ok(())
-    }
-
     /// Send Pause or Resume. One that got no answer may still have arrived, so
     /// the laser's own state decides. One that failed changes nothing: the job
     /// goes on as it was.
@@ -1507,7 +1509,7 @@ const fn machine_is_part_end(raw: u64) -> bool {
 mod tests {
     use super::*;
     use crate::{
-        RuidaCompilationConfig, RuidaVirtualExecutionState, RuidaVirtualIo,
+        RuidaCompilationConfig, RuidaVirtualExecutionState, RuidaVirtualFault, RuidaVirtualIo,
         compile_ruida_storage_sentinel,
     };
 
@@ -1955,8 +1957,13 @@ mod tests {
         runtime.start().unwrap();
         runtime.stop().unwrap();
         // The laser deletes the file, but the check after it fails.
-        runtime.io_mut().drop_send_after(3);
+        for question in 3..9 {
+            runtime
+                .io_mut()
+                .fault_after(question, RuidaVirtualFault::Lost);
+        }
         assert!(runtime.delete_uploaded().is_err());
+        runtime.io_mut().answer_on_time();
         assert_eq!(runtime.phase(), RuidaRuntimePhase::Stopped);
         assert!(runtime.io().controller().files().is_empty());
         assert_eq!(
@@ -2017,6 +2024,54 @@ mod tests {
             runtime.io().controller().execution_state(),
             RuidaVirtualExecutionState::Idle
         );
+    }
+
+    #[test]
+    fn a_job_starts_when_only_the_answers_to_select_and_start_were_missed() {
+        for fault in [
+            RuidaVirtualFault::Lost,
+            RuidaVirtualFault::AnswerLost,
+            RuidaVirtualFault::AnswerLate,
+            RuidaVirtualFault::AnswerVeryLate,
+        ] {
+            let mut runtime = runtime();
+            runtime.connect().unwrap();
+            let sentinel =
+                compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+            let receipt = runtime.upload_job(&sentinel).unwrap();
+            // Receipt inspection uses two sends.
+            runtime.io_mut().fault_after(2, fault);
+            runtime.queue_uploaded().unwrap();
+            let selected = runtime.io().controller().selected_file().unwrap();
+            assert_eq!(selected.name, receipt.file().name);
+
+            // Start is sent once. If it arrived, the laser says so itself.
+            if fault != RuidaVirtualFault::Lost {
+                runtime.config.status_confirmation_delay = Duration::from_millis(5);
+                runtime.io_mut().fault_after(0, fault);
+                assert_eq!(runtime.start().unwrap().phase, RuidaRuntimePhase::Running);
+            }
+        }
+    }
+
+    #[test]
+    fn a_job_is_only_ready_to_start_when_the_laser_really_chose_it() {
+        for delay in [0, 90, 240, 260, 430, 610, 900, 1_100, 1_600].map(Duration::from_millis) {
+            for lost in 0..12 {
+                let mut runtime = runtime();
+                runtime.config.status_confirmation_delay = Duration::from_millis(1);
+                runtime.connect().unwrap();
+                let sentinel =
+                    compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+                let receipt = runtime.upload_job(&sentinel).unwrap();
+                runtime.io_mut().delay_answers(delay);
+                runtime.io_mut().fault_after(lost, RuidaVirtualFault::Lost);
+                if runtime.queue_uploaded().is_ok() {
+                    let selected = runtime.io().controller().selected_file();
+                    assert_eq!(selected.unwrap().name, receipt.file().name);
+                }
+            }
+        }
     }
 
     #[test]
@@ -2196,6 +2251,7 @@ mod tests {
                 max_attempts: 2,
                 storage_verification_attempts: 2,
                 storage_verification_delay: Duration::ZERO,
+                upload_patience: Duration::from_millis(1),
             },
             RuidaRuntimeConfig {
                 status_confirmation_attempts: 2,
@@ -2588,6 +2644,7 @@ mod tests {
                 max_attempts: 2,
                 storage_verification_attempts: 2,
                 storage_verification_delay: Duration::ZERO,
+                upload_patience: Duration::from_millis(1),
             },
             RuidaRuntimeConfig {
                 status_confirmation_attempts: 2,
@@ -2864,6 +2921,7 @@ mod tests {
                 max_attempts: 1,
                 storage_verification_attempts: 1,
                 storage_verification_delay: Duration::ZERO,
+                upload_patience: Duration::from_millis(1),
             },
             RuidaRuntimeConfig {
                 status_confirmation_attempts: 1,
