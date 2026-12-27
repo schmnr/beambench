@@ -1,24 +1,21 @@
 # Longer Nano 6W, Nano Pro 12W and Nano Duo presets
 
-- Evidence level: Documentation-based. Nano 6W and Nano Pro 12W are part of
-  Beta; Nano Duo remains labelled Experimental because its infrared laser
-  selection is inferred. The project has never run these presets on a physical
-  machine.
-- Sources checked: December 9, 2026.
-- Scope: stock Nano 6W and Nano Pro 12W over USB serial, base 100 × 100 mm
-  field, no accessories. Stock Nano Duo over USB serial, base 160 × 140 mm
-  field, no accessories, with one preset for each laser source.
-- The Nano Duo's laser selection rests on an inference. See
-  [Nano Duo](#nano-duo) below before using either Duo preset.
+Nano 6W and Nano Pro 12W are Beta. Both Nano Duo presets remain Experimental.
+The commands match the device profile, but physical source selection and job
+completion have yet to be verified with Beam Bench.
+
+These presets cover stock machines on USB serial without accessories.
+For the Nano Duo, choose the preset for the intended wavelength and
+[check the source settings](#laser-selection) before using it.
 
 ## Models and defaults
 
-| Model | Preset ID, version 1 | Workspace X × Y | Baud | Power | Job header |
+| Model | Preset ID | Workspace X × Y | Baud | Power | Job header |
 | --- | --- | --- | --- | --- | --- |
 | Nano 6W | `longer_nano_6w` | 100 × 100 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` |
 | Nano Pro 12W | `longer_nano_pro_12w` | 100 × 100 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` |
-| Nano Duo, 450 nm blue | `longer_nano_duo_450nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `$nano/laser/type=blue` |
-| Nano Duo, 1064 nm infrared | `longer_nano_duo_1064nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `$nano/laser/type=red` |
+| Nano Duo, 450 nm blue | `longer_nano_duo_450nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `T0M6` |
+| Nano Duo, 1064 nm infrared | `longer_nano_duo_1064nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `T1M6` |
 
 All four use the existing GRBL adapter, front-left/bottom-left origin, buffered
 transfer, no homing, no air commands, no footer, no per-move S requirement and
@@ -72,15 +69,16 @@ other GRBL rates if the configured one gets no answer.
 
 - Each job starts with `$nano/work/mode=1`, sent after the standard `G90`,
   `G21`, `M5` preamble and before any laser output. A Nano Duo job then
-  sends its laser selection. Framing from the app sends the same lines.
-  Frame with the laser on at low power: a machine with no moving head shows
-  nothing when the laser is off. On the Nano Duo's infrared source, framing
-  shows nothing either way, because that beam is invisible.
+  selects the laser. Normal framing uses the same selection. An explicit
+  laser-off frame can omit the profile commands. A galvo has no visible
+  head motion and the 1064 nm beam is invisible. A blank frame does not
+  establish that the laser is off.
 - Jobs use `M3`. Homing commands are never sent.
 - Connection uses a status query and does not depend on the controller's
   startup text.
-- Beam Bench does not restrict the line interval. Set 0.06 mm or 0.09 mm in
-  the layer, and keep overscan inside the work area.
+- Beam Bench does not restrict the line interval. For the Nano and Nano
+  Pro, set 0.06 mm or 0.09 mm in the layer. Keep overscan inside the work
+  area on all three models.
 
 ## Not covered
 
@@ -100,50 +98,41 @@ The Nano Duo has two laser sources: a 20 W 450 nm blue diode and a 2 W
 controller as the Nano: CH340 USB serial at 921600 baud, S-value max 1000,
 constant power, a 160 × 140 mm field with the zero point at the lower left,
 and a required switch to galvo engraving mode before work. See its
-[support page](https://www.longer.net/pages/longer-nano-duo-laser-engraver),
+[support page](https://www.longer.net/pages/nano-duo-download),
 user manual sections E and F, and FAQ. The manufacturer suggests a 0.05 mm
 line interval.
 
 ### Laser selection
 
-The manufacturer's documents name the two selection commands ("BL 450nm" and
-"IR 1064nm") and say to use one after switching to galvo engraving mode, but
-never print their text. The text comes from the main-board firmware the
-manufacturer publishes on the same support page (version 0.1.22). Its
-built-in help lists:
+The [Nano Duo manual](https://drive.google.com/file/d/1RFhSbKAnwEcbwhmD1GR3vvvTJYInItqa/view)
+(page 46) specifies engraving mode first, then the source, before framing
+and starting a job. The Nano Duo device profile pairs the **BL 450nm**
+button with `T0M6` and **IR 1064nm** with `T1M6`. Both commands also appear
+in the controller (V0.1.22) and display firmware published on
+[LONGER's support page](https://www.longer.net/pages/nano-duo-download).
+The firmware command tables alone do not identify the wavelengths.
 
-| Purpose | Setting | Values |
-| --- | --- | --- |
-| Change laser mode | `$nano/laser/type` | `red`, `blue` |
-| Work mode | `$nano/work/mode` | `1` is galvo engraving |
+Check these two button assignments in the device profile supplied with your
+machine. If they differ, stop and check the firmware and profile with LONGER.
+Use eye protection rated for both 450 nm and 1064 nm.
 
-Only these facts are used. The firmware itself is not copied into Beam Bench.
+Version 2 of each Duo preset sends the selected command on every job.
+When streaming, Beam Bench waits for the controller to acknowledge
+engraving mode and then the source selection before sending motion or
+power commands. An acknowledgement does not verify the physical wavelength.
 
-**What is an inference.** The firmware never states that `red` is the
-1064 nm infrared source. It is the only other source in the machine, and the
-firmware has a separate infrared power setting, so the mapping is very
-likely. It has not been confirmed on a machine.
+Beam Bench updates the matching stock version 1 header in saved settings
+and imported Beam Bench profiles. Custom start or end commands, additional
+sources and custom dialects are preserved. Review any custom profile
+separately. Previously exported G-code files keep their original commands.
+The Nano 6W and Nano Pro 12W presets remain at version 1.
 
-Because of that:
+### Other commands
 
-- Each preset sends its own selection at the start of every job, so a job
-  never depends on what was selected before.
-- Both presets tell the user to wear eye protection rated for 450 nm and
-  1064 nm.
-- The infrared preset states that the beam is invisible.
-
-A Nano Duo owner can settle this with a
-[test report](../machine-presets.md#owner-validation) that says which laser
-fired with each preset.
-
-### Not used
-
-The manufacturer's instructions for one G-code sender add `M98` at the start
-of a job and `M99` at the end, without saying what they do. The device
-configuration the manufacturer publishes for the Nano has empty start and
-end commands, and these presets follow that. If a Nano Duo needs those two
-lines, add them under **Start G-code** and **End G-code** in the machine
-profile and report it.
+Page 24 of the manual describes `M98` and `M99` as job boundaries in a
+separate sender setup. Their behavior during framing, cancellation and
+restart is unverified. The stock presets omit these commands and the
+separate switch-delay macro. They do not switch sources between layers.
 
 ## Validation
 

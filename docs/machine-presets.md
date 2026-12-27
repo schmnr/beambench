@@ -219,11 +219,11 @@ These four groups are documentation-based and await physical testing.
 - [Longer RAY5 5W/20W/40W and Laser B1 20W/30W/40W, preset version 1](machines/longer-usb-presets.md):
   documentation-based USB presets with model-specific workspaces and controls,
   physical testing pending. Includes the remaining LONGER candidates and blockers.
-- [Longer Nano 6W, Nano Pro 12W and Nano Duo, preset version 1](machines/longer-nano.md):
-  Documentation-based USB presets at 921600 baud with the engraving-mode job
-  header. Nano 6W and Nano Pro 12W (100 x 100 mm) are part of Beta; Nano Duo
-  (160 x 140 mm, one preset per laser source) remains Experimental because its
-  IR laser selection is inferred. Physical testing pending.
+- [Longer Nano 6W, Nano Pro 12W and Nano Duo](machines/longer-nano.md)
+  use USB at 921600 baud. Nano 6W and Nano Pro 12W (100 × 100 mm, preset
+  version 1) are Beta. Nano Duo (160 × 140 mm, preset version 2) uses
+  separate blue and infrared presets. Both remain Experimental pending
+  hardware confirmation of source selection.
 - [Creality Falcon T1C, preset version 1](machines/creality-falcon-t1c.md):
   Documentation-based USB presets (Beta), 120 x 120 mm, with per-layer
   selection of 450 nm blue or 1030 nm infrared and legacy single-source
@@ -237,11 +237,10 @@ These four groups are documentation-based and await physical testing.
   documentation-based USB presets at 500000 baud with the manufacturer's start
   and end commands. Records owners' reports about the lid switch and the fans.
   Physical testing pending.
-- [xTool F1 and F1 Ultra, preset version 1](machines/xtool-f1.md):
-  Experimental documentation-based presets, one per laser source, for machines
-  on older firmware. Connected with the USB cable as a network device. Records
-  what is not known, including whether the machine answers the way Beam Bench
-  needs to connect. Physical testing pending.
+- [xTool F1 and F1 Ultra](machines/xtool-f1.md) use the Beta V2 presets
+  on port 28900 for current firmware over USB networking or Wi-Fi.
+  The four source-specific G-code presets for older firmware on port 8780
+  remain Experimental. Physical testing is pending.
 - [Common GRBL USB expansion, 34 presets at version 1](machines/common-grbl-usb-presets.md):
   Ortur/Aufero, AtomStack Pro V2, standard Falcon2, Sculpfun S10/S30/Ultra and
   Two Trees TT, TTS, TS1 Mini, TS2/Max and TS3 flatbed. Includes manual positioning

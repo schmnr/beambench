@@ -1,4 +1,25 @@
-# xTool F1 and F1 Ultra presets (Experimental)
+# xTool F1 and F1 Ultra
+
+## Current firmware (Beta)
+
+Choose **xTool F1 (V2)** for the 115 × 115 mm field or **xTool F1 Ultra (V2)**
+for the 220 × 220 mm field. Both use the [xTool V2 adapter](../controller-compatibility.md#current-compatibility).
+
+1. In **Device Settings**, choose **Network**. A USB cable creates a network
+   interface at `201.234.3.1`. For Wi-Fi, enter the machine's LAN address.
+2. Use port `28900`. Click **Connect** and follow the pairing prompt on the
+   machine using its physical button.
+3. Check the model and field size before framing. V2 supports job upload,
+   framing, autofocus, camera snapshots, pause and stop. Physical testing
+   with Beam Bench is pending.
+
+If an older profile uses port `8780`, select the V2 preset for current
+firmware. Changing the port alone leaves the old G-code protocol selected.
+
+## Legacy G-code presets (Experimental)
+
+The rest of this guide applies only to older firmware that accepts G-code
+on port `8780` over the USB network interface.
 
 - Evidence level: Documentation-based and labelled Experimental. The project
   has never run these presets on a physical machine.
@@ -7,9 +28,8 @@
   diode and 20 W fiber), flat work, connected with the USB cable, with one
   preset for each laser source. The F1 Lite, F2 models and accessories are not
   covered.
-- **Older machine firmware only.** Read [Firmware](#firmware) first.
 
-## Models and defaults
+### Models and defaults
 
 | Model | Preset ID, version 1 | Field X × Y | Power | Laser selection |
 | --- | --- | --- | --- | --- |
@@ -24,7 +44,7 @@ are the manufacturer's rated maximums, 240000 mm/min (4000 mm/s) for the F1
 and 600000 mm/min (10000 mm/s) for the F1 Ultra. They are upper limits, not
 material recommendations.
 
-## Connecting
+### Connecting
 
 These machines are not serial devices. The USB cable gives the computer a
 network link to the machine, and the machine takes G-code on that link.
@@ -36,17 +56,15 @@ network link to the machine, and the machine takes G-code on that link.
    Bench fills in **Network**, address `201.234.3.1` and port `8780`.
 5. Click **Connect**.
 
-## Firmware
+### Firmware
 
 The manufacturer's
 [system upgrade notice](https://support.xtool.com/article/3078) describes new
 firmware that changes how software connects to the F1 and F1 Ultra. Owners
-report that machines with newer firmware refuse port 8780, so these presets
-cannot connect to them. The notice says the decision to upgrade is the owner's, and that the
-manufacturer's support can help when the new version does not fit a workflow.
-Beam Bench does not speak the newer protocol.
+report that machines with newer firmware refuse port 8780. Use the
+[V2 presets](#current-firmware-beta) for those machines.
 
-## Manufacturer evidence
+### Manufacturer evidence
 
 The manufacturer publishes a device configuration for each machine, linked
 from its guides for the [F1](https://support.xtool.com/article/496) and the
@@ -67,7 +85,7 @@ Beam Bench. The manufacturer does not publish what `$L`, `$P`, `M6` and
 `M116` do. Beam Bench sends them because the manufacturer's configuration
 sends them at the start and end of every job.
 
-### Laser selection
+#### Laser selection
 
 - **F1.** The configuration labels `M114S1` "BLUE_LASER" and `M114S2`
   "RED_LASER", and the guide says to send `M114S2` before starting an infrared
@@ -88,7 +106,7 @@ commands, and `M5` after the end commands. On the F1 Ultra, whose start
 commands open with `$L`, that line stays the first of the job. Framing sends the same start and
 end commands.
 
-## What is not known
+### What is not known
 
 - **Whether the machine answers a status query.** Beam Bench connects to a
   network G-code machine only after it answers a status query the way GRBL
@@ -101,7 +119,7 @@ end commands.
   presets say the beam is invisible.
 - How the machine reports that a job has finished.
 
-## Not covered
+### Not covered
 
 - The rotary attachment, slide extension and conveyor. The manufacturer's
   guides list extra commands for them.
@@ -111,5 +129,5 @@ end commands.
 ## Reporting
 
 If the connection fails or a job misbehaves, use **Help > Report a Bug...**
-and name the machine. The report carries what the machine answered when Beam
-Bench tried to connect, the commands sent and the replies.
+and include the machine model, firmware version, preset name and whether
+you connected by USB or Wi-Fi.

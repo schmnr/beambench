@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
-            "advisory": "160 x 140 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1 und $nano/laser/type=blue, um den Graviermodus und den blauen 450-nm-Laser zu wählen. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1064 nm ausgelegt ist. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+            "advisory": "160 x 140 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1 und T0M6, um den Graviermodus und den blauen 450-nm-Laser zu wählen. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1064 nm ausgelegt ist. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
-            "advisory": "160 x 140 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1 und $nano/laser/type=red, um den Graviermodus und den 1064-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1064 nm ausgelegt ist. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+            "advisory": "160 x 140 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1 und T1M6, um den Graviermodus und den 1064-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1064 nm ausgelegt ist. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
           },
           "creality_falcon_t1c_450nm": {
             "description": "USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",

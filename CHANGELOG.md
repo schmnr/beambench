@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- LONGER Nano Duo presets now select 450 nm blue with `T0M6` and 1064 nm
+  infrared with `T1M6` after entering engraving mode. Streaming waits for
+  the controller to accept both setup steps before sending motion or power.
+  Saved and imported stock profiles update automatically. Custom job commands are preserved.
+  Both presets remain Experimental pending physical testing.
+- The xTool F1 and F1 Ultra guide now explains how to connect current
+  firmware with the Beta V2 presets and when to use legacy G-code presets.
+
 - The Virtual Machine Test Center now replays rotary chuck jobs on 10 xTool
   D1 and D1 Pro profiles and 5 LaserPecker profiles. It also checks focus
   changes between vector passes on xTool F2 Ultra, F2 Ultra UV and P3.

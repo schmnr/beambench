@@ -260,7 +260,7 @@ pub enum ArtworkExportFormat {
 }
 
 /// Bump when a one-time settings migration is needed; see `migrate_settings`.
-pub const SETTINGS_SCHEMA_VERSION: u32 = 4;
+pub const SETTINGS_SCHEMA_VERSION: u32 = 5;
 
 /// Application-level settings stored locally outside project files.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -455,6 +455,11 @@ pub fn migrate_settings(settings: &mut AppSettings) {
                     crate::machine_profile::XTOOL_S1_START_HEADER.to_string();
                 profile.preset_version = Some(2);
             }
+        }
+    }
+    if settings.settings_schema_version < 5 {
+        for profile in &mut settings.machine_profiles {
+            profile.upgrade_nano_duo_header();
         }
     }
     settings.settings_schema_version = SETTINGS_SCHEMA_VERSION;
@@ -1041,6 +1046,53 @@ mod tests {
             .map(|p| p.galvo.as_ref().unwrap().sources[0].g3_laser_mode)
             .collect();
         assert_eq!(filled, [Some(0), None, None, None, None]);
+    }
+
+    #[test]
+    fn nano_duo_migration_only_upgrades_matching_stock_source_commands() {
+        let v1 = |preset: &str, laser: &str| MachineProfile {
+            preset_id: Some(preset.into()),
+            preset_version: Some(1),
+            job_header_gcode: format!("$nano/work/mode=1\n$nano/laser/type={laser}"),
+            ..Default::default()
+        };
+        let blue = "longer_nano_duo_450nm";
+        let ir = "longer_nano_duo_1064nm";
+        let mut settings = AppSettings {
+            settings_schema_version: 4,
+            machine_profiles: vec![
+                v1(blue, "blue"),
+                v1(ir, "red"),
+                v1(ir, "blue"),
+                v1("longer_nano_6w", "blue"),
+                v1(blue, "blue\nG4 P1"),
+                MachineProfile {
+                    job_footer_gcode: "M99".into(),
+                    ..v1(ir, "red")
+                },
+                MachineProfile {
+                    preset_version: Some(2),
+                    ..v1(ir, "red")
+                },
+                MachineProfile {
+                    firmware_type: "marlin".into(),
+                    ..v1(blue, "blue")
+                },
+            ],
+            ..Default::default()
+        };
+        let saved = settings.machine_profiles.clone();
+        migrate_settings(&mut settings);
+        migrate_settings(&mut settings);
+        for (i, selector) in ["T0M6", "T1M6"].iter().enumerate() {
+            let p = &settings.machine_profiles[i];
+            assert_eq!(p.job_header_gcode, format!("$nano/work/mode=1\n{selector}"));
+            assert_eq!(p.preset_version, Some(2));
+        }
+        for (p, old) in settings.machine_profiles.iter().zip(saved).skip(2) {
+            assert_eq!(p.job_header_gcode, old.job_header_gcode);
+            assert_eq!(p.preset_version, old.preset_version);
+        }
     }
 
     #[test]

@@ -28,9 +28,7 @@ fn is_motion_sensor_stop(line: &str) -> bool {
     line.to_ascii_lowercase().contains("detect movement")
 }
 
-/// True when the block contains a coolant word (M7, M8 or M9, any zero
-/// padding), alone or combined with other words. Comments are ignored.
-fn is_air_assist_command(command: &str) -> bool {
+fn normalized_block(command: &str) -> String {
     let mut block = String::new();
     let mut in_paren = false;
     for ch in command.chars() {
@@ -42,6 +40,12 @@ fn is_air_assist_command(command: &str) -> bool {
             _ => {}
         }
     }
+    block
+}
+
+/// True when the normalized block contains a coolant word (M7, M8 or M9,
+/// any zero padding), alone or combined with other words.
+fn is_air_assist_command(block: &str) -> bool {
     for (index, letter) in block.char_indices() {
         if !letter.is_ascii_alphabetic() {
             continue;
@@ -57,6 +61,16 @@ fn is_air_assist_command(command: &str) -> bool {
         }
     }
     false
+}
+
+/// A rejected Nano mode or source change must stop the stream before any
+/// motion or power command can reach the controller with the previous source.
+fn requires_separate_ack(command: &str) -> bool {
+    let block = normalized_block(command);
+    matches!(block.as_str(), "T0M6" | "T1M6")
+        || block.starts_with("$NANO/WORK/MODE=")
+        || block.starts_with("$NANO/LASER/TYPE=")
+        || is_air_assist_command(&block)
 }
 
 const MAX_CONSOLE_ENTRIES: usize = 1_000;
@@ -306,12 +320,11 @@ impl StreamingEngine {
         if self.paused || self.cancelled || self.failed {
             return Ok(0);
         }
-        // Optional coolant commands differ across GRBL controllers. Wait for
-        // their acknowledgement before putting following motion on the wire.
+        // Keep the boundary across ticks, including when replaying a line.
         if self
             .sent_commands
             .back()
-            .is_some_and(|line| is_air_assist_command(&line.text))
+            .is_some_and(|line| requires_separate_ack(&line.text))
         {
             return Ok(0);
         }
@@ -341,7 +354,7 @@ impl StreamingEngine {
                 None => self.pending_command.as_deref().unwrap(),
             };
             let cmd_size = cmd.len() + 1; // +1 for \n
-            let wait_for_ack = is_air_assist_command(cmd);
+            let wait_for_ack = requires_separate_ack(cmd);
             if wait_for_ack && self.bytes_in_flight > 0 {
                 break;
             }
@@ -440,7 +453,7 @@ impl StreamingEngine {
                         " at G-code line {}: {command}",
                         self.first_pending_line_number()
                     ));
-                    if *code == 20 && is_air_assist_command(command) {
+                    if *code == 20 && is_air_assist_command(&normalized_block(command)) {
                         message.push_str(
                             ". The controller rejected an air-assist command. Check the machine profile's air-assist commands and custom G-code against the controller documentation before running again.",
                         );
@@ -676,6 +689,43 @@ mod tests {
     }
 
     #[test]
+    fn nano_setup_must_be_acknowledged_before_buffering_power() {
+        for selector in [
+            "T0M6",
+            "T1M6",
+            "t0 M6 ; blue",
+            "T1 (IR) M6",
+            "$nano/laser/type=red",
+            "$nano/laser/type=blue",
+        ] {
+            for rejected in [Some(1), Some(2), None] {
+                let commands = ["M5", "$nano/work/mode=1", selector, "M3 S10", "G1 X1"]
+                    .map(String::from)
+                    .to_vec();
+                let (mut session, handle, mut engine, mut progress) =
+                    make_session_engine_and_handle(commands.clone());
+                for i in 0..3 {
+                    engine.send_tick(&mut session, &mut progress).unwrap();
+                    engine.send_tick(&mut session, &mut progress).unwrap();
+                    assert_eq!(handle.sent_lines(), commands[..=i]);
+                    if rejected == Some(i) {
+                        let err = engine
+                            .handle_response(&GrblResponse::Error(20), &mut progress)
+                            .unwrap_err();
+                        assert!(err.to_string().contains(&commands[i]));
+                        assert!(!err.to_string().contains("air-assist"));
+                        break;
+                    }
+                    ack(&mut engine, &mut progress, 1);
+                }
+                engine.send_tick(&mut session, &mut progress).unwrap();
+                let expected = rejected.map_or(commands.len(), |i| i + 1);
+                assert_eq!(handle.sent_lines(), commands[..expected]);
+            }
+        }
+    }
+
+    #[test]
     fn air_assist_barrier_recognizes_coolant_words_in_any_block() {
         for command in [
             "M7",
@@ -687,7 +737,10 @@ mod tests {
             "M8 (on)",
             "M7M3",
         ] {
-            assert!(is_air_assist_command(command), "{command}");
+            assert!(
+                is_air_assist_command(&normalized_block(command)),
+                "{command}"
+            );
         }
         for command in [
             "M3 S100",
@@ -698,7 +751,10 @@ mod tests {
             "; M8",
             "G0 X1 M3 S8",
         ] {
-            assert!(!is_air_assist_command(command), "{command}");
+            assert!(
+                !is_air_assist_command(&normalized_block(command)),
+                "{command}"
+            );
         }
     }
 

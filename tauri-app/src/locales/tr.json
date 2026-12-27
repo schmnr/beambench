@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
-            "advisory": "160 x 140 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 ve $nano/laser/type=blue komutlarını göndererek kazıma modunu ve 450 nm mavi lazeri seçer. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1064 nm için uygun göz koruması kullanın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+            "advisory": "160 x 140 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 ve T0M6 komutlarını göndererek kazıma modunu ve 450 nm mavi lazeri seçer. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1064 nm için uygun göz koruması kullanın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
-            "advisory": "160 x 140 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 ve $nano/laser/type=red komutlarını göndererek kazıma modunu ve 1064 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1064 nm için uygun göz koruması kullanın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+            "advisory": "160 x 140 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 ve T1M6 komutlarını göndererek kazıma modunu ve 1064 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1064 nm için uygun göz koruması kullanın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
           },
           "creality_falcon_t1c_450nm": {
             "description": "Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",

@@ -346,6 +346,27 @@ fn laser_selection_rescales_power_and_dots_burn_in_place() {
 }
 
 #[test]
+fn nano_duo_replay_rejects_the_other_source_and_unrelated_tool_changes() {
+    use crate::ops::profiles::{apply_preset_fields, release_presets};
+    let presets = release_presets();
+    let (project, plan) = line_job();
+    for (id, command) in [
+        ("longer_nano_duo_450nm", "T1M6"),
+        ("longer_nano_duo_1064nm", "T0M6"),
+        ("longer_nano_6w", "T0M6"),
+        ("longer_nano_duo_450nm", "T2M6"),
+    ] {
+        let mut profile = MachineProfile::default();
+        apply_preset_fields(&mut profile, presets.iter().find(|p| p.id == id).unwrap());
+        profile.job_header_gcode = format!("$nano/work/mode=1\n{command}");
+        assert!(
+            compile("grbl", &profile, &project, &plan, None).is_err(),
+            "{id}: {command}"
+        );
+    }
+}
+
+#[test]
 fn bundled_vendor_macros_only_apply_on_matching_profiles() {
     use crate::ops::profiles::{apply_preset_fields, release_presets};
     let presets = release_presets();
@@ -353,6 +374,7 @@ fn bundled_vendor_macros_only_apply_on_matching_profiles() {
     for id in [
         "laserpecker_lx2",
         "longer_nano_6w",
+        "longer_nano_duo_450nm",
         "longer_nano_duo_1064nm",
         "wecreat_lumos",
         "wecreat_lumos_455nm",

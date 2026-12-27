@@ -18,7 +18,7 @@ impl Replay<'_> {
         };
         // The source table owns switches between layers and their power scales.
         // These commands appear only in a stock header or footer.
-        if !matches!(line, "G28 Z0" | "G28" | "G4M1000" | "G22")
+        if !matches!(line, "G28 Z0" | "G28" | "G4M1000" | "G22" | "T0M6" | "T1M6")
             && !line.starts_with(['$', 'S', 'M'])
         {
             return Ok(false);
@@ -38,8 +38,12 @@ impl Replay<'_> {
                 | "longer_nano_pro_12w"
                 | "longer_nano_duo_450nm"
                 | "longer_nano_duo_1064nm",
-                "$nano/work/mode=1" | "$nano/laser/type=blue" | "$nano/laser/type=red",
-            ) => "Nano engraving mode and laser selection are treated as setup without motion.",
+                "$nano/work/mode=1",
+            )
+            | ("longer_nano_duo_450nm", "T0M6")
+            | ("longer_nano_duo_1064nm", "T1M6") => {
+                "Nano engraving mode and laser selection are treated as setup without motion."
+            }
             ("laserpecker_lx2", "START_PRINT") => {
                 "START_PRINT is treated as setup. Internal actions and delays are unknown."
             }

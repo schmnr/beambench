@@ -4342,11 +4342,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
-            "advisory": "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=blue to select engraving mode and the 450 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup."
+            "advisory": "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and T0M6 to select engraving mode and the 450 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
-            "advisory": "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=red to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup."
+            "advisory": "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and T1M6 to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup."
           },
           "creality_falcon_t1c_450nm": {
             "description": "USB preset based on the manufacturer's published settings. Physical testing pending.",

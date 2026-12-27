@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
-            "advisory": "160 x 140 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 en $nano/laser/type=blue om de graveermodus en de blauwe 450 nm-laser te kiezen. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1064 nm. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+            "advisory": "160 x 140 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 en T0M6 om de graveermodus en de blauwe 450 nm-laser te kiezen. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1064 nm. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
-            "advisory": "160 x 140 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 en $nano/laser/type=red om de graveermodus en de infrarode 1064 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1064 nm. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+            "advisory": "160 x 140 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 en T1M6 om de graveermodus en de infrarode 1064 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1064 nm. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
           },
           "creality_falcon_t1c_450nm": {
             "description": "USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",

@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
-            "advisory": "160 x 140 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in $nano/laser/type=blue ter s tem izbere način graviranja in modri laser 450 nm. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1064 nm. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
+            "advisory": "160 x 140 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in T0M6 ter s tem izbere način graviranja in modri laser 450 nm. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1064 nm. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
-            "advisory": "160 x 140 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in $nano/laser/type=red ter s tem izbere način graviranja in infrardeči laser 1064 nm. Infrardeči žarek ni viden. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1064 nm. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
+            "advisory": "160 x 140 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in T1M6 ter s tem izbere način graviranja in infrardeči laser 1064 nm. Infrardeči žarek ni viden. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1064 nm. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
           },
           "creality_falcon_t1c_450nm": {
             "description": "Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",

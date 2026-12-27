@@ -21,6 +21,10 @@ pub type MachineProfileId = Id<MachineProfileMarker>;
 /// `THIRD_PARTY_NOTICES.md`.
 pub const XTOOL_S1_START_HEADER: &str = "$L\nM109 S1\nM96 S0\nM110 X1Y1Z1\nM7 S1";
 
+/// Nano Duo console macros in the order specified for flat engraving.
+pub const LONGER_NANO_DUO_BLUE_HEADER: &str = "$nano/work/mode=1\nT0M6";
+pub const LONGER_NANO_DUO_INFRARED_HEADER: &str = "$nano/work/mode=1\nT1M6";
+
 /// The top speed of a laser with a BSL galvo board, such as the Gweike G3:
 /// 15000 mm/s, the Gweike G3 Ultra's rating. Jobs are planned no faster than this.
 pub const BSL_MAX_SPEED_MM_MIN: f64 = 900_000.0;
@@ -627,6 +631,33 @@ pub struct MachineProfileSnapshot {
 }
 
 impl MachineProfile {
+    /// Update only the original, unmodified source selection on saved or imported profiles.
+    pub fn upgrade_nano_duo_header(&mut self) {
+        if self.preset_version != Some(1)
+            || self.firmware_type != "grbl"
+            || !self.job_footer_gcode.is_empty()
+            || !self.gcode_sources.is_empty()
+            || self.custom_gcode_dialect.is_some()
+        {
+            return;
+        }
+        let (old_selection, header) = match self.preset_id.as_deref() {
+            Some("longer_nano_duo_450nm") => ("$nano/laser/type=blue", LONGER_NANO_DUO_BLUE_HEADER),
+            Some("longer_nano_duo_1064nm") => {
+                ("$nano/laser/type=red", LONGER_NANO_DUO_INFRARED_HEADER)
+            }
+            _ => return,
+        };
+        if self
+            .job_header_gcode
+            .lines()
+            .eq(["$nano/work/mode=1", old_selection])
+        {
+            self.job_header_gcode = header.into();
+            self.preset_version = Some(2);
+        }
+    }
+
     /// True when this profile defines multiple selectable G-code laser sources.
     pub fn is_multi_source_gcode(&self) -> bool {
         self.gcode_sources.len() > 1

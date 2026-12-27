@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
-            "advisory": "160 x 140 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 y $nano/laser/type=blue para seleccionar el modo de grabado y el láser azul de 450 nm. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1064 nm. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+            "advisory": "160 x 140 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 y T0M6 para seleccionar el modo de grabado y el láser azul de 450 nm. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1064 nm. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
-            "advisory": "160 x 140 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 y $nano/laser/type=red para seleccionar el modo de grabado y el láser infrarrojo de 1064 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1064 nm. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+            "advisory": "160 x 140 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 y T1M6 para seleccionar el modo de grabado y el láser infrarrojo de 1064 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1064 nm. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
           },
           "creality_falcon_t1c_450nm": {
             "description": "Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",

@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
-            "advisory": "160 x 140 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 og $nano/laser/type=blue for at vælge graveringstilstand og den blå 450 nm-laser. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1064 nm. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+            "advisory": "160 x 140 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 og T0M6 for at vælge graveringstilstand og den blå 450 nm-laser. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1064 nm. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
-            "advisory": "160 x 140 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 og $nano/laser/type=red for at vælge graveringstilstand og den infrarøde 1064 nm-laser. Den infrarøde stråle er usynlig. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1064 nm. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+            "advisory": "160 x 140 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 og T1M6 for at vælge graveringstilstand og den infrarøde 1064 nm-laser. Den infrarøde stråle er usynlig. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1064 nm. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
           },
           "creality_falcon_t1c_450nm": {
             "description": "USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
