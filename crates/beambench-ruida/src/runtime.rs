@@ -402,6 +402,9 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
                 self.phase = RuidaRuntimePhase::Uploaded;
                 Ok(self.snapshot())
             }
+            Err(error) if self.aborted_by_stop(&error) && !self.storage.recovery_required() => {
+                Ok(self.snapshot())
+            }
             Err(error) => {
                 self.active_upload = None;
                 if self.storage.recovery_required() {
@@ -424,9 +427,6 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
     /// file data, so later commands would be silently swallowed.
     pub fn abort_upload(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         self.require_phase("abort an upload", &[RuidaRuntimePhase::Uploading])?;
-        // Clear any prior transport stop flag used to interrupt a stalled write
-        // so the EOF + delete cleanup commands can be sent (bounded by CTS timeout).
-        self.storage.io().clear_stop();
         let active = self
             .active_upload
             .take()
@@ -778,6 +778,28 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         let due = request
             .last_sent
             .is_none_or(|sent| still_works && now.duration_since(sent) >= self.config.stop_repeat);
+        if self.storage.late_answers_possible() {
+            // Do not wait for a slow laser before the first Stop. An
+            // outstanding reply cannot prove this command arrived. Drain
+            // the old answers before accepting a Stop ACK or idle sample.
+            let first = request.last_sent.is_none();
+            if first {
+                let _ = self.send_command(&process_control_command(RuidaProcessAction::Stop));
+            }
+            if let Err(error) = self.storage.settle() {
+                if due {
+                    if !first {
+                        let _ =
+                            self.send_command(&process_control_command(RuidaProcessAction::Stop));
+                    }
+                    request.last_sent = Some(now);
+                    self.stop_request = Some(request);
+                }
+                self.silent_since.get_or_insert(now);
+                self.stop_error = Some(error);
+                return Ok(self.snapshot());
+            }
+        }
         if due {
             match self.send_command(&process_control_command(RuidaProcessAction::Stop)) {
                 Ok(()) => request.taken = true,
@@ -964,6 +986,108 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             self.send_manual_command(&cmd, label)?;
         }
         Ok(self.snapshot())
+    }
+
+    /// Strict table read for host-sequenced focus jobs. The ordinary XY
+    /// status path tolerates missing optional axes by returning zero. Never
+    /// use such a fallback as the reference for an automatic move.
+    pub fn verified_lift(&mut self, axis: RuidaJogAxis) -> Result<(i32, i32), RuidaRuntimeError> {
+        self.require_phase(
+            "verify lift",
+            &[
+                RuidaRuntimePhase::Ready,
+                RuidaRuntimePhase::Uploaded,
+                RuidaRuntimePhase::Queued,
+            ],
+        )?;
+        self.storage.settle()?;
+        let (position, travel) = match axis {
+            RuidaJogAxis::Z => (
+                crate::protocol::MEMORY_POSITION_Z,
+                crate::protocol::MEMORY_Z_MAX_TRAVEL,
+            ),
+            RuidaJogAxis::U => (
+                crate::protocol::MEMORY_POSITION_U,
+                crate::protocol::MEMORY_U_MAX_TRAVEL,
+            ),
+            _ => return Err(RuidaRuntimeError::InvalidTableTarget),
+        };
+        if self.storage.read_memory_register(MEMORY_SYSTEM_SETTINGS)?
+            & SYSTEM_SETTINGS_ROTARY_ENABLE_BIT
+            != 0
+        {
+            return Err(RuidaRuntimeError::InvalidRotarySettings {
+                reason: "turn rotary mode off on the controller before using the lift",
+            });
+        }
+        let limit = self.storage.read_memory_register(travel)?;
+        let current = self.storage.read_memory_register(position)?;
+        if limit == 0 || limit > i32::MAX as u64 || current > limit {
+            return Err(RuidaRuntimeError::InvalidTableTarget);
+        }
+        let status = self.read_status()?;
+        if machine_is_active(status)
+            || machine_is_part_end(status)
+            || status & !self.known_machine_status_bits() != 0
+            || self.interrupted()
+            || self.owned_output_unresolved
+        {
+            return Err(RuidaRuntimeError::UnexpectedControllerActivity);
+        }
+        Ok((current as i32, limit as i32))
+    }
+
+    /// Send one absolute, laser-off move on the selected table channel
+    /// only. Acknowledgement is not arrival. Poll and verify before marking.
+    pub fn move_lift(
+        &mut self,
+        axis: RuidaJogAxis,
+        expected: i32,
+        target: i32,
+        speed_mm_min: f64,
+    ) -> Result<(), RuidaRuntimeError> {
+        self.require_phase("move lift", &[RuidaRuntimePhase::Ready])?;
+        let (current, travel) = self.verified_lift(axis)?;
+        if current != expected || !(0..=travel).contains(&target) {
+            return Err(RuidaRuntimeError::InvalidTableTarget);
+        }
+        let speed = jog_speed_command(speed_mm_min).map_err(RuidaTransferError::from)?;
+        let command = absolute_move_command(axis, f64::from(target) / 1000.)
+            .map_err(RuidaTransferError::from)?;
+        self.send_manual_command(&speed, "set lift speed")?;
+        self.phase = RuidaRuntimePhase::ManualMotion;
+        self.send_manual_command(&command, "move lift")?;
+        Ok(())
+    }
+
+    /// An unanswered poll must never count as evidence of lift arrival.
+    pub fn lift_arrived(
+        &mut self,
+        axis: RuidaJogAxis,
+        from: i32,
+    ) -> Result<bool, RuidaRuntimeError> {
+        self.require_phase(
+            "poll lift",
+            &[RuidaRuntimePhase::ManualMotion, RuidaRuntimePhase::Ready],
+        )?;
+        let raw = self.read_status()?;
+        self.apply_status(raw)?;
+        self.require_phase(
+            "poll lift",
+            &[RuidaRuntimePhase::ManualMotion, RuidaRuntimePhase::Ready],
+        )?;
+        if self.phase != RuidaRuntimePhase::Ready {
+            return Ok(false);
+        }
+        // Controllers can report an idle sample before the move starts.
+        // Remain in manual motion until the channel changes, without ever
+        // issuing the same move twice. The caller verifies the target.
+        let (position, _) = self.verified_lift(axis)?;
+        if position == from {
+            self.phase = RuidaRuntimePhase::ManualMotion;
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     pub fn read_position(&mut self) -> Result<RuidaPositionMicrometres, RuidaRuntimeError> {

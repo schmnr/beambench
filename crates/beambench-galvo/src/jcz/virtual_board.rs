@@ -28,6 +28,7 @@ const LIST_CAPACITY: usize = 8 * 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VirtualLmcMark {
+    pub point_ticks: Option<u16>,
     pub from: FieldPoint,
     pub to: FieldPoint,
     /// The fiber master oscillator was open, so a fiber source would fire.
@@ -339,6 +340,14 @@ impl VirtualLmcBoard {
     }
 
     fn run_list(&mut self, mut budget: usize) {
+        // The previous point exposure expires by the next virtual poll.
+        if self
+            .marks
+            .last()
+            .is_some_and(|mark| mark.point_ticks.is_some())
+        {
+            self.gate_on = false;
+        }
         while self.executing && !self.paused && budget > 0 {
             let Some((opcode, arguments)) = self.list.pop_front() else {
                 // Starved: the board waits for the next packet.
@@ -359,8 +368,11 @@ impl VirtualLmcBoard {
                     self.position = target;
                     self.jumps += 1;
                 }
-                Some(ListCommand::MarkTo) => {
+                Some(command @ (ListCommand::MarkTo | ListCommand::LaserOnPoint)) => {
+                    let point = command == ListCommand::LaserOnPoint;
+                    let target = if point { self.position } else { target };
                     self.marks.push(VirtualLmcMark {
+                        point_ticks: point.then_some(arguments[0]),
                         from: self.position,
                         to: target,
                         mo_open: self.mo_open,
@@ -375,6 +387,12 @@ impl VirtualLmcBoard {
                     });
                     self.gate_on = true;
                     self.position = target;
+                    if point {
+                        self.delay_units += u64::from(arguments[0]);
+                        // Expose the active gate only when this poll ends
+                        // within a point. Never discard the rest of its budget.
+                        self.gate_on = budget == 0;
+                    }
                 }
                 Some(ListCommand::DelayTime) => {
                     self.gate_on = false;
@@ -630,6 +648,23 @@ mod tests {
         let version = single(&mut board, SingleCommand::GetVersion, &[]);
         assert!(version.is_ready());
         assert!(!version.is_busy());
+        assert!(board.is_dark());
+    }
+
+    #[test]
+    fn timed_points_respect_the_poll_budget_and_finish_at_the_last_jump() {
+        let mut board = VirtualLmcBoard::new();
+        let words = packet(&[
+            encode_list(ListCommand::JumpTo, &[100, 200, 0, 100]),
+            encode_list(ListCommand::LaserOnPoint, &[60_000]),
+            encode_list(ListCommand::LaserOnPoint, &[20]),
+            encode_list(ListCommand::EndOfList, &[]),
+        ]);
+        board.write(&words, TIMEOUT).unwrap();
+        assert!(!single(&mut board, SingleCommand::ExecuteList, &[]).is_busy());
+        assert_eq!(board.position(), FieldPoint::new(100, 200));
+        assert_eq!(board.delay_units(), 60_020);
+        assert_eq!(board.marks().len(), 2);
         assert!(board.is_dark());
     }
 

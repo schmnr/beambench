@@ -107,10 +107,11 @@ export function machineCapabilities(
     rasterRamp: !galvo && driver !== 'lihuiyu' && firmware !== 'lihuiyu',
     perforation: !galvo,
     cutThrough: !galvo && !xtoolV2 && stationaryPower && (grbl || acknowledgedGcode || ruida),
-    dotMode: !galvo && !xtoolV2 && stationaryPower && (grbl || acknowledgedGcode || ruida),
+    dotMode: (jcz && !bsl && !xtoolV2 && !profile?.rotary_enabled) || (!galvo && !xtoolV2 && stationaryPower && (grbl || acknowledgedGcode || ruida)),
     grayscale: !galvo || bsl || jcz,
     depthMap: galvo || (genericAxes && driver != null),
-    zOffset: bsl || (!galvo && profile?.supports_z_moves === true),
+    zOffset: bsl || (!galvo && profile?.supports_z_moves === true &&
+      (!ruida || (!!profile.ruida_table_axis && profile.ruida_table_axis !== 'disabled' && !profile.rotary_enabled))),
     acceptsRecipe(settings?: GalvoEntrySettings | null) {
       if (!settings || !profile) return true;
       const selected = source(settings);

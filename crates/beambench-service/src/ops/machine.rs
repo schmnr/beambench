@@ -579,6 +579,16 @@ pub(crate) fn compile_ruida_execution_plan(
         );
     }
     super::output::require_planar_output(plan, &project.layers, "Ruida")?;
+    compile_ruida_stage(plan, project, profile)
+}
+
+// Only called after verifying planar output or extracting all focus changes
+// into a host-controlled sequence. The RD compiler still checks each stage.
+pub(crate) fn compile_ruida_stage(
+    plan: &ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> Result<RuidaCompiledJob, String> {
     let magic = profile.effective_ruida_magic_key();
     if !is_valid_ruida_magic_key(magic) {
         return Err(format!(
@@ -907,7 +917,7 @@ fn generic_preflight_checks(
 }
 
 fn run_ruida_preflight(
-    session: &RuidaRuntimeSession,
+    session: &mut RuidaRuntimeSession,
     plan: &ExecutionPlan,
     project: &Project,
     profile: &MachineProfile,
@@ -919,7 +929,13 @@ fn run_ruida_preflight(
         profile,
         true,
     );
-    let compilation = compile_ruida_execution_plan(plan, project, profile);
+    let compilation =
+        crate::ruida_runtime::focus::compile(plan, project, profile).and_then(|job| {
+            if let Some((axis, _)) = job.lift {
+                session.check_lift_targets(&job, axis)?;
+            }
+            Ok(job)
+        });
     let compilation_ok = compilation.is_ok();
     checks.push(PreflightCheck {
         category: "controller".to_string(),
@@ -929,8 +945,14 @@ fn run_ruida_preflight(
             .map(|job| {
                 format!(
                     "Compiled {} controller layers into {} bytes",
-                    job.layers.len(),
-                    job.clear_bytes.len()
+                    job.stages
+                        .iter()
+                        .map(|(_, f)| f.layers.len())
+                        .sum::<usize>(),
+                    job.stages
+                        .iter()
+                        .map(|(_, f)| f.clear_bytes.len())
+                        .sum::<usize>()
                 )
             })
             .unwrap_or_else(|error| error),
@@ -4208,9 +4230,10 @@ fn register_machine_session(
             _ => None,
         };
     }
-    if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+    if let Ok(mut stop) = ctx.transport_stop_flag.lock() {
         *stop = match &session {
             MachineSessionHandle::XToolV2(v2) => Some(v2.stop_flag()),
+            MachineSessionHandle::Ruida(ruida) => ruida.stop_flag(),
             _ => None,
         };
     }
@@ -6024,7 +6047,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     ctx.recover_machine_locks();
     super::galvo_io::disarm_foot_pedal(ctx);
     interrupt_d1_serial(ctx);
-    interrupt_xtool_v2(ctx);
+    interrupt_transport(ctx);
     let _connection_gate = ctx
         .controller_connection_gate
         .lock()
@@ -6147,7 +6170,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     if let Ok(mut stop) = ctx.xtool_d1_serial_stop.lock() {
         *stop = None;
     }
-    if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+    if let Ok(mut stop) = ctx.transport_stop_flag.lock() {
         *stop = None;
     }
     ctx.machine_coordinates_valid
@@ -7961,7 +7984,7 @@ enum BuiltJob {
     Grbl(Box<JobController>),
     Marlin(ControllerDriverId, Vec<String>),
     Smoothieware(Vec<String>),
-    Ruida(RuidaCompiledJob),
+    Ruida(crate::ruida_runtime::focus::Program),
     Lihuiyu(Vec<LihuiyuCompiledJob>),
     Jcz(Box<JczBuiltJob>),
     Bsl(Box<crate::bsl_runtime::PreparedBslJob>),
@@ -8296,7 +8319,7 @@ fn launch_preflighted_job(
                 .map_err(ServiceError::machine)?,
         ),
         JobSessionInputs::Ruida => BuiltJob::Ruida(
-            compile_ruida_execution_plan(&output_plan, &project_for_gcode, &profile)
+            crate::ruida_runtime::focus::compile(&output_plan, &project_for_gcode, &profile)
                 .map_err(ServiceError::machine)?,
         ),
         JobSessionInputs::Lihuiyu => BuiltJob::Lihuiyu(
@@ -8473,7 +8496,11 @@ fn launch_preflighted_job(
             })
         }
         (MachineSessionHandle::Ruida(session), BuiltJob::Ruida(compiled)) => session
-            .start_job(&compiled, false)
+            .start_program(
+                compiled,
+                ctx.emergency_stop_generation.clone(),
+                estop_generation,
+            )
             .map(ActiveJobHandle::Ruida)
             .map_err(|error| ServiceError::machine(format!("Ruida job start failed: {error}"))),
         (MachineSessionHandle::Lihuiyu(session), BuiltJob::Lihuiyu(stages)) => session
@@ -8745,7 +8772,7 @@ fn stop_stale_session_locked(
     super::galvo_io::disarm_foot_pedal(ctx);
     super::galvo_io::finish_done_tracking(ctx, false);
     *session_lock = None;
-    if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+    if let Ok(mut stop) = ctx.transport_stop_flag.lock() {
         *stop = None;
     }
     ctx.machine_coordinates_valid
@@ -9312,6 +9339,8 @@ fn tick_job_step(
                     SessionState::Running | SessionState::Paused
                 ) || matches!(session, MachineSessionHandle::Grbl(grbl)
                     if grbl.session_state() == SessionState::Ready)
+                    || matches!(session, MachineSessionHandle::Ruida(ruida)
+                        if ruida.session_state() == SessionState::Error || ruida.may_still_work())
             });
         failed_while_session_active.then(|| {
             // Decide to stop before draining. A pending alarm must not
@@ -9616,7 +9645,7 @@ fn cancel_job_inner(
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
     let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
-    let interrupted_xtool_v2 = expected_frame_id.is_none() && interrupt_xtool_v2(ctx);
+    let interrupted_transport = expected_frame_id.is_none() && interrupt_transport(ctx);
     let mut job_lock = lock_job_unless_macro(ctx)?;
     {
         let mut resources = ctx
@@ -9645,11 +9674,14 @@ fn cancel_job_inner(
                 ServiceError::machine(message)
             });
         }
-        if interrupted_xtool_v2
+        if interrupted_transport
             && ctx.emergency_stop_generation.load(Ordering::Acquire) == estop_generation
-            && let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut()
         {
-            session.reset_stop_requested();
+            match session_lock.as_mut() {
+                Some(MachineSessionHandle::XToolV2(session)) => session.reset_stop_requested(),
+                Some(MachineSessionHandle::Ruida(session)) => session.clear_transport_stop(),
+                _ => {}
+            }
         }
         return Err(ServiceError::invalid_state("No active job"));
     };
@@ -12611,7 +12643,7 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
     ctx.recover_machine_locks();
     super::galvo_io::disarm_foot_pedal(ctx);
     interrupt_d1_serial(ctx);
-    interrupt_xtool_v2(ctx);
+    interrupt_transport(ctx);
     // Closing ends a running macro, and a jog can end on its own meanwhile.
     // Either may still be moving the laser. Look before the flag that ends a
     // macro, and after it for a new one.
@@ -12688,7 +12720,7 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
             fire.take();
             super::galvo_io::finish_done_tracking(ctx, false);
             *session = None;
-            if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+            if let Ok(mut stop) = ctx.transport_stop_flag.lock() {
                 *stop = None;
             }
         }
@@ -12731,9 +12763,9 @@ fn interrupt_d1_serial(ctx: &ServiceContext) -> bool {
     false
 }
 
-fn interrupt_xtool_v2(ctx: &ServiceContext) -> bool {
+fn interrupt_transport(ctx: &ServiceContext) -> bool {
     let flag = ctx
-        .xtool_v2_stop_flag
+        .transport_stop_flag
         .lock()
         .ok()
         .and_then(|slot| slot.as_ref().cloned());
@@ -12761,7 +12793,7 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     beambench_serial::interrupt_busy_waits();
     super::galvo_io::disarm_foot_pedal(ctx);
     let d1_serial_connected = interrupt_d1_serial(ctx);
-    let _ = interrupt_xtool_v2(ctx);
+    let _ = interrupt_transport(ctx);
     let _ = force_laser_fire_stop(ctx, "emergency_stop");
     // Still set only if the off command could not be confirmed.
     let unconfirmed_fire = ctx
@@ -12865,7 +12897,7 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
         }
         super::galvo_io::finish_done_tracking(ctx, false);
         *session_lock = None;
-        if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+        if let Ok(mut stop) = ctx.transport_stop_flag.lock() {
             *stop = None;
         }
     }
@@ -16947,8 +16979,14 @@ pub(crate) mod tests {
         panic!("the frame never started");
     }
 
-    fn running_ruida_context(fixture: &NetworkRuidaFixture) -> ServiceContext {
+    fn ruida_job_context(fixture: &NetworkRuidaFixture, focus: bool) -> ServiceContext {
         let profile = MachineProfile {
+            supports_z_moves: focus,
+            ruida_table_axis: if focus {
+                beambench_core::RuidaTableAxis::Z
+            } else {
+                beambench_core::RuidaTableAxis::Disabled
+            },
             bed_width_mm: 500.0,
             bed_height_mm: 500.0,
             laser_on_when_framing: true,
@@ -16982,7 +17020,134 @@ pub(crate) mod tests {
                 corner_radius: 0.0,
             },
         ));
+        if focus {
+            project.start_from = beambench_common::StartFromMode::AbsoluteCoords;
+            let entry = &mut project.layers[0].entries[0];
+            entry.vector_settings.as_mut().unwrap().passes = 2;
+            entry.z_step_per_pass_mm = -0.5;
+        }
         *ctx.project.lock().unwrap() = Some(project);
+        ctx
+    }
+
+    #[test]
+    fn ruida_live_focus_runs_both_passes_at_verified_heights_and_returns() {
+        use beambench_ruida::RuidaVirtualExecutionState as State;
+        let _udp_guard = RUIDA_UDP_TEST_LOCK.lock().unwrap();
+        let fixture = spawn_network_ruida_fixture();
+        fixture
+            .controller
+            .lock()
+            .unwrap()
+            .set_table_position_micrometres(25_000, 10_000);
+        let ctx = ruida_job_context(&fixture, true);
+        assert_eq!(start_job(&ctx).unwrap().state, JobState::Preparing);
+        let mut heights = Vec::new();
+        for _ in 0..64 {
+            let progress = tick_job(&ctx).unwrap().unwrap();
+            let mut board = fixture.controller.lock().unwrap();
+            match board.execution_state() {
+                State::Running => {
+                    heights.push(board.table_position_micrometres());
+                    board.complete_execution();
+                }
+                State::PartEnd => {
+                    board.settle_completion();
+                }
+                State::ManualMotion => {
+                    assert!(!board.output_active());
+                    board.settle_manual_motion();
+                }
+                _ => {}
+            }
+            match progress.state {
+                JobState::Completed => {
+                    assert_eq!(heights, [(25_000, 10_000), (24_500, 10_000)]);
+                    assert_eq!(board.table_position_micrometres(), (25_000, 10_000));
+                    assert!(board.files().is_empty());
+                    return;
+                }
+                JobState::Preparing | JobState::Running => {}
+                _ => panic!("{progress:?}"),
+            }
+        }
+        panic!("Ruida job did not finish");
+    }
+
+    #[test]
+    fn ruida_focus_preflight_refuses_overtravel_and_follows_a_delayed_stop() {
+        use beambench_ruida::RuidaVirtualExecutionState as State;
+        let _udp_guard = RUIDA_UDP_TEST_LOCK.lock().unwrap();
+        let fixture = spawn_network_ruida_fixture();
+        let ctx = ruida_job_context(&fixture, true);
+        fixture
+            .controller
+            .lock()
+            .unwrap()
+            .set_table_position_micrometres(200, 0);
+        let report = run_preflight_check(&ctx).unwrap();
+        assert_eq!(report.outcome, PreflightOutcome::Fail);
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|c| c.message.contains("table travel"))
+        );
+        fixture
+            .controller
+            .lock()
+            .unwrap()
+            .set_table_position_micrometres(25_000, 0);
+        start_job(&ctx).unwrap();
+        for _ in 0..32 {
+            tick_job(&ctx).unwrap().unwrap();
+            let mut board = fixture.controller.lock().unwrap();
+            match board.execution_state() {
+                State::Running => {
+                    board.complete_execution();
+                }
+                State::PartEnd => {
+                    board.settle_completion();
+                }
+                State::ManualMotion => break,
+                _ => {}
+            }
+        }
+        assert_eq!(
+            fixture.controller.lock().unwrap().execution_state(),
+            State::ManualMotion
+        );
+        fixture.mute.store(true, Ordering::Release);
+        assert!(
+            cancel_job(&ctx)
+                .unwrap_err()
+                .message
+                .contains("emergency_stop_unconfirmed")
+        );
+        assert_eq!(tick_job(&ctx).unwrap().unwrap().state, JobState::Preparing);
+        let mut events = ctx.events.subscribe();
+        fixture.mute.store(false, Ordering::Release);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let state = tick_job(&ctx).unwrap().unwrap().state;
+            if state == JobState::Cancelled {
+                break;
+            }
+            assert_eq!(state, JobState::Preparing);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            std::iter::from_fn(|| events.try_recv().ok())
+                .any(|e| format!("{e:?}").contains("machine.stop_confirmed"))
+        );
+        let board = fixture.controller.lock().unwrap();
+        assert_eq!(board.table_position_micrometres().0, 24_500);
+        assert!(board.files().is_empty() && !board.has_pending_upload());
+    }
+
+    fn running_ruida_context(fixture: &NetworkRuidaFixture) -> ServiceContext {
+        let ctx = ruida_job_context(fixture, false);
         run_ruida_frame(&ctx, fixture);
         ctx
     }
@@ -17257,6 +17422,16 @@ pub(crate) mod tests {
             ControllerConnectionResult::Connected { ref choice, .. }
                 if choice.driver == ControllerDriverId::Ruida && !choice.requires_experimental_mode
         ));
+        {
+            let session = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Ruida(ruida)) = session.as_ref() else {
+                panic!()
+            };
+            assert!(interrupt_transport(&ctx));
+            assert!(ruida.stop_flag().unwrap().load(Ordering::Acquire));
+            ruida.clear_transport_stop();
+        }
+        assert!(cancel_job(&ctx).is_err());
         let state = runtime_state(&ctx).unwrap();
         assert_eq!(state.controller_driver, Some(ControllerDriverId::Ruida));
         assert_eq!(state.transport_kind, Some(TransportKind::Serial));

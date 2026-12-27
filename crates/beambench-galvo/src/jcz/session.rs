@@ -1402,6 +1402,60 @@ mod tests {
     }
 
     #[test]
+    fn stop_during_a_point_exposure_discards_the_rest_on_every_source() {
+        for source in [JczSourceMode::Fiber, JczSourceMode::Co2, JczSourceMode::Uv] {
+            let mut session = ready_session(source);
+            session.io_mut().set_commands_per_poll(1);
+            let job = build_jcz_job(
+                &GalvoCommandList {
+                    commands: vec![
+                        GalvoCommand::set_parameters(params()),
+                        GalvoCommand::Jump(FieldPoint::new(1000, 2000)),
+                        GalvoCommand::MarkPoint { ticks: 120_000 },
+                        GalvoCommand::End,
+                    ],
+                },
+                &list_config(source),
+            )
+            .unwrap();
+            session.start(job).unwrap();
+            for _ in 0..32 {
+                session.advance().unwrap();
+                if !session.io().marks().is_empty() {
+                    break;
+                }
+            }
+            assert!(session.io().is_executing());
+            assert_eq!(session.io().marks().len(), 1);
+            let pulse = session.io().marks()[0];
+            assert_eq!(pulse.point_ticks, Some(60_000));
+            assert_eq!(pulse.mo_open, source == JczSourceMode::Fiber);
+            assert!(marking_bit_set(pulse.port_bits));
+            assert!(session.io().delay_units() >= 60_000);
+            match source {
+                JczSourceMode::Fiber => {
+                    assert_eq!(pulse.current, Some(1638));
+                    assert_eq!(pulse.qswitch_period, Some(667));
+                }
+                JczSourceMode::Co2 => {
+                    assert!(pulse.mark_frequency.is_some());
+                    assert_eq!(pulse.power_ratio, Some(267));
+                }
+                JczSourceMode::Uv => {
+                    assert_eq!(pulse.mark_frequency, Some(333));
+                    assert_eq!(
+                        pulse.power_ratio,
+                        Some(super::super::protocol::uv_power_ratio(40.0, 30.0))
+                    );
+                }
+            }
+            assert_eq!(session.stop(), JczStopOutcome::Stopped);
+            assert!(session.io().is_dark());
+            assert_eq!(session.io().marks().len(), 1);
+        }
+    }
+
+    #[test]
     fn a_mark_job_runs_and_ends_with_everything_off() {
         let mut session = ready_session(JczSourceMode::Fiber);
         session.start(mark_job(3, JczSourceMode::Fiber)).unwrap();

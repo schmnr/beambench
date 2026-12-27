@@ -1979,6 +1979,32 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         self.upload_stop = None;
     }
 
+    fn usb_stop_interrupted(&self, error: &RuidaTransferError) -> bool {
+        matches!(error, RuidaTransferError::Io(e) if e.kind() == io::ErrorKind::Interrupted)
+            && self.io.is_usb_serial()
+            && self
+                .io
+                .stop_flag()
+                .is_some_and(|flag| flag.load(Ordering::Acquire))
+    }
+
+    /// A blocking transfer owns its cursor only until this call returns.
+    /// Unlike a tick-driven live job it must handle an interrupted write
+    /// here, before the caller loses the information needed for cleanup.
+    fn blocking_upload_step(
+        &mut self,
+        bytes: &[u8],
+        cursor: &mut RuidaUploadCursor,
+    ) -> Result<RuidaUploadStep, RuidaTransferError> {
+        match self.advance_upload_of(bytes, cursor, 1) {
+            Err(error) if self.usb_stop_interrupted(&error) => {
+                self.abort_upload(cursor)?;
+                Err(error)
+            }
+            result => result,
+        }
+    }
+
     fn upload_clear_bytes_as_controller_file(
         &mut self,
         clear_bytes: &[u8],
@@ -2028,7 +2054,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
                 self.abort_upload(&cursor)?;
                 return Err(interrupted());
             }
-            match self.advance_upload_of(clear_bytes, &mut cursor, 1)? {
+            match self.blocking_upload_step(clear_bytes, &mut cursor)? {
                 RuidaUploadStep::Complete(receipt) => return Ok(receipt),
                 RuidaUploadStep::Pending if cursor.silent_since.is_some() => {
                     std::thread::sleep(self.config.storage_verification_delay);
@@ -2059,7 +2085,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             total_packets: cursor.total_packets,
         });
         loop {
-            match self.advance_upload(job, &mut cursor, 1)? {
+            match self.blocking_upload_step(&job.clear_bytes, &mut cursor)? {
                 RuidaUploadStep::Pending => {
                     progress(RuidaUploadProgress {
                         phase: if cursor.stage == RuidaUploadStage::Verify {
@@ -2212,6 +2238,9 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
                     {
                         return Ok(RuidaUploadStep::Pending);
                     }
+                    // The caller still owns the cursor and will close the
+                    // partial stream with the interrupt flag cleared.
+                    Err(error) if self.usb_stop_interrupted(&error) => return Err(error),
                     Err(error) => {
                         self.recovery_required = !error.proves_contact();
                         return Err(error);
@@ -2267,6 +2296,13 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
                 }
                 Ok(false)
             }
+            // A Stop interrupted USB flow control, possibly after a partial
+            // write. Leave the cursor live for abort_upload to close the
+            // stream and verify deletion, even during the announcement.
+            Err(error) if self.usb_stop_interrupted(&error) => {
+                cursor.awaiting_answer = true;
+                Err(error)
+            }
             Err(error) => {
                 self.recovery_required = true;
                 Err(error)
@@ -2302,6 +2338,9 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     /// only when the controller is verifiably out of the upload state with
     /// no leftover file; any error leaves the state ambiguous.
     pub fn abort_upload(&mut self, cursor: &RuidaUploadCursor) -> Result<(), RuidaTransferError> {
+        // Both named files and staged jobs must be able to send EOF
+        // and verify deletion after Stop cut a USB write short.
+        self.io.clear_stop();
         self.ensure_connected()?;
         // Nothing has been sent, or it was refused: the controller never
         // entered the upload state.
@@ -2676,7 +2715,11 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
 
     /// Make sure that the next answer belongs to the next packet. An older one
     /// still on its way would hide that the packet got lost.
-    fn settle(&mut self) -> Result<(), RuidaTransferError> {
+    pub(crate) fn late_answers_possible(&self) -> bool {
+        self.late_answers_possible
+    }
+
+    pub(crate) fn settle(&mut self) -> Result<(), RuidaTransferError> {
         if self.late_answers_possible {
             // Another question after each failure, or the answer to an earlier
             // attempt could be taken for the answer to this one. All of these
@@ -4082,6 +4125,88 @@ mod tests {
             transport.port().output_clear_count() >= 1,
             "stalled write timeout must clear output buffer"
         );
+    }
+
+    #[test]
+    fn usb_stop_closes_named_and_blocking_uploads_before_returning() {
+        struct InterruptOnce {
+            port: RuidaVirtualUsbPort,
+            stop: Arc<AtomicBool>,
+            generation: Option<Arc<AtomicU64>>,
+            armed: bool,
+        }
+        impl RuidaUsbPort for InterruptOnce {
+            fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+                self.port.write_all(bytes)?;
+                if self.armed && self.port.controller().has_pending_upload() {
+                    self.armed = false;
+                    if let Some(generation) = &self.generation {
+                        generation.fetch_add(1, Ordering::AcqRel);
+                    }
+                    self.stop.store(true, Ordering::Release);
+                }
+                Ok(())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.port.flush()
+            }
+            fn read(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
+                self.port.read(buf, timeout)
+            }
+        }
+        let job = job_of_several_packets();
+        for mode in ["named", "generation", "blocking"] {
+            let stop = Arc::new(AtomicBool::new(false));
+            let generation = (mode == "generation").then(|| Arc::new(AtomicU64::new(0)));
+            let port = InterruptOnce {
+                port: RuidaVirtualUsbPort::rdc6442s(),
+                stop: stop.clone(),
+                generation: generation.clone(),
+                armed: false,
+            };
+            let usb = RuidaUsbTransport::new(port).with_stop_flag(stop.clone());
+            let mut client = RuidaStorageClient::new(usb, fast_usb_config()).unwrap();
+            client.upload_named_job(&job, "KEEP", false).unwrap();
+            client.io_mut().port_mut().armed = true;
+            if let Some(epoch) = generation {
+                client.watch_storage_stop(epoch, 0);
+            }
+            let result = if mode == "blocking" {
+                client.upload_job(&job)
+            } else {
+                client.upload_named_job(&job, "CANCEL", false)
+            };
+            assert!(
+                matches!(result, Err(RuidaTransferError::Io(ref e)) if e.kind()==io::ErrorKind::Interrupted),
+                "{mode} {result:?}"
+            );
+            let board = client.io().port().port.controller();
+            assert!(!board.has_pending_upload());
+            assert_eq!(board.files().len(), 1);
+            assert!(!client.recovery_required() && !stop.load(Ordering::Acquire));
+            client.upload_named_job(&job, "NEXT", false).unwrap();
+        }
+    }
+
+    #[test]
+    fn usb_stop_during_restart_keeps_the_partial_file_abortable() {
+        let job = job_of_several_packets();
+        let transport = RuidaUsbTransport::new(RuidaVirtualUsbPort::rdc6442s())
+            .with_write_timeout(Duration::from_millis(3));
+        let mut client = RuidaStorageClient::new(transport, fast_usb_config()).unwrap();
+        let mut cursor = client.begin_upload(&job).unwrap();
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        client.io_mut().port_mut().stall_after(0);
+        client.advance_upload(&job, &mut cursor, 1).unwrap();
+        assert_eq!(cursor.stage, RuidaUploadStage::StartOver);
+        client.io().request_stop();
+        assert!(matches!(client.advance_upload(&job, &mut cursor, 1),
+            Err(RuidaTransferError::Io(e)) if e.kind() == io::ErrorKind::Interrupted));
+        assert!(!client.recovery_required());
+        client.abort_upload(&cursor).unwrap();
+        assert!(!client.io().port().controller().has_pending_upload());
+        assert!(client.io().port().controller().files().is_empty());
+        client.upload_job(&job).unwrap();
     }
 
     #[test]

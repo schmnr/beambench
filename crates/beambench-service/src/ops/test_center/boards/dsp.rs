@@ -26,7 +26,11 @@ pub(super) fn ruida(
     plan: &ExecutionPlan,
     virtual_head: Option<(f64, f64)>,
 ) -> Result<Trace, String> {
-    let job = machine::compile_ruida_execution_plan(plan, project, profile)?;
+    let mut program = crate::ruida_runtime::focus::compile(plan, project, profile)?;
+    if program.lift.is_some() {
+        return super::ruida_focus::run(profile, program);
+    }
+    let (_, job) = program.stages.pop_front().ok_or("Empty Ruida job.")?;
     let bytes = RuidaCodec::new(profile.effective_ruida_magic_key()).unswizzle(&job.rd_file_bytes);
     if bytes != job.clear_bytes {
         return Err("Ruida RD file did not round-trip through the codec.".into());
@@ -46,8 +50,18 @@ pub(super) fn ruida(
     } else {
         None
     };
+    replay_rd(&bytes, &mut head, &mut trace, rotary.as_ref())?;
+    Ok(trace)
+}
+
+pub(super) fn replay_rd(
+    bytes: &[u8],
+    head: &mut Head,
+    trace: &mut Trace,
+    rotary: Option<&ruida_rotary::Rotary>,
+) -> Result<(), String> {
     let (mut feed, mut power, mut delay) = (0., 0., 0.);
-    for command in commands(&bytes) {
+    for command in commands(bytes) {
         match command {
             [0xc9, 2, data @ ..] => {
                 feed = decode_u35(data).map_err(|e| e.to_string())? as f64 / 1000.
@@ -65,21 +79,21 @@ pub(super) fn ruida(
                         .map_err(|e| e.to_string())
                 };
                 let point = (mm(&data[..5])?, mm(&data[5..])?);
-                if let Some(rotary) = &rotary {
+                if let Some(rotary) = rotary {
                     head.a = rotary.shaft_degrees(point.1);
                 }
                 if *op == 0x88 {
-                    head.line(&mut trace, point, 0., 0., "RD 88 MOVE")?;
+                    head.line(trace, point, 0., 0., "RD 88 MOVE")?;
                 } else if point == (head.x, head.y) && delay > 0. {
-                    head.emit(&mut trace, power, delay, "RD A8 DOT")?;
+                    head.emit(trace, power, delay, "RD A8 DOT")?;
                 } else {
-                    head.line(&mut trace, point, power, feed, "RD A8 CUT")?;
+                    head.line(trace, point, power, feed, "RD A8 CUT")?;
                 }
             }
             _ => {}
         }
     }
-    Ok(trace)
+    Ok(())
 }
 
 pub(super) fn offline(

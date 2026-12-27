@@ -841,34 +841,54 @@ pub(crate) fn galvo_job_seconds(
     project: &Project,
     profile: &MachineProfile,
 ) -> ServiceResult<Option<f64>> {
-    if profile.firmware_type.eq_ignore_ascii_case("jcz") {
-        return Ok(jcz_job_seconds(plan, project, profile));
+    if profile.is_jcz_profile() {
+        let estimate = jcz_job_seconds(plan, project, profile);
+        // Existing previews allow a fallback for general artwork, but a
+        // gantry estimate cannot represent an invalid stationary exposure.
+        if has_dot_segments(plan) {
+            return estimate.map(Some);
+        }
+        return Ok(estimate.ok());
     }
     bsl_job::preview_seconds(plan, project, profile)
+}
+
+fn has_dot_segments(plan: &ExecutionPlan) -> bool {
+    plan.segments
+        .iter()
+        .any(|s| matches!(s, beambench_planner::PlanSegment::Dot { .. }))
 }
 
 fn jcz_job_seconds(
     plan: &ExecutionPlan,
     project: &Project,
     profile: &MachineProfile,
-) -> Option<f64> {
+) -> ServiceResult<f64> {
     use crate::jcz_runtime::{JczJobInputs, build_jcz_mark_job, build_jcz_rotary_mark_job};
     if !plan.failed_entries.is_empty() {
-        return None;
+        return Err(ServiceError::invalid_state(
+            "One or more operations failed planning",
+        ));
     }
-    let settings = profile.galvo.as_ref()?;
+    let settings = profile
+        .galvo
+        .as_ref()
+        .ok_or_else(|| ServiceError::invalid_input("Missing JCZ galvo settings"))?;
     let inputs = JczJobInputs {
         settings: settings.clone(),
         start: beambench_galvo::FieldPoint::CENTRE,
     };
     let built = if profile.rotary_enabled {
-        let rotary = beambench_galvo::GalvoRotaryConfig::from_profile(profile, settings).ok()?;
+        let rotary = beambench_galvo::GalvoRotaryConfig::from_profile(profile, settings)
+            .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
         build_jcz_rotary_mark_job(&inputs, plan, project, &rotary)
     } else {
-        let cylinder = cylinder_warp(project, settings, CylinderCentre::Field).ok()?;
+        let cylinder = cylinder_warp(project, settings, CylinderCentre::Field)?;
         build_jcz_mark_job(&inputs, plan, project, cylinder.as_ref())
     };
-    built.ok().map(|job| job.estimated_secs)
+    built
+        .map(|job| job.estimated_secs)
+        .map_err(ServiceError::invalid_state)
 }
 
 pub fn generate_preview(ctx: &ServiceContext) -> ServiceResult<PreviewData> {
@@ -1060,7 +1080,7 @@ fn lower_galvo_artwork(
         let limit = beambench_galvo::GalvoCompileConfig::default().max_commands / 2;
         beambench_planner::galvo::lower_plan_to_bsl(plan, project, settings, limit)
     } else {
-        beambench_planner::lower_plan_to_galvo_with_grayscale_buckets(
+        beambench_planner::galvo::lower_plan_to_jcz(
             plan,
             project,
             settings,
@@ -1189,6 +1209,16 @@ pub(crate) fn cylinder_warp(
 /// Count marking segments after field quantization without sending output.
 pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceResult<GalvoDryRun> {
     let (settings, plan) = offline_galvo_plan(&mut project, profile)?;
+    if has_dot_segments(&plan) {
+        if !profile.is_jcz_profile() || profile.rotary_enabled {
+            return Err(ServiceError::invalid_input(
+                "Galvo Dot Mode requires a non-rotary JCZ profile.",
+            ));
+        }
+        // Validate source settings, list limits and Z moves through the
+        // same dry compilation as a live job before reporting mark counts.
+        jcz_job_seconds(&plan, &project, profile)?;
+    }
     let mut program = lower_galvo_artwork(
         &plan,
         &project,
@@ -2720,6 +2750,71 @@ mod tests {
         }
         warp.check_plan(&plan).unwrap();
         lower_galvo_artwork(&plan, &project, &settings, false, centre_of(false)).unwrap();
+    }
+
+    #[test]
+    fn dot_dry_run_and_estimates_use_only_non_rotary_jcz_profiles() {
+        let ctx = create_test_ctx_with_project();
+        let mut project = current_project(&ctx).unwrap();
+        let line = project.layers[0]
+            .primary_entry_mut()
+            .vector_settings
+            .as_mut()
+            .unwrap();
+        line.dot_mode_enabled = true;
+        line.dot_time_ms = 2.;
+        let mut profile = active_profile(&ctx).unwrap();
+        profile.galvo = Some(beambench_core::galvo::GalvoProfileSettings {
+            field_width_mm: 400.,
+            field_height_mm: 400.,
+            sources: vec![beambench_core::galvo::GalvoSource::default()],
+            ..Default::default()
+        });
+        for name in ["jcz", "jcz_lmc", "JCZ_GALVO", "ezcad2", "ezcad2_lite"] {
+            profile.firmware_type = name.into();
+            let (_, plan) = offline_galvo_plan(&mut project, &profile).unwrap();
+            assert!(
+                galvo_job_seconds(&plan, &project, &profile)
+                    .unwrap()
+                    .is_some()
+            );
+            assert!(dry_run_galvo(project.clone(), &profile).unwrap().sources[0].mark_segments > 0);
+        }
+        let mut invalid = profile.clone();
+        invalid
+            .galvo
+            .as_mut()
+            .unwrap()
+            .sources
+            .push(Default::default());
+        assert!(dry_run_galvo(project.clone(), &invalid).is_err());
+        let mut stepped = project.clone();
+        stepped.layers[0].global_passes = 3;
+        stepped.layers[0].focus_step_mm = 6.;
+        let mut lift = profile.clone();
+        lift.galvo.as_mut().unwrap().z_axis.enabled = true;
+        assert!(lift.is_generic_galvo_z_profile());
+        let error = dry_run_galvo(stepped, &lift).unwrap_err();
+        assert!(error.message.contains("focus_step_invalid"), "{error:?}");
+        let mut bad_time = project.clone();
+        bad_time.layers[0]
+            .primary_entry_mut()
+            .vector_settings
+            .as_mut()
+            .unwrap()
+            .dot_time_ms = 0.105;
+        let (_, bad_plan) = offline_galvo_plan(&mut bad_time, &profile).unwrap();
+        assert!(galvo_job_seconds(&bad_plan, &bad_time, &profile).is_err());
+        for (name, rotary) in [("jcz", true), ("bsl", false), ("other", false)] {
+            profile.firmware_type = name.into();
+            profile.rotary_enabled = rotary;
+            assert!(
+                dry_run_galvo(project.clone(), &profile)
+                    .unwrap_err()
+                    .message
+                    .contains("Dot Mode")
+            );
+        }
     }
 
     #[test]

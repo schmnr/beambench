@@ -169,11 +169,9 @@ fn rejected_operations_keep_their_specific_reasons() {
         ("controller:xtool_d1", "focus", HardwareLimit),
         ("controller:lihuiyu", "grayscale", HardwareLimit),
         ("controller:lihuiyu", "rotary", Unverified),
-        ("controller:ruida", "focus", Unverified),
         ("controller:xtool_m1", "dots", Unverified),
         ("controller:xtool_v2_x1", "rotary", DriverUnsupported),
         ("controller:aliencell_wifi", "rotary", DriverUnsupported),
-        ("controller:jcz", "dots", DriverUnsupported),
         ("controller:bsl", "dots", DriverUnsupported),
         ("controller:smoothieware", "dots", ModeRestriction),
         ("export:hpgl", "rotary", ModeRestriction),
@@ -218,7 +216,15 @@ fn a_saved_jcz_galvo_keeps_its_board_after_replacing_a_serial_profile() {
         let t = catalog::targets(vec![], vec![profile]).pop().unwrap();
         assert_eq!(t.driver, "jcz");
         assert_eq!(check(&t, &FIXTURES[0]).status, Status::Passed);
-        rejected(&t, "dots", DriverUnsupported);
+        let trace = compile(&t, "dots", None).unwrap();
+        let marks: Vec<_> = trace.motions.iter().filter(|m| m.power > 0.).collect();
+        assert!(marks.len() > 1);
+        assert!(
+            marks
+                .iter()
+                .all(|m| m.command == "LMC LaserOnPoint" && m.ms == 20.)
+        );
+        assert!(!trace.motions.iter().any(|m| m.command == "LMC MarkTo"));
     }
 }
 
@@ -289,10 +295,9 @@ fn unknown_user_macro_is_a_replay_gap_but_a_bundled_regression_fails() {
 #[test]
 fn an_unrelated_failure_or_silent_omission_cannot_verify_a_limitation() {
     let data = release_catalog();
-    let ruida = data.targets.iter().find(|t| t.driver == "ruida").unwrap();
-    assert!(ruida.z);
-    assert!(limitations::check(ruida, "focus", Err("Invalid workspace.".into())).is_err());
-    assert!(limitations::check(ruida, "focus", generate(ruida, "passes", None)).is_err());
+    let d1 = target(&data, "controller:xtool_d1");
+    assert!(limitations::check(d1, "focus", Err("Invalid workspace.".into())).is_err());
+    assert!(limitations::check(d1, "focus", generate(d1, "passes", None)).is_err());
 
     let lp = target(&data, "preset:laserpecker_lx2");
     assert!(!lp.z);

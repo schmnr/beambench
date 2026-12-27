@@ -67,9 +67,9 @@ support; these entries do not establish brand-wide compatibility.
 | Standard Marlin | Serial | Beta | Requires a standard Marlin `M115` identity with `Cap:EMERGENCY_PARSER:1`. Supports vector, raster, perforation, frame, custom G-code, air-assist, Z-offset, finish-position, optional profile-selected `M106`/`M107` fan-PWM laser mode, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` / `G28 X Y` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`, or `M107` + `M400` in fan-PWM mode), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. |
 | Snapmaker 2.0 | Serial | Beta | Requires an exact Snapmaker 2.0 firmware identity and uses its documented 0–255 PWM laser-power commands. Supports jobs, framing, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. Artisan is not included in this row. |
 | Smoothieware | Serial | Beta | Requires an exact Smoothieware identity and an enabled laser configuration. Supports jobs, framing, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (laser-off `G0`, no continuous hold-to-jog), profile-gated `G28` / `G28 X Y` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400` with `M221` restoration), deadman manual fire (`fire` / `fire off` + `M5`), and emission-time rotary mode. Cancel (`M112`) requires reconnecting. |
-| Ruida RDC6442S and compatible variants | Network (UDP port 50200) or Serial USB (FTDI VCP, 115200 baud) | Beta | Native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, configurable Z- or U-channel lift-table jogging, pause/resume, cancel, completion confirmation, fresh position capture, stored file management, rotary setup, verified settings writes and controller-file cleanup over Ethernet UDP or FTDI VCP USB serial (`0403:6001` with hardware RTS/CTS flow control). Connection requires working Ruida identity and machine-status replies. Physical testing pending. |
+| Ruida RDC6442S and compatible variants | Network (UDP port 50200) or Serial USB (FTDI VCP, 115200 baud) | Beta | Native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, Z or U table jogging and optional automatic height changes on connected jobs, pause/resume, cancel, completion confirmation, fresh position capture, stored file management, rotary setup, verified settings writes and controller-file cleanup over Ethernet UDP or FTDI VCP USB serial (`0403:6001` with hardware RTS/CTS flow control). Connection requires working Ruida identity and machine-status replies. Physical testing pending. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Beta | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. Physical testing pending. |
-| JCZ LMC galvo board | USB (`9588:9899`) | Beta | **Never run on a physical machine by the project. Tested with reference transcripts and a virtual board. Physical testing is pending.** Fiber, CO2, or UV source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop, completion status, experimental split-by-width rotary marking, and DIY field calibration exporting `.cor` lens correction tables. Height pictures as 3D Sliced (Experimental). Grayscale image marking and optional motorized Z focus steps are available. XY jogging and homing are unavailable. Disconnect before changing a lens slot and reconnect to load its correction table. One safety notice is shown before the first connection to each board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
+| JCZ LMC galvo board | USB (`9588:9899`) | Beta | **Never run on a physical machine by the project. Tested with reference transcripts and a virtual board. Physical testing is pending.** Fiber, CO2, or UV source. Vector marking, timed dots on non-rotary jobs, binary fills as hatch lines, pointer framing, pause/resume, stop, completion status, experimental split-by-width rotary marking, and DIY field calibration exporting `.cor` lens correction tables. Height pictures as 3D Sliced (Experimental). Grayscale image marking and optional motorized Z focus steps are available. XY jogging and homing are unavailable. Disconnect before changing a lens slot and reconnect to load its correction table. One safety notice is shown before the first connection to each board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on Windows, macOS and Linux (not yet run from Linux) | Supported | Run on one Gweike G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. Experimental split-by-width galvo rotary and DIY lens-map field calibration are software-tested, with physical testing pending. **Setup can import a galvo laser's own factory values on 64-bit Windows and on macOS through the software that came with the laser, and on Windows, macOS and Linux from the laser itself. On Windows it goes directly over USB, which needs a USB driver for the board (see [Windows USB driver for the laser](#windows-usb-driver-for-the-laser)). On macOS and Linux jobs, framing, the lift and the work light go directly over USB, and so does autofocus on macOS.** See [Gweike G3 Notes](#gweike-g3-notes). |
 | Other lasers with a BSL galvo board, such as the Gweike G2 | USB (`04b4:1004`, under any board name) | Beta. Experimental for the ACMER PM (older board, no jobs yet) | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the BSL board driver: **Set up galvo laser** reads the laser and saves one that is not a Gweike G3 as another laser. Fiber, UV and CO₂ lasers added from a preset can frame and run jobs with standard values; setup replaces them with the laser's own settings. A laser with two sources needs setup first. A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
 | TopWisdom (`.out`), Trocen (`.ud5`) | **Offline file export only** (no live controller connection) | Beta Offline Export | **Never run on physical hardware by the project. Byte-for-byte golden parity against open-source reference encoders matching AutoLaser V3.5.4 and LaserCAD V8.29.6; physical validation is pending.** Exposed strictly as offline machine-file exporters (`beambench export machine-file --format topwisdom\|trocen`, Laser panel **Save .out** / **Save .ud5**, and File / Laser Tools menus), not as live controllers. Refuses rotary, Z moves/offsets, and grayscale modulation; older Trocen AWC608/AWC708 compatibility is unconfirmed on hardware. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
@@ -321,6 +321,11 @@ fiber, CO2 or UV source. Boards that enumerate as `9588:9980` are waiting for
 firmware to be loaded into them. Beam Bench does not load firmware onto
 controller boards, so it refuses them with an explanation.
 
+For a non-rotary job, enable **Dot Mode** on a line and set the spacing
+and time per dot. Beam Bench positions the mirrors at each point and requests
+a stationary exposure. Use 0.1 to 5,000 ms in increments of 0.01 ms. Check
+the time carefully before marking. A frame never requests an exposure.
+
 UV sources are limited: 100% power sends the only power value seen on a real UV
 machine so far, and lower settings scale down from it. Marks may be lighter
 than with the manufacturer's software until this is tested on real hardware.
@@ -429,11 +434,33 @@ for up to 90 seconds while homing. If a stop is not confirmed within about two
 seconds, Beam Bench warns you and sends Stop again for several more seconds. Use
 the physical stop if the warning appears.
 
-For a motorized bed, set **Ruida lift table axis** to Z
-or U in the active machine profile, matching the channel shown by the machine's
-Ruida controller; Beam Bench does not guess the wiring. This enables finite
-manual table steps only. It does not enable automated job Z offsets or Focus
-Test motion. Ruida supports bounded absolute moves, fresh position capture,
+For a motorized bed, set **Ruida lift table axis** to Z or U in the active
+machine profile. Match the channel on the controller and set the lift table
+feed. Selecting an axis enables manual steps. Automatic moves are off by
+default and must be enabled again if you change the axis.
+
+**Automatic table moves have only been tested in simulation.** They follow
+programmed heights and do not measure focus. Verify direction and clearance
+for the full range of motion before starting. Stay with the machine and keep
+Beam Bench connected throughout the job.
+
+1. Use **Absolute Coordinates**. Turn rotary mode off in the profile and
+   at the controller.
+2. Enable **Move the table between job passes**. Use **Reverse table
+   direction** if needed. Set the Z offset and Z step per pass in the cut
+   settings. The first pass uses the offset from the initial table height.
+   Subsequent passes add the step each time.
+3. Start the job from Beam Bench. It checks the controller's reported travel
+   and position, sends separate files for successive heights and verifies
+   the lift position before starting each file. The table returns to its
+   initial height after normal completion. After a stop or failure, check
+   the actual height before continuing.
+
+This requires a live connection. A single exported or stored RD file cannot
+carry the height changes. The separate Focus Test tool and 3D slices are
+unavailable for this workflow.
+
+Ruida supports bounded absolute moves, fresh position capture,
 Start From Current Position and User Origin, controller file management,
 rotary setup and verified writes to selected controller settings.
 For a rotary job, the available wrap height is the object's circumference.

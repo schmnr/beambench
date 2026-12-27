@@ -510,6 +510,23 @@ impl<'a> Builder<'a> {
                 }
                 self.stroke_marked |= self.mark(*to, 0);
             }
+            GalvoCommand::MarkPoint { ticks } => {
+                if self.timing.is_none() {
+                    return Err(JczListError::MarkWithoutParameters);
+                }
+                if !(10..=500_000).contains(ticks) {
+                    return Err(JczListError::InvalidParameter { field: "dot time" });
+                }
+                // Native timed exposure. Long requests use consecutive
+                // words, never a host timer or an open-ended laser switch.
+                let mut left = *ticks;
+                while left != 0 {
+                    let part = left.min(MAX_DELAY_UNITS);
+                    self.push(ListCommand::LaserOnPoint, &[part as u16]);
+                    left -= part;
+                }
+                self.stroke_marked = true;
+            }
             GalvoCommand::Delay { micros } => self.delay(*micros),
             GalvoCommand::Pointer { .. } => return Err(JczListError::PointerInMarkList),
             GalvoCommand::End => {
@@ -544,7 +561,8 @@ impl<'a> Builder<'a> {
                 GalvoCommand::Delay { micros } => self.delay(*micros),
                 GalvoCommand::SetParameters(_)
                 | GalvoCommand::Mark(_)
-                | GalvoCommand::SmoothMark(_) => {
+                | GalvoCommand::SmoothMark(_)
+                | GalvoCommand::MarkPoint { .. } => {
                     return Err(JczListError::OutputInFrameList);
                 }
                 GalvoCommand::End => {
@@ -768,7 +786,9 @@ pub fn decode_packet(packet: &[u8]) -> Vec<(u16, [u16; 5])> {
 pub fn packet_delay(packet: &[u8]) -> std::time::Duration {
     let units: u64 = decode_packet(packet)
         .iter()
-        .filter(|(opcode, _)| *opcode == ListCommand::DelayTime as u16)
+        .filter(|(opcode, _)| {
+            *opcode == ListCommand::DelayTime as u16 || *opcode == ListCommand::LaserOnPoint as u16
+        })
         .map(|(_, arguments)| u64::from(arguments[0]))
         .sum();
     std::time::Duration::from_micros(units * 10)
@@ -810,6 +830,49 @@ mod tests {
 
     fn marking(commands: Vec<GalvoCommand>) -> GalvoCommandList {
         GalvoCommandList { commands }
+    }
+
+    #[test]
+    fn finite_point_exposure_has_its_own_opcode_and_counts_toward_packet_time() {
+        let list = |ticks| {
+            marking(vec![
+                GalvoCommand::set_parameters(params()),
+                GalvoCommand::Jump(point(10_000, 20_000)),
+                GalvoCommand::MarkPoint { ticks },
+                GalvoCommand::End,
+            ])
+        };
+        let config = config(JczSourceMode::Fiber);
+        assert!(!list(2000).is_zero_output());
+        assert_eq!(list(2000).mark_count(), 1);
+        for ticks in [10, 2000, 60_001, 500_000] {
+            let job = build_jcz_job(&list(ticks), &config).unwrap();
+            let words = decode_packet(&job.packets[0]);
+            let mut fired = 0u32;
+            for (code, args) in words {
+                assert_ne!(code, ListCommand::MarkTo.opcode());
+                if code == 0x8003 {
+                    assert!((1..=60_000).contains(&args[0]));
+                    assert_eq!(&args[1..], &[0; 4]);
+                    fired += u32::from(args[0]);
+                }
+            }
+            assert_eq!(fired, ticks);
+            assert!(packet_delay(&job.packets[0]).as_micros() >= u128::from(ticks) * 10);
+        }
+        for ticks in [0, 9, 500_001, u32::MAX] {
+            assert!(build_jcz_job(&list(ticks), &config).is_err());
+        }
+        assert!(
+            build_jcz_job(
+                &marking(vec![
+                    GalvoCommand::MarkPoint { ticks: 2000 },
+                    GalvoCommand::End
+                ]),
+                &config
+            )
+            .is_err()
+        );
     }
 
     fn line() -> GalvoCommandList {

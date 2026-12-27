@@ -13,6 +13,7 @@ import {
 import type { Layer } from '../../../types/project';
 import {
   galvoBsl,
+  galvoJcz,
   lineLayer,
   renderSurface,
   resetDesignStores,
@@ -210,7 +211,15 @@ describe('Cut Quality Pack UI in SubLayerStack', () => {
     });
   });
 
-  it('hides Dot Mode on Galvo machines', async () => {
+  it('offers stationary Dot Mode on JCZ boards', async () => {
+    const update = await show(galvoJcz);
+    const section = screen.getByTestId('cut-quality-section');
+    fireEvent.click(within(section).getByRole('button', { name: 'Lead-In / Lead-Out · Dot Mode' }));
+    fireEvent.click(within(section).getByRole('checkbox', { name: 'Dot Mode' }));
+    expect(lastPatch(update).vector_settings).toMatchObject({ dot_mode_enabled: true, perforation_enabled: false });
+  });
+
+  it('hides Dot Mode on BSL machines', async () => {
     await show(galvoBsl);
     const section = screen.getByTestId('cut-quality-section');
     fireEvent.click(within(section).getByRole('button', { name: 'Lead-In / Lead-Out' }));

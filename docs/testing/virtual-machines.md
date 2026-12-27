@@ -88,9 +88,9 @@ for live output. See [controller compatibility](../controller-compatibility.md).
 | xTool D1, D1 Pro and M1 | Native compiler G-code, including D1 coordinate resets and M1 focus moves. |
 | xTool P2, P2S, P3 and Aliencell Wi-Fi | Decoded XY motion from packed BGCode or the .al archive, verified against compiler instructions. Setup and park sequences are excluded. |
 | xTool F-series and X1 | Checks the motion in XF or ZIP files against compiler instructions. Display uses encoder coordinates before device compensation and autofocus. |
-| Ruida | Decoded RD commands with nominal feed and channel-one power. Rotary replay verifies settings, a laser-off test turn and RD upload on a virtual controller. |
+| Ruida | Decoded RD commands with nominal feed and channel-one power. Focus replay checks separate files, table positions, beam-off moves and the final return on a virtual lift. Rotary replay verifies settings, a laser-off test turn and RD upload on a virtual controller. |
 | Lihuiyu M2 and M3 Nano | Virtual USB transfer and EGV replay. Enabled marking represents panel-set power. |
-| JCZ LMC | USB list commands executed by a virtual board. |
+| JCZ LMC | USB list commands executed by a virtual board, including timed point exposures. |
 | BSL | Logical marking lists before lens correction. No factory files or native staging. BSL marking requires fiber or diode output. |
 | TopWisdom, Trocen and HPGL | Offline file command replay. HPGL pen-down does not measure optical power. |
 
@@ -136,4 +136,4 @@ motion count, duration in milliseconds and diagnostic detail where available.
 | `mode_restriction` | The selected mode or export format excludes this operation. |
 | `driver_unsupported` | The planner or adapter lacks the required output. |
 | `simulator_gap` | The simulator cannot replay an instruction, such as a saved profile's custom command. |
-| `unverified` | Evidence is missing for the exact operation, such as automatic Z steps between passes on a Ruida lift. |
+| `unverified` | Evidence is missing for the exact operation, such as Z steps between passes on a stock LaserPecker profile. |

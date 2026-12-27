@@ -821,7 +821,7 @@ describe('Design parity: wide bottom dock layout (Part 10 notes)', () => {
   it('Task 6: every element carrying data-cut-control is a direct child of the wide grid, for every core control', async () => {
     await renderDesign(() => {
       wideBottomDock();
-      const profile = makeMachineProfile({ id: 'ruida-z', firmware_type: 'ruida', supports_z_moves: true } as Partial<MachineProfile>);
+      const profile = makeMachineProfile({ id: 'ruida-z', firmware_type: 'ruida', ruida_table_axis: 'z', supports_z_moves: true } as Partial<MachineProfile>);
       useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     });
     const block = within(screen.getByTestId('bottom-dock')).getByTestId('layer-block');

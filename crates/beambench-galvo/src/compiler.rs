@@ -177,7 +177,9 @@ pub fn mark_counts(
         |command, _, run| {
             match command {
                 GalvoCommand::SetParameters(params) => active = Some(params.source_index),
-                GalvoCommand::Mark(_) | GalvoCommand::SmoothMark(_) => {
+                GalvoCommand::Mark(_)
+                | GalvoCommand::SmoothMark(_)
+                | GalvoCommand::MarkPoint { .. } => {
                     counts[active.ok_or(GalvoCompileError::UnknownParameters)?] +=
                         run.map_or(1, |r| r.count);
                 }
@@ -231,7 +233,12 @@ pub(crate) fn visit_runs(
         .strokes
         .iter()
         .enumerate()
-        .filter(|(_, stroke)| stroke.motion.is_some() || stroke.points.len() >= 2)
+        .filter(|(_, stroke)| {
+            stroke.motion.is_some()
+                || stroke.points.len() >= 2
+                || (matches!(stroke.kind, GalvoStrokeKind::Dots { .. })
+                    && !stroke.points.is_empty())
+        })
         .collect::<Vec<_>>();
     if strokes.is_empty() {
         return Err(GalvoCompileError::EmptyJob);
@@ -287,6 +294,23 @@ pub(crate) fn visit_runs(
         }
         list.push(GalvoCommand::Pointer { on: false })?;
     } else {
+        let parameters = |params_index: usize| -> Result<GalvoCommand, GalvoCompileError> {
+            let params = program
+                .params
+                .get(params_index)
+                .ok_or(GalvoCompileError::UnknownParameters)?;
+            if params.source_index >= settings.sources.len() {
+                return Err(GalvoCompileError::UnknownSource);
+            }
+            Ok(GalvoCommand::set_parameters(GalvoListParams {
+                source_index: params.source_index,
+                power_percent: params.power_percent,
+                mark_speed_mm_s: params.speed_mm_min / 60.0,
+                frequency_khz: params.frequency_khz,
+                pulse_width_ns: params.pulse_width_ns,
+                timing: params.timing,
+            }))
+        };
         let mut active = None;
         let mut waits = program.waits.iter().peekable();
         for (stroke_index, stroke) in &strokes {
@@ -301,6 +325,21 @@ pub(crate) fn visit_runs(
             {
                 pass_starts.push(list.count);
                 list.passes += 1;
+            }
+            if let GalvoStrokeKind::Dots {
+                params_index,
+                ticks,
+            } = stroke.kind
+            {
+                if active != Some(params_index) {
+                    list.push(parameters(params_index)?)?;
+                    active = Some(params_index);
+                }
+                for &point in &stroke.points {
+                    list.push(GalvoCommand::Jump(field_point(point, settings)?))?;
+                    list.push(GalvoCommand::MarkPoint { ticks })?;
+                }
+                continue;
             }
             let GalvoStrokeKind::Mark { params_index } = stroke.kind else {
                 continue;
@@ -326,21 +365,7 @@ pub(crate) fn visit_runs(
                 continue;
             };
             if active != Some(params_index) {
-                let params = program
-                    .params
-                    .get(params_index)
-                    .ok_or(GalvoCompileError::UnknownParameters)?;
-                if params.source_index >= settings.sources.len() {
-                    return Err(GalvoCompileError::UnknownSource);
-                }
-                list.push(GalvoCommand::set_parameters(GalvoListParams {
-                    source_index: params.source_index,
-                    power_percent: params.power_percent,
-                    mark_speed_mm_s: params.speed_mm_min / 60.0,
-                    frequency_khz: params.frequency_khz,
-                    pulse_width_ns: params.pulse_width_ns,
-                    timing: params.timing,
-                }))?;
+                list.push(parameters(params_index)?)?;
                 active = Some(params_index);
             }
             list.push(GalvoCommand::Jump(first))?;

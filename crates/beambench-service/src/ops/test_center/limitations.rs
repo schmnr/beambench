@@ -82,7 +82,7 @@ pub(super) fn check(
                 ("xtool_d1", "dots") => "does not support generated command G4",
                 ("smoothieware", "dots") => "cannot produce stationary pulses",
                 ("lihuiyu", "dots") => "does not accept dot mode segments",
-                ("jcz" | "bsl", "dots") => "uses Dot Mode, which galvo output does not support",
+                ("bsl", "dots") => "uses Dot Mode, which galvo output does not support",
                 ("aliencell_wifi", "dots") => "cannot represent Dot Mode",
                 ("xtool_v2", "dots") => "Dot Mode is not supported",
                 ("hpgl" | "trocen" | "topwisdom", "dots") => "does not support Dot Mode",
@@ -95,10 +95,9 @@ pub(super) fn check(
                 ("laserpecker" | "xtool_d1" | "xtool_m1", "rotary") => {
                     "requires its own rotary mode"
                 }
-                (
-                    "xtool_d1" | "xtool_m1" | "xtool_v2" | "aliencell_wifi" | "ruida" | "lihuiyu",
-                    "focus",
-                ) => "cannot represent Z offsets or focus changes",
+                ("xtool_d1" | "xtool_m1" | "xtool_v2" | "aliencell_wifi" | "lihuiyu", "focus") => {
+                    "cannot represent Z offsets or focus changes"
+                }
                 _ => return Err(format!("Missing limitation check for {driver} {job}.")),
             };
             match output {

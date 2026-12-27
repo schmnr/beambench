@@ -289,6 +289,15 @@ impl CylinderWarp {
                 continue;
             }
             let tolerance = match stroke.kind {
+                GalvoStrokeKind::Dots { .. } => {
+                    // Curve subdivision would add extra exposures.
+                    self.check_reach(self.reach_of(&stroke.points))?;
+                    for point in &mut stroke.points {
+                        *point = self.map(*point);
+                    }
+                    smooth.push(Vec::new());
+                    continue;
+                }
                 GalvoStrokeKind::Mark { .. } => MARK_TOLERANCE_MM,
                 GalvoStrokeKind::Trace => FRAME_TOLERANCE_MM,
             };

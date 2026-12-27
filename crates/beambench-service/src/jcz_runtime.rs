@@ -229,6 +229,11 @@ fn split_program_by_focus_drop(
     if !z_axis.enabled {
         return Ok(None);
     }
+    // An invalid step is reported without applying any drop. Check
+    // the problem before treating the resulting all-zero plan as flat.
+    if let Some(problem) = &program.focus_step_problem {
+        return Err(problem.clone());
+    }
     let has_drop = program
         .strokes
         .iter()
@@ -237,9 +242,6 @@ fn split_program_by_focus_drop(
         return Ok(None);
     }
     z_axis.validate().map_err(|e| e.to_string())?;
-    if let Some(problem) = &program.focus_step_problem {
-        return Err(problem.clone());
-    }
     let mut ranges: Vec<(usize, usize, f64)> = Vec::new();
     for (idx, stroke) in program.strokes.iter().enumerate() {
         let drop = stroke.focus_drop_mm;
@@ -322,7 +324,7 @@ pub fn build_jcz_mark_job(
     project: &Project,
     cylinder: Option<&CylinderWarp>,
 ) -> Result<JczBuiltJob, String> {
-    let mut program = lower_plan_to_galvo_with_grayscale_buckets(
+    let mut program = beambench_planner::galvo::lower_plan_to_jcz(
         plan,
         project,
         &inputs.settings,

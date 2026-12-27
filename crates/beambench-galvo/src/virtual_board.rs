@@ -153,7 +153,17 @@ impl VirtualGalvoBoard {
                 self.state.position = to;
                 self.jumps += 1;
             }
-            GalvoCommand::Mark(to) | GalvoCommand::SmoothMark(to) => {
+            GalvoCommand::Mark(_)
+            | GalvoCommand::SmoothMark(_)
+            | GalvoCommand::MarkPoint { .. } => {
+                let (to, timed) = match command {
+                    GalvoCommand::Mark(to) | GalvoCommand::SmoothMark(to) => (to, false),
+                    GalvoCommand::MarkPoint { ticks } => {
+                        self.delay_micros += u64::from(ticks) * 10;
+                        (self.state.position, true)
+                    }
+                    _ => unreachable!(),
+                };
                 let Some(params) = self.params else {
                     self.shut_off();
                     return Err(VirtualBoardError::MarkWithoutParameters);
@@ -170,7 +180,7 @@ impl VirtualGalvoBoard {
                     frequency_khz: params.frequency_khz,
                     pulse_width_ns: params.pulse_width_ns,
                 });
-                self.state.gate_on = true;
+                self.state.gate_on = !timed;
                 self.state.position = to;
             }
             GalvoCommand::Delay { micros } => {

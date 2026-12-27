@@ -95,15 +95,11 @@ pub(super) fn unsupported(
             Unverified,
             "Rotary needs Current Position. The Nano cannot report it and has no verified rotary calibration.",
         )),
-        ("ruida", "focus") => Some((
-            Unverified,
-            "Manual Ruida lift jogging does not establish automated Z steps between passes.",
-        )),
         ("xtool_m1" | "xtool_v2" | "aliencell_wifi" | "laserpecker", "focus") => Some((
             Unverified,
             "Per-pass Z stepping is unverified, including on machines with autofocus.",
         )),
-        ("jcz" | "bsl", "dots") => Some((
+        ("bsl", "dots") => Some((
             DriverUnsupported,
             "The galvo planner rejects stationary Dot Mode.",
         )),
@@ -142,7 +138,13 @@ pub(super) fn build(
                 profile.ruida_rotary_axis = beambench_core::RuidaRotaryAxis::Y;
             }
         }
-        "focus" if !galvo => profile.supports_z_moves = true,
+        "focus" if !galvo => {
+            profile.supports_z_moves = true;
+            if d == "ruida" {
+                profile.ruida_table_axis = beambench_core::RuidaTableAxis::Z;
+                profile.z_move_feed_mm_min = 300.;
+            }
+        }
         _ => {}
     }
     let mut job = Project::new(fixture.name);

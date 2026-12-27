@@ -100,7 +100,7 @@ describe('machine capabilities', () => {
     const jcz = machineCapabilities({ ...galvo, firmware_type: 'jcz' }, 'jcz_lmc', runtime);
     const offlineGalvo = machineCapabilities({ ...galvo, firmware_type: 'offline' }, null, null);
     expect(bsl).toMatchObject({ grayscale: true, pauseResume: true, rotary: true, galvoRotary: true });
-    expect(jcz).toMatchObject({ grayscale: true, pauseResume: true, rotary: true, galvoRotary: true });
+    expect(jcz).toMatchObject({ dotMode: true, grayscale: true, pauseResume: true, rotary: true, galvoRotary: true });
     expect(offlineGalvo).toMatchObject({ galvo: true, rotary: false, galvoRotary: false });
     expect(machineCapabilities(makeMachineProfile(), 'grbl', runtime)).toMatchObject({
       grbl: true, pauseResume: true, rotary: true, galvoRotary: false, depthMap: true, overscan: true, perforation: true,
@@ -228,7 +228,7 @@ it('gates genericGalvoZ strictly to JCZ and non-G3 BSL profiles when enabled and
 
   expect(machineCapabilities(jczOff)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: false, focusStep: false });
   expect(machineCapabilities(jczOn)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: true, focusStep: true });
-  expect(machineCapabilities(jczRotary)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: false, focusStep: false });
+  expect(machineCapabilities(jczRotary)).toMatchObject({ dotMode: false, genericGalvoZProfile: true, genericGalvoZ: false, focusStep: false });
   expect(machineCapabilities(otherBslOn)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: true, focusStep: true });
   expect(machineCapabilities(g3Profile)).toMatchObject({ genericGalvoZProfile: false, genericGalvoZ: false, focusStep: true });
 });

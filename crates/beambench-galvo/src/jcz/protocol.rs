@@ -129,6 +129,7 @@ impl SingleCommand {
 pub enum ListCommand {
     JumpTo = 0x8001,
     EndOfList = 0x8002,
+    LaserOnPoint = 0x8003,
     DelayTime = 0x8004,
     MarkTo = 0x8005,
     JumpSpeed = 0x8006,
@@ -157,6 +158,7 @@ impl ListCommand {
         [
             JumpTo,
             EndOfList,
+            LaserOnPoint,
             DelayTime,
             MarkTo,
             JumpSpeed,

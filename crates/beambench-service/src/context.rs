@@ -191,9 +191,9 @@ pub struct ServiceContext {
     /// Emergency Stop can reach it while the session is busy.
     pub xtool_stop_endpoint: Mutex<Option<(String, u16, beambench_common::ControllerDriverId)>>,
     pub(crate) xtool_d1_serial_stop: Mutex<Option<crate::xtool_d1_serial::D1SerialStop>>,
-    /// Cooperative stop flag for the active xTool V2 session, readable without the
+    /// Cooperative stop flag for the active xTool V2 or Ruida USB session, readable without the
     /// session lock so Emergency Stop / Cancel can immediately abort in-flight I/O.
-    pub xtool_v2_stop_flag: Mutex<Option<Arc<AtomicBool>>>,
+    pub transport_stop_flag: Mutex<Option<Arc<AtomicBool>>>,
     /// True only after the current connection has established machine
     /// coordinates. G53 absolute machine-coordinate moves require this.
     pub machine_coordinates_valid: AtomicBool,
@@ -357,7 +357,7 @@ impl ServiceContext {
             artwork_epoch: AtomicU64::new(0),
             xtool_stop_endpoint: Mutex::new(None),
             xtool_d1_serial_stop: Mutex::new(None),
-            xtool_v2_stop_flag: Mutex::new(None),
+            transport_stop_flag: Mutex::new(None),
             machine_coordinates_valid: AtomicBool::new(false),
             relative_frame_confirmation: Mutex::new(None),
             pending_relative_frame_confirmation: Mutex::new(None),
@@ -445,7 +445,7 @@ impl ServiceContext {
             artwork_epoch: AtomicU64::new(0),
             xtool_stop_endpoint: Mutex::new(None),
             xtool_d1_serial_stop: Mutex::new(None),
-            xtool_v2_stop_flag: Mutex::new(None),
+            transport_stop_flag: Mutex::new(None),
             machine_coordinates_valid: AtomicBool::new(false),
             relative_frame_confirmation: Mutex::new(None),
             pending_relative_frame_confirmation: Mutex::new(None),
@@ -817,7 +817,7 @@ impl ServiceContext {
             pending_controller_connection,
             xtool_stop_endpoint,
             xtool_d1_serial_stop,
-            xtool_v2_stop_flag,
+            transport_stop_flag,
             relative_frame_confirmation,
             pending_relative_frame_confirmation,
             last_job_progress,

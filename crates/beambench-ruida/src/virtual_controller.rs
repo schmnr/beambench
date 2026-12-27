@@ -564,6 +564,7 @@ impl RuidaVirtualController {
                     RuidaVirtualExecutionState::Idle | RuidaVirtualExecutionState::ManualMotion
                 ) && self.jog_speed_micrometres_per_second.is_some() =>
             {
+                self.recorded_manual_moves.push((axis, micrometres));
                 match axis {
                     RuidaJogAxis::X => self.position_micrometres.0 = micrometres,
                     RuidaJogAxis::Y => self.position_micrometres.1 = micrometres,

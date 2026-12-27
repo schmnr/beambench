@@ -647,7 +647,7 @@ describe('CutSettingsEditor', () => {
       project: makeProject({ layers: [layer], objects: [], assets: [] }),
     });
     useMachineStore.setState({
-      profiles: [makeMachineProfile({ id: 'profile-1', firmware_type: 'ruida', supports_z_moves: true })],
+      profiles: [makeMachineProfile({ id: 'profile-1', firmware_type: 'ruida', ruida_table_axis: 'z', supports_z_moves: true })],
       activeProfileId: 'profile-1',
     });
 

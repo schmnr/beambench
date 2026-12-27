@@ -75,7 +75,7 @@ pub enum GrblJogMode {
     G91Fallback,
 }
 
-/// Controller channel used for manual lift-table motion on Ruida machines.
+/// Controller channel used for lift-table motion on Ruida machines.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuidaTableAxis {
@@ -723,16 +723,20 @@ impl MachineProfile {
             .unwrap_or(5.0)
     }
 
+    /// Firmware tags used for JCZ LMC boards by built-in and imported profiles.
+    pub fn is_jcz_profile(&self) -> bool {
+        ["jcz", "jcz_lmc", "jcz_galvo", "ezcad2", "ezcad2_lite"]
+            .iter()
+            .any(|name| self.firmware_type.trim().eq_ignore_ascii_case(name))
+    }
+
     /// Whether this profile uses a generic motorized galvo Z-axis (JCZ LMC or
     /// non-G3 BSL) rather than Gweike G3's calibrated focus lift.
     pub fn is_generic_galvo_z_profile(&self) -> bool {
         let Some(galvo) = self.galvo.as_ref() else {
             return false;
         };
-        if self.firmware_type.eq_ignore_ascii_case("jcz")
-            || self.firmware_type.eq_ignore_ascii_case("jcz_galvo")
-            || self.firmware_type.eq_ignore_ascii_case("jcz_lmc")
-        {
+        if self.is_jcz_profile() {
             return true;
         }
         self.firmware_type.eq_ignore_ascii_case("bsl")

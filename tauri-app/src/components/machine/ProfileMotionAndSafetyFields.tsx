@@ -102,21 +102,40 @@ export function ProfileRuidaCapabilitiesFields({
         }
       />
       {(profile.ruida_table_axis ?? 'disabled') !== 'disabled' && (
-        <NumberInput
-          label={labelWithUnit(
-            t('dialog.machine_profile.ruida_table_feed'),
-            speedUnitLabel(displayUnit, speedTimeUnit),
+        <>
+          <NumberInput
+            label={labelWithUnit(
+              t('dialog.machine_profile.ruida_table_feed'),
+              speedUnitLabel(displayUnit, speedTimeUnit),
+            )}
+            value={speedInputValue(profile.z_move_feed_mm_min ?? 300, displayUnit, speedTimeUnit)}
+            onChange={(v) =>
+              updateField(
+                'z_move_feed_mm_min',
+                Math.max(1, displaySpeedToMmMin(v, displayUnit, speedTimeUnit)),
+              )
+            }
+            min={speedInputValue(1, displayUnit, speedTimeUnit)}
+            step={speedStepForUnit(displayUnit, speedTimeUnit)}
+          />
+          <Toggle
+            label={t('dialog.machine_profile.ruida_job_focus')}
+            checked={profile.supports_z_moves ?? false}
+            onChange={(v) => updateField('supports_z_moves', v)}
+          />
+          {profile.supports_z_moves && (
+            <>
+              <Toggle
+                label={t('dialog.machine_profile.ruida_reverse_table')}
+                checked={profile.z_reverse_direction ?? false}
+                onChange={(v) => updateField('z_reverse_direction', v)}
+              />
+              <p className="text-hint text-bb-text-muted">
+                {t('dialog.machine_profile.ruida_job_focus_hint')}
+              </p>
+            </>
           )}
-          value={speedInputValue(profile.z_move_feed_mm_min ?? 300, displayUnit, speedTimeUnit)}
-          onChange={(v) =>
-            updateField(
-              'z_move_feed_mm_min',
-              Math.max(1, displaySpeedToMmMin(v, displayUnit, speedTimeUnit)),
-            )
-          }
-          min={speedInputValue(1, displayUnit, speedTimeUnit)}
-          step={speedStepForUnit(displayUnit, speedTimeUnit)}
-        />
+        </>
       )}
       <RuidaMagicKeyField
         value={profile.ruida_magic_key}

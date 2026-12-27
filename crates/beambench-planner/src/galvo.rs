@@ -39,6 +39,8 @@ pub struct GalvoMarkParams {
 pub enum GalvoStrokeKind {
     /// The laser marks along the stroke with `params[params_index]`.
     Mark { params_index: usize },
+    /// Independent positions. Never interpolate a marked line between them.
+    Dots { params_index: usize, ticks: u32 },
     /// The mirrors follow the stroke with the laser off, for framing.
     Trace,
 }
@@ -232,9 +234,12 @@ impl GalvoProgram {
     }
 
     pub fn has_marks(&self) -> bool {
-        self.strokes
-            .iter()
-            .any(|stroke| matches!(stroke.kind, GalvoStrokeKind::Mark { .. }))
+        self.strokes.iter().any(|stroke| {
+            matches!(
+                stroke.kind,
+                GalvoStrokeKind::Mark { .. } | GalvoStrokeKind::Dots { .. }
+            )
+        })
     }
 }
 
@@ -294,6 +299,8 @@ pub enum GalvoPlanError {
     PerforationUnsupported { layer_id: String },
     #[error("layer `{layer_id}` uses Dot Mode, which galvo output does not support")]
     DotModeUnsupported { layer_id: String },
+    #[error("JCZ dot time must be 0.1 to 5000 ms in steps of 0.01 ms")]
+    InvalidDotTime,
     #[error("the plan contains a `{segment}` step that galvo output does not support")]
     UnsupportedSegment { segment: &'static str },
     #[error("the plan contains a coordinate that is not a number")]
@@ -307,7 +314,7 @@ pub fn lower_plan_to_galvo(
     layers: &[Layer],
     settings: &GalvoProfileSettings,
 ) -> Result<GalvoProgram, GalvoPlanError> {
-    lower_plan(plan, layers, settings, None, 0, None)
+    lower_plan(plan, layers, settings, None, 0, None, false)
 }
 
 /// Lower tonal spans for a backend that can plan a change in power between
@@ -318,7 +325,7 @@ pub fn lower_plan_to_galvo_with_grayscale(
     settings: &GalvoProfileSettings,
     max_strokes: usize,
 ) -> Result<GalvoProgram, GalvoPlanError> {
-    lower_plan(plan, layers, settings, Some(max_strokes), 0, None)
+    lower_plan(plan, layers, settings, Some(max_strokes), 0, None, false)
 }
 
 /// Lower grayscale tonal spans quantized into `buckets` power levels (e.g. 64
@@ -339,6 +346,28 @@ pub fn lower_plan_to_galvo_with_grayscale_buckets(
         Some(max_strokes),
         buckets,
         Some(&curves),
+        false,
+    )
+}
+
+/// JCZ list cards have a finite, controller-timed point exposure command.
+/// Other galvo backends still require continuous paths.
+pub fn lower_plan_to_jcz(
+    plan: &ExecutionPlan,
+    project: &beambench_core::Project,
+    settings: &GalvoProfileSettings,
+    max_strokes: usize,
+    buckets: u8,
+) -> Result<GalvoProgram, GalvoPlanError> {
+    let curves = curves::Curves::new(project);
+    lower_plan(
+        plan,
+        &project.layers,
+        settings,
+        Some(max_strokes),
+        buckets,
+        Some(&curves),
+        true,
     )
 }
 
@@ -360,6 +389,7 @@ pub fn lower_plan_to_bsl(
         Some(max_strokes),
         0,
         Some(&curves),
+        false,
     )
 }
 
@@ -492,6 +522,7 @@ fn segment_layer(segment: &PlanSegment) -> Option<&str> {
     match segment {
         PlanSegment::GalvoPath { layer_id, .. }
         | PlanSegment::Vector { layer_id, .. }
+        | PlanSegment::Dot { layer_id, .. }
         | PlanSegment::Raster { layer_id, .. } => Some(layer_id),
         _ => None,
     }
@@ -504,6 +535,7 @@ fn lower_plan(
     grayscale_stroke_limit: Option<usize>,
     grayscale_buckets: u8,
     curves: Option<&curves::Curves>,
+    point_exposure: bool,
 ) -> Result<GalvoProgram, GalvoPlanError> {
     settings.validate()?;
     let mut program = GalvoProgram::default();
@@ -652,6 +684,48 @@ fn lower_plan(
                     z_offset_mm,
                     focus_drop_mm,
                     points,
+                });
+            }
+            PlanSegment::Dot {
+                layer_id,
+                cut_entry_id,
+                points,
+                dot_time_ms,
+                power_percent,
+                speed_mm_min,
+                ..
+            } if point_exposure => {
+                check_points(points)?;
+                let ticks = dot_time_ms * 100.;
+                if !(beambench_core::layer::DOT_TIME_MIN_MS
+                    ..=beambench_core::layer::DOT_TIME_MAX_MS)
+                    .contains(dot_time_ms)
+                    || (ticks.round() - ticks).abs() > 1e-7
+                {
+                    return Err(GalvoPlanError::InvalidDotTime);
+                }
+                if points.is_empty() || *power_percent == 0. {
+                    continue;
+                }
+                let (params_index, z_offset_mm) = mark_params(
+                    &mut program,
+                    layers,
+                    settings,
+                    layer_id,
+                    cut_entry_id,
+                    *power_percent,
+                    *speed_mm_min,
+                    false,
+                )?;
+                program.strokes.push(GalvoStroke {
+                    kind: GalvoStrokeKind::Dots {
+                        params_index,
+                        ticks: ticks.round() as u32,
+                    },
+                    points: points.clone(),
+                    motion: None,
+                    z_offset_mm,
+                    focus_drop_mm,
                 });
             }
             PlanSegment::Dot { layer_id, .. } => {
@@ -839,6 +913,22 @@ pub fn estimate_galvo_duration_secs(
             continue;
         };
         match stroke.kind {
+            GalvoStrokeKind::Dots {
+                params_index,
+                ticks,
+            } => {
+                let Some(params) = program.params.get(params_index) else {
+                    continue;
+                };
+                let timing = &params.timing;
+                for point in &stroke.points {
+                    micros += jump_micros(position.distance_to(point), timing)
+                        + 10. * f64::from(ticks)
+                        + f64::from(timing.stroke_end_delay_us);
+                    position = *point;
+                }
+                list_end_micros = f64::from(timing.mark_end_delay_us);
+            }
             GalvoStrokeKind::Trace => {
                 for point in &stroke.points {
                     micros += jump_micros(position.distance_to(point), frame_timing);
@@ -2167,6 +2257,76 @@ mod tests {
                 &settings()
             ),
             Err(GalvoPlanError::InvalidCoordinate)
+        );
+    }
+
+    #[test]
+    fn jcz_points_keep_round_focus_validate_ticks_and_skip_dark_points() {
+        let mut project = beambench_core::Project::new("Dots");
+        let mut layer = line_layer();
+        layer.global_passes = 3;
+        layer.focus_step_mm = 0.25;
+        let dots = |time, power| {
+            plan(
+                (0..3)
+                    .map(|round| {
+                        let mut dot = PlanSegment::Dot {
+                            points: vec![Point2D::new(5., 5.)],
+                            dot_time_ms: time,
+                            power_percent: power,
+                            speed_mm_min: 600.,
+                            layer_id: layer.id.to_string(),
+                            cut_entry_id: layer.primary_entry().id.to_string(),
+                            source_object_id: None,
+                            source_subpath_index: None,
+                            wait: Default::default(),
+                        };
+                        dot.wait_mut().unwrap().round = round;
+                        dot
+                    })
+                    .collect(),
+            )
+        };
+        project.layers = vec![layer.clone()];
+        let lower = |project: &beambench_core::Project, time, power| {
+            lower_plan_to_jcz(&dots(time, power), project, &settings(), 1000, 8)
+        };
+        let program = lower(&project, 5.01, 30.).unwrap();
+        assert_eq!(
+            program
+                .strokes
+                .iter()
+                .map(|s| s.focus_drop_mm)
+                .collect::<Vec<_>>(),
+            [0., 0.25, 0.5]
+        );
+        assert!(
+            program
+                .strokes
+                .iter()
+                .all(|s| matches!(s.kind, GalvoStrokeKind::Dots { ticks: 501, .. }))
+        );
+        for invalid in [0.01, 0.101, 5000.01, f64::NAN] {
+            assert!(matches!(
+                lower(&project, invalid, 30.),
+                Err(GalvoPlanError::InvalidDotTime)
+            ));
+        }
+        assert!(
+            lower(&project, 10., 0.)
+                .ok()
+                .is_none_or(|program| program.strokes.is_empty())
+        );
+        assert!(matches!(
+            lower(&project, 0.105, 0.),
+            Err(GalvoPlanError::InvalidDotTime)
+        ));
+        project.layers[0].focus_step_mm = 6.;
+        assert!(
+            lower(&project, 10., 30.)
+                .unwrap()
+                .focus_step_problem
+                .is_some()
         );
     }
 

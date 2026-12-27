@@ -117,6 +117,14 @@ describe('MachineProfileDialog', () => {
       }));
     });
     expect(screen.getByLabelText('Lift table feed (mm/min)')).toBeDefined();
+    const focus = screen.getByRole('checkbox', { name: 'Move the table between job passes' });
+    expect((focus as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(focus);
+    expect(screen.getByRole('checkbox', { name: 'Reverse table direction' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({
+      ruida_table_axis: 'u', supports_z_moves: true,
+    })));
     expect(screen.queryByText('Supports Z moves')).toBeNull();
   });
 

@@ -102,7 +102,9 @@ export function CutQualityFields({
 
   const title = showCutThrough
     ? t('panels.sub_layer_stack.cut_quality_section')
-    : t('panels.sub_layer_stack.lead_in_out_section');
+    : showDotMode
+      ? `${t('panels.sub_layer_stack.lead_in_out_section')} · ${t('panels.sub_layer_stack.dot_mode')}`
+      : t('panels.sub_layer_stack.lead_in_out_section');
 
   return (
     <Section

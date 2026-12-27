@@ -18,6 +18,8 @@ use beambench_ruida::{
     RuidaUploadReceipt, RuidaUsbAdapter, RuidaUsbPort, RuidaUsbTransport,
 };
 
+pub(crate) mod focus;
+
 pub struct RuidaRuntimeSession {
     directory: Option<(String, Vec<RuidaStoredFile>)>,
     runtime: RuidaRuntime<Box<dyn RuidaTransport + Send>>,
@@ -32,6 +34,7 @@ pub struct RuidaRuntimeSession {
     connected: bool,
     /// When the file of an ended job was last tried to be removed.
     last_cleanup: Option<Instant>,
+    moving_focus_table: bool,
 }
 
 impl RuidaRuntimeSession {
@@ -48,7 +51,7 @@ impl RuidaRuntimeSession {
         Self::connect_transport(Box::new(transport), endpoint, TransportKind::Serial)
     }
 
-    fn connect_transport(
+    pub(crate) fn connect_transport(
         io: Box<dyn RuidaTransport + Send>,
         endpoint: String,
         transport_kind: TransportKind,
@@ -92,6 +95,7 @@ impl RuidaRuntimeSession {
             machine_status,
             connected: true,
             last_cleanup: None,
+            moving_focus_table: false,
         })
     }
 
@@ -106,6 +110,12 @@ impl RuidaRuntimeSession {
         if let Some(flag) = &self.stop_requested {
             flag.store(true, Ordering::Release);
         }
+    }
+
+    fn transport_interrupted(&self) -> bool {
+        self.stop_requested
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
     }
 
     pub fn clear_transport_stop(&self) {
@@ -233,7 +243,11 @@ impl RuidaRuntimeSession {
     /// controller because it was too busy to remove it, and no other job can
     /// start until it is gone. So try again.
     pub fn poll_between_jobs(&mut self) -> Result<(), String> {
-        self.poll()?;
+        let result = self.poll();
+        if self.transport_interrupted() {
+            return Ok(());
+        }
+        result?;
         // Removing a file holds the connection for a moment, and a Stop has to
         // wait for that. So not on every poll.
         if self
@@ -362,7 +376,11 @@ impl RuidaRuntimeSession {
             .begin_upload(compiled)
             .map_err(|error| error.to_string())?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
-        Ok(RuidaRuntimeJob {
+        Ok(self.preparing_job(frame))
+    }
+
+    fn preparing_job(&self, frame: bool) -> RuidaRuntimeJob {
+        RuidaRuntimeJob {
             // Preparing keeps Stop available but Pause disabled in the UI:
             // the runtime cannot pause an upload, only a running job.
             state: JobState::Preparing,
@@ -375,7 +393,8 @@ impl RuidaRuntimeSession {
             frame,
             ephemeral: true,
             stop_requested: self.stop_requested.clone(),
-        })
+            focus: None,
+        }
     }
 
     pub fn list_files(&mut self) -> Result<Vec<RuidaStoredFile>, RuidaRuntimeError> {
@@ -458,6 +477,7 @@ impl RuidaRuntimeSession {
             error_message: None,
             frame: false,
             ephemeral: false,
+            focus: None,
             stop_requested: self.stop_requested.clone(),
         })
     }
@@ -493,6 +513,10 @@ impl RuidaRuntimeSession {
     /// Queue the confirmed upload and issue the start command (bounded phase
     /// confirmations, a couple of seconds worst case).
     pub fn queue_and_start(&mut self) -> Result<(), String> {
+        self.queue_verified(None)
+    }
+
+    fn queue_verified(&mut self, focus: Option<&focus::Sequence>) -> Result<(), String> {
         if let Err(error) = self.runtime.queue_uploaded() {
             // Receipt inspection can fail before selection. Only this phase
             // proves no start was issued. Preserve ambiguous recovery states.
@@ -504,6 +528,13 @@ impl RuidaRuntimeSession {
                 ));
             }
             return Err(error.to_string());
+        }
+        if let Some(sequence) = focus
+            && let Err(error) = sequence.verify(self)
+        {
+            self.delete_terminal_job()
+                .map_err(|cleanup| format!("{error}. Upload cleanup: {cleanup}"))?;
+            return Err(error);
         }
         let snapshot = self.runtime.start().map_err(|error| error.to_string())?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
@@ -545,12 +576,15 @@ impl RuidaRuntimeSession {
         result: Result<RuidaRuntimeSnapshot, RuidaRuntimeError>,
     ) -> Result<(), String> {
         self.machine_status = machine_status_from_snapshot(&self.runtime.snapshot());
+        if result.is_ok() {
+            self.moving_focus_table = false;
+        }
         result.map(|_| ()).map_err(|error| error.to_string())
     }
 
     /// A job was started and nothing has confirmed yet that it ended.
     pub fn may_still_work(&self) -> bool {
-        self.runtime.snapshot().output_may_be_active
+        self.moving_focus_table || self.runtime.snapshot().output_may_be_active
     }
 
     /// The user pressed Emergency Stop: send Stop even if the laser looked idle
@@ -581,10 +615,15 @@ impl RuidaRuntimeSession {
     /// The job has ended, so a file that could not be removed is no reason
     /// to report a failure.
     fn clean_up_ended_job(&mut self) {
-        if !matches!(
+        if !(matches!(
             self.runtime.phase(),
             RuidaRuntimePhase::Completed | RuidaRuntimePhase::Stopped
-        ) {
+        ) || (self.runtime.is_active_job_ephemeral()
+            && matches!(
+                self.runtime.phase(),
+                RuidaRuntimePhase::Uploaded | RuidaRuntimePhase::Queued
+            )))
+        {
             return;
         }
         self.last_cleanup = Some(Instant::now());
@@ -632,6 +671,7 @@ impl RuidaRuntimeSession {
                 }
             }
             RuidaRuntimePhase::Ready | RuidaRuntimePhase::Disconnected => Ok(()),
+            RuidaRuntimePhase::ManualMotion if self.moving_focus_table => self.stop_job(),
             RuidaRuntimePhase::ManualMotion => Err(
                 "Ruida manual motion has no verified software abort command; use the machine's physical stop"
                     .to_string(),
@@ -682,6 +722,7 @@ pub struct RuidaRuntimeJob {
     error_message: Option<String>,
     frame: bool,
     ephemeral: bool,
+    focus: Option<Box<focus::Sequence>>,
     stop_requested: Option<Arc<AtomicBool>>,
 }
 
@@ -705,18 +746,82 @@ impl RuidaRuntimeJob {
         ) {
             return self.progress();
         }
+        // The Stop caller sets the transport flag before waiting for
+        // the job/session locks. Leave the job and upload cursor in place
+        // for that caller instead of treating the cut-short I/O as a loss.
+        if session.transport_interrupted() {
+            return self.progress();
+        }
+        if session.runtime.phase() == RuidaRuntimePhase::RecoveryRequired {
+            self.state = JobState::Failed;
+            self.error_message =
+                Some("Ruida requires recovery. Check the machine and reconnect.".into());
+            return self.progress();
+        }
+        // Stop without an owned file returns the controller to Ready. Do
+        // not let that look like permission to begin the next focus stage.
+        if self.focus.is_some() && session.runtime.phase() == RuidaRuntimePhase::Stopping {
+            match session.poll() {
+                Ok(snapshot) if snapshot.phase == RuidaRuntimePhase::Ready => {
+                    session.moving_focus_table = false;
+                    self.state = JobState::Cancelled;
+                }
+                Ok(snapshot) if snapshot.phase == RuidaRuntimePhase::Stopped => {
+                    session.moving_focus_table = false;
+                    self.finish_cancelled(session);
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    self.state = JobState::Failed;
+                    self.error_message = Some(error);
+                }
+            }
+            return self.progress();
+        }
+        if let Some(sequence) = &mut self.focus
+            && self.state == JobState::Preparing
+            && !session.is_uploading()
+        {
+            match sequence.advance(session) {
+                Err(_) if session.transport_interrupted() => return self.progress(),
+                Ok(true) => self.state = JobState::Completed,
+                Ok(false) => self.upload_progress = session.upload_progress(),
+                Err(error) => {
+                    self.state = JobState::Failed;
+                    self.error_message = Some(if sequence.moving.is_some() {
+                        match session.stop_job() {
+                            Ok(()) => format!(
+                                "{error}. Ruida focus sequence stopped. Check the table height."
+                            ),
+                            Err(stop) => format!(
+                                "{error}. Stop unconfirmed ({stop}). Use the physical stop."
+                            ),
+                        }
+                    } else {
+                        error
+                    });
+                }
+            }
+            return self.progress();
+        }
         // While the upload is staged, each tick advances it by a bounded
         // number of chunk exchanges; once controller storage confirms the
         // file, the same tick queues it and issues the start command.
         if session.is_uploading() {
             if let Err(error) = session.advance_upload() {
+                if session.transport_interrupted() {
+                    return self.progress();
+                }
                 self.state = JobState::Failed;
                 self.error_message = Some(error);
                 return self.progress();
             }
             self.upload_progress = session.upload_progress();
             if !session.is_uploading() {
-                if let Err(error) = session.queue_and_start() {
+                if let Err(error) = session.queue_verified(self.focus.as_deref()) {
+                    if session.transport_interrupted() {
+                        return self.progress();
+                    }
                     self.state = JobState::Failed;
                     self.error_message = Some(error);
                 } else {
@@ -728,6 +833,7 @@ impl RuidaRuntimeJob {
             return self.progress();
         }
         match session.poll() {
+            Err(_) if session.transport_interrupted() => return self.progress(),
             Ok(snapshot) => match snapshot.phase {
                 RuidaRuntimePhase::Completed => {
                     self.state = JobState::Completed;
@@ -737,7 +843,16 @@ impl RuidaRuntimeJob {
                     } else {
                         session.finish_stored_file_run()
                     };
-                    if let Err(error) = cleanup {
+                    if let Some(sequence) = &mut self.focus {
+                        if let Err(error) = cleanup {
+                            self.state = JobState::Failed;
+                            self.error_message = Some(format!("Ruida focus sequence stopped. File cleanup failed: {error}"));
+                        } else {
+                            sequence.finished += 1;
+                            self.state = JobState::Preparing;
+                            self.acknowledged_phases = 0;
+                        }
+                    } else if let Err(error) = cleanup {
                         self.error_message = Some(format!(
                             "Job completed but controller-file cleanup failed: {error}"
                         ));
@@ -804,7 +919,9 @@ impl RuidaRuntimeJob {
         self.request_stop();
         let was_uploading = session.is_uploading();
         session.stop_job()?;
-        if was_uploading {
+        if was_uploading
+            || (self.focus.is_some() && session.runtime.phase() == RuidaRuntimePhase::Ready)
+        {
             // The abort already deleted the truncated file and returned the
             // runtime to Ready; a second delete would be an invalid phase.
             self.state = JobState::Cancelled;
@@ -837,9 +954,21 @@ impl RuidaRuntimeJob {
     pub fn progress(&self) -> JobProgress {
         // During the staged upload, report chunk-level progress; afterwards
         // fall back to the coarse lifecycle phases.
-        let (total, acknowledged) = match self.upload_progress {
-            Some((acknowledged, total)) => (total.max(1), acknowledged),
-            None => (Self::TOTAL_PHASES, self.acknowledged_phases),
+        let (total, acknowledged) = if let Some(sequence) = &self.focus {
+            let (total, completed) = sequence.progress();
+            (
+                total,
+                if self.state == JobState::Completed {
+                    total
+                } else {
+                    completed
+                },
+            )
+        } else {
+            match self.upload_progress {
+                Some((acknowledged, total)) => (total.max(1), acknowledged),
+                None => (Self::TOTAL_PHASES, self.acknowledged_phases),
+            }
         };
         JobProgress {
             state: self.state,
@@ -930,6 +1059,49 @@ mod tests {
     use beambench_ruida::{
         RuidaCompilationConfig, RuidaVirtualUsbPort, compile_ruida_storage_sentinel,
     };
+
+    #[test]
+    fn usb_stop_during_upload_keeps_the_cursor_for_verified_cleanup() {
+        for phase in ["announcement", "chunk", "running"] {
+            let ready = Arc::new(AtomicBool::new(true));
+            let port = RuidaVirtualUsbPort::rdc6442s().with_cts_line(ready.clone());
+            let mut session = RuidaRuntimeSession::connect_usb(
+                RuidaUsbTransport::new(port).with_write_timeout(Duration::from_secs(5)),
+                "virtual".into(),
+            )
+            .unwrap();
+            let sentinel =
+                compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+            let mut job = session.start_job(&sentinel, false).unwrap();
+            if phase == "chunk" {
+                job.tick(&mut session);
+                assert!(session.is_uploading());
+            } else if phase == "running" {
+                for _ in 0..16 {
+                    if job.tick(&mut session).state == JobState::Running {
+                        break;
+                    }
+                }
+                assert_eq!(job.progress().state, JobState::Running);
+            }
+            let trigger = job.stop_flag().unwrap();
+            let before = job.progress().state;
+            ready.store(false, Ordering::Release);
+            let signal = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(25));
+                trigger.store(true, Ordering::Release);
+            });
+            let progress = job.tick(&mut session);
+            signal.join().unwrap();
+            ready.store(true, Ordering::Release);
+            assert_eq!(progress.state, before, "{phase} {progress:?}");
+            assert_eq!(job.cancel(&mut session).unwrap().state, JobState::Cancelled);
+            assert_eq!(session.runtime.phase(), RuidaRuntimePhase::Ready);
+            assert!(session.list_files().unwrap().is_empty());
+            let mut next = session.start_job(&sentinel, false).unwrap();
+            next.cancel(&mut session).unwrap();
+        }
+    }
 
     #[test]
     fn usb_session_stop_flag_interrupts_stalled_poll_and_delivers_stop() {

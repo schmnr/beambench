@@ -9,6 +9,7 @@ use beambench_planner::ExecutionPlan;
 mod dsp;
 mod galvo;
 mod lihuiyu;
+mod ruida_focus;
 mod ruida_rotary;
 
 /// These values are only applied to the fixture-owned copies. A rotary shaft

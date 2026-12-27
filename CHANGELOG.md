@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Ruida users with a motorized Z or U table can opt into automatic height
+  changes for connected jobs. Beam Bench checks each position before marking
+  and returns to the initial height after a successful job.
+- Ruida USB Stop and Cancel can interrupt a stalled transfer. Beam Bench
+  continues checking for confirmation if a table stop is slow to arrive.
+- JCZ LMC users can set dot spacing and exposure time on non-rotary line
+  jobs. Dry runs check that the controller can produce the requested dots.
+  Both controller changes have been tested in simulation only.
+- A JCZ job with motorized focus enabled now reports invalid focus steps
+  even when every step in the job is invalid.
+
 ## 0.2.67
 
 ### Agent access

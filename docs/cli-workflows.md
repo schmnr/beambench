@@ -55,6 +55,23 @@ beambench-cli project edit set-material-height --input height.json --json
 beambench-cli project undo --json
 ```
 
+For a connected **Ruida** job, use a separate profile patch. Match
+`ruida_table_axis` (`"z"` or `"u"`) to the actual motorized table. Set
+`z_move_feed_mm_min` and `z_reverse_direction` for that machine. Enable
+`supports_z_moves` only after checking direction and clearance. Use absolute
+coordinates and turn rotary off in both the profile and controller.
+See [Ruida setup](controller-compatibility.md#ruida-notes) before starting.
+Run `job check --json` with the project open and controller connected to
+check table travel. Keep the connection open and supervise the job.
+
+Use `project edit update-cut-entry --input entry.json --json` with the
+existing `layer_id`, `entry_id` and a `patch`. For Ruida, the patch can set
+`z_offset_mm` and `z_step_per_pass_mm`. For **JCZ LMC** non-rotary lines,
+copy the entry's full `vector_settings` into the patch and change
+`dot_mode_enabled`, `dot_time_ms` and `dot_spacing_mm`. Turn perforation
+off when enabling dots. These controller features have only been tested
+in simulation.
+
 `height.json` contains `{"value":3}`; `{"value":null}` clears the height. Native project edits also include `set-start-from`, `set-job-origin`, `set-user-origin`, `set-optimization`, `update-project-notes`, `bind-machine-profile`, `resize-slots`, and `move-objects-in-outliner`. Their help and schema list their input fields. For instance, `set-start-from` accepts `{"mode":"current_position"}`, and `update-project-notes` accepts `{"notes":"3 mm plywood"}`.
 
 ## Native editing

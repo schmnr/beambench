@@ -83,6 +83,12 @@ impl Lmc {
                 MarkSpeed => self.marks = value * 1000. / self.units,
                 MarkFrequency => self.period = args[0],
                 MarkCurrent | MarkPowerRatio => self.power_word = args[0],
+                LaserOnPoint => {
+                    self.mark_commands += 1;
+                    let power = self.power();
+                    self.head
+                        .emit(&mut self.trace, power, value / 100., "LMC LaserOnPoint")?;
+                }
                 DelayTime if args[0] > 0 => {
                     self.head
                         .emit(&mut self.trace, 0., value / 100., "LMC DelayTime")?
@@ -121,7 +127,7 @@ impl JczUsbIo for Lmc {
 }
 
 fn execute(session: &mut JczSession<Lmc>, job: JczJob) -> Result<(), String> {
-    let limit = 256 + job.packet_count() * 128;
+    let limit = 256 + job.packet_count() * 260;
     let expected = job.final_position;
     session.start(job).map_err(|e| e.to_string())?;
     for _ in 0..limit {
@@ -129,6 +135,15 @@ fn execute(session: &mut JczSession<Lmc>, job: JczJob) -> Result<(), String> {
             let board = &session.io().board;
             if board.is_executing() || board.port_bits() != session.inactive_port() {
                 return Err("The virtual LMC board did not reach its idle output state.".into());
+            }
+            let fiber = session.io().source == JczSourceMode::Fiber;
+            if board.mo_open()
+                || board.marks().iter().any(|mark| {
+                    mark.mo_open != fiber
+                        || !beambench_galvo::jcz::virtual_board::marking_bit_set(mark.port_bits)
+                })
+            {
+                return Err("The virtual LMC marking output or source gate was incorrect.".into());
             }
             if board.position() != expected || board.marks().len() != session.io().mark_commands {
                 return Err("The virtual LMC board did not execute the full marking list.".into());

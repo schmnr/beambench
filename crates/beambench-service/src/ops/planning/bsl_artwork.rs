@@ -724,7 +724,7 @@ pub(super) fn paths_from_program(
         }
         let pen = |kind| match kind {
             GalvoStrokeKind::Mark { params_index } => Some(&program.params[params_index]),
-            GalvoStrokeKind::Trace => None,
+            GalvoStrokeKind::Trace | GalvoStrokeKind::Dots { .. } => None,
         };
         let bars = pen(program.strokes[0].kind);
         let square = pen(program.strokes[stripes].kind);
@@ -764,7 +764,7 @@ pub(super) fn paths_from_program(
     // Lowering resolves and validates every params index and source reference.
     let source_index = |kind: GalvoStrokeKind| match kind {
         GalvoStrokeKind::Mark { params_index } => Some(program.params[params_index].source_index),
-        GalvoStrokeKind::Trace => None,
+        GalvoStrokeKind::Trace | GalvoStrokeKind::Dots { .. } => None,
     };
     let lifts = lift_positions(
         program.strokes.iter().map(|stroke| stroke.focus_drop_mm),
