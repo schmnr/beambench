@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Excluir",
       "galvo_lens_add": "Adicionar slot de lente",
       "galvo_lens_edit_title": "Editar slot de lente",
-      "galvo_lens_quick_fill": "Lentes F-Theta comuns",
+      "galvo_lens_quick_fill": "Tamanho do campo quadrado",
       "galvo_lens_name": "Nome da lente",
       "galvo_lens_focal_length": "Distância focal (mm)",
       "galvo_lens_field_width": "Largura do campo (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Avisos",
       "device_file_status_supported": "Compatível",
       "device_file_status_experimental": "Experimental",
+      "topwisdom_read_hint": "Leia a área de trabalho e a posição da cabeça do TopWisdom via USB somente com o laser ocioso.",
       "device_file_status_unsupported": "Não suportado",
       "device_file_imported": "Perfis de dispositivo importados: {count}",
       "device_file_select_device": "Selecionar {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "A busca não encontrou novos dispositivos.",
       "none_selected": "Nenhum dispositivo selecionado para este relatório.",
       "scan_failed": "Falha na busca de dispositivos.",
-      "scan_before_prompt": "Desconecte o cabo USB do laser ou desligue o laser. Em seguida, clique em Verificar.",
+      "scan_before_prompt": "Desconecte o cabo USB do laser e clique em Verificar. Desligar a máquina pode manter o USB conectado.",
+      "restart_usb": "Recomeçar com o USB desconectado",
       "scan_after_prompt": "Agora conecte o laser e ligue-o. Aguarde cinco segundos e clique em Verificar novamente.",
       "scan_button": "Verificar",
       "scan_again_button": "Verificar novamente",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · USB direto. Testes na máquina pendentes.",
             "advisory": "{width} x {height} mm, origem traseira esquerda. Ajuste a potência no painel da máquina. O programa apenas liga e desliga o feixe. Confira a refrigeração e percorra o contorno com o laser desligado."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Teste físico pendente.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Defina o zero dianteiro esquerdo pelo ponto do laser, sem compensação da mira. Ajuste o foco e o ar na máquina. Verifique o contorno com o laser desligado. Reconecte após cancelar."
+          },
           "usb_flatbed": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "{width} x {height} mm, origem frontal esquerda, S{scale} (USB {baud} bit/s). Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vetor direcionado para \"{layer}\"",
     "import_complete": "Importação concluída: {fileCount, plural, one {# arquivo} other {# arquivos}}, {objectCount, plural, one {# objeto} other {# objetos}}",
     "dxf_skipped_entities": "Não foi possível importar algumas entidades DXF: {entities}.",
+    "unsupported_sublayer": "Uma operação desconhecida na camada {layer} foi ignorada. Revise a camada antes de iniciar.",
+    "galvo_settings_not_imported": "Verifique a frequência e a largura do pulso na camada {layer} antes de marcar.",
     "project_pages_not_imported": "Este projeto tem {count} páginas. Apenas “{page}” foi importada. Para importar outra página, abra o projeto no aplicativo em que ele foi criado, mude para essa página, salve e importe novamente.",
     "discard_recovery_failed": "Falha ao descartar {count, plural, one {# arquivo de recuperação} other {# arquivos de recuperação}}: {detail}",
     "text_baked": "Texto resolvido fixado no objeto",

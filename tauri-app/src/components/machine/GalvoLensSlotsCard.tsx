@@ -11,18 +11,7 @@ import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
 import { DeviceSection } from './DeviceSection';
 
-interface QuickLensChip {
-  focalMm: number;
-  fieldMm: number;
-}
-
-export const COMMON_LENS_CHIPS: readonly QuickLensChip[] = [
-  { focalMm: 70, fieldMm: 70 },
-  { focalMm: 110, fieldMm: 110 },
-  { focalMm: 175, fieldMm: 175 },
-  { focalMm: 200, fieldMm: 200 },
-  { focalMm: 300, fieldMm: 300 },
-];
+export const COMMON_FIELD_SIZES = [70, 110, 150, 175, 200, 250, 300] as const;
 
 interface LensSlotDraft {
   id: string;
@@ -54,7 +43,7 @@ function draftFromLiveGalvo(galvo: GalvoProfileSettings, defaultName: string): L
   return {
     id: newLensId(),
     name: defaultName,
-    focalLengthText: String(Math.round(width)),
+    focalLengthText: '',
     fieldWidthMm: width,
     fieldHeightMm: height,
     swapXy: galvo.swap_xy,
@@ -202,15 +191,16 @@ export function GalvoLensSlotsCard({
     setError('');
   };
 
-  const applyQuickChip = (chip: QuickLensChip) => {
+  const applyField = (mm: number) => {
     setDraft((current) => {
       if (!current) return current;
+      const defaultName = t('dialog.device_settings.galvo_lens_default_name', { mm: Math.round(current.fieldWidthMm) });
       return {
         ...current,
-        name: t('dialog.device_settings.galvo_lens_default_name', { mm: chip.focalMm }),
-        focalLengthText: String(chip.focalMm),
-        fieldWidthMm: chip.fieldMm,
-        fieldHeightMm: chip.fieldMm,
+        name: editorMode === 'add' && current.name === defaultName
+          ? t('dialog.device_settings.galvo_lens_default_name', { mm }) : current.name,
+        fieldWidthMm: mm,
+        fieldHeightMm: mm,
       };
     });
   };
@@ -403,14 +393,14 @@ export function GalvoLensSlotsCard({
                 {t('dialog.device_settings.galvo_lens_quick_fill')}
               </div>
               <div className="flex flex-wrap gap-1.5" data-testid="galvo-lens-quick-chips">
-                {COMMON_LENS_CHIPS.map((chip) => (
+                {COMMON_FIELD_SIZES.map((mm) => (
                   <DialogButton
-                    key={chip.focalMm}
-                    data-testid={`galvo-lens-chip-${chip.focalMm}`}
+                    key={mm}
+                    data-testid={`galvo-lens-chip-${mm}`}
                     disabled={locked}
-                    onClick={() => applyQuickChip(chip)}
+                    onClick={() => applyField(mm)}
                   >
-                    {`${chip.focalMm} mm`}
+                    {`${mm} × ${mm} mm`}
                   </DialogButton>
                 ))}
               </div>

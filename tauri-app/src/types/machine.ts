@@ -42,6 +42,8 @@ export interface MachineStatus {
   work_position: MachinePosition;
   feed_rate: number;
   spindle_speed: number;
+  spindle_enabled?: boolean;
+  invalid_spindle_speed?: boolean;
   feed_override: number;
   spindle_override: number;
   rapid_override: number;

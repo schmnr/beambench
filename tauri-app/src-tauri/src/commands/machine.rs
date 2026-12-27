@@ -551,6 +551,13 @@ pub async fn read_bsl_board_status(
 }
 
 #[tauri::command]
+pub async fn read_topwisdom_usb(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<beambench_service::ops::topwisdom::TopWisdomSnapshot, String> {
+    beambench_api::commands::machine::read_topwisdom_usb(svc.inner().clone()).await
+}
+
+#[tauri::command]
 pub async fn inspect_bsl_usb() -> Result<Vec<String>, String> {
     beambench_api::commands::machine::inspect_bsl_usb().await
 }

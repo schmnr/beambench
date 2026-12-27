@@ -800,6 +800,15 @@ impl MachineProfile {
         Some(direction * self.rotary_mm_per_rotation / (std::f64::consts::PI * reference_diameter))
     }
 
+    /// The stock 2.0 presets require the identified serial adapter.
+    pub fn uses_snapmaker_2_preset(&self) -> bool {
+        self.firmware_type.trim().eq_ignore_ascii_case("snapmaker")
+            && self
+                .preset_id
+                .as_deref()
+                .is_some_and(|id| id.starts_with("snapmaker_2_"))
+    }
+
     /// Both Ruida rotary ports wrap surface Y. A preset can retain an old
     /// serial preference, and a saved Ruida driver can use a generic profile.
     pub fn uses_ruida_rotary(&self) -> bool {

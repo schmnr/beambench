@@ -697,6 +697,7 @@ fn main() {
             commands::machine::begin_network_controller_connection,
             commands::machine::list_lihuiyu_usb_devices,
             commands::machine::list_jcz_usb_devices,
+            commands::machine::read_topwisdom_usb,
             commands::machine::inspect_bsl_usb,
             commands::machine::bsl_status_available,
             commands::machine::bsl_work_light_configured,

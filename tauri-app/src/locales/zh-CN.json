@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "删除",
       "galvo_lens_add": "添加场镜槽位",
       "galvo_lens_edit_title": "编辑场镜槽位",
-      "galvo_lens_quick_fill": "常用 F-Theta 场镜",
+      "galvo_lens_quick_fill": "正方形幅面尺寸",
       "galvo_lens_name": "场镜名称",
       "galvo_lens_focal_length": "焦距 (mm)",
       "galvo_lens_field_width": "幅面宽度 (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "警告",
       "device_file_status_supported": "受支持",
       "device_file_status_experimental": "实验性",
+      "topwisdom_read_hint": "仅在激光机空闲时通过 USB 读取 TopWisdom 的工作区域和激光头位置。",
       "device_file_status_unsupported": "不支持",
       "device_file_imported": "已导入设备配置文件：{count}",
       "device_file_select_device": "选择 {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "扫描未发现新设备。",
       "none_selected": "此报告未选择设备。",
       "scan_failed": "设备扫描失败。",
-      "scan_before_prompt": "请拔下激光机的 USB 线，或关闭激光机电源。然后点击扫描。",
+      "scan_before_prompt": "请拔下激光机的 USB 线，然后点击扫描。关闭电源后 USB 可能仍处于连接状态。",
+      "restart_usb": "拔下 USB 线后重新开始",
       "scan_after_prompt": "现在插入激光机并打开电源。等待五秒钟，然后点击再次扫描。",
       "scan_button": "扫描",
       "scan_again_button": "再次扫描",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · 直连 USB。尚未进行实机测试。",
             "advisory": "{width} x {height} mm，左后方原点。请在机器面板上设置功率。软件只能控制光束的开关。检查冷却系统并在关闭激光的情况下走边框。"
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · 尚未进行实机测试。",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. 使用激光光斑设置左前方零点，不应用十字线偏移。在机器上调节焦距和气辅。关闭激光后检查边框。取消后请重新连接。"
+          },
           "usb_flatbed": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "{width} x {height} mm，原点位于左前方，S{scale} (USB {baud} bit/s)。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。"
@@ -5310,6 +5316,8 @@
     "routed_vector": "矢量已分配到 \"{layer}\"",
     "import_complete": "导入完成：{fileCount, plural, other {# 个文件}}，{objectCount, plural, other {# 个对象}}",
     "dxf_skipped_entities": "部分 DXF 图元无法导入：{entities}。",
+    "unsupported_sublayer": "已跳过图层 {layer} 上的未知操作。请在运行前检查该图层。",
+    "galvo_settings_not_imported": "请在打标前检查图层 {layer} 的频率和脉冲宽度。",
     "project_pages_not_imported": "此项目有 {count} 个页面。仅导入了页面“{page}”。要导入其他页面，请在创建该项目的应用中打开项目，切换到该页面并保存，然后重新导入。",
     "discard_recovery_failed": "无法丢弃 {count, plural, other {# 个恢复文件}}：{detail}",
     "text_baked": "已将解析后的文本固化到对象中",

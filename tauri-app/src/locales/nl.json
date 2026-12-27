@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Verwijderen",
       "galvo_lens_add": "Lensslot toevoegen",
       "galvo_lens_edit_title": "Lensslot bewerken",
-      "galvo_lens_quick_fill": "Veelgebruikte F-Theta-lenzen",
+      "galvo_lens_quick_fill": "Vierkante veldgrootte",
       "galvo_lens_name": "Lensnaam",
       "galvo_lens_focal_length": "Brandpuntsafstand (mm)",
       "galvo_lens_field_width": "Veldbreedte (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Waarschuwingen",
       "device_file_status_supported": "Ondersteund",
       "device_file_status_experimental": "Experimenteel",
+      "topwisdom_read_hint": "Lees het werkgebied en de koppositie van TopWisdom via USB alleen uit als de laser in rust is.",
       "device_file_status_unsupported": "Niet ondersteund",
       "device_file_imported": "Geïmporteerde apparaatprofielen: {count}",
       "device_file_select_device": "{name} selecteren"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "De scan heeft geen nieuwe apparaten gevonden.",
       "none_selected": "Geen apparaat geselecteerd voor dit rapport.",
       "scan_failed": "Scannen naar apparaten is mislukt.",
-      "scan_before_prompt": "Koppel de USB-kabel van uw laser los of schakel de laser uit. Klik daarna op Scannen.",
+      "scan_before_prompt": "Koppel de USB-kabel van de laser los en klik op Scannen. Bij uitschakelen kan USB verbonden blijven.",
+      "restart_usb": "Opnieuw beginnen zonder USB",
       "scan_after_prompt": "Sluit de laser nu aan en schakel hem in. Wacht vijf seconden en klik op Opnieuw scannen.",
       "scan_button": "Scannen",
       "scan_again_button": "Opnieuw scannen",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · Directe USB. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "{width} x {height} mm, oorsprong linksachter. Stel het vermogen in op het bedieningspaneel. De software schakelt de straal alleen in en uit. Controleer de koeling en volg het kader met de laser uit."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Fysieke test in afwachting.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Stel het nulpunt linksvoor in met de laserstip zonder correctie voor het dradenkruis. Stel focus en lucht in op de machine. Controleer het kader met de laser uit. Maak na annuleren opnieuw verbinding."
+          },
           "usb_flatbed": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "{width} x {height} mm, oorsprong linksvoor, S{scale} (USB {baud} bit/s). Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vector doorgestuurd naar \"{layer}\"",
     "import_complete": "Import voltooid: {fileCount, plural, one {# bestand} other {# bestanden}}, {objectCount, plural, one {# object} other {# objecten}}",
     "dxf_skipped_entities": "Sommige DXF-entiteiten konden niet worden geïmporteerd: {entities}.",
+    "unsupported_sublayer": "Onbekende bewerking op laag {layer} overgeslagen. Controleer de laag voor het starten.",
+    "galvo_settings_not_imported": "Controleer de frequentie en pulsbreedte van laag {layer} vóór het markeren.",
     "project_pages_not_imported": "Dit project heeft {count} pagina’s. Alleen ‘{page}’ is geïmporteerd. Als u een andere pagina wilt importeren, opent u het project in de app waarmee het is gemaakt, gaat u naar die pagina, slaat u het op en importeert u het opnieuw.",
     "discard_recovery_failed": "Kan {count, plural, one {# herstelbestand} other {# herstelbestanden}} niet verwijderen: {detail}",
     "text_baked": "Opgeloste tekst in het object vastgelegd",

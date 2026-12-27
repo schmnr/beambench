@@ -28,8 +28,11 @@ other RAY5 firmware, offline controls or accessories. The additional
 [RAY5 5W/20W/40W and Laser B1 20W/30W/40W presets](machines/longer-usb-presets.md)
 are also documentation-based USB configurations. RAY5 20W starts at a smaller
 375 x 365 mm workspace because LONGER's published dimensions conflict. These
-entries do not cover the RAY5 mini and miniS, which share an entry of their own. The Nano 6W, Nano Pro 12W and Nano
-Duo have separate [Experimental presets](machines/longer-nano.md).
+entries do not cover the RAY5 mini and miniS, which share an entry of their own.
+The [Nano 6W and Nano Pro 12W](machines/longer-nano.md) are Beta. The
+Nano Duo presets remain Experimental. See also the documented USB defaults
+for [Laser Tree K1](machines/laser-tree-k1.md) and
+[Snapmaker 2.0](machines/snapmaker-2.md).
 The [common GRBL USB expansion](machines/common-grbl-usb-presets.md) adds exact
 Ortur/Aufero, AtomStack Pro V2, standard Falcon2, Sculpfun and Two Trees
 configurations, also documentation-based. These presets do not establish
@@ -62,7 +65,7 @@ support; these entries do not establish brand-wide compatibility.
 | xTool D1 5W/10W, D1 Pro 5W/10W/20W/40W blue diode and 1064 nm IR | USB serial at 230400 baud, or Wi-Fi HTTP 8080 and status WebSocket 8081 | Beta | Native acknowledged USB streaming (strict one-line pacing with `[MSG:Pgm End]` tail-completion handling) or verified Wi-Fi file upload, physical-button start, vector/raster, required laser-off frame and confirmed stop. USB resumes with the physical button after Resume. Current Position with laser spot or calibrated crosshair offset. The IR presets start with offsets disabled. Physical validation pending. No extension, rotary, jog/home/fire or automatic air. |
 | xTool S1 10W/20W/40W blue diode and 2W IR | USB serial (GRBL, 115200 baud, synchronous one-line streaming) | Beta. Experimental for the 2W IR module | **Never run on a physical machine by the project.** Blue presets use 498 x 319 mm and M4, and start each job with the S1's startup commands. The 2W 1064 nm IR preset uses 470 x 305 mm and M3. All use rear-left origin and S0-1000. No Wi-Fi/V2, rotary, or conveyor setup. See the [S1 record](machines/xtool-s1.md). |
 | xTool M1 (original 5W/10W, not M1 Ultra) | Network (HTTP port 8080 over Wi-Fi or the USB network interface) | Beta | Native M1 file upload with vector and raster jobs, material-thickness focus calculation, physical-button start, status polling, pause/resume, cancel, and emergency stop. Physical validation pending. Framing, camera alignment, blade mode, rotary mode, riser/open-plane focusing, jogging, homing, and raw G-code are not exposed. |
-| Aliencell X1, X1 Lite, E1 | Network (Wi-Fi ZMTP 3.1 ports 6688/6699 + HTTP port 3661) or USB serial (GRBL, 115200 baud presets) | Beta | **Never run on a physical machine by the project. Verified for byte-for-byte golden wire, `.al` archive, HTTP multipart upload, and dual-camera stitching parity against an open-source MIT reference and tested against a virtual Aliencell controller; physical validation is pending.** Over Wi-Fi, framing (`WalkBorder`), `.al` archive job upload (`/ALFile/upload` + `ExecFile`), and bed camera snapshots (`TakePhoto` with dual-camera stitching for wide beds and single-camera fallback) are supported; jobs wait for the machine's physical start button. **Software Stop, Pause, Resume, and Jog are NOT supported over Wi-Fi** — while armed before firing, Stop cancels the ready task (`CancelReadyTask`); once running or paused, Beam Bench refuses software Stop (`PhysicalStopRequired`) and instructs you to stop or pause directly at the laser's physical button or power switch. USB serial GRBL presets are also included for X1 (20W/40W and 60W), X1 Lite, and E1. |
+| Aliencell X1, X1 Lite, E1 | Network (Wi-Fi ZMTP 3.1 ports 6688/6699 + HTTP port 3661) or USB serial (GRBL, 115200 baud presets) | Beta | **Never run on a physical machine by the project. Verified for byte-for-byte golden wire, `.al` archive, HTTP multipart upload, and dual-camera stitching parity against an open-source MIT reference and tested against a virtual Aliencell controller; physical validation is pending.** Over Wi-Fi, framing (`WalkBorder`), `.al` archive job upload (`/ALFile/upload` + `ExecFile`), and bed camera snapshots (`TakePhoto` with dual-camera stitching for wide beds and single-camera fallback) are supported; jobs wait for the machine's physical start button. **Software Stop, Pause, Resume, and Jog are NOT supported over Wi-Fi** — while armed before firing, Stop cancels the ready task (`CancelReadyTask`); once running or paused, Beam Bench refuses software Stop (`PhysicalStopRequired`) and instructs you to stop or pause directly at the laser's physical button or power switch. X1 has USB serial GRBL presets for 20W/40W and 60W. The X1 Lite and E1 machine presets remain Experimental. |
 | Generic GRBL-compatible | Serial or Network (TCP) | Beta | Explicit fallback for unidentified or rebranded GRBL-compatible firmware. Job, frame, jog, unlock, origin, and pause/resume are available; homing remains hidden. |
 | Standard Marlin | Serial | Beta | Requires a standard Marlin `M115` identity with `Cap:EMERGENCY_PARSER:1`. Supports vector, raster, perforation, frame, custom G-code, air-assist, Z-offset, finish-position, optional profile-selected `M106`/`M107` fan-PWM laser mode, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` / `G28 X Y` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`, or `M107` + `M400` in fan-PWM mode), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. |
 | Snapmaker 2.0 | Serial | Beta | Requires an exact Snapmaker 2.0 firmware identity and uses its documented 0–255 PWM laser-power commands. Supports jobs, framing, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. Artisan is not included in this row. |
@@ -72,6 +75,7 @@ support; these entries do not establish brand-wide compatibility.
 | JCZ LMC galvo board | USB (`9588:9899`) | Beta | **Never run on a physical machine by the project. Tested with reference transcripts and a virtual board. Physical testing is pending.** Fiber, CO2, or UV source. Vector marking, timed dots on non-rotary jobs, binary fills as hatch lines, pointer framing, pause/resume, stop, completion status, experimental split-by-width rotary marking, and DIY field calibration exporting `.cor` lens correction tables. Height pictures as 3D Sliced (Experimental). Grayscale image marking and optional motorized Z focus steps are available. XY jogging and homing are unavailable. Disconnect before changing a lens slot and reconnect to load its correction table. One safety notice is shown before the first connection to each board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on Windows, macOS and Linux (not yet run from Linux) | Supported | Run on one Gweike G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. Experimental split-by-width galvo rotary and DIY lens-map field calibration are software-tested, with physical testing pending. **Setup can import a galvo laser's own factory values on 64-bit Windows and on macOS through the software that came with the laser, and on Windows, macOS and Linux from the laser itself. On Windows it goes directly over USB, which needs a USB driver for the board (see [Windows USB driver for the laser](#windows-usb-driver-for-the-laser)). On macOS and Linux jobs, framing, the lift and the work light go directly over USB, and so does autofocus on macOS.** See [Gweike G3 Notes](#gweike-g3-notes). |
 | Other lasers with a BSL galvo board, such as the Gweike G2 | USB (`04b4:1004`, under any board name) | Beta. Experimental for the ACMER PM (older board, no jobs yet) | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the BSL board driver: **Set up galvo laser** reads the laser and saves one that is not a Gweike G3 as another laser. Fiber, UV and CO₂ lasers added from a preset can frame and run jobs with standard values; setup replaces them with the laser's own settings. A laser with two sources needs setup first. A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
+| TopWisdom work area and head position | Local USB (`1fc9:201e`) | Experimental | Read-only snapshot on request. No job state, motion, upload or stop. Physical testing pending. |
 | TopWisdom (`.out`), Trocen (`.ud5`) | **Offline file export only** (no live controller connection) | Beta Offline Export | **Never run on physical hardware by the project. Byte-for-byte golden parity against open-source reference encoders matching AutoLaser V3.5.4 and LaserCAD V8.29.6; physical validation is pending.** Exposed strictly as offline machine-file exporters (`beambench export machine-file --format topwisdom\|trocen`, Laser panel **Save .out** / **Save .ud5**, and File / Laser Tools menus), not as live controllers. Refuses rotary, Z moves/offsets, and grayscale modulation; older Trocen AWC608/AWC708 compatibility is unconfirmed on hardware. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
 | HPGL (`.plt`) | **Offline file export only** (no live controller connection) | Experimental Offline Export | **Never run on physical hardware by the project.** Exposed strictly as an offline machine-file exporter (`beambench export machine-file --format hpgl`, Laser panel **Save .plt (Experimental)**, and File / Laser Tools menus), not as a live controller. Vector-only (40 plotter units/mm) and ignores laser power modulation. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
 
@@ -403,7 +407,7 @@ but cannot be opened on Linux, see [USB access on Linux](#usb-access-on-linux).
 
 To report a result, use **Help > Report a Bug...** and say which machine,
 board and source you have and what each step did. Reports from owners are
-what move this driver past Experimental. The plan and its limits are in the
+useful for validating each board and source covered by this Beta driver. The plan and its limits are in the
 [galvo feasibility decision](galvo-feasibility.md).
 
 ### Ruida Notes
@@ -877,9 +881,19 @@ version if known, operating system, connection type, and what happened. Beam
 Bench's diagnostic preview supplies the connection and controller details that
 are available to the app.
 
+### TopWisdom USB inspection
+
+Disconnect the current session and attach just one idle TopWisdom controller.
+In the local machine profile editor, set the firmware type to `topwisdom`
+and choose **Read from the laser**. The local CLI equivalent is
+`beambench-cli machine read-topwisdom-usb --json`. The snapshot displays the
+reported work area and head position without changing profile limits or
+sending motion commands. A position reading cannot confirm a job has stopped.
+Keep using offline `.out` files for jobs.
+
 ## Not Included In This Release
 
-Trocen and TopWisdom controllers are deferred, and so are galvo boards other
+Live Trocen and TopWisdom job controls are deferred, and so are galvo boards other
 than JCZ LMC and BSL boards, including JCZ DLC boards. They are not presented
 as live controller choices in this release.
 

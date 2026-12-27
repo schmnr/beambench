@@ -424,6 +424,11 @@ pub struct MachineStatus {
     pub work_position: MachinePosition,
     pub feed_rate: f64,
     pub spindle_speed: f64,
+    /// GRBL reports accessories periodically. A missing field is not an off indication.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spindle_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub invalid_spindle_speed: bool,
     pub feed_override: u8,
     pub spindle_override: u8,
     pub rapid_override: u8,
@@ -922,6 +927,8 @@ mod tests {
             pin_states: String::new(),
             run_substate: None,
             position_unavailable: false,
+            spindle_enabled: None,
+            invalid_spindle_speed: false,
         };
         let json = serde_json::to_string(&status).unwrap();
         let restored: MachineStatus = serde_json::from_str(&json).unwrap();

@@ -16,6 +16,7 @@ type MachineState = Pick<ReturnType<typeof useMachineStore.getState>,
  * when switching back from the slide. */
 export function presetSerialDriver(profile?: MachineProfile | null) {
   const firmware = profile?.firmware_type?.trim().toLowerCase();
+  if (firmware === 'snapmaker' && profile?.preset_id?.startsWith('snapmaker_2_')) return firmware;
   if (firmware === 'smoothieware' && profile?.preset_id?.startsWith('k40_')) return firmware;
   if ((firmware === 'grbl' || firmware === 'laser_pecker') && profile?.preset_id?.startsWith('laserpecker_lp')) {
     return 'laser_pecker';

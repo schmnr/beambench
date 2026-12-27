@@ -187,6 +187,10 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
             >
               {t('dialog.onboarding.scan_again_button')}
             </Button>
+            <Button disabled={busy || probing} onClick={() => useOnboardingStore.getState().restartScan()}
+              data-testid="onboarding-restart-usb">
+              {t('dialog.onboarding.restart_usb')}
+            </Button>
             {!resumeLaser && <Button disabled={busy} onClick={manual}>{t(scanFailed || !items.length
               ? 'dialog.onboarding.report_scan' : 'dialog.onboarding.evidence.manual')}</Button>}
           </div>

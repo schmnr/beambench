@@ -88,7 +88,7 @@ source and operations.
 | ComMarker B4 | JCZ LMC | Maker's manual (2024): board appears as USBLMCV2 or USBLMCV4 and then as a BJJCZ device, ships with the board maker's LMC-generation software, JCZ correction file | Confirmed |
 | ComMarker B6 | JCZ LMC | Mirror copies of the maker's manual describe a folder for the board maker's software and a JCZ correction file. Not read directly | Inferred |
 | ComMarker Omni 1 (UV) | JCZ LMC | Maker's manual (2025): board appears as USBLMCV2 or USBLMCV4 and then as a BJJCZ device, ships with the board maker's LMC-generation software, JCZ correction file | Confirmed |
-| ComMarker Omni X and Omni XE | BSL UV | The embedded catalog supplies Experimental BSL presets. Confirm the board and lens on the actual machine. | Physical validation pending |
+| ComMarker Omni X and Omni XE | BSL UV | Beta for a confirmed BSL board and known UV source. Check the fitted lens and correction file. | Physical validation pending |
 | Monport fiber markers | JCZ, generation not stated | Maker's 50 W manual (2023): controlled by the included JCZ software | Confirmed for the JCZ software, LMC inferred |
 | OMTech fiber markers (FMM series) | JCZ, generation not stated | Maker's manual (2024): the JCZ software is the required operating software | Confirmed for the JCZ software, LMC inferred |
 | Unbranded desktop and split fiber, CO2 and UV markers sold with the board maker's LMC-generation software | JCZ LMC | The reference project's own description of its coverage, and JCZ's statement of which software generation LMC boards run | Inferred |
@@ -102,6 +102,12 @@ source and operations.
 - JCZ, [LMC and DLC board overview](https://www.ezcad.com/jcz-laser-control-board-solutions-lmc-dlc-series-for-industrial-laser-engraving/)
   (which software generation each board line runs, SDK for compatible
   projects).
+- For [ComMarker Omni X](https://store.commarker.com/products/omni-x-uv-laser-engraver)
+  and [Omni XE](https://commarker.com/omni-xe-uv-laser-engraver/spec), check
+  the installed field. The 6 W configuration lists 150 × 150 mm and the
+  12 W lists 250 × 250 mm. Optional lenses can differ. In Multi-Lens Slots,
+  choose the actual field, enter focal length separately if known, and
+  verify the matching correction file and pointer calibration.
 - ComMarker, [B4 user manual](https://orders.commarker.com/wp-content/uploads/2024/05/B4-ComMarker-Users-Manual.pdf),
   file dated 2024-05-10 (driver names, stock software, correction file).
 - ComMarker, [Omni 1 5W user manual](https://commarker.com/dist/js/uploads/Machines/OmniSeries/Omni1/Manual/Omni15WUserManual.pdf),

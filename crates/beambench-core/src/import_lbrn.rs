@@ -163,13 +163,14 @@ pub fn parse_lbrn_project(bytes: &[u8]) -> Result<LbrnDocument, String> {
         .unwrap_or("")
         .to_string();
 
+    let mut layer_warnings = Vec::new();
     let mut layers = root
         .children()
         .filter(|node| {
             let name = node.tag_name().name();
             name == "CutSetting" || name.starts_with("CutSetting_")
         })
-        .filter_map(parse_cut_layer)
+        .filter_map(|node| parse_cut_layer(node, &mut layer_warnings))
         .collect::<Vec<_>>();
     layers.sort_by_key(|layer| (layer.priority, layer.index));
 
@@ -214,6 +215,7 @@ pub fn parse_lbrn_project(bytes: &[u8]) -> Result<LbrnDocument, String> {
         return Err("Lbrn project contains no supported artwork".to_string());
     }
 
+    warnings.extend(layer_warnings);
     Ok(LbrnDocument {
         app_version,
         format_version,
@@ -269,7 +271,7 @@ fn collect_pages<'a, 'input>(root: Node<'a, 'input>) -> Vec<Page<'a, 'input>> {
 /// The power a layer has when the file leaves it out.
 const DEFAULT_MAX_POWER_PERCENT: f64 = 20.0;
 
-fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
+fn parse_cut_layer(node: Node<'_, '_>, warnings: &mut Vec<String>) -> Option<LbrnLayer> {
     let index = child_value(node, &["index"])?.parse::<u32>().ok()?;
     let name = child_value(node, &["name"])
         .map(ToOwned::to_owned)
@@ -290,14 +292,53 @@ fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
         });
     }
 
-    let raw_type = node.attribute("type").unwrap_or_else(|| {
-        if node.tag_name().name() == "CutSetting_Img" {
-            "Image"
-        } else {
-            "Cut"
+    let enabled = output_allowed(node);
+    let mut entries = Vec::new();
+    let mut has_galvo_settings = false;
+    for setting in std::iter::once(node).chain(
+        node.children()
+            .filter(|child| child.has_tag_name("SubLayer")),
+    ) {
+        let operations = lbrn_operations(
+            setting.attribute("type").unwrap_or_default(),
+            setting.tag_name().name(),
+        );
+        if operations.is_empty() {
+            warnings.push(format!("[unsupported_sublayer] Layer {index} has an unknown operation. Review the layer before running."));
+            continue;
         }
-    });
-    let operations = lbrn_operations(raw_type, node.tag_name().name());
+        has_galvo_settings |= ["frequency", "frequencyKHz", "pulseWidth", "pulseWidthNs"]
+            .iter()
+            .any(|key| {
+                child_value(setting, &[*key]).is_some_and(|value| {
+                    !value.trim().is_empty() && value.trim().parse::<f64>() != Ok(0.0)
+                })
+            });
+        entries.extend(cut_entries(setting, enabled, operations));
+    }
+    if has_galvo_settings {
+        warnings.push(format!("[galvo_settings_not_imported] Check frequency and pulse width on layer {index} before marking."));
+    }
+    Some(LbrnLayer {
+        index,
+        name,
+        priority,
+        entries,
+        is_tool_layer: false,
+    })
+}
+
+fn output_allowed(node: Node<'_, '_>) -> bool {
+    ["doOutput", "output", "outputEnabled"]
+        .iter()
+        .all(|key| child_value(node, &[*key]).is_none_or(parse_lbrn_bool))
+}
+
+fn cut_entries(
+    node: Node<'_, '_>,
+    layer_enabled: bool,
+    operations: Vec<OperationType>,
+) -> Vec<LbrnCutEntry> {
     let speed_mm_min = child_value(node, &["speed"])
         .and_then(|value| value.parse::<f64>().ok())
         // Lbrn stores speed in mm/s even when its UI displays mm/min.
@@ -335,9 +376,9 @@ fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
     let air_assist = child_value(node, &["runBlower", "airAssist", "air"])
         .map(parse_lbrn_bool)
         .unwrap_or(true);
-    let output_enabled = child_value(node, &["doOutput", "output", "outputEnabled"])
-        .map(parse_lbrn_bool)
-        .unwrap_or(true);
+    let output_enabled = layer_enabled
+        && output_allowed(node)
+        && child_value(node, &["suboutput"]).is_none_or(parse_lbrn_bool);
     let line_interval_mm = child_value(node, &["interval", "lineInterval"])
         .and_then(|value| value.parse::<f64>().ok())
         .filter(|value| *value > 0.0);
@@ -346,7 +387,7 @@ fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
     let crosshatch = child_bool(node, &["crossHatch", "crosshatch"]);
     let raster_mode = child_value(node, &["ditherMode", "imageMode"]).map(parse_raster_mode);
 
-    let entries = operations
+    operations
         .into_iter()
         .map(|operation| LbrnCutEntry {
             operation,
@@ -362,15 +403,7 @@ fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
             raster_mode,
             laser_tube,
         })
-        .collect();
-
-    Some(LbrnLayer {
-        index,
-        name,
-        priority,
-        entries,
-        is_tool_layer: false,
-    })
+        .collect()
 }
 
 fn lbrn_operations(raw_type: &str, tag_name: &str) -> Vec<OperationType> {
@@ -379,17 +412,23 @@ fn lbrn_operations(raw_type: &str, tag_name: &str) -> Vec<OperationType> {
         .filter(|ch| ch.is_ascii_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect::<String>();
-    if tag_name == "CutSetting_Img" || normalized == "image" {
-        vec![OperationType::Image]
-    } else if normalized.contains("scan") && normalized.contains("cut") {
-        vec![OperationType::Fill, OperationType::Line]
-    } else if normalized.contains("offset") {
-        vec![OperationType::OffsetFill]
-    } else if normalized.contains("scan") || normalized.contains("fill") {
-        vec![OperationType::Fill]
-    } else {
-        // Lbrn calls its vector-line operation "Cut" internally.
-        vec![OperationType::Line]
+    use OperationType::{Fill, Image, Line, OffsetFill};
+    if tag_name == "CutSetting_Img" {
+        return vec![Image];
+    }
+    match normalized.as_str() {
+        "image" => vec![Image],
+        "scan" | "fill" => vec![Fill],
+        "line" | "cut" => vec![Line],
+        "offset" | "offsetfill" => vec![OffsetFill],
+        "cutscan" | "scancut" | "fillline" | "linefill" => vec![Fill, Line],
+        // Never invent another pass for an unrecognized nested operation.
+        _ if tag_name == "SubLayer" => Vec::new(),
+        // Preserve legacy top-level names that include additional qualifiers.
+        kind if kind.contains("scan") && kind.contains("cut") => vec![Fill, Line],
+        kind if kind.contains("offset") => vec![OffsetFill],
+        kind if kind.contains("scan") || kind.contains("fill") => vec![Fill],
+        _ => vec![Line],
     }
 }
 
@@ -1046,6 +1085,86 @@ fn lbrn_layer_name(index: u32) -> String {
 mod tests {
     use super::*;
     use crate::layer::LaserTube;
+
+    #[test]
+    fn nested_cuts_preserve_order_settings_and_output_gates() {
+        let xml = project_xml(
+            r#"<LBRN_PROJECT_ROOT CurrentPage="1">
+          <CutSetting type="Scan"><index Value="1"/><suboutput Value="0"/>
+            <SubLayer type="Cut"><speed Value="10"/><maxPower Value="38"/><numPasses Value="2"/><runBlower Value="0"/></SubLayer>
+            <SubLayer type="Scan"><interval Value="0.2"/><suboutput Value="0"/></SubLayer>
+            <SubLayer type="Unknown"/>
+          </CutSetting>
+          <Shape Type="Rect" CutIndex="1" W="3" H="2"/>
+          <Shape Type="Group" SubType="Page"><Children/></Shape>
+        </LBRN_PROJECT_ROOT>"#,
+        );
+        let doc = parse_lbrn_project(xml.as_bytes()).unwrap();
+        let cuts = &doc.layers[0].entries;
+        assert_eq!(cuts.len(), 3);
+        assert_eq!(cuts[0].operation, OperationType::Fill);
+        assert!(!cuts[0].output_enabled);
+        assert_eq!(cuts[1].operation, OperationType::Line);
+        assert!(cuts[1].output_enabled && !cuts[1].air_assist);
+        assert_eq!(
+            (cuts[1].speed_mm_min, cuts[1].power_percent, cuts[1].passes),
+            (600., 38., 2)
+        );
+        assert_eq!(cuts[2].line_interval_mm, Some(0.2));
+        assert!(!cuts[2].output_enabled);
+        assert!(
+            doc.warnings
+                .iter()
+                .any(|w| w.contains("unsupported_sublayer"))
+        );
+        let muted = xml.replace("<index", r#"<output Value="0"/><index"#);
+        assert!(
+            parse_lbrn_project(muted.as_bytes()).unwrap().layers[0]
+                .entries
+                .iter()
+                .all(|cut| !cut.output_enabled)
+        );
+    }
+
+    #[test]
+    fn sublayer_variants_respect_parent_output_and_warn_once_for_active_galvo_values() {
+        let xml = project_xml(
+            r#"<LBRN_PROJECT_ROOT>
+          <CutSetting type="Cut"><index Value="1"/><doOutput Value="0"/><frequency Value="0"/>
+            <SubLayer type=" Offset Fill "><pulseWidthNs Value="50"/></SubLayer>
+            <SubLayer type="Line+Fill"><frequencyKHz Value="20"/></SubLayer>
+          </CutSetting>
+          <Shape Type="Rect" CutIndex="1" W="3" H="2"/>
+        </LBRN_PROJECT_ROOT>"#,
+        );
+        let doc = parse_lbrn_project(xml.as_bytes()).unwrap();
+        let cuts = &doc.layers[0].entries;
+        assert_eq!(
+            cuts.iter().map(|cut| cut.operation).collect::<Vec<_>>(),
+            [
+                OperationType::Line,
+                OperationType::OffsetFill,
+                OperationType::Fill,
+                OperationType::Line
+            ]
+        );
+        assert!(cuts.iter().all(|cut| !cut.output_enabled));
+        assert_eq!(
+            doc.warnings
+                .iter()
+                .filter(|w| w.contains("galvo_settings_not_imported"))
+                .count(),
+            1
+        );
+        let zeros = xml.replace("50", "0").replace("20", "0");
+        assert!(
+            !parse_lbrn_project(zeros.as_bytes())
+                .unwrap()
+                .warnings
+                .iter()
+                .any(|w| w.contains("galvo_settings_not_imported"))
+        );
+    }
 
     const PROJECT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LBRN_PROJECT_ROOT AppVersion="1.6.03" FormatVersion="1" MaterialHeight="3" MirrorX="False" MirrorY="False">

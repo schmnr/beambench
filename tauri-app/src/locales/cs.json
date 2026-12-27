@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Smazat",
       "galvo_lens_add": "Přidat slot čočky",
       "galvo_lens_edit_title": "Upravit slot čočky",
-      "galvo_lens_quick_fill": "Běžné čočky F-Theta",
+      "galvo_lens_quick_fill": "Velikost čtvercového pole",
       "galvo_lens_name": "Název čočky",
       "galvo_lens_focal_length": "Ohnisková vzdálenost (mm)",
       "galvo_lens_field_width": "Šířka pole (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Upozornění",
       "device_file_status_supported": "Podporováno",
       "device_file_status_experimental": "Experimentální",
+      "topwisdom_read_hint": "Čtěte TopWisdom přes USB jen v klidu. Zjistíte pracovní plochu a polohu hlavy.",
       "device_file_status_unsupported": "Nepodporováno",
       "device_file_imported": "Importované profily zařízení: {count}",
       "device_file_select_device": "Vybrat {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "Hledání nenašlo žádná nová zařízení.",
       "none_selected": "Pro toto hlášení nebylo vybráno žádné zařízení.",
       "scan_failed": "Hledání zařízení selhalo.",
-      "scan_before_prompt": "Odpojte USB kabel laseru nebo laser vypněte. Poté klikněte na Skenovat.",
+      "scan_before_prompt": "Odpojte USB kabel laseru a klikněte na Skenovat. Vypnutí napájení nemusí odpojit USB.",
+      "restart_usb": "Začít znovu bez USB",
       "scan_after_prompt": "Nyní laser připojte a zapněte. Počkejte pět sekund a klikněte na Skenovat znovu.",
       "scan_button": "Skenovat",
       "scan_again_button": "Skenovat znovu",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · Přímé USB. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vzadu vlevo. Výkon nastavte na panelu stroje. Software paprsek pouze zapíná a vypíná. Zkontrolujte chlazení a projeďte obrys s vypnutým laserem."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Fyzické testování zatím neproběhlo.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Levý přední počátek nastavte podle bodu laseru bez korekce zaměřovače. Zaostření a ofuk nastavte na stroji. Obrys zkontrolujte s vypnutým laserem. Po zrušení se znovu připojte."
+          },
           "usb_flatbed": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vpředu vlevo, S{scale} (USB {baud} bit/s). Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vektor směrován do \"{layer}\"",
     "import_complete": "Import dokončen: {fileCount, plural, one {# soubor} other {# souborů}}, {objectCount, plural, one {# objekt} other {# objektů}}",
     "dxf_skipped_entities": "Některé entity DXF se nepodařilo importovat: {entities}.",
+    "unsupported_sublayer": "Neznámá operace ve vrstvě {layer} byla přeskočena. Před spuštěním vrstvu zkontrolujte.",
+    "galvo_settings_not_imported": "Před značením zkontrolujte frekvenci a šířku pulzu ve vrstvě {layer}.",
     "project_pages_not_imported": "Tento projekt má více stránek (celkem {count}). Importována byla pouze stránka „{page}“. Chcete-li importovat jinou stránku, otevřete projekt v aplikaci, ve které vznikl, přepněte na danou stránku, uložte jej a znovu jej importujte.",
     "discard_recovery_failed": "Nepodařilo se zahodit {count, plural, one {# soubor obnovení} other {# souborů obnovení}}: {detail}",
     "text_baked": "Vyřešený text zapečen do objektu",

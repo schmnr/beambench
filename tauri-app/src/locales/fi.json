@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Poista",
       "galvo_lens_add": "Lisää linssipaikka",
       "galvo_lens_edit_title": "Muokkaa linssipaikkaa",
-      "galvo_lens_quick_fill": "Yleiset F-Theta-linssit",
+      "galvo_lens_quick_fill": "Neliönmuotoisen kentän koko",
       "galvo_lens_name": "Linssin nimi",
       "galvo_lens_focal_length": "Polttoväli (mm)",
       "galvo_lens_field_width": "Kentän leveys (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Varoitukset",
       "device_file_status_supported": "Tuettu",
       "device_file_status_experimental": "Kokeellinen",
+      "topwisdom_read_hint": "Lue TopWisdomin työalue ja pään sijainti USB:n kautta vain laserin ollessa levossa.",
       "device_file_status_unsupported": "Ei tuettu",
       "device_file_imported": "Tuodut laiteprofiilit: {count}",
       "device_file_select_device": "Valitse {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "Haussa ei löytynyt uusia laitteita.",
       "none_selected": "Raporttiin ei valittu laitetta.",
       "scan_failed": "Laitteiden haku epäonnistui.",
-      "scan_before_prompt": "Irrota laserin USB-kaapeli tai sammuta laser. Napsauta sitten Skannaa.",
+      "scan_before_prompt": "Irrota laserin USB-kaapeli ja valitse Skannaa. Virran katkaisu ei aina katkaise USB-yhteyttä.",
+      "restart_usb": "Aloita uudelleen ilman USB-kaapelia",
       "scan_after_prompt": "Kytke laser nyt kiinni ja käynnistä se. Odota viisi sekuntia ja napsauta Skannaa uudelleen.",
       "scan_button": "Skannaa",
       "scan_again_button": "Skannaa uudelleen",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · Suora USB. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, alkupiste takana vasemmalla. Aseta teho laitteen paneelista. Ohjelma vain kytkee säteen päälle ja pois. Tarkista jäähdytys ja aja rajaus laser sammutettuna."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Laitekoe tekemättä.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Aseta etuvasen nollapiste laserpisteellä ilman ristikon siirtymäkorjausta. Säädä tarkennus ja ilma laitteessa. Tarkista rajaus laser sammutettuna. Yhdistä uudelleen peruutuksen jälkeen."
+          },
           "usb_flatbed": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, origo edessä vasemmalla, S{scale} (USB {baud} bit/s). Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vektori reititetty kohteeseen \"{layer}\"",
     "import_complete": "Tuonti valmis: {fileCount, plural, one {# tiedosto} other {# tiedostoa}}, {objectCount, plural, one {# objekti} other {# objektia}}",
     "dxf_skipped_entities": "Joitakin DXF-entiteettejä ei voitu tuoda: {entities}.",
+    "unsupported_sublayer": "Tuntematon toiminto ohitettiin tasolla {layer}. Tarkista taso ennen ajoa.",
+    "galvo_settings_not_imported": "Tarkista tason {layer} taajuus ja pulssin leveys ennen merkintää.",
     "project_pages_not_imported": "Tässä projektissa on {count} sivua. Vain ”{page}” tuotiin. Jos haluat tuoda toisen sivun, avaa projekti sovelluksessa, jolla se on tehty, vaihda kyseiselle sivulle, tallenna ja tuo projekti uudelleen.",
     "discard_recovery_failed": "{count, plural, one {# palautustiedoston hylkääminen epäonnistui} other {# palautustiedoston hylkääminen epäonnistui}}: {detail}",
     "text_baked": "Ratkaistu teksti leivottu objektiin",

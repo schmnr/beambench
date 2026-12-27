@@ -1261,6 +1261,9 @@ pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceR
 }
 
 fn export_driver(profile: &MachineProfile) -> ControllerDriverId {
+    if profile.uses_snapmaker_2_preset() {
+        return ControllerDriverId::Snapmaker;
+    }
     use beambench_core::MachineConnectionPreference::{Network, Serial};
     if let Some(
         Serial {
@@ -1873,6 +1876,25 @@ mod tests {
 
         *ctx.project.lock().unwrap() = Some(project);
         ctx
+    }
+
+    #[test]
+    fn named_snapmaker_export_ignores_a_stale_driver() {
+        let mut profile = MachineProfile {
+            firmware_type: "snapmaker".into(),
+            preset_id: Some("snapmaker_2_a350_20w".into()),
+            connection_preference: Some(beambench_core::MachineConnectionPreference::Serial {
+                port_name: "saved".into(),
+                baud_rate: 115200,
+                controller_selection: ControllerSelection::KnownDriver {
+                    driver: ControllerDriverId::Grbl,
+                },
+            }),
+            ..Default::default()
+        };
+        assert_eq!(export_driver(&profile), ControllerDriverId::Snapmaker);
+        profile.preset_id = None;
+        assert_eq!(export_driver(&profile), ControllerDriverId::Grbl);
     }
 
     #[test]

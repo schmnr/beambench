@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "削除",
       "galvo_lens_add": "レンズスロットを追加",
       "galvo_lens_edit_title": "レンズスロットを編集",
-      "galvo_lens_quick_fill": "一般的なF-Thetaレンズ",
+      "galvo_lens_quick_fill": "正方形の加工範囲",
       "galvo_lens_name": "レンズ名",
       "galvo_lens_focal_length": "焦点距離 (mm)",
       "galvo_lens_field_width": "フィールド幅 (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "警告",
       "device_file_status_supported": "対応",
       "device_file_status_experimental": "実験的",
+      "topwisdom_read_hint": "レーザーの待機中にのみ、TopWisdomの作業領域とヘッド位置をUSBで読み取ってください。",
       "device_file_status_unsupported": "非対応",
       "device_file_imported": "インポートしたデバイスプロファイル: {count}件",
       "device_file_select_device": "{name} を選択"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "新しいデバイスは検出されませんでした。",
       "none_selected": "このレポートにはデバイスが選択されていません。",
       "scan_failed": "デバイスのスキャンに失敗しました。",
-      "scan_before_prompt": "レーザーのUSBケーブルを抜くか、電源をオフにしてください。その後「スキャン」をクリックします。",
+      "scan_before_prompt": "レーザーのUSBケーブルを抜き、スキャンを押してください。電源を切ってもUSB接続が続く場合があります。",
+      "restart_usb": "USBを抜いて最初からやり直す",
       "scan_after_prompt": "レーザーを接続して電源をオンにしてください。5秒待ってから「再スキャン」をクリックします。",
       "scan_button": "スキャン",
       "scan_again_button": "再スキャン",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · 直接 USB 接続。実機でのテストは未実施です。",
             "advisory": "{width} x {height} mm、原点は左奥。出力は本体のパネルで設定します。ソフトウェアはビームのオンとオフのみを制御します。冷却を確認し、レーザーをオフにして外枠を確認してください。"
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · 実機未検証。",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. レーザースポットで左手前の原点を設定します。十字線のオフセットは適用されません。焦点と送風は本体で調整し、レーザーを切って外枠を確認してください。キャンセル後は再接続してください。"
+          },
           "usb_flatbed": {
             "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",
             "advisory": "{width} x {height} mm、原点は左手前、S{scale} (USB {baud} bit/s)。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。"
@@ -5310,6 +5316,8 @@
     "routed_vector": "ベクターを \"{layer}\" に振り分けました",
     "import_complete": "インポート完了: {fileCount, plural, other {# 個のファイル}}、{objectCount, plural, other {# 個のオブジェクト}}",
     "dxf_skipped_entities": "一部のDXFエンティティをインポートできませんでした: {entities}。",
+    "unsupported_sublayer": "レイヤー {layer} の不明な操作をスキップしました。実行前にレイヤーを確認してください。",
+    "galvo_settings_not_imported": "マーキング前にレイヤー {layer} の周波数とパルス幅を確認してください。",
     "project_pages_not_imported": "このプロジェクトには{count}ページあります。ページ「{page}」だけをインポートしました。別のページをインポートするには、作成元のアプリでプロジェクトを開き、そのページに切り替えて保存してから、もう一度インポートしてください。",
     "discard_recovery_failed": "{count, plural, other {# 個の復元ファイル}}を破棄できませんでした: {detail}",
     "text_baked": "解決済みテキストをオブジェクトに焼き込みました",

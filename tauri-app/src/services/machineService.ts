@@ -300,6 +300,10 @@ export const machineService = {
     return typeof selected === 'string' ? selected : null;
   },
 
+  async readTopwisdomUsb() {
+    return invoke<{ width_mm: number; height_mm: number; x_mm: number; y_mm: number }>('read_topwisdom_usb');
+  },
+
   async inspectBslUsb(): Promise<string[]> {
     return invoke<string[]>('inspect_bsl_usb');
   },

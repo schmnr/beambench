@@ -1588,6 +1588,7 @@ describe('DeviceSettingsDialog', () => {
   });
 
   const serialPresets = [
+    ['snapmaker_2_a250_40w', 'snapmaker', 'snapmaker', 115200],
     ['k40_omtech_plus_smoothie', 'smoothieware', 'smoothieware', 115200],
     ['laserpecker_lp2_plus_slide', 'laser_pecker', 'laser_pecker', 460800],
     ['laserpecker_lp4_450nm', 'grbl', 'laser_pecker', 460800],
@@ -1699,8 +1700,11 @@ describe('DeviceSettingsDialog', () => {
     });
   });
 
-  it('fills in the Ray5 mini Wi-Fi port and stays on USB until Wi-Fi is chosen', async () => {
-    const profile = makeProfile({ firmware_type: 'grbl', preset_id: 'longer_ray5_mini' });
+  it.each([
+    ['longer_ray5_mini', '8847'], ['longer_ray5_5w', '8080'], ['longer_ray5_10w', '8080'],
+    ['longer_ray5_20w', '23'], ['longer_b1_30w', '23'],
+  ])('suggests the %s port only after selecting Wi-Fi', async (preset_id, port) => {
+    const profile = makeProfile({ firmware_type: 'grbl', preset_id });
     useMachineStore.setState({
       profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
       connectedPort: null, availablePorts: [], loading: false,
@@ -1711,7 +1715,7 @@ describe('DeviceSettingsDialog', () => {
     await waitFor(() => expect(selectedOptionValue('Connection')).toBe('serial'));
     await chooseOptionByValue('Connection', 'tcp');
     await waitFor(() => {
-      expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('8847');
+      expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe(port);
     });
   });
 

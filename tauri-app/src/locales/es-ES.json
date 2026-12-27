@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Eliminar",
       "galvo_lens_add": "Añadir ranura de lente",
       "galvo_lens_edit_title": "Editar ranura de lente",
-      "galvo_lens_quick_fill": "Lentes F-Theta habituales",
+      "galvo_lens_quick_fill": "Tamaño del campo cuadrado",
       "galvo_lens_name": "Nombre de la lente",
       "galvo_lens_focal_length": "Distancia focal (mm)",
       "galvo_lens_field_width": "Ancho de campo (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Advertencias",
       "device_file_status_supported": "Compatible",
       "device_file_status_experimental": "Experimental",
+      "topwisdom_read_hint": "Consulta el área de trabajo y la posición del cabezal por USB solo si el láser TopWisdom está inactivo.",
       "device_file_status_unsupported": "No compatible",
       "device_file_imported": "Perfiles de dispositivo importados: {count}",
       "device_file_select_device": "Seleccionar {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "No se han encontrado dispositivos nuevos.",
       "none_selected": "No se ha elegido ningún dispositivo para este informe.",
       "scan_failed": "Falló la búsqueda de dispositivos.",
-      "scan_before_prompt": "Desconecta el cable USB del láser o apaga el láser. Luego haz clic en Escanear.",
+      "scan_before_prompt": "Desconecta el cable USB del láser y pulsa Escanear. Apagarlo puede dejar el USB conectado.",
+      "restart_usb": "Reiniciar con el USB desconectado",
       "scan_after_prompt": "Ahora conecta el láser y enciéndelo. Espera cinco segundos y haz clic en Escanear de nuevo.",
       "scan_button": "Escanear",
       "scan_again_button": "Escanear de nuevo",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · USB directo. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen atrás a la izquierda. Ajusta la potencia en el panel de la máquina. El programa solo enciende y apaga el haz. Comprueba la refrigeración y recorre el marco con el láser apagado."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Pendiente de prueba física.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Fija el cero delantero izquierdo con el punto láser, sin compensación de la cruceta. Ajusta el enfoque y el aire en la máquina. Comprueba el marco con el láser apagado. Vuelve a conectar tras cancelar."
+          },
           "usb_flatbed": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen delantero izquierdo, S{scale} (USB {baud} bit/s). Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vector dirigido a \"{layer}\"",
     "import_complete": "Importación completada: {fileCount, plural, one {# archivo} other {# archivos}}, {objectCount, plural, one {# objeto} other {# objetos}}",
     "dxf_skipped_entities": "Algunas entidades DXF no se pudieron importar: {entities}.",
+    "unsupported_sublayer": "Se omitió una operación desconocida en la capa {layer}. Revisa la capa antes de iniciar.",
+    "galvo_settings_not_imported": "Comprueba la frecuencia y el ancho de pulso de la capa {layer} antes de marcar.",
     "project_pages_not_imported": "Este proyecto tiene {count} páginas. Solo se ha importado «{page}». Para importar otra página, abre el proyecto en la aplicación con la que se creó, cambia a esa página, guárdalo y vuelve a importarlo.",
     "discard_recovery_failed": "No se pudieron descartar {count, plural, one {# archivo de recuperación} other {# archivos de recuperación}}: {detail}",
     "text_baked": "Texto resuelto fijado en el objeto",

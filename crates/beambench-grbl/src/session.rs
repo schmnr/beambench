@@ -417,6 +417,9 @@ impl GrblSession {
         match response {
             GrblResponse::Banner(_) => {
                 self.active_alarm_code = None;
+                self.last_status.spindle_enabled = None;
+                self.last_status.invalid_spindle_speed = false;
+                self.last_status.spindle_speed = 0.0;
                 // The restart dropped any status query sent before it.
                 self.unanswered_status_since = None;
                 self.forget_help_requests();
@@ -461,6 +464,12 @@ impl GrblSession {
                 // the override fields.  Preserve the previous override values in
                 // that case so callers always see the real overrides.
                 let mut merged = status.clone();
+                merged.spindle_enabled =
+                    merged.spindle_enabled.or(self.last_status.spindle_enabled);
+                if !report.split('|').any(|part| part.starts_with("FS:")) {
+                    merged.spindle_speed = self.last_status.spindle_speed;
+                    merged.invalid_spindle_speed = self.last_status.invalid_spindle_speed;
+                }
                 merged.machine_position = self.last_status.machine_position;
                 merged.work_position = self.last_status.work_position;
                 self.last_status_had_position =

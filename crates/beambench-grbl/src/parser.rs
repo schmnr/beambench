@@ -115,12 +115,20 @@ pub fn parse_status_report(report: &str) -> MachineStatus {
             if let Some(f) = vals.first() {
                 status.feed_rate = f.parse().unwrap_or(0.0);
             }
-            if let Some(s) = vals.get(1) {
-                status.spindle_speed = s.parse().unwrap_or(0.0);
+            match vals.get(1).and_then(|s| s.parse::<f64>().ok()) {
+                Some(speed) if speed.is_finite() && speed >= 0.0 => {
+                    status.spindle_speed = status.spindle_speed.max(speed);
+                }
+                _ => status.invalid_spindle_speed = true,
             }
+        } else if let Some(accessories) = part.strip_prefix("A:") {
+            let on = accessories.contains(['S', 'C']);
+            status.spindle_enabled = Some(on || status.spindle_enabled == Some(true));
         } else if let Some(rest) = part.strip_prefix("F:") {
             status.feed_rate = rest.parse().unwrap_or(0.0);
         } else if let Some(rest) = part.strip_prefix("Ov:") {
+            // GRBL omits an empty accessory list on its periodic override report.
+            status.spindle_enabled.get_or_insert(false);
             let vals: Vec<&str> = rest.split(',').collect();
             if let Some(f) = vals.first() {
                 status.feed_override = f.parse().unwrap_or(100);
@@ -359,6 +367,39 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn accessory_flags_and_invalid_power_are_distinct_from_optional_telemetry() {
+        for data in [
+            "Idle|FS:0",
+            "Idle|FS:0,",
+            "Idle|FS:0,-1",
+            "Idle|FS:0,NaN",
+            "Idle|FS:0,bad|FS:0,0",
+        ] {
+            assert!(parse_status_report(data).invalid_spindle_speed, "{data}");
+        }
+        for data in [
+            "Idle|A:S|Ov:100,100,100",
+            "Idle|Ov:100,100,100|A:FC",
+            "Idle|A:MS|FS:0,0",
+        ] {
+            assert_eq!(
+                parse_status_report(data).spindle_enabled,
+                Some(true),
+                "{data}"
+            );
+        }
+        assert_eq!(
+            parse_status_report("Idle|A:MF").spindle_enabled,
+            Some(false)
+        );
+        assert_eq!(parse_status_report("Idle|F:0").spindle_enabled, None);
+        assert_eq!(
+            parse_status_report("Idle|FS:0,12|FS:0,0").spindle_speed,
+            12.
+        );
     }
 
     #[test]

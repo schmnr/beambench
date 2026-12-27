@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Elimina",
       "galvo_lens_add": "Aggiungi slot lente",
       "galvo_lens_edit_title": "Modifica slot lente",
-      "galvo_lens_quick_fill": "Lenti F-Theta comuni",
+      "galvo_lens_quick_fill": "Dimensione del campo quadrato",
       "galvo_lens_name": "Nome lente",
       "galvo_lens_focal_length": "Lunghezza focale (mm)",
       "galvo_lens_field_width": "Larghezza campo (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Avvisi",
       "device_file_status_supported": "Supportato",
       "device_file_status_experimental": "Sperimentale",
+      "topwisdom_read_hint": "Leggi l’area di lavoro e la posizione della testa via USB solo quando il laser TopWisdom è inattivo.",
       "device_file_status_unsupported": "Non supportato",
       "device_file_imported": "Profili dispositivo importati: {count}",
       "device_file_select_device": "Seleziona {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "La scansione non ha trovato nuovi dispositivi.",
       "none_selected": "Nessun dispositivo selezionato per questa segnalazione.",
       "scan_failed": "Scansione dei dispositivi non riuscita.",
-      "scan_before_prompt": "Scollega il cavo USB del laser oppure spegni il laser. Poi fai clic su Scansiona.",
+      "scan_before_prompt": "Scollega il cavo USB del laser e avvia la scansione. Spegnere il laser può lasciare attiva la connessione USB.",
+      "restart_usb": "Ricomincia con USB scollegato",
       "scan_after_prompt": "Ora collega il laser e accendilo. Attendi cinque secondi, poi fai clic su Scansiona di nuovo.",
       "scan_button": "Scansiona",
       "scan_again_button": "Scansiona di nuovo",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · USB diretto. Test sulla macchina ancora da eseguire.",
             "advisory": "{width} x {height} mm, origine posteriore sinistra. Regola la potenza sul pannello della macchina. Il software può solo accendere e spegnere il fascio. Controlla il raffreddamento e percorri il perimetro a laser spento."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Prova fisica in attesa.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Imposta lo zero anteriore sinistro con il punto laser senza compensazione del mirino. Regola fuoco e aria sulla macchina. Verifica la cornice a laser spento. Riconnettiti dopo l’annullamento."
+          },
           "usb_flatbed": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "{width} x {height} mm, origine anteriore sinistra, S{scale} (USB {baud} bit/s). Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vettore instradato su \"{layer}\"",
     "import_complete": "Importazione completata: {fileCount, plural, one {# file} other {# file}}, {objectCount, plural, one {# oggetto} other {# oggetti}}",
     "dxf_skipped_entities": "Non è stato possibile importare alcune entità DXF: {entities}.",
+    "unsupported_sublayer": "Operazione sconosciuta ignorata sul livello {layer}. Controlla il livello prima di avviare.",
+    "galvo_settings_not_imported": "Verifica frequenza e durata dell’impulso sul livello {layer} prima di marcare.",
     "project_pages_not_imported": "Questo progetto ha {count} pagine. È stata importata solo “{page}”. Per importare un’altra pagina, apri il progetto nell’app con cui è stato creato, passa a quella pagina, salvalo e importalo di nuovo.",
     "discard_recovery_failed": "Impossibile eliminare {count, plural, one {# file di ripristino} other {# file di ripristino}}: {detail}",
     "text_baked": "Testo risolto integrato nell'oggetto",

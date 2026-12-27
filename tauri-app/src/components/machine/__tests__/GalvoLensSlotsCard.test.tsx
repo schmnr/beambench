@@ -106,12 +106,19 @@ describe('GalvoLensSlotsCard', () => {
     expect(screen.getByTestId('galvo-lens-empty')).toBeTruthy();
     fireEvent.click(screen.getByTestId('galvo-lens-add-btn'));
 
-    // Click the 175 mm quick-fill chip
+    const focal = screen.getByTestId('galvo-lens-focal-input') as HTMLInputElement;
+    expect(focal.value).toBe('');
+    fireEvent.change(focal, { target: { value: '210' } });
+    for (const mm of [150, 250]) {
+      fireEvent.click(screen.getByTestId(`galvo-lens-chip-${mm}`));
+      expect(focal.value).toBe('210');
+      expect((screen.getByTestId('galvo-lens-width-input') as HTMLInputElement).value).toBe(String(mm));
+    }
     fireEvent.click(screen.getByTestId('galvo-lens-chip-175'));
     expect((screen.getByTestId('galvo-lens-name-input') as HTMLInputElement).value).toBe(
       '175 mm F-Theta lens',
     );
-    expect((screen.getByTestId('galvo-lens-focal-input') as HTMLInputElement).value).toBe('175');
+    expect((screen.getByTestId('galvo-lens-focal-input') as HTMLInputElement).value).toBe('210');
 
     fireEvent.change(screen.getByTestId('galvo-lens-cor-input'), {
       target: { value: '/cal/175.cor' },
@@ -124,7 +131,7 @@ describe('GalvoLensSlotsCard', () => {
     const [profileId, saved] = saveSlot.mock.calls[0];
     expect(profileId).toBe('jcz-1');
     expect(saved.name).toBe('175 mm F-Theta lens');
-    expect(saved.focal_length_mm).toBe(175);
+    expect(saved.focal_length_mm).toBe(210);
     expect(saved.field_width_mm).toBe(175);
     expect(saved.field_height_mm).toBe(175);
     expect(saved.cor_file_path).toBe('/cal/175.cor');

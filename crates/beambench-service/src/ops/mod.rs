@@ -40,6 +40,7 @@ pub mod ruida_settings;
 mod system_diagnostics;
 #[cfg(any(test, feature = "test-center"))]
 pub mod test_center;
+pub mod topwisdom;
 pub mod usb_access;
 mod usb_identity_diagnostics;
 pub mod vector;

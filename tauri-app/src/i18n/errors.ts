@@ -557,6 +557,10 @@ export function localizeImportWarning(warning: string): string {
       entities: skippedDxfEntities[1],
     });
   }
+  const skipped = warning.match(/^\[unsupported_sublayer\] Layer (\d+) /u);
+  if (skipped) return i18n.t('notifications.unsupported_sublayer', { layer: skipped[1] });
+  const galvo = warning.match(/^\[galvo_settings_not_imported\] .* layer (\d+) /u);
+  if (galvo) return i18n.t('notifications.galvo_settings_not_imported', { layer: galvo[1] });
   const pages = warning.match(PROJECT_PAGES_NOT_IMPORTED);
   if (pages) {
     return i18n.t('notifications.project_pages_not_imported', {

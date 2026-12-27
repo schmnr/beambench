@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Löschen",
       "galvo_lens_add": "Objektiv-Slot hinzufügen",
       "galvo_lens_edit_title": "Objektiv-Slot bearbeiten",
-      "galvo_lens_quick_fill": "Übliche F-Theta-Objektive",
+      "galvo_lens_quick_fill": "Quadratische Feldgröße",
       "galvo_lens_name": "Objektivname",
       "galvo_lens_focal_length": "Brennweite (mm)",
       "galvo_lens_field_width": "Feldbreite (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Warnungen",
       "device_file_status_supported": "Unterstützt",
       "device_file_status_experimental": "Experimentell",
+      "topwisdom_read_hint": "TopWisdom nur im Stillstand über USB auslesen. Zeigt Arbeitsbereich und Kopfposition.",
       "device_file_status_unsupported": "Nicht unterstützt",
       "device_file_imported": "Importierte Geräteprofile: {count}",
       "device_file_select_device": "{name} auswählen"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "Der Scan hat keine neuen Geräte gefunden.",
       "none_selected": "Für diesen Bericht wurde kein Gerät ausgewählt.",
       "scan_failed": "Die Gerätesuche ist fehlgeschlagen.",
-      "scan_before_prompt": "Ziehen Sie das USB-Kabel des Lasers ab oder schalten Sie den Laser aus. Klicken Sie dann auf Suchen.",
+      "scan_before_prompt": "Ziehe das USB-Kabel des Lasers ab und klicke auf Scannen. Ausschalten allein trennt USB eventuell nicht.",
+      "restart_usb": "Ohne USB neu beginnen",
       "scan_after_prompt": "Schließen Sie den Laser jetzt an und schalten Sie ihn ein. Warten Sie fünf Sekunden und klicken Sie auf Erneut suchen.",
       "scan_button": "Suchen",
       "scan_again_button": "Erneut suchen",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · Direktes USB. Tests am Gerät stehen noch aus.",
             "advisory": "{width} x {height} mm, Ursprung hinten links. Leistung am Bedienfeld einstellen. Die Software schaltet den Strahl nur ein und aus. Kühlung prüfen und den Rahmen bei ausgeschaltetem Laser abfahren."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Praxistest steht aus.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Nullpunkt vorne links mit dem Laserpunkt setzen. Kein Fadenkreuzversatz. Fokus und Luft am Gerät einstellen. Rahmen bei ausgeschaltetem Laser prüfen. Nach Abbruch neu verbinden."
+          },
           "usb_flatbed": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "{width} x {height} mm, Ursprung vorne links, S{scale} (USB {baud} bit/s). $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vektor geleitet nach \"{layer}\"",
     "import_complete": "Import abgeschlossen: {fileCount, plural, one {# Datei} other {# Dateien}}, {objectCount, plural, one {# Objekt} other {# Objekte}}",
     "dxf_skipped_entities": "Einige DXF-Elemente konnten nicht importiert werden: {entities}.",
+    "unsupported_sublayer": "Unbekannter Vorgang auf Ebene {layer} übersprungen. Ebene vor dem Start prüfen.",
+    "galvo_settings_not_imported": "Vor dem Markieren Frequenz und Pulsbreite auf Ebene {layer} prüfen.",
     "project_pages_not_imported": "Dieses Projekt hat {count} Seiten. Nur „{page}“ wurde importiert. Um eine andere Seite zu importieren, öffnen Sie das Projekt in der App, mit der es erstellt wurde, wechseln Sie zu dieser Seite, speichern Sie es und importieren Sie es erneut.",
     "discard_recovery_failed": "{count, plural, one {# Wiederherstellungsdatei konnte nicht verworfen werden} other {# Wiederherstellungsdateien konnten nicht verworfen werden}}: {detail}",
     "text_baked": "Aufgelöster Text in das Objekt eingebrannt",

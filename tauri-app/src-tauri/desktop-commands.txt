@@ -80,6 +80,7 @@ machine::list_serial_ports existing
 machine::machine_home existing
 machine::machine_unlock existing
 machine::pause_job existing
+machine::read_topwisdom_usb existing
 machine::resume_job existing
 machine::run_macro existing
 machine::run_preflight_check existing

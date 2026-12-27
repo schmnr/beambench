@@ -1936,7 +1936,7 @@
       "galvo_lens_delete": "Delete",
       "galvo_lens_add": "Add lens slot",
       "galvo_lens_edit_title": "Edit lens slot",
-      "galvo_lens_quick_fill": "Common F-Theta lenses",
+      "galvo_lens_quick_fill": "Square field size",
       "galvo_lens_name": "Lens name",
       "galvo_lens_focal_length": "Focal length (mm)",
       "galvo_lens_field_width": "Field width (mm)",
@@ -2056,6 +2056,7 @@
       "device_file_warnings": "Warnings",
       "device_file_status_supported": "Supported",
       "device_file_status_experimental": "Experimental",
+      "topwisdom_read_hint": "Read TopWisdom USB only while the laser is idle. This checks the work area and head position.",
       "device_file_status_unsupported": "Unsupported",
       "device_file_imported": "Imported device profiles: {count}",
       "device_file_select_device": "Select {name}"
@@ -2612,7 +2613,8 @@
       "no_device_detected": "The scan found no new devices.",
       "none_selected": "No device was selected for this report.",
       "scan_failed": "The device scan failed.",
-      "scan_before_prompt": "Unplug your laser's USB cable, or switch the laser off. Then click Scan.",
+      "scan_before_prompt": "Unplug the laser’s USB cable, then click Scan. Switching off power can leave USB connected.",
+      "restart_usb": "Restart with USB unplugged",
       "scan_after_prompt": "Now plug the laser in and switch it on. Wait five seconds, then click Scan again.",
       "scan_button": "Scan",
       "scan_again_button": "Scan again",
@@ -4876,6 +4878,10 @@
             "description": "Lihuiyu M2/M3 Nano · Direct USB. Physical testing pending.",
             "advisory": "{width} x {height} mm, rear-left origin. Set power on the machine panel. Beam Bench sends on/off only. Check cooling and frame with the laser off."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Physical testing pending.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Use the laser spot for front-left zero. No crosshair offset. Set focus and air on the machine. Frame with the laser off. Reconnect after cancel."
+          },
           "usb_flatbed": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
             "advisory": "{width} x {height} mm, front-left origin, S{scale} (USB {baud} baud). Verify $30 and laser mode $32=1. Homing and automatic air assist are off."
@@ -5379,6 +5385,8 @@
     "routed_vector": "Vector routed to \"{layer}\"",
     "import_complete": "Import complete: {fileCount, plural, one {# file} other {# files}}, {objectCount, plural, one {# object} other {# objects}}",
     "dxf_skipped_entities": "Some DXF entities could not be imported: {entities}.",
+    "unsupported_sublayer": "Skipped an unknown operation on layer {layer}. Review the layer before running.",
+    "galvo_settings_not_imported": "Check frequency and pulse width on layer {layer} before marking.",
     "project_pages_not_imported": "This project has {count} pages. Only “{page}” was imported. To import another page, open the project in the app that made it, switch to that page, save it, then import it again.",
     "discard_recovery_failed": "Failed to discard {count, plural, one {# recovery file} other {# recovery files}}: {detail}",
     "text_baked": "Baked resolved text into the object",

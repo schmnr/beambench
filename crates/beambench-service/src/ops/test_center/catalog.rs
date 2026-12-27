@@ -51,6 +51,9 @@ fn driver(profile: &MachineProfile) -> &'static str {
     {
         return "laserpecker";
     }
+    if profile.uses_snapmaker_2_preset() {
+        return "snapmaker";
+    }
     if firmware == "smoothieware" && preset.starts_with("k40_") {
         return "smoothieware";
     }

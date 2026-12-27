@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Usuń",
       "galvo_lens_add": "Dodaj slot soczewki",
       "galvo_lens_edit_title": "Edytuj slot soczewki",
-      "galvo_lens_quick_fill": "Popularne soczewki F-Theta",
+      "galvo_lens_quick_fill": "Rozmiar kwadratowego pola",
       "galvo_lens_name": "Nazwa soczewki",
       "galvo_lens_focal_length": "Ogniskowa (mm)",
       "galvo_lens_field_width": "Szerokość pola (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Ostrzeżenia",
       "device_file_status_supported": "Obsługiwany",
       "device_file_status_experimental": "Eksperymentalny",
+      "topwisdom_read_hint": "Odczytuj obszar roboczy i położenie głowicy TopWisdom przez USB tylko podczas bezczynności lasera.",
       "device_file_status_unsupported": "Nieobsługiwany",
       "device_file_imported": "Zaimportowane profile urządzeń: {count}",
       "device_file_select_device": "Wybierz {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "Skanowanie nie wykryło nowych urządzeń.",
       "none_selected": "Nie wybrano urządzenia do tego zgłoszenia.",
       "scan_failed": "Skanowanie urządzeń nie powiodło się.",
-      "scan_before_prompt": "Odłącz kabel USB lasera lub wyłącz laser. Następnie kliknij Skanuj.",
+      "scan_before_prompt": "Odłącz kabel USB lasera i kliknij Skanuj. Wyłączenie zasilania może nie rozłączyć USB.",
+      "restart_usb": "Zacznij od nowa bez USB",
       "scan_after_prompt": "Teraz podłącz laser i włącz go. Poczekaj pięć sekund, a następnie kliknij Skanuj ponownie.",
       "scan_button": "Skanuj",
       "scan_again_button": "Skanuj ponownie",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · Bezpośrednie USB. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "{width} x {height} mm, początek z tyłu po lewej. Ustaw moc na panelu maszyny. Program tylko włącza i wyłącza wiązkę. Sprawdź chłodzenie i przejedź po obrysie z wyłączonym laserem."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Oczekuje na test sprzętowy.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Ustaw zero z przodu po lewej za pomocą plamki lasera, bez korekty celownika. Ustaw ostrość i nadmuch na urządzeniu. Sprawdź obrys z wyłączonym laserem. Po anulowaniu połącz ponownie."
+          },
           "usb_flatbed": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "{width} x {height} mm, początek z przodu po lewej, S{scale} (USB {baud} bit/s). Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Wektor skierowano do \"{layer}\"",
     "import_complete": "Import zakończony: {fileCount, plural, one {# plik} other {# plików}}, {objectCount, plural, one {# obiekt} other {# obiektów}}",
     "dxf_skipped_entities": "Nie udało się zaimportować niektórych elementów DXF: {entities}.",
+    "unsupported_sublayer": "Pominięto nieznaną operację na warstwie {layer}. Sprawdź warstwę przed uruchomieniem.",
+    "galvo_settings_not_imported": "Przed znakowaniem sprawdź częstotliwość i szerokość impulsu na warstwie {layer}.",
     "project_pages_not_imported": "Ten projekt ma kilka stron (łącznie {count}). Zaimportowano tylko stronę „{page}”. Aby zaimportować inną stronę, otwórz projekt w aplikacji, w której powstał, przejdź do tej strony, zapisz go i zaimportuj ponownie.",
     "discard_recovery_failed": "Nie udało się odrzucić {count, plural, one {# pliku odzyskiwania} other {# plików odzyskiwania}}: {detail}",
     "text_baked": "Utrwalono rozwiązany tekst w obiekcie",

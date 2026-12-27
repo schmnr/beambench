@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "刪除",
       "galvo_lens_add": "新增場鏡槽位",
       "galvo_lens_edit_title": "編輯場鏡槽位",
-      "galvo_lens_quick_fill": "常用 F-Theta 場鏡",
+      "galvo_lens_quick_fill": "正方形加工範圍",
       "galvo_lens_name": "場鏡名稱",
       "galvo_lens_focal_length": "焦距 (mm)",
       "galvo_lens_field_width": "幅面寬度 (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "警告",
       "device_file_status_supported": "支援",
       "device_file_status_experimental": "實驗性",
+      "topwisdom_read_hint": "僅在雷射機閒置時透過 USB 讀取 TopWisdom 的工作範圍與雷射頭位置。",
       "device_file_status_unsupported": "不支援",
       "device_file_imported": "已匯入裝置設定檔：{count}",
       "device_file_select_device": "選擇 {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "掃描未發現新裝置。",
       "none_selected": "此報告未選擇裝置。",
       "scan_failed": "裝置掃描失敗。",
-      "scan_before_prompt": "請拔下雷射機的 USB 線，或關閉雷射機電源。然後點擊掃描。",
+      "scan_before_prompt": "請拔除雷射機的 USB 線，再按掃描。關閉電源後 USB 可能仍處於連線狀態。",
+      "restart_usb": "拔除 USB 線後重新開始",
       "scan_after_prompt": "現在接上雷射機並開啟電源。等待五秒鐘，然後點擊再次掃描。",
       "scan_button": "掃描",
       "scan_again_button": "再次掃描",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · 直接 USB 連接。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，左後方原點。請在機器面板上設定功率。軟體只能控制光束的開關。檢查冷卻系統並在關閉雷射的情況下走邊框。"
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · 尚未進行實機測試。",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. 使用雷射光點設定左前方零點，不套用十字線偏移。在機器上調整焦距與氣輔。關閉雷射後檢查邊框。取消後請重新連線。"
+          },
           "usb_flatbed": {
             "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，原點位於左前方，S{scale} (USB {baud} bit/s)。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。"
@@ -5310,6 +5316,8 @@
     "routed_vector": "向量已分配到 \"{layer}\"",
     "import_complete": "匯入完成：{fileCount, plural, other {# 個檔案}}，{objectCount, plural, other {# 個物件}}",
     "dxf_skipped_entities": "部分 DXF 圖元無法匯入：{entities}。",
+    "unsupported_sublayer": "已略過圖層 {layer} 上的未知操作。請在執行前檢查該圖層。",
+    "galvo_settings_not_imported": "請在標記前檢查圖層 {layer} 的頻率和脈衝寬度。",
     "project_pages_not_imported": "此專案有 {count} 個頁面。只匯入了頁面「{page}」。若要匯入其他頁面，請在建立該專案的應用程式中開啟專案，切換到該頁面並儲存，然後重新匯入。",
     "discard_recovery_failed": "無法捨棄 {count, plural, other {# 個復原檔案}}：{detail}",
     "text_baked": "已將解析後的文字固化到物件中",

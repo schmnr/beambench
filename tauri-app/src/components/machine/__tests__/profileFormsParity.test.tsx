@@ -124,6 +124,15 @@ async function openEditor(surface: EditorSurface, profile: MachineProfile) {
   return { saveProfile, save };
 }
 
+it('reads TopWisdom on request without replacing the profile dimensions', async () => {
+  await openEditor('machine', makeProfile({ firmware_type: 'topwisdom', bed_width_mm: 500 }));
+  expect(mockInvoke.mock.calls.some(call => call[0] === 'read_topwisdom_usb')).toBe(false);
+  mockInvoke.mockResolvedValueOnce({ width_mm: 400, height_mm: 300, x_mm: 11, y_mm: 24 });
+  fireEvent.click(screen.getByTestId('topwisdom-read'));
+  expect(await screen.findByText(/400 × 300 mm/)).toHaveTextContent('X 11 mm, Y 24 mm');
+  expect(screen.getByDisplayValue('500')).toBeInTheDocument();
+});
+
 beforeEach(() => {
   mockInvoke.mockReset();
   mockInvoke.mockResolvedValue([]);

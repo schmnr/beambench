@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Sil",
       "galvo_lens_add": "Lens yuvası ekle",
       "galvo_lens_edit_title": "Lens yuvasını düzenle",
-      "galvo_lens_quick_fill": "Yaygın F-Theta lensleri",
+      "galvo_lens_quick_fill": "Kare alan boyutu",
       "galvo_lens_name": "Lens adı",
       "galvo_lens_focal_length": "Odak uzaklığı (mm)",
       "galvo_lens_field_width": "Alan genişliği (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Uyarılar",
       "device_file_status_supported": "Destekleniyor",
       "device_file_status_experimental": "Deneysel",
+      "topwisdom_read_hint": "TopWisdom çalışma alanını ve kafa konumunu USB üzerinden yalnızca lazer boştayken okuyun.",
       "device_file_status_unsupported": "Desteklenmiyor",
       "device_file_imported": "İçe aktarılan aygıt profilleri: {count}",
       "device_file_select_device": "{name} seç"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "Tarama yeni cihaz bulamadı.",
       "none_selected": "Bu rapor için cihaz seçilmedi.",
       "scan_failed": "Cihaz taraması başarısız oldu.",
-      "scan_before_prompt": "Lazerinizin USB kablosunu çıkarın veya lazeri kapatın. Ardından Tara'ya tıklayın.",
+      "scan_before_prompt": "Lazerin USB kablosunu çıkarın ve Tara’ya tıklayın. Gücü kapatmak USB bağlantısını kesmeyebilir.",
+      "restart_usb": "USB çıkarılmışken baştan başla",
       "scan_after_prompt": "Şimdi lazeri takın ve açın. Beş saniye bekleyin, ardından Tekrar tara'ya tıklayın.",
       "scan_button": "Tara",
       "scan_again_button": "Tekrar tara",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · Doğrudan USB. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, arka sol başlangıç noktası. Gücü makine panelinden ayarlayın. Yazılım ışını yalnızca açıp kapatır. Soğutmayı kontrol edin ve lazer kapalıyken çerçeveyi izleyin."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Fiziksel test bekleniyor.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Sol ön sıfır noktasını lazer noktasıyla ayarlayın. Artı işareti ofseti uygulanmaz. Odak ve havayı makinede ayarlayın. Lazer kapalıyken çerçeveyi kontrol edin. İptalden sonra yeniden bağlanın."
+          },
           "usb_flatbed": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, sol ön başlangıç noktası, S{scale} (USB {baud} bit/s). $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vektör şuraya yönlendirildi: \"{layer}\"",
     "import_complete": "İçe aktarma tamamlandı: {fileCount, plural, one {# dosya} other {# dosya}}, {objectCount, plural, one {# nesne} other {# nesne}}",
     "dxf_skipped_entities": "Bazı DXF varlıkları içe aktarılamadı: {entities}.",
+    "unsupported_sublayer": "{layer} katmanında bilinmeyen bir işlem atlandı. Çalıştırmadan önce katmanı kontrol edin.",
+    "galvo_settings_not_imported": "Markalamadan önce {layer} katmanındaki frekansı ve darbe genişliğini kontrol edin.",
     "project_pages_not_imported": "Bu projede {count} sayfa var. Yalnızca “{page}” içe aktarıldı. Başka bir sayfayı içe aktarmak için projeyi oluşturulduğu uygulamada açın, o sayfaya geçin, kaydedin ve yeniden içe aktarın.",
     "discard_recovery_failed": "{count, plural, one {# kurtarma dosyası} other {# kurtarma dosyası}} atılamadı: {detail}",
     "text_baked": "Çözümlenen metin nesneye işlendi",

@@ -142,6 +142,11 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 
 ## Evidence records
 
+- [Laser Tree K1 USB presets](machines/laser-tree-k1.md) cover the Mini 10 W,
+  Mini Plus 20 W and Pro 30 W and 40 W.
+- [Snapmaker 2.0 USB presets](machines/snapmaker-2.md) cover the 250 and 350
+  series with 20 W and 40 W heads. Both groups await physical testing.
+
 - [11 Carverall presets](machines/carverall-usb-presets.md) cover the
   K15 Pro, A1 Pro and X1 Pro (JL9).
 - [Five LaserPecker slide presets](machines/laserpecker-slide.md) cover

@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Ta bort",
       "galvo_lens_add": "Lägg till linsplats",
       "galvo_lens_edit_title": "Redigera linsplats",
-      "galvo_lens_quick_fill": "Vanliga F-Theta-linser",
+      "galvo_lens_quick_fill": "Kvadratisk fältstorlek",
       "galvo_lens_name": "Linsnamn",
       "galvo_lens_focal_length": "Brännvidd (mm)",
       "galvo_lens_field_width": "Fältbredd (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Varningar",
       "device_file_status_supported": "Stöds",
       "device_file_status_experimental": "Experimentell",
+      "topwisdom_read_hint": "Läs bara av arbetsområdet och huvudets position via TopWisdom USB när lasern är i vila.",
       "device_file_status_unsupported": "Stöds inte",
       "device_file_imported": "Importerade enhetsprofiler: {count}",
       "device_file_select_device": "Välj {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "Sökningen hittade inga nya enheter.",
       "none_selected": "Ingen enhet har valts för rapporten.",
       "scan_failed": "Det gick inte att söka efter enheter.",
-      "scan_before_prompt": "Dra ut laserns USB-kabel eller stäng av lasern. Klicka sedan på Skanna.",
+      "scan_before_prompt": "Dra ur laserns USB-kabel och klicka på Skanna. USB kan vara anslutet även när strömmen är av.",
+      "restart_usb": "Börja om utan USB",
       "scan_after_prompt": "Anslut nu lasern och slå på den. Vänta fem sekunder och klicka sedan på Skanna igen.",
       "scan_button": "Skanna",
       "scan_again_button": "Skanna igen",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · Direkt USB. Tester på maskinen återstår.",
             "advisory": "{width} x {height} mm, origo bak till vänster. Ställ in effekten på maskinens panel. Programmet slår bara på och av strålen. Kontrollera kylningen och kör ramen med lasern avstängd."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Väntar på fysiskt test.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Ställ in nollpunkten längst fram till vänster med laserpunkten utan hårkorsförskjutning. Ställ in fokus och luft på maskinen. Kontrollera ramen med lasern avstängd. Anslut igen efter avbrott."
+          },
           "usb_flatbed": {
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "{width} x {height} mm, origo fram till vänster, S{scale} (USB {baud} bit/s). Kontrollera $30 och laserläge $32=1. Referenskörning och automatisk luftassistans är avstängda."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vektor dirigerad till \"{layer}\"",
     "import_complete": "Import klar: {fileCount, plural, one {# fil} other {# filer}}, {objectCount, plural, one {# objekt} other {# objekt}}",
     "dxf_skipped_entities": "Vissa DXF-entiteter kunde inte importeras: {entities}.",
+    "unsupported_sublayer": "En okänd åtgärd på lager {layer} hoppades över. Kontrollera lagret före start.",
+    "galvo_settings_not_imported": "Kontrollera frekvens och pulsbredd på lager {layer} före märkning.",
     "project_pages_not_imported": "Det här projektet har {count} sidor. Bara ”{page}” importerades. Om du vill importera en annan sida öppnar du projektet i appen som det skapades i, byter till den sidan, sparar och importerar igen.",
     "discard_recovery_failed": "Det gick inte att ta bort {count, plural, one {# återställningsfil} other {# återställningsfiler}}: {detail}",
     "text_baked": "Upplöst text inbäddad i objektet",

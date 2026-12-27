@@ -574,6 +574,18 @@ describe('LaserOnboardingDialog', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('returns to the unplugged scan without probing an unchanged port', async () => {
+    vi.mocked(onboardingService.captureAttached).mockResolvedValueOnce(emptyTriage);
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));
+    fireEvent.click(await screen.findByTestId('onboarding-scan-after-btn'));
+    fireEvent.click(await screen.findByTestId('onboarding-restart-usb'));
+    fireEvent.click(await screen.findByTestId('onboarding-scan-before-btn'));
+    await screen.findByTestId('onboarding-scan-after-btn');
+    expect(onboardingService.captureBaseline).toHaveBeenCalledTimes(2);
+    expect(onboardingService.captureAttached).toHaveBeenCalledTimes(1);
+  });
+
   it('retries cleanly when nothing new is found on the first attached scan', async () => {
     vi.mocked(onboardingService.captureAttached)
       .mockResolvedValueOnce(emptyTriage)

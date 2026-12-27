@@ -22,7 +22,7 @@ pub(crate) mod focus;
 
 pub struct RuidaRuntimeSession {
     directory: Option<(String, Vec<RuidaStoredFile>)>,
-    runtime: RuidaRuntime<Box<dyn RuidaTransport + Send>>,
+    runtime: Box<RuidaRuntime<Box<dyn RuidaTransport + Send>>>,
     stop_requested: Option<Arc<AtomicBool>>,
     target: RuidaCompatibilityTarget,
     transport_kind: TransportKind,
@@ -84,7 +84,7 @@ impl RuidaRuntimeSession {
         let machine_status = machine_status_from_snapshot(&snapshot);
         Ok(Self {
             directory: None,
-            runtime,
+            runtime: Box::new(runtime),
             stop_requested,
             target,
             transport_kind,
@@ -1050,6 +1050,8 @@ fn machine_status_from_snapshot(snapshot: &RuidaRuntimeSnapshot) -> MachineStatu
         pin_states: String::new(),
         run_substate: None,
         position_unavailable: snapshot.position_micrometres.is_none(),
+        spindle_enabled: None,
+        invalid_spindle_speed: false,
     }
 }
 

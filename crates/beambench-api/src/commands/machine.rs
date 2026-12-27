@@ -828,6 +828,30 @@ pub async fn inspect_bsl_import(
     .await
 }
 
+pub async fn read_topwisdom_usb(
+    svc: Arc<ServiceContext>,
+) -> Result<beambench_service::ops::topwisdom::TopWisdomSnapshot, String> {
+    tokio::task::spawn_blocking(move || {
+        let _gate = svc
+            .controller_connection_gate
+            .try_lock()
+            .map_err(|_| "Wait for the connection change to finish.")?;
+        if svc
+            .session
+            .try_lock()
+            .map_err(|_| "Controller busy.")?
+            .is_some()
+        {
+            return Err(
+                "Disconnect the current controller before reading TopWisdom USB.".to_string(),
+            );
+        }
+        beambench_service::ops::topwisdom::read_topwisdom_usb()
+    })
+    .await
+    .map_err(|error| format!("TopWisdom USB inspection failed. {error}"))?
+}
+
 /// Inspect attached BSL-family USB devices and return formatted interface and endpoint summaries.
 pub async fn inspect_bsl_usb() -> Result<Vec<String>, String> {
     tokio::task::spawn_blocking(|| {

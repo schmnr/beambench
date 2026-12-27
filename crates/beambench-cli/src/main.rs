@@ -659,6 +659,8 @@ enum MachineCmd {
     },
     /// List JCZ LMC galvo boards (Beta, physical testing pending)
     ListJczUsb,
+    /// Read work area and head position on one idle TopWisdom USB controller (Experimental)
+    ReadTopwisdomUsb,
     /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
     InspectBslUsb,
     /// Read the physical BSL galvo board's status directly over USB
@@ -3030,6 +3032,17 @@ fn handle_machine(
                 if let Some(list_state) = state.list_state {
                     println!("Controller job lists: {list_state:?}");
                 }
+            }
+        }
+        MachineCmd::ReadTopwisdomUsb => {
+            let board = beambench_service::ops::topwisdom::read_topwisdom_usb()?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&board)?);
+            } else {
+                println!(
+                    "Work area {} × {} mm, head X {} Y {} mm. Job state unknown.",
+                    board.width_mm, board.height_mm, board.x_mm, board.y_mm
+                );
             }
         }
         MachineCmd::InspectBslUsb => {

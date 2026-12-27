@@ -135,13 +135,16 @@ impl GalvoRotaryConfig {
     }
 
     /// Effective symmetric strip overlap in millimetres, clamped to `0.0..=2.0`
-    /// and bounded so `strip_width + overlap <= field_span`.
+    /// and limited to one strip pitch and the remaining field span.
     pub fn effective_overlap_mm(&self) -> f64 {
         if !self.overlap_mm.is_finite() || self.overlap_mm <= 0.0 {
             return 0.0;
         }
         let max_by_field = (self.rotary_field_span_mm() - self.effective_strip_width_mm()).max(0.0);
-        self.overlap_mm.clamp(0.0, MAX_OVERLAP_MM).min(max_by_field)
+        self.overlap_mm
+            .clamp(0.0, MAX_OVERLAP_MM)
+            .min(max_by_field)
+            .min(self.effective_strip_width_mm())
     }
 
     /// Effective maximum discrete shape span along the rotary axis when
@@ -444,8 +447,6 @@ fn split_across_y(
         };
         let a_nom = bottom - (i + 1) as f64 * w;
         let shift = centre - (a_nom + w / 2.0);
-        let a_clip = a_nom - half_overlap;
-        let b_clip = b_nom + half_overlap;
 
         let mut strip_strokes = Vec::new();
         let mut strip_smooth = Vec::new();
@@ -486,8 +487,8 @@ fn split_across_y(
             clip_stroke(
                 stroke,
                 flags,
-                a_clip,
-                b_clip,
+                (a_nom, b_nom),
+                half_overlap,
                 shift,
                 &mut strip_strokes,
                 &mut strip_smooth,
@@ -529,12 +530,13 @@ fn points_equal(a: Point2D, b: Point2D) -> bool {
 fn clip_stroke(
     stroke: &GalvoStroke,
     flags: &[bool],
-    a: f64,
-    b: f64,
+    nominal: (f64, f64),
+    half_overlap: f64,
     shift: f64,
     out_strokes: &mut Vec<GalvoStroke>,
     out_smooth: &mut Vec<Vec<bool>>,
 ) {
+    let (a, b) = (nominal.0 - half_overlap, nominal.1 + half_overlap);
     let mut samples = stroke.samples(flags);
     let Some((mut prev, _)) = samples.next() else {
         return;
@@ -547,7 +549,17 @@ fn clip_stroke(
                  smooth: &mut Vec<bool>,
                  out_strokes: &mut Vec<GalvoStroke>,
                  out_smooth: &mut Vec<Vec<bool>>| {
-        if points.len() >= 2 {
+        // Overlap extends a crossing stroke. It must never introduce an
+        // isolated pass in a strip the original path did not touch.
+        if points.len() >= 2
+            && (half_overlap == 0.0
+                || points
+                    .windows(2)
+                    .any(|pair| clip_segment(pair[0], pair[1], nominal.0, nominal.1).is_some()))
+        {
+            for point in points.iter_mut() {
+                point.y += shift;
+            }
             // The final endpoint of a stroke is never a smooth interior bend.
             if let Some(last) = smooth.last_mut() {
                 *last = false;
@@ -568,15 +580,13 @@ fn clip_stroke(
 
     for (to, to_smooth) in samples {
         if let Some((cp, cq)) = clip_segment(prev, to, a, b) {
-            let shifted_p = Point2D::new(cp.x, cp.y + shift);
-            let shifted_q = Point2D::new(cq.x, cq.y + shift);
             let keep_q_smooth = to_smooth && points_equal(cq, to);
 
             let continues = current_points
                 .last()
-                .is_some_and(|last| points_equal(*last, shifted_p));
+                .is_some_and(|last| points_equal(*last, cp));
             if continues {
-                current_points.push(shifted_q);
+                current_points.push(cq);
                 current_smooth.push(keep_q_smooth);
             } else {
                 flush(
@@ -585,8 +595,8 @@ fn clip_stroke(
                     out_strokes,
                     out_smooth,
                 );
-                current_points.push(shifted_p);
-                current_points.push(shifted_q);
+                current_points.push(cp);
+                current_points.push(cq);
                 current_smooth.push(false);
                 current_smooth.push(keep_q_smooth);
             }
@@ -855,6 +865,66 @@ mod tests {
         let secs = estimated_turn_secs(&strips, 3200.0);
         // 3 strips (0, -320, -320) + return (+640) = 1280 steps * (2.5/3200) = 1.0s + 3*0.4 = 2.2s
         approx(secs, 2.2);
+    }
+
+    #[test]
+    fn overlap_does_not_copy_isolated_rows_across_empty_strips() {
+        for front_to_back in [false, true] {
+            for run_whole_shapes in [false, true] {
+                let mut cfg = test_config();
+                cfg.front_to_back = front_to_back;
+                cfg.run_whole_shapes = run_whole_shapes;
+                let prog = program_with_strokes(
+                    [15., 24.96, 40.]
+                        .into_iter()
+                        .map(|y| {
+                            if front_to_back {
+                                vec![(y, 10.), (y, 15.)]
+                            } else {
+                                vec![(10., y), (15., y)]
+                            }
+                        })
+                        .collect(),
+                );
+                for pitch in [10., 0.5] {
+                    cfg.strip_width_mm = pitch;
+                    cfg.overlap_mm = 0.;
+                    let expected = split_for_rotary(&prog, &cfg);
+                    for overlap in [0.1, 0.15, 2.] {
+                        cfg.overlap_mm = overlap;
+                        assert!(cfg.effective_overlap_mm() <= pitch);
+                        let strips = split_for_rotary(&prog, &cfg);
+                        assert_eq!(strips.len(), expected.len());
+                        assert_eq!(total_turn(&strips), total_turn(&expected));
+                        assert_eq!(
+                            strips
+                                .iter()
+                                .map(|s| s.program.strokes.len())
+                                .sum::<usize>(),
+                            3
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn overlap_does_not_add_a_pass_for_a_stroke_ending_at_a_seam() {
+        let mut cfg = test_config();
+        cfg.overlap_mm = 0.2;
+        let prog = program_with_strokes(vec![
+            vec![(10., 15.), (12., 25.)],
+            vec![(12., 32.), (13., 35.)],
+        ]);
+        let strips = split_for_rotary(&prog, &cfg);
+        assert_eq!(
+            strips
+                .iter()
+                .map(|s| s.program.strokes.len())
+                .sum::<usize>(),
+            2
+        );
     }
 
     #[test]

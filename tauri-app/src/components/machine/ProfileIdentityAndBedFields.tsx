@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import { machineService } from '../../services/machineService';
+import { useRemoteHostStore } from '../../stores/remoteHostStore';
+import { Button } from '../shared/Button';
 import { useTranslation } from 'react-i18next';
 import { BED_DIMENSION_MAX_MM, type MachineProfile } from '../../types/machine';
 import { SERIAL_BAUD_RATE_OPTIONS } from '../../constants/serial';
@@ -26,6 +30,41 @@ import { Select } from '../shared/Select';
 import { MachineSpeedUnit } from './MachineSpeedUnit';
 import { HomeOnConnectSetting } from './HomeOnConnectSetting';
 
+function TopwisdomReading({ displayUnit }: { displayUnit: DisplayUnit }) {
+  const { t } = useTranslation();
+  const [reading, setReading] = useState<Awaited<ReturnType<typeof machineService.readTopwisdomUsb>>>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const length = (mm: number) => displayUnit === 'mm' ? mm : roundDisplayLength(mmToDisplay(mm, displayUnit), displayUnit);
+  const unit = lengthUnitLabel(displayUnit);
+
+  const read = async () => {
+    setReading(undefined);
+    setError('');
+    setBusy(true);
+    try {
+      setReading(await machineService.readTopwisdomUsb());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="col-span-full space-y-1 text-label">
+      <p>{t('dialog.machine_profile.topwisdom_read_hint')}</p>
+      <Button busy={busy} disabled={busy} onClick={() => void read()} data-testid="topwisdom-read">
+        {t('dialog.device_settings.bsl_setup_read_laser')} ({t('dialog.machine_profile.device_file_status_experimental')})
+      </Button>
+      {reading && <p role="status">
+        {length(reading.width_mm)} × {length(reading.height_mm)} {unit} · {t('dialog.print_and_cut.machine_position_heading')} {t('panels.move.axis_x')} {length(reading.x_mm)} {unit}, {t('panels.move.axis_y')} {length(reading.y_mm)} {unit}
+      </p>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
 interface ProfileIdentityAndBedFieldsProps {
   profile: MachineProfile;
   features: ReturnType<typeof machineCapabilities>;
@@ -47,6 +86,7 @@ export function ProfileIdentityAndBedFields({
   includeIdentityFields = false,
   updateField,
 }: ProfileIdentityAndBedFieldsProps) {
+  const remote = useRemoteHostStore((state) => state.enabled);
   const { t } = useTranslation();
   const isProfileEditor = includeIdentityFields;
 
@@ -94,6 +134,9 @@ export function ProfileIdentityAndBedFields({
         max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
         step={lengthStep(displayUnit, 1, 0.05)}
       />
+      {!remote && profile.firmware_type.trim().toLowerCase() === 'topwisdom' && (
+        <TopwisdomReading key={profile.id} displayUnit={displayUnit} />
+      )}
       <MachineSpeedUnit
         value={profile.speed_time_unit}
         onChange={(v) => updateField('speed_time_unit', v)}

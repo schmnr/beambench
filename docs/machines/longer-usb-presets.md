@@ -121,5 +121,10 @@ vendor profile with console macros and contains differing constant-power
 instructions, so the entry sends none of those macros. Over Wi-Fi the machine
 listens on TCP port 8847, which Beam Bench fills in for this preset.
 
-The Nano 6W, Nano Pro 12W and Nano Duo now have their own Experimental
-presets and [evidence record](longer-nano.md).
+For a new TCP connection the [RAY5 5W](https://wiki.longer3d.com/zh/ray5-5w)
+and [RAY5 10W](https://wiki.longer3d.com/en/ray5-10w-20w) presets suggest
+port 8080. Check the controller settings and change it if needed. Saved
+ports take precedence. A port suggestion does not confirm firmware support.
+
+The [Nano 6W and Nano Pro 12W](longer-nano.md) are Beta. Nano Duo remains
+Experimental.

@@ -92,6 +92,7 @@ interface OnboardingStoreState {
   fingerprintOverride: LaserFingerprint | null;
 
   reset: () => void;
+  restartScan: () => void;
   startReview: (
     dossier: OnboardingDossierInput,
     fingerprint: LaserFingerprint | null,
@@ -263,6 +264,20 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     session: 0,
     reset: () => {
       set({ ...initialState(), session: get().session + 1 });
+      clearing = clearing.then(() => onboardingService.clearSession()).catch(() => {});
+    },
+
+    restartScan: () => {
+      const { evidence, session } = get();
+      set({
+        ...initialScan(), session: session + 1, busy: false, error: null,
+        fingerprintOverride: null, galvoReview: null, galvoStaged: false,
+        evidence: {
+          captureMode: evidence.captureMode,
+          followupFeatures: evidence.followupFeatures,
+          previous: evidence.previous,
+        },
+      });
       clearing = clearing.then(() => onboardingService.clearSession()).catch(() => {});
     },
 

@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Supprimer",
       "galvo_lens_add": "Ajouter un emplacement de lentille",
       "galvo_lens_edit_title": "Modifier l’emplacement de lentille",
-      "galvo_lens_quick_fill": "Lentilles F-Theta courantes",
+      "galvo_lens_quick_fill": "Taille du champ carré",
       "galvo_lens_name": "Nom de la lentille",
       "galvo_lens_focal_length": "Focale (mm)",
       "galvo_lens_field_width": "Largeur de champ (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Avertissements",
       "device_file_status_supported": "Pris en charge",
       "device_file_status_experimental": "Expérimental",
+      "topwisdom_read_hint": "Lisez la zone de travail et la position de la tête en USB uniquement lorsque le laser TopWisdom est au repos.",
       "device_file_status_unsupported": "Non pris en charge",
       "device_file_imported": "Profils d’appareil importés : {count}",
       "device_file_select_device": "Sélectionner {name}"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "Aucun nouvel appareil détecté.",
       "none_selected": "Aucun appareil sélectionné pour ce rapport.",
       "scan_failed": "La recherche d’appareils a échoué.",
-      "scan_before_prompt": "Débranchez le câble USB de votre laser ou éteignez le laser. Cliquez ensuite sur Analyser.",
+      "scan_before_prompt": "Débranchez le câble USB du laser puis lancez la détection. La connexion USB peut rester active après la mise hors tension.",
+      "restart_usb": "Recommencer avec le câble USB débranché",
       "scan_after_prompt": "Branchez maintenant le laser et allumez-le. Attendez cinq secondes, puis cliquez sur Analyser à nouveau.",
       "scan_button": "Analyser",
       "scan_again_button": "Analyser à nouveau",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · USB direct. Tests sur machine en attente.",
             "advisory": "{width} x {height} mm, origine arrière gauche. Réglez la puissance sur le panneau de la machine. Le logiciel peut seulement activer et couper le faisceau. Vérifiez le refroidissement et parcourez le cadre avec le laser éteint."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · Essai sur machine en attente.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Réglez le zéro avant gauche avec le point laser, sans décalage du réticule. Réglez la mise au point et l’air sur la machine. Vérifiez le cadre laser éteint. Reconnectez-vous après annulation."
+          },
           "usb_flatbed": {
             "description": "Préréglage USB GRBL 1.1 basé sur la documentation. Tests sur machine en attente.",
             "advisory": "{width} x {height} mm, origine à l'avant gauche, S{scale} (USB {baud} bit/s). Vérifiez $30 et le mode laser $32=1. La prise d'origine et l'assistance d'air automatique sont désactivées."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vecteur dirigé vers \"{layer}\"",
     "import_complete": "Importation terminée : {fileCount, plural, one {# fichier} other {# fichiers}}, {objectCount, plural, one {# objet} other {# objets}}",
     "dxf_skipped_entities": "Certaines entités DXF n’ont pas pu être importées : {entities}.",
+    "unsupported_sublayer": "Une opération inconnue a été ignorée sur le calque {layer}. Vérifiez le calque avant de lancer le travail.",
+    "galvo_settings_not_imported": "Vérifiez la fréquence et la largeur d’impulsion du calque {layer} avant le marquage.",
     "project_pages_not_imported": "Ce projet comporte {count} pages. Seule la page « {page} » a été importée. Pour importer une autre page, ouvrez le projet dans l’application qui l’a créé, passez à cette page, enregistrez-le, puis importez-le à nouveau.",
     "discard_recovery_failed": "Impossible de supprimer {count, plural, one {# fichier de récupération} other {# fichiers de récupération}} : {detail}",
     "text_baked": "Texte résolu intégré dans l'objet",

@@ -348,6 +348,13 @@ describe('wrapBackendError', () => {
     ).toBe('Some DXF entities could not be imported: 1 TEXT.');
   });
 
+  it('identifies the layer that needs review after importing a project', () => {
+    expect(localizeImportWarning('[unsupported_sublayer] Layer 2 has an unknown operation. Review the layer before running.'))
+      .toBe('Skipped an unknown operation on layer 2. Review the layer before running.');
+    expect(localizeImportWarning('[galvo_settings_not_imported] Check frequency and pulse width on layer 10 before marking.'))
+      .toBe('Check frequency and pulse width on layer 10 before marking.');
+  });
+
   it('says which page of a project was imported', () => {
     expect(
       localizeImportWarning(

@@ -693,7 +693,7 @@ describe('Laser setup wizard parity', () => {
   describe('scan step', () => {
     it('asks to unplug first, then to plug in, and offers the network path', async () => {
       renderWizard();
-      expect(screen.getByText("Unplug your laser's USB cable, or switch the laser off. Then click Scan.")).toBeInTheDocument();
+      expect(screen.getByText("Unplug the laser’s USB cable, then click Scan. Switching off power can leave USB connected.")).toBeInTheDocument();
       expect(screen.getByTestId('onboarding-scan-before-btn')).toHaveAccessibleName('Scan');
       expect(screen.getByTestId('onboarding-network-skip-btn')).toHaveAccessibleName('My laser connects over Wi-Fi or a network cable');
       fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));

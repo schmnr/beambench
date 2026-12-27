@@ -1780,7 +1780,7 @@
       "galvo_lens_delete": "Törlés",
       "galvo_lens_add": "Lencsehely hozzáadása",
       "galvo_lens_edit_title": "Lencsehely szerkesztése",
-      "galvo_lens_quick_fill": "Gyakori F-Theta lencsék",
+      "galvo_lens_quick_fill": "Négyzetes mező mérete",
       "galvo_lens_name": "Lencse neve",
       "galvo_lens_focal_length": "Fókusztávolság (mm)",
       "galvo_lens_field_width": "Mezőszélesség (mm)",
@@ -1900,6 +1900,7 @@
       "device_file_warnings": "Figyelmeztetések",
       "device_file_status_supported": "Támogatott",
       "device_file_status_experimental": "Kísérleti",
+      "topwisdom_read_hint": "Csak nyugalmi állapotban olvassa ki a TopWisdom munkaterületét és a fej helyzetét USB-n.",
       "device_file_status_unsupported": "Nem támogatott",
       "device_file_imported": "Importált eszközprofilok: {count}",
       "device_file_select_device": "{name} kijelölése"
@@ -2015,7 +2016,8 @@
       "no_device_detected": "A keresés nem talált új eszközt.",
       "none_selected": "Nincs kiválasztott eszköz a jelentéshez.",
       "scan_failed": "Az eszközkeresés sikertelen.",
-      "scan_before_prompt": "Húzd ki a lézer USB-kábelét, vagy kapcsold ki a lézert. Ezután kattints a Keresés gombra.",
+      "scan_before_prompt": "Húzza ki a lézer USB-kábelét, majd indítsa el a keresést. A kikapcsolás nem mindig bontja az USB-kapcsolatot.",
+      "restart_usb": "Újrakezdés kihúzott USB-kábellel",
       "scan_after_prompt": "Most csatlakoztasd a lézert és kapcsold be. Várj öt másodpercet, majd kattints a Keresés újra gombra.",
       "scan_button": "Keresés",
       "scan_again_button": "Keresés újra",
@@ -4630,6 +4632,10 @@
             "description": "Lihuiyu M2/M3 Nano · Közvetlen USB. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "{width} x {height} mm, bal hátsó origó. A teljesítményt a gép kezelőpaneljén állítsa be. A szoftver csak be- és kikapcsolja a sugarat. Ellenőrizze a hűtést és járja körbe a keretet kikapcsolt lézerrel."
           },
+          "snapmaker_2_usb": {
+            "description": "Snapmaker 2.0 USB · A gépi teszt még hátravan.",
+            "advisory": "{width} × {height} mm · USB {baud} · S{scale}. A bal első nullpontot a lézerponttal állítsa be, célkereszt-eltolás nélkül. A fókuszt és a levegőt a gépen állítsa be. Kikapcsolt lézerrel ellenőrizze a keretet. Megszakítás után csatlakozzon újra."
+          },
           "usb_flatbed": {
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "{width} x {height} mm, elöl bal oldali origó, S{scale} (USB {baud} bit/s). Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva."
@@ -5310,6 +5316,8 @@
     "routed_vector": "Vektor ide irányítva: \"{layer}\"",
     "import_complete": "Importálás kész: {fileCount, plural, one {# fájl} other {# fájl}}, {objectCount, plural, one {# objektum} other {# objektum}}",
     "dxf_skipped_entities": "Egyes DXF-entitásokat nem sikerült importálni: {entities}.",
+    "unsupported_sublayer": "Ismeretlen művelet kihagyva a(z) {layer}. rétegen. Indítás előtt ellenőrizze a réteget.",
+    "galvo_settings_not_imported": "Jelölés előtt ellenőrizze a(z) {layer}. réteg frekvenciáját és impulzusszélességét.",
     "project_pages_not_imported": "Ez a projekt {count} oldalból áll. Csak a(z) „{page}” oldal lett importálva. Másik oldal importálásához nyissa meg a projektet abban az alkalmazásban, amelyben készült, váltson arra az oldalra, mentse, majd importálja újra.",
     "discard_recovery_failed": "{count, plural, one {# helyreállítási fájlt} other {# helyreállítási fájlt}} nem sikerült elvetni: {detail}",
     "text_baked": "A feloldott szöveg beágyazva az objektumba",

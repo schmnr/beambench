@@ -41,6 +41,8 @@ impl DspSession {
                 pin_states: String::new(),
                 run_substate: None,
                 position_unavailable: false,
+                spindle_enabled: None,
+                invalid_spindle_speed: false,
             },
         }
     }

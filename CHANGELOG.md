@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Added USB presets for Laser Tree K1 Mini 10 W, Mini Plus 20 W and Pro
+  30 W and 40 W, plus Snapmaker 2.0 250 and 350 series with 20 W or 40 W
+  heads. These presets await physical testing.
+- Added experimental, read-only TopWisdom USB work area and position checks
+  in the local profile editor and CLI. Jobs still use offline files.
+- GRBL Home now checks fresh status, including at startup in Alarm. Emergency Stop
+  checks for conflicting movement or laser output reports after reset.
+- USB setup can restart from the unplugged step when no device appears.
+  New LONGER RAY5 5 W and 10 W network connections suggest TCP port 8080.
+- Project import preserves nested cut settings and disabled output, and
+  warns when a sublayer operation or galvo timing setting needs review.
+- Galvo rotary overlap no longer copies isolated strokes into adjacent
+  strips. Lens shortcuts set the field size and leave focal length alone.
+
 - Ruida users with a motorized Z or U table can opt into automatic height
   changes for connected jobs. Beam Bench checks each position before marking
   and returns to the initial height after a successful job.

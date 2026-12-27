@@ -1049,8 +1049,99 @@ fn laserpecker_slide_preset(
     }
 }
 
+// Stock laser modules and serial settings are documented in docs/machines/snapmaker-2.md.
+fn snapmaker_2_preset(
+    id: &'static str,
+    name: &'static str,
+    width: f64,
+    height: f64,
+) -> StaticProfilePreset {
+    StaticProfilePreset {
+        id,
+        name,
+        version: 1,
+        description: "Snapmaker 2.0 USB serial preset. Physical testing pending.",
+        guidance_key: Some("snapmaker_2_usb"),
+        advisory_text: Some(
+            "Requires Snapmaker 2.0 firmware. Use the laser spot to set work zero at the front left. Crosshair offsets are not applied. Set focus and air on the machine. Check the frame with the laser off. Cancel requires reconnecting.",
+        ),
+        firmware_type: "snapmaker",
+        default_baud_rate: 115_200,
+        bed_width_mm: width,
+        bed_height_mm: height,
+        max_speed_mm_min: 6000.,
+        max_power_percent: 100.,
+        s_value_max: 255,
+        homing_enabled: false,
+        origin: WorkspaceOrigin::BottomLeft,
+        use_constant_power: false,
+        emit_s_every_g1: true,
+        use_g0_for_overscan: false,
+        air_assist_on_gcode: "",
+        air_assist_off_gcode: "",
+        air_assist_on_delay_ms: 0,
+        job_header_gcode: "",
+        job_footer_gcode: "",
+        transfer_mode: TransferMode::Synchronous,
+        preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
+    }
+}
+
 fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
     vec![
+        snapmaker_2_preset(
+            "snapmaker_2_a250_20w",
+            "Snapmaker 2.0 A250 / A250T / F250 (20W)",
+            230.,
+            250.,
+        ),
+        snapmaker_2_preset(
+            "snapmaker_2_a250_40w",
+            "Snapmaker 2.0 A250 / A250T / F250 (40W)",
+            230.,
+            250.,
+        ),
+        snapmaker_2_preset(
+            "snapmaker_2_a350_20w",
+            "Snapmaker 2.0 A350 / A350T / F350 (20W)",
+            320.,
+            350.,
+        ),
+        snapmaker_2_preset(
+            "snapmaker_2_a350_40w",
+            "Snapmaker 2.0 A350 / A350T / F350 (40W)",
+            320.,
+            350.,
+        ),
+        // Stock USB frames and limits are documented in docs/machines/laser-tree-k1.md.
+        usb_flatbed!(
+            "lasertree_k1_mini_10w",
+            "Laser Tree K1 Mini 10W",
+            300,
+            300,
+            6000
+        ),
+        usb_flatbed!(
+            "lasertree_k1_mini_plus_20w",
+            "Laser Tree K1 Mini Plus 20W",
+            400,
+            800,
+            6000
+        ),
+        usb_flatbed!(
+            "lasertree_k1_pro_30w",
+            "Laser Tree K1 Pro 30W",
+            400,
+            400,
+            6000
+        ),
+        usb_flatbed!(
+            "lasertree_k1_pro_40w",
+            "Laser Tree K1 Pro 40W",
+            400,
+            400,
+            6000
+        ),
         // Exact models and control sources: docs/machines/acmer-usb-presets.md.
         documented_grbl_usb_preset(
             "acmer_p1_s_pro_6w",
@@ -5116,11 +5207,22 @@ fn push_diff<T: Serialize + PartialEq>(
     }
 }
 
+fn is_stock_k1(preset: &MachineProfilePreset) -> bool {
+    preset.firmware_type == "grbl"
+        && (preset.id.starts_with("lasertree_k1_mini_")
+            || preset.id.starts_with("lasertree_k1_pro_"))
+}
+
+fn is_stock_snapmaker(preset: &MachineProfilePreset) -> bool {
+    preset.firmware_type == "snapmaker" && preset.id.starts_with("snapmaker_2_")
+}
+
 fn resets_accessories(preset: &MachineProfilePreset) -> bool {
     matches!(
         preset.firmware_type.as_ref(),
         "xtool_d1" | "xtool_v2" | "lihuiyu" | "smoothieware" | "laser_pecker" | "aliencell_wifi"
-    )
+    ) || is_stock_k1(preset)
+        || is_stock_snapmaker(preset)
 }
 
 /// Catalog limits are independent of machine-specific calibration and wiring.
@@ -5184,6 +5286,44 @@ fn preset_uses_galvo(preset: &MachineProfilePreset) -> bool {
             .and_then(crate::xtool_v2_runtime::parse_v2_model)
             .is_some_and(|model| model.is_galvo()),
         _ => false,
+    }
+}
+
+/// A stored driver also selects the offline emitter. Never let a previous
+/// controller's driver override the preset's power scale.
+fn incompatible_saved_driver(profile: &MachineProfile, preset: &MachineProfilePreset) -> bool {
+    use beambench_common::{ControllerDriverId as Driver, ControllerSelection};
+    let Some(saved) = &profile.connection_preference else {
+        return false;
+    };
+    let expected = if is_stock_snapmaker(preset) {
+        Driver::Snapmaker
+    } else if is_stock_k1(preset) {
+        Driver::Grbl
+    } else {
+        return profile.uses_snapmaker_2_preset()
+            && preset.firmware_type != "snapmaker"
+            && matches!(
+                saved,
+                MachineConnectionPreference::Serial {
+                    controller_selection: ControllerSelection::KnownDriver {
+                        driver: Driver::Snapmaker
+                    },
+                    ..
+                }
+            );
+    };
+    match saved {
+        MachineConnectionPreference::Serial {
+            controller_selection,
+            ..
+        } => match controller_selection {
+            ControllerSelection::AutoDetect => false,
+            ControllerSelection::KnownDriver { driver } => *driver != expected,
+            ControllerSelection::GenericGrblCompatible => expected != Driver::Grbl,
+            ControllerSelection::Unknown => true,
+        },
+        _ => true,
     }
 }
 
@@ -5263,7 +5403,14 @@ fn diff_for_profile(
         &profile.default_baud_rate,
         &preset.default_baud_rate,
     );
-    if preset.firmware_type != "lihuiyu"
+    if incompatible_saved_driver(profile, preset) {
+        push_diff(
+            &mut diff,
+            "connection_preference",
+            &profile.connection_preference,
+            &None,
+        );
+    } else if preset.firmware_type != "lihuiyu"
         && let Some(MachineConnectionPreference::Serial { baud_rate, .. }) =
             &profile.connection_preference
     {
@@ -5392,6 +5539,9 @@ pub(super) fn apply_preset_fields(profile: &mut MachineProfile, preset: &Machine
         profile.rotary_enabled = false;
         profile.supports_z_moves = false;
         profile.home_on_connect = false;
+    }
+    if incompatible_saved_driver(profile, preset) {
+        profile.connection_preference = None;
     }
     profile.preset_id = Some(preset.id.to_string());
     profile.preset_version = Some(preset.version);
@@ -9736,6 +9886,100 @@ mod tests {
         assert_eq!(at("gweike_g2_pro", 0.0, -10.0), (Equal, Greater));
         assert_eq!(at("sculpfun_g20", 0.0, -10.0), (Equal, Less));
         assert_eq!(at("hansmaker_f1_pro_110mm", 10.0, 0.0), (Equal, Less));
+    }
+
+    #[test]
+    fn stock_serial_presets_select_their_frame_and_drop_incompatible_connections() {
+        for (id, width, height, power) in [
+            ("snapmaker_2_a250_20w", 230., 250., 255),
+            ("snapmaker_2_a250_40w", 230., 250., 255),
+            ("snapmaker_2_a350_20w", 320., 350., 255),
+            ("snapmaker_2_a350_40w", 320., 350., 255),
+            ("lasertree_k1_mini_10w", 300., 300., 1000),
+            ("lasertree_k1_mini_plus_20w", 400., 800., 1000),
+            ("lasertree_k1_pro_30w", 400., 400., 1000),
+            ("lasertree_k1_pro_40w", 400., 400., 1000),
+        ] {
+            let preset = find_preset(id).unwrap();
+            let mut profile = MachineProfile {
+                connection_preference: Some(MachineConnectionPreference::Network {
+                    host: "saved".into(),
+                    port: 23,
+                    controller_selection: beambench_common::ControllerSelection::AutoDetect,
+                }),
+                rotary_enabled: true,
+                home_on_connect: true,
+                enable_laser_offset: true,
+                ..Default::default()
+            };
+            assert!(
+                diff_for_profile(&profile, &preset)
+                    .iter()
+                    .any(|d| d.field == "connection_preference")
+            );
+            apply_preset_fields(&mut profile, &preset);
+            assert_eq!(
+                (
+                    profile.bed_width_mm,
+                    profile.bed_height_mm,
+                    profile.s_value_max
+                ),
+                (width, height, power)
+            );
+            assert_eq!(profile.default_baud_rate, 115_200);
+            assert_eq!(profile.origin, WorkspaceOrigin::BottomLeft);
+            assert_eq!(
+                profile.firmware_type,
+                if power == 255 { "snapmaker" } else { "grbl" }
+            );
+            assert!(profile.connection_preference.is_none());
+            assert!(
+                !profile.rotary_enabled && !profile.home_on_connect && !profile.enable_laser_offset
+            );
+            assert!(profile.job_header_gcode.is_empty() && profile.air_assist_on_gcode.is_empty());
+        }
+    }
+
+    #[test]
+    fn stock_serial_presets_keep_auto_ports_and_clear_conflicting_drivers() {
+        for id in ["lasertree_k1_max", "lasertree_k1_max_plus"] {
+            assert!(!is_stock_k1(&find_preset(id).unwrap()));
+        }
+        use beambench_common::{ControllerDriverId, ControllerSelection};
+        let mut profile = MachineProfile::default();
+        let serial = |controller_selection| {
+            Some(MachineConnectionPreference::Serial {
+                port_name: "saved".into(),
+                baud_rate: 115200,
+                controller_selection,
+            })
+        };
+        for id in ["snapmaker_2_a250_40w", "lasertree_k1_pro_40w"] {
+            let preset = find_preset(id).unwrap();
+            profile.connection_preference = serial(ControllerSelection::AutoDetect);
+            apply_preset_fields(&mut profile, &preset);
+            assert_eq!(
+                profile.connection_preference,
+                serial(ControllerSelection::AutoDetect)
+            );
+            profile.connection_preference = serial(ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::Marlin,
+            });
+            apply_preset_fields(&mut profile, &preset);
+            assert!(profile.connection_preference.is_none());
+        }
+        apply_preset_fields(&mut profile, &find_preset("snapmaker_2_a250_40w").unwrap());
+        profile.connection_preference = serial(ControllerSelection::KnownDriver {
+            driver: ControllerDriverId::Snapmaker,
+        });
+        let preset = find_preset("acmer_p1_s_pro_6w").unwrap();
+        assert!(
+            diff_for_profile(&profile, &preset)
+                .iter()
+                .any(|d| d.field == "connection_preference")
+        );
+        apply_preset_fields(&mut profile, &preset);
+        assert!(profile.connection_preference.is_none());
     }
 
     #[test]
