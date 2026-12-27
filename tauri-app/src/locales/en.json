@@ -798,8 +798,8 @@
           "message": "The selected speed needs more acceleration distance. Increase overscan or reduce speed for more even row edges."
         },
         "second_tube_ignored": {
-          "title": "This job uses laser tube 2",
-          "message": "This laser is set up with one tube, so everything burns with that tube. If your laser has two tubes, turn on Two laser tubes in its settings."
+          "title": "Laser tube 2 is off",
+          "message": "Only tube 1 will burn. To use tube 2, turn on Two laser tubes in the laser's settings."
         },
         "speed_limited": {
           "title": "Requested speed exceeds the machine limit",

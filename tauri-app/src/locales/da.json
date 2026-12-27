@@ -598,8 +598,8 @@
           "message": "Den valgte hastighed kræver mere accelerationsafstand. Øg overscanning eller reducer hastigheden for mere jævne rækkekanter."
         },
         "second_tube_ignored": {
-          "title": "Dette job bruger laserrør 2",
-          "message": "Denne laser er sat op med ét rør, så alt brændes med det rør. Hvis din laser har to rør, skal du slå “To laserrør” til i dens indstillinger."
+          "title": "Laserrør 2 er slået fra",
+          "message": "Kun rør 1 brænder. Slå “To laserrør” til i laserens indstillinger for at bruge rør 2."
         },
         "speed_limited": {
           "title": "Den ønskede hastighed overskrider maskingrænsen",

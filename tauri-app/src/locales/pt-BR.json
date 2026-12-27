@@ -598,8 +598,8 @@
           "message": "A velocidade selecionada precisa de mais distância de aceleração. Aumente o overscan ou reduza a velocidade para obter bordas de linha mais uniformes."
         },
         "second_tube_ignored": {
-          "title": "Este trabalho usa o tubo laser 2",
-          "message": "Este laser está configurado com um só tubo, então tudo é gravado com esse tubo. Se o seu laser tem dois tubos, ative “Dois tubos laser” nas configurações dele."
+          "title": "O tubo laser 2 está desativado",
+          "message": "Só o tubo 1 vai funcionar. Para usar o tubo 2, ative “Dois tubos laser” nas configurações do laser."
         },
         "speed_limited": {
           "title": "A velocidade solicitada excede o limite da máquina",

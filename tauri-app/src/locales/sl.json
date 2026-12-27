@@ -598,8 +598,8 @@
           "message": "Izbrana hitrost zahteva večjo razdaljo pospeška. Za bolj enakomerne robove vrstic povečajte obseg ali zmanjšajte hitrost."
         },
         "second_tube_ignored": {
-          "title": "To opravilo uporablja lasersko cev 2",
-          "message": "Ta laser je nastavljen z eno cevjo, zato se vse žge s to cevjo. Če ima vaš laser dve cevi, v njegovih nastavitvah vklopite »Dve laserski cevi«."
+          "title": "Laserska cev 2 je izklopljena",
+          "message": "Žgala bo samo cev 1. Za uporabo cevi 2 v nastavitvah laserja vklopite »Dve laserski cevi«."
         },
         "speed_limited": {
           "title": "Zahtevana hitrost presega omejitev stroja",

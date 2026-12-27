@@ -95,7 +95,7 @@ describe('PreflightDialog', () => {
     render(<PreflightDialog report={report} onClose={vi.fn()} onContinue={vi.fn()} />);
 
     const notice = screen.getByTestId('preflight-advisory-second_tube_ignored');
-    expect(notice.textContent).toContain('This job uses laser tube 2');
+    expect(notice.textContent).toContain('Laser tube 2 is off');
     expect(notice.textContent).toContain('turn on Two laser tubes');
     expect(screen.getByRole('button', { name: /continue anyway/i })).toBeEnabled();
   });

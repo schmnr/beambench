@@ -598,8 +598,8 @@
           "message": "Valittu nopeus vaatii enemmän kiihdytysmatkaa. Lisää yliskannausta tai vähennä nopeutta, jotta rivin reunat ovat tasaisempia."
         },
         "second_tube_ignored": {
-          "title": "Tämä työ käyttää laserputkea 2",
-          "message": "Tähän laseriin on määritetty yksi putki, joten kaikki poltetaan sillä. Jos laserissasi on kaksi putkea, ota ”Kaksi laserputkea” käyttöön sen asetuksissa."
+          "title": "Laserputki 2 on pois käytöstä",
+          "message": "Vain putki 1 polttaa. Jos haluat käyttää putkea 2, ota ”Kaksi laserputkea” käyttöön laserin asetuksissa."
         },
         "speed_limited": {
           "title": "Pyydetty nopeus ylittää koneen rajan",

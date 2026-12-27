@@ -547,6 +547,14 @@ pub fn compile_ruida_job(
         .iter()
         .map(|entry| (entry.cut_entry_id.as_str(), entry.min_power_percent))
         .collect();
+    // The minimum belongs to the layer. A shape turned down below it burns at
+    // its own power.
+    let minimum_for = |cut_entry_id: &str, power_percent: f64| match minimum_power.get(cut_entry_id)
+    {
+        Some(minimum) if (0.0..=100.0).contains(minimum) => minimum.min(power_percent),
+        Some(minimum) => *minimum,
+        None => power_percent,
+    };
     let enforce_origin_bounds = config.reference_point == RuidaReferencePoint::MachineZero;
     let mut operations = Vec::new();
 
@@ -573,10 +581,7 @@ pub fn compile_ruida_job(
                 if *closed && emission_polyline.last() != emission_polyline.first() {
                     emission_polyline.push(emission_polyline[0]);
                 }
-                let min_power = minimum_power
-                    .get(cut_entry_id.as_str())
-                    .copied()
-                    .unwrap_or(*power_percent);
+                let min_power = minimum_for(cut_entry_id, *power_percent);
                 if *perforation_enabled {
                     let motions = compile_perforation_path(
                         &emission_polyline,
@@ -634,10 +639,7 @@ pub fn compile_ruida_job(
                 }
                 let laser_on_delay_us =
                     ((*dot_time_ms * 1_000.0).round() as i32).clamp(1, 5_000_000);
-                let min_power = minimum_power
-                    .get(cut_entry_id.as_str())
-                    .copied()
-                    .unwrap_or(*power_percent);
+                let min_power = minimum_for(cut_entry_id, *power_percent);
                 add_dot_operation(
                     &mut operations,
                     layer_id.clone(),
@@ -687,10 +689,6 @@ pub fn compile_ruida_job(
                 ramp_length_mm,
                 ..
             } => {
-                let min_power = minimum_power
-                    .get(cut_entry_id.as_str())
-                    .copied()
-                    .unwrap_or(*power_min_percent);
                 let raster_lines = compile_raster_lines(
                     scanlines,
                     *line_interval_mm,
@@ -700,7 +698,7 @@ pub fn compile_ruida_job(
                     *scan_axis,
                     *overscan_mm,
                     *ramp_length_mm,
-                    min_power,
+                    *power_min_percent,
                     *power_max_percent,
                     &config.coordinate_transform,
                     enforce_origin_bounds,
@@ -715,7 +713,7 @@ pub fn compile_ruida_job(
                     raster_lines,
                     *scan_axis,
                     *speed_mm_min,
-                    min_power,
+                    *power_min_percent,
                     *power_max_percent,
                     air_assist.contains(cut_entry_id.as_str()),
                 )?;
@@ -2064,6 +2062,75 @@ mod tests {
             .position(|window| window == needle)
     }
 
+    fn layer_minimum(min_power_percent: f64) -> RuidaCompilationConfig {
+        RuidaCompilationConfig {
+            min_power_overrides: vec![RuidaPowerOverride {
+                cut_entry_id: "cut-1".to_string(),
+                min_power_percent,
+            }],
+            ..RuidaCompilationConfig::default()
+        }
+    }
+
+    #[test]
+    fn a_shape_turned_down_below_the_layer_minimum_burns_at_its_own_power() {
+        let mut dashed = square();
+        if let PlanSegment::Vector {
+            perforation_enabled,
+            perforation_on_ms,
+            perforation_off_ms,
+            ..
+        } = &mut dashed
+        {
+            *perforation_enabled = true;
+            *perforation_on_ms = 50.0;
+            *perforation_off_ms = 50.0;
+        }
+        let dots = PlanSegment::Dot {
+            points: vec![Point2D::new(10.0, 20.0)],
+            dot_time_ms: 2.5,
+            power_percent: 40.0,
+            speed_mm_min: 1_200.0,
+            layer_id: "layer-1".into(),
+            cut_entry_id: "cut-1".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            wait: Default::default(),
+        };
+        for segment in [square(), dashed, dots] {
+            for (minimum, expected) in [(15.0, 15.0), (55.0, 40.0)] {
+                let bytes =
+                    compile_ruida_job(&plan(vec![segment.clone()]), &layer_minimum(minimum))
+                        .unwrap()
+                        .clear_bytes;
+                assert!(find(&bytes, &with_power(MIN_POWER_1, expected)).is_some());
+                assert!(find(&bytes, &with_power(MAX_POWER_1, 40.0)).is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_turned_down_keeps_the_minimum_worked_out_for_it() {
+        // The layer runs from 30 to 90 %, this picture at a third of that.
+        for power_mode in [PowerMode::Binary, PowerMode::Grayscale] {
+            let mut raster = raster_segment(ScanDirection::LeftToRight, power_mode, vec![0, 255]);
+            if let PlanSegment::Raster {
+                power_min_percent,
+                power_max_percent,
+                ..
+            } = &mut raster
+            {
+                *power_min_percent = 10.0;
+                *power_max_percent = 30.0;
+            }
+            let bytes = compile_ruida_job(&plan(vec![raster]), &layer_minimum(30.0))
+                .unwrap()
+                .clear_bytes;
+            assert!(find(&bytes, &with_power(MIN_POWER_1, 10.0)).is_some());
+            assert!(find(&bytes, &with_power(MAX_POWER_1, 30.0)).is_some());
+        }
+    }
+
     #[test]
     fn a_layer_for_the_first_tube_is_written_as_on_a_laser_with_one() {
         let untouched =
@@ -2416,15 +2483,14 @@ mod tests {
             })
         ));
 
-        let raster_plan = plan(vec![square()]);
-        let invalid = RuidaCompilationConfig {
-            min_power_overrides: vec![RuidaPowerOverride {
-                cut_entry_id: "cut-1".to_string(),
-                min_power_percent: 80.0,
-            }],
-            ..RuidaCompilationConfig::default()
-        };
-        assert!(compile_ruida_job(&raster_plan, &invalid).is_err());
+        for minimum in [-1.0, 101.0, f64::NAN] {
+            assert!(matches!(
+                compile_ruida_job(&plan(vec![square()]), &layer_minimum(minimum)),
+                Err(RuidaCompilationError::InvalidNumericValue {
+                    field: "minimum power"
+                })
+            ));
+        }
 
         assert!(matches!(
             compile_perforation_path(

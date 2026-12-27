@@ -598,8 +598,8 @@
           "message": "La vitesse choisie nécessite une plus grande distance d’accélération. Augmentez le surbalayage ou réduisez la vitesse pour obtenir des bords plus réguliers."
         },
         "second_tube_ignored": {
-          "title": "Ce travail utilise le tube laser 2",
-          "message": "Ce laser est configuré avec un seul tube, donc tout est gravé avec ce tube. Si votre laser a deux tubes, activez « Deux tubes laser » dans ses réglages."
+          "title": "Le tube laser 2 est désactivé",
+          "message": "Seul le tube 1 gravera. Pour utiliser le tube 2, activez « Deux tubes laser » dans les réglages du laser."
         },
         "speed_limited": {
           "title": "La vitesse demandée dépasse la limite de la machine",

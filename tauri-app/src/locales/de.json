@@ -598,8 +598,8 @@
           "message": "Die gewählte Geschwindigkeit erfordert einen größeren Beschleunigungsweg. Erhöhen Sie den Overscan oder verringern Sie die Geschwindigkeit, um gleichmäßigere Zeilenränder zu erzielen."
         },
         "second_tube_ignored": {
-          "title": "Dieser Job verwendet Laserröhre 2",
-          "message": "Dieser Laser ist mit einer Röhre eingerichtet, daher wird alles mit dieser Röhre gebrannt. Hat dein Laser zwei Röhren, schalte in seinen Einstellungen „Zwei Laserröhren“ ein."
+          "title": "Laserröhre 2 ist aus",
+          "message": "Nur Röhre 1 brennt. Um Röhre 2 zu verwenden, schalte in den Einstellungen des Lasers „Zwei Laserröhren“ ein."
         },
         "speed_limited": {
           "title": "Die angeforderte Geschwindigkeit überschreitet das Maschinenlimit",

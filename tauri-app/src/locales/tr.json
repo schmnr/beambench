@@ -598,8 +598,8 @@
           "message": "Seçilen hız daha fazla hızlanma mesafesi gerektiriyor. Daha düzgün satır kenarları için aşırı taramayı artırın veya hızı azaltın."
         },
         "second_tube_ignored": {
-          "title": "Bu iş lazer tüpü 2'yi kullanıyor",
-          "message": "Bu lazer tek tüple ayarlanmış, bu yüzden her şey o tüple yakılır. Lazerinizde iki tüp varsa ayarlarında “İki lazer tüpü” seçeneğini açın."
+          "title": "Lazer tüpü 2 kapalı",
+          "message": "Yalnızca tüp 1 yakar. Tüp 2'yi kullanmak için lazerin ayarlarında “İki lazer tüpü” seçeneğini açın."
         },
         "speed_limited": {
           "title": "İstenen hız makine sınırını aşıyor",

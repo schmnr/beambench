@@ -598,8 +598,8 @@
           "message": "Wybrana prędkość wymaga większej odległości przyspieszenia. Zwiększ overscan lub zmniejsz prędkość, aby uzyskać bardziej równe krawędzie rzędów."
         },
         "second_tube_ignored": {
-          "title": "To zadanie używa tuby lasera 2",
-          "message": "Ten laser jest skonfigurowany z jedną tubą, więc wszystko jest wypalane tą tubą. Jeśli laser ma dwie tuby, włącz „Dwie tuby lasera” w jego ustawieniach."
+          "title": "Tuba lasera 2 jest wyłączona",
+          "message": "Wypalać będzie tylko tuba 1. Aby używać tuby 2, włącz „Dwie tuby lasera” w ustawieniach lasera."
         },
         "speed_limited": {
           "title": "Żądana prędkość przekracza limit maszyny",

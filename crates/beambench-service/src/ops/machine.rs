@@ -951,8 +951,10 @@ fn ruida_tube_advisory(
 ) -> Option<PreflightAdvisory> {
     second_tube_ignored(plan, project, profile).then(|| PreflightAdvisory {
         code: "second_tube_ignored".to_string(),
-        description: "This job uses laser tube 2".to_string(),
-        message: "This laser is set up with one tube, so everything burns with that tube. If your laser has two tubes, turn on Two laser tubes in its settings.".to_string(),
+        description: "Laser tube 2 is off".to_string(),
+        message:
+            "Only tube 1 will burn. To use tube 2, turn on Two laser tubes in the laser's settings."
+                .to_string(),
         recommended_overscan_mm: None,
         recommended_speed_mm_min: None,
     })
@@ -18551,6 +18553,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_shape_turned_down_below_the_layer_minimum_does_not_stop_a_ruida_job() {
+        let (mut plan, mut project, profile) = tube_choice_job(None, false);
+        project.layers[0].entries[0].power_min_percent = 15.0;
+        // The layer burns at 40 %, this shape at a quarter of it.
+        if let beambench_planner::PlanSegment::Vector { power_percent, .. } = &mut plan.segments[0]
+        {
+            *power_percent = 10.0;
+        }
+        let bytes = compile_ruida_execution_plan(&plan, &project, &profile)
+            .unwrap()
+            .clear_bytes;
+        let [hi, lo] = beambench_ruida::encode_power_percent(10.0).unwrap();
+        for command in [[0xC6, 0x01], [0xC6, 0x02]] {
+            let expected = [command[0], command[1], hi, lo];
+            assert!(bytes.windows(4).any(|window| window == expected));
+        }
+    }
+
+    #[test]
     fn a_laser_with_one_tube_burns_everything_with_it_and_says_so() {
         use beambench_core::LaserTube::{Both, First, Second};
         for tube in [Second, Both] {
@@ -18559,6 +18580,7 @@ pub(crate) mod tests {
             let (plan, project, profile) = tube_choice_job(choice, false);
             let notice = ruida_tube_advisory(&plan, &project, &profile).unwrap();
             assert_eq!(notice.code, "second_tube_ignored");
+            assert_eq!(notice.description, "Laser tube 2 is off");
             let (plan, project, profile) = tube_choice_job(choice, true);
             assert!(ruida_tube_advisory(&plan, &project, &profile).is_none());
         }

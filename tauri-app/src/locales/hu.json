@@ -598,8 +598,8 @@
           "message": "A kiválasztott sebességhez több gyorsulási távolságra van szükség. Növelje a túlpásztázást vagy csökkentse a sebességet az egyenletesebb sorélek érdekében."
         },
         "second_tube_ignored": {
-          "title": "Ez a feladat a 2. lézercsövet használja",
-          "message": "Ez a lézer egy csővel van beállítva, ezért minden azzal a csővel készül. Ha a lézerének két csöve van, kapcsolja be a „Két lézercső” lehetőséget a beállításaiban."
+          "title": "A 2. lézercső ki van kapcsolva",
+          "message": "Csak az 1. cső fog égetni. A 2. cső használatához kapcsolja be a „Két lézercső” lehetőséget a lézer beállításaiban."
         },
         "speed_limited": {
           "title": "A kért sebesség meghaladja a gép határértékét",

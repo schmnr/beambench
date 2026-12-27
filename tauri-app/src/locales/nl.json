@@ -598,8 +598,8 @@
           "message": "De geselecteerde snelheid heeft een grotere acceleratieafstand nodig. Verhoog de overscan of verlaag de snelheid voor gelijkmatigere rijranden."
         },
         "second_tube_ignored": {
-          "title": "Deze taak gebruikt laserbuis 2",
-          "message": "Deze laser is ingesteld met één buis, dus alles wordt met die buis gebrand. Heeft je laser twee buizen, zet dan ‘Twee laserbuizen’ aan in de instellingen van de laser."
+          "title": "Laserbuis 2 staat uit",
+          "message": "Alleen buis 1 brandt. Zet ‘Twee laserbuizen’ aan in de instellingen van de laser om buis 2 te gebruiken."
         },
         "speed_limited": {
           "title": "De gevraagde snelheid overschrijdt de machinelimiet",

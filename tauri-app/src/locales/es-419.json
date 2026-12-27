@@ -598,8 +598,8 @@
           "message": "La velocidad seleccionada necesita más distancia de aceleración. Aumente la sobreexploración o reduzca la velocidad para obtener bordes de fila más uniformes."
         },
         "second_tube_ignored": {
-          "title": "Este trabajo usa el tubo láser 2",
-          "message": "Este láser está configurado con un solo tubo, así que todo se graba con ese tubo. Si su láser tiene dos tubos, active «Dos tubos láser» en su configuración."
+          "title": "El tubo láser 2 está desactivado",
+          "message": "Solo funcionará el tubo 1. Para usar el tubo 2, active «Dos tubos láser» en la configuración del láser."
         },
         "speed_limited": {
           "title": "La velocidad solicitada excede el límite de la máquina",

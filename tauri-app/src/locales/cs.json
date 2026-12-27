@@ -598,8 +598,8 @@
           "message": "Zvolená rychlost vyžaduje větší vzdálenost zrychlení. Zvyšte přeskenování nebo snižte rychlost pro rovnoměrnější okraje řádků."
         },
         "second_tube_ignored": {
-          "title": "Tato úloha používá laserovou trubici 2",
-          "message": "Tento laser je nastaven s jednou trubicí, takže se vše vypaluje touto trubicí. Pokud má váš laser dvě trubice, zapněte v jeho nastavení „Dvě laserové trubice“."
+          "title": "Laserová trubice 2 je vypnutá",
+          "message": "Vypalovat bude jen trubice 1. Chcete-li použít trubici 2, zapněte v nastavení laseru „Dvě laserové trubice“."
         },
         "speed_limited": {
           "title": "Požadovaná rychlost překračuje limit stroje",
