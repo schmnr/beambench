@@ -56,7 +56,7 @@ fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
     ServiceError::internal(format!("Failed to lock {name}: {e}"))
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SessionJobOptions {
     #[serde(default)]
     pub cut_selected_graphics: bool,

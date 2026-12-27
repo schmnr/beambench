@@ -12,6 +12,8 @@ async fn main() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     for folder in [
         "headless",
+        "../../tauri-app/src/commands",
+        "../../tauri-app/src/i18n/menuLabelKeys.ts",
         "../../tauri-app/src/services",
         "../../tauri-app/src/canvas",
         "../../tauri-app/src/utils",
@@ -19,7 +21,7 @@ async fn main() {
     ] {
         println!("cargo:rerun-if-changed={folder}");
     }
-    for name in ["evidence", "canvas", "timeline"] {
+    for name in ["evidence", "canvas", "timeline", "editor"] {
         let stub = root
             .join("headless/desktop.ts")
             .to_string_lossy()
@@ -27,6 +29,7 @@ async fn main() {
         let aliases = [
             "../i18n",
             "../stores/notificationStore",
+            "../stores/appStore",
             "@tauri-apps/api/core",
         ]
         .map(|id| (id.to_owned(), vec![Some(stub.clone())]));

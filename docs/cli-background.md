@@ -21,7 +21,21 @@ the host ends its machine session. A client disconnect leaves the host running.
 Use a single host per laser. If another desktop is already running, a hidden
 workspace gets a separate window slot with its own copy of settings. It takes
 agent permissions from the CLI's settings directory or your explicit file.
-Neither mode changes saved API preferences.
+The launch arguments alone leave saved API preferences unchanged.
+Use `host serve --instance 2` for a separate lightweight session on port
+5901. The first use copies committed settings with the active machine and
+recent files cleared. The slot shares the desktop's numbering and file lock.
+Slot N defaults to port 5899 + N. Override it with `--port`, or use port 0
+for a free port printed at startup.
+
+With the owner's settings permission, `settings update` can change
+`api_port` on a running lightweight host. Update the client's
+`BEAMBENCH_API_URL` to match. A busy port leaves the session on its old
+port. A host launched with `--network` can switch between accepting local
+clients only and accepting authenticated network clients via
+`api_localhost_only`. A local launch stays local. The desktop preference
+`api_enabled` controls automatic desktop startup. A standalone server
+runs until stopped.
 Both default to this computer on port 5900. Set `BEAMBENCH_API_TOKEN` to
 require authentication even locally. Without a token, any program on this
 computer can use the granted permissions. Network listening requires
@@ -112,21 +126,51 @@ a path on the computer running the lightweight host.
   distribution, docking and nesting. Pass the current project ID and selection.
 - `workspace_canvas` takes drawing coordinates in millimetres. Send a complete
   drag for a rectangle (`rect`), ellipse, star, polygon, line or polyline.
-  Use `select` for clicks and box selection. Hover tests object bounds.
-  `isolate` sets the group path for clicks. Use the full workspace for gestures
-  such as editing individual nodes with the pointer.
+  Use `select` for shape-aware clicks and hover. Drag left to select touched
+  shapes or right to select enclosed shapes. `isolate` sets the group path.
+  Pass `options.sides` for a polygon and `options.points`, `ratio` or `ratio2`
+  for a star. The lightweight host can display a drag using `preview` and
+  clear it with `cancel`. Render the canvas to inspect the result.
 - `workspace_measure` measures points or objects. Omit the mode to get the last
   result in this session. The direct `measure_artwork` command also works.
 - `workspace_view` tracks the mode, zoom, pan, grid and snapping choices.
-  Coordinates supplied directly in mm stay exact. Use `camera overlay render`
-  for a canvas screenshot or `design render` for the artwork alone.
+  Drawing gestures use the current snapping options. Turn both off for exact
+  coordinates. Set `show_last_position`, `measured_area` or `flash_layer` for
+  machine and camera indicators. Use `camera overlay render` for a canvas
+  screenshot or `design render` for the artwork alone.
 - `workspace_preview` with `id` set to `new` generates a plan. Use the returned
   ID to play, pause, seek or step through paths, raster regions and travel.
   New previews open at the end, as on the desktop. Use `transport: "start"`
   to rewind. Frame, travel, repeated paths, dot dwell, wobble and raster scans
   use the desktop playback timing. Hiding travel changes visibility only.
   The planned duration is an estimate of the physical job. Regenerate after
-  editing. Previewing never starts a job.
+  editing. Previewing never starts a job. The response includes warnings
+  and marking details. Use `camera overlay render` to capture the current
+  playback image. In the optional `display` object use `progress`, `overscan`,
+  `power`, `invert`, `color_by_source` or `source`. Set `visible` to false to
+  return to the artwork.
+
+The following lightweight `workspace_canvas` tools use the project ID and
+current selection. For one object, you can also set `options.object_id`.
+All points are pairs of millimetres. A preview never writes to the project.
+
+| Tool | Command and input |
+| --- | --- |
+| `node` | `click` shows editable nodes. `drag` from a node to its destination. Set `options.handle` to `in` or `out` to move a control point. |
+| `text` | `click` reads the selected text. `edit` replaces it with `options.text`. An optional `options.range` is a zero-based character interval with an exclusive end. |
+| `trim`, `tabs` | `click` at the cut or tab location. Trim accepts `options.heal` and `options.tolerance_mm`. |
+| `radius` | `click` with `options.radius_mm` or `drag` the radius. Supply `options.vertex` and `options.subpath` for one corner. |
+| `anchor` | `apply` with `options.anchor` such as `top_left`, `center`, or `bottom_right`. |
+| `move`, `two_point` | `drag` between two points for a move. For scale and rotation supply the pivot, previous endpoint and desired endpoint. |
+| `warp` | `drag` with a row-major grid of destination points. `options.grid_size` defaults to 2. Use `options.perspective` for a four-point perspective warp. |
+| `snap` | `preview` a point to display guides. |
+
+Use `workspace_assist` with `qr_wifi` or `qr_contact` to prepare a QR
+payload from the fields shown by the `list` task. Keep passwords out of
+command histories. `workspace_shortcuts` returns the default and current
+bindings. Pass a proposed `bindings` map to check it without saving.
+`workspace_layout` accepts `hide`, `show_toolbar` and `hide_toolbar`
+with the panel or toolbar ID in `panel`.
 
 ```sh
 printf '%s\n' '{"mode":"linear","points":[[0,0],[3,4]]}' | beambench-cli actions run workspace_measure --input - --json
@@ -156,7 +200,8 @@ To match custom lettering across computers, keep the same fonts available
 or convert the text to paths.
 
 A visible or hidden workspace captures its own actual canvas at its current
-size. The lightweight host has no transient pointer or drag state. Fonts,
+size. A standalone host shows its own gesture previews. It cannot see
+a pointer or an unfinished drag in a different window. Fonts,
 display scaling and edge smoothing can change individual pixels.
 For an exact copy of a particular window's canvas, connect to that window's
 Local API and use `--view current`.
@@ -196,7 +241,7 @@ Streaming does not replace supervision at the laser.
 | `workspace_live_camera` | Set `watch` to true, then poll for fresh frames with a tone-adjusted JPEG. Set it to false to stop. No frames are collected between calls. |
 | `workspace_backups` | List shared GRBL and Ruida settings snapshots, including older editor history after a desktop sync. |
 | `workspace_first_use`, `workspace_first_use_status`, `workspace_first_use_report`, `workspace_first_use_finish` | Prepare a guided check, monitor it, prepare a report and finish the review. Use the returned `diagnostic_ms` with a separately authorized `job start --diagnostic-ms`. Include traffic samples only with `raw` set to true. Preparing a report does not submit it. |
-| `workspace_update_status`, `workspace_update`, `get_update_environment_blocker` | Check the stable release feed, skip or snooze an offer, and inspect the running app bundle. Use the desktop installer or replace the standalone CLI to update it. |
+| `workspace_update_status`, `workspace_update`, `get_update_environment_blocker` | Check the stable feed, skip, snooze or install an offer. The standalone installer updates the CLI. The desktop installer updates the app. |
 
 Session options affect the lightweight preview. To use the host's job options
 and current selection with `preview current`, `job check`, `job start` or
@@ -211,6 +256,38 @@ startup and when choices are saved. It does not merge two live projects.
 On macOS, allow Camera access for the host before relying on unattended
 capture. Native focus measurements require the correct factory camera and
 sensor mode. Check `camera doctor` for availability.
+
+### Jobs, recovery and troubleshooting
+
+The pedal reads current job options and selected artwork on each press.
+Missing or stale selection stops a selection-only start. Set a parts target
+before enabling automatic repeats. Arming during a counted job uses that
+job's options. Pressing the pedal during a countdown consumes that timer.
+The same machine checks and owner permissions apply. Stay at the laser.
+Supported galvo outlines follow edits while their original frame is active.
+
+With export permission, the host creates recovery copies of unsaved changes
+at the configured autosave interval. Read `notices` in `agent state` and
+project-open results before saving a file from a newer version. Successful
+G-code, offline controller and Ruida exports from the open project advance
+automatic serial fields when the owner allows edits. Save the project to
+retain the next number. `diagnostics export --live` includes the active
+host state and connection diagnostics. Review it before sharing.
+
+The print commands use the system print service. For `print_to_printer`,
+the optional `paper` object accepts `size`, `tray`, `landscape`, `scale`
+(`fit` or `actual`) and `vector` (PDF). On Windows a direct PDF job requires
+a printer that accepts PDF and uses that queue's own paper and scale
+settings. Leave `vector` off to use the Windows printer driver.
+
+### Update the standalone host
+
+Use `workspace_update` with `command` set to `check`. Save your work and
+disconnect the machine before sending `install`. The host verifies the
+signed checksum for its platform and version, replaces its executable and
+restarts on the active port. Other running copies continue on their original
+version until restarted. The installation directory must be writable.
+Older releases without a signed CLI checksum cannot be installed this way.
 
 ### Six file pickers with direct equivalents
 

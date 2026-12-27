@@ -234,6 +234,84 @@ fn local_host_with_a_token_requires_it_and_accepts_a_forwarded_port() {
 }
 
 #[test]
+fn numbered_host_rebinds_without_resetting_or_enabling_network_access() {
+    let directory = tempfile::tempdir().unwrap();
+    let token = "host-listener-test-at-least-32-characters";
+    std::fs::write(
+        directory.path().join("automation-permissions.json"),
+        r#"{"level":"design","overrides":{"settings":"allow"}}"#,
+    )
+    .unwrap();
+    let mut child = Host(
+        Command::new(env!("CARGO_BIN_EXE_beambench-cli"))
+            .env_remove("NEXTEST_EXECUTION_MODE")
+            .args(["host", "serve", "--instance", "2", "--port", "0"])
+            .env("BEAMBENCH_CONFIG_DIR", directory.path())
+            .env("BEAMBENCH_API_TOKEN", token)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    use std::io::BufRead;
+    let out = std::io::BufReader::new(child.0.stdout.take().unwrap());
+    let line = out
+        .lines()
+        .map(Result::unwrap)
+        .find(|s| s.contains("host listening on"))
+        .unwrap();
+    let addr = line
+        .split_whitespace()
+        .nth(5)
+        .unwrap()
+        .trim_end_matches('.');
+    let base = format!("http://{addr}/api/v1");
+    let client = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let update = |patch: serde_json::Value| {
+        client
+            .post(format!("{base}/app/settings"))
+            .bearer_auth(token)
+            .json(&patch)
+            .send()
+            .unwrap()
+            .status()
+    };
+    assert!(
+        client
+            .post(format!("{base}/projects"))
+            .bearer_auth(token)
+            .json(&serde_json::json!({"name":"Portable"}))
+            .send()
+            .unwrap()
+            .status()
+            .is_success()
+    );
+    assert!(!update(serde_json::json!({"api_localhost_only":false})).is_success());
+    let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let next = reservation.local_addr().unwrap();
+    assert!(!update(serde_json::json!({"api_port":next.port()})).is_success());
+    drop(reservation);
+    assert!(update(serde_json::json!({"api_port":next.port()})).is_success());
+    let status = format!("http://{next}/api/v1/app/status");
+    assert_eq!(client.get(&status).send().unwrap().status().as_u16(), 401);
+    let result: serde_json::Value = client
+        .get(&status)
+        .bearer_auth(token)
+        .send()
+        .unwrap()
+        .json()
+        .unwrap();
+    assert_eq!(result["instance"], 2);
+    assert_eq!(result["has_project"], true);
+    assert!(directory.path().join("instances/2/settings.json").exists());
+    assert!(!directory.path().join("settings.json").exists());
+}
+
+#[test]
 fn network_host_refuses_to_start_without_authentication() {
     let directory = tempfile::tempdir().unwrap();
     let result = Command::new(env!("CARGO_BIN_EXE_beambench-cli"))

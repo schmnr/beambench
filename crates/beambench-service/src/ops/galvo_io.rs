@@ -192,7 +192,7 @@ pub struct PendingDonePulse {
 pub struct GalvoIoRuntime {
     pub armed: bool,
     // Invalidates an outstanding arming request even if not armed yet.
-    arm_generation: u64,
+    pub arm_generation: u64,
     pub detecting_pin: bool,
     pub state_machine: GalvoIoStateMachine,
     pub pending_done_pulse: Option<PendingDonePulse>,
@@ -468,6 +468,7 @@ impl PedalRequest {
             {
                 return Ok(false);
             }
+            rt.arm_generation = rt.arm_generation.wrapping_add(1);
             rt.armed = true;
             rt.state_machine = GalvoIoStateMachine::new(galvo.io, galvo.cover_check_disabled);
             ctx.emit_event("galvo.io.foot_pedal_armed", json!({ "armed": true }));
@@ -689,6 +690,7 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
                 "galvo.io.foot_pedal_triggered",
                 json!({
                     "input_bit": bit,
+                    "arm_generation":arm_generation,
                     "session_epoch": epoch,
                 }),
             );

@@ -474,8 +474,8 @@ async fn headless_repeat_releases_control_on_an_edit_and_allows_disarm_without_c
     );
     let before = controller.lock().unwrap().lines.len();
     ctx.emit_event(
-        "job.api.started",
-        json!({"options":{"cut_selected_graphics":true,"selected_object_ids":["one"]}}),
+        "job.started",
+        json!({"repeat_options":{"cut_selected_graphics":true,"selected_object_ids":["one"]}}),
     );
     ctx.emit_event("job.completed", json!({}));
     let status = || {

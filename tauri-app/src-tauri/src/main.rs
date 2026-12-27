@@ -7,9 +7,9 @@ mod events;
 mod host_opener;
 #[cfg(target_os = "linux")]
 mod linux_camera;
-mod logging;
+use beambench_api::{logging, panic_reports};
 mod native_menu;
-mod panic_reports;
+
 mod startup_recovery;
 mod state;
 mod theme;

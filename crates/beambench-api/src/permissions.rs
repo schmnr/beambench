@@ -452,6 +452,7 @@ impl Policy {
             | "workspace_backups"
             | "controller_backups"
             | "production_status"
+            | "workspace_shortcuts"
             | "workspace_status" => return vec![],
             "onboarding_payload" if field("adapter") == "offline" => "workspace",
             "record_transfers" if field("adapter") == "offline" => {

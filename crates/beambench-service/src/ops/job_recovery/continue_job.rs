@@ -619,6 +619,7 @@ fn start_job_continue_with(
         recording,
         // Finishing a stopped job finishes its part.
         machine::run_record_for(ctx, record.project_id, record.advancing_text_ids.clone()),
+        &|| true,
     )
 }
 

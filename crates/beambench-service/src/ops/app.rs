@@ -278,6 +278,16 @@ pub fn update_app_settings(
     ctx: &ServiceContext,
     input: UpdateAppSettingsInput,
 ) -> ServiceResult<AppSettings> {
+    update_app_settings_with_listener(ctx, input, |_, _| Ok(()))
+}
+
+/// A background host may use a different port than saved desktop settings.
+/// Only apply fields actually present, after validation and before committing.
+pub fn update_app_settings_with_listener(
+    ctx: &ServiceContext,
+    input: UpdateAppSettingsInput,
+    apply: impl FnOnce(Option<u16>, Option<bool>) -> Result<(), String>,
+) -> ServiceResult<AppSettings> {
     let _edit = ctx
         .settings_edit_gate
         .lock()
@@ -287,7 +297,9 @@ pub fn update_app_settings(
         .lock()
         .map_err(|e| lock_err("settings", e))?
         .clone();
+    let requested = (input.api_port, input.api_localhost_only);
     let next_settings = apply_app_settings_update(&current, input)?;
+    apply(requested.0, requested.1).map_err(ServiceError::invalid_input)?;
 
     ctx.apply_settings_side_effects(Some(&current), &next_settings)
         .map_err(ServiceError::internal)?;

@@ -151,6 +151,10 @@ pub(crate) fn preview_frame(
         board.cover_trial = None;
         board.previous_inputs = None;
         board.live_frame.clone_from(&live);
+        ctx.emit_event(
+            "job.frame.started",
+            serde_json::json!({"frame_id":live.as_ref().map(|frame|frame.id)}),
+        );
         board.port_path.clone()
     };
     let stopped = std::cell::Cell::new(false);
@@ -215,6 +219,7 @@ pub(crate) fn start_live_red_dot_frame(
         board.cover_trial = None;
         board.previous_inputs = None;
         board.live_frame = Some(Arc::clone(&live));
+        ctx.emit_event("job.frame.started", serde_json::json!({"frame_id":live.id}));
         board.port_path.clone()
     };
     let shutdown = Arc::clone(&ctx.shutting_down);
@@ -769,6 +774,22 @@ enum Asked {
     LiftReturning,
 }
 
+pub(crate) fn active_outline(ctx: &ServiceContext, id: uuid::Uuid) -> bool {
+    ctx.session.lock().is_ok_and(|guard|matches!(guard.as_ref(),Some(MachineSessionHandle::Bsl(board)) if board.live_frame.as_ref().is_some_and(|f|f.id==id)))
+}
+
+pub(crate) fn stop_outline(ctx: &ServiceContext, id: uuid::Uuid) {
+    if let Ok(guard) = ctx.session.lock()
+        && let Some(MachineSessionHandle::Bsl(board)) = guard.as_ref()
+        && board
+            .live_frame
+            .as_ref()
+            .is_some_and(|frame| frame.id == id)
+        && let Some(wait) = board.wait.as_ref()
+    {
+        let _ = wait.cancel.send(());
+    }
+}
 impl WaitOwner {
     /// Ask the worker to stop and wait for it. With `everything`, a focus
     /// lift on its way back is stopped as well and nothing short of the

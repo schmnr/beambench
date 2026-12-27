@@ -17,14 +17,18 @@ mod settings;
 pub(crate) use settings::backups as editor_backups;
 pub use settings::{sync_editor_choices, sync_light};
 mod editing;
+pub(crate) mod editor;
 mod evidence;
 pub(crate) mod first;
+pub(crate) mod framing;
 pub(crate) mod live;
 mod preview;
 mod updates;
 
 #[derive(Default)]
 pub struct Session {
+    pub(super) outline: Arc<tokio::sync::Mutex<()>>,
+    follow: std::sync::Mutex<Option<framing::Follow>>,
     measure: std::sync::Mutex<Value>,
     settings: std::sync::Mutex<settings::State>,
     first: std::sync::Mutex<first::State>,
@@ -32,6 +36,43 @@ pub struct Session {
     camera: std::sync::Mutex<live::State>,
     update: std::sync::Mutex<Value>,
     clipboard: std::sync::Mutex<editing::Clipboard>,
+}
+
+/// Take a fresh snapshot on each pedal edge. Missing selection must never
+/// turn a selection-only request into a whole-project launch.
+pub(crate) fn pedal_options(
+    session: &Session,
+    ctx: &ServiceContext,
+) -> Result<beambench_service::ops::planning::SessionJobOptions, String> {
+    let prefs = session.settings.lock().map_err(|e| e.to_string())?.prefs["job_options"].clone();
+    let mut options: beambench_service::ops::planning::SessionJobOptions =
+        serde_json::from_value(prefs).map_err(|e| e.to_string())?;
+    if options.cut_selected_graphics || options.use_selection_origin {
+        let document = ctx.project.lock().map_err(|e| e.to_string())?;
+        let project = document.as_ref().ok_or("No project open")?;
+        let id = project.metadata.project_id.to_string();
+        let selection = ctx.agent_selection.lock().map_err(|e| e.to_string())?;
+        let selection = selection
+            .as_ref()
+            .filter(|s| s.project_id.as_deref() == Some(&id) && !s.selected_object_ids.is_empty())
+            .ok_or("Select artwork before using the pedal with selection options")?;
+        let ids: HashSet<_> = project
+            .objects
+            .iter()
+            .map(|obj| obj.id.to_string())
+            .collect();
+        if !selection
+            .selected_object_ids
+            .iter()
+            .all(|id| ids.contains(id))
+        {
+            return Err("Selected artwork changed".into());
+        }
+        options
+            .selected_object_ids
+            .clone_from(&selection.selected_object_ids);
+    }
+    Ok(options)
 }
 
 /// Read session job options, panel layout, tool defaults, editing state and local library preferences.
@@ -83,15 +124,18 @@ pub fn workspace_view(
     snap_to_objects: Option<bool>,
     side_panels: Option<bool>,
     mode: Option<String>,
+    show_last_position: Option<bool>,
+    measured_area: Option<bool>,
+    flash_layer: Option<String>,
 ) -> Result<Value, String> {
-    let request = json!({"kind":"view","zoom":zoom,"offset":offset,"grid":grid,"snap_to_grid":snap_to_grid,"snap_to_objects":snap_to_objects,"side_panels":side_panels,"mode":mode});
+    let request = json!({"show_last_position":show_last_position,"measured_area":measured_area,"flash_layer":flash_layer,"kind":"view","zoom":zoom,"offset":offset,"grid":grid,"snap_to_grid":snap_to_grid,"snap_to_objects":snap_to_objects,"side_panels":side_panels,"mode":mode});
     if let Some(ui) = &services.workspace {
         return ui(request);
     }
     settings::view(&svc, services, request)
 }
 
-/// Dock, float or activate a panel by ID and zone, or resize workspace columns in pixels.
+/// Dock, float, hide or activate a panel, resize columns in pixels or use show_toolbar/hide_toolbar with the toolbar ID in panel.
 #[allow(clippy::too_many_arguments)]
 pub fn workspace_layout(
     svc: Arc<ServiceContext>,
@@ -140,7 +184,14 @@ pub fn workspace_measure(
     }
     let mut last = services.session.measure.lock().map_err(|e| e.to_string())?;
     if let Some(mode) = mode {
-        let result = super::measure::workspace_measurement(svc, &mode, points, object_ids)?;
+        let result = if matches!(mode.as_str(), "objects" | "gap") {
+            let project = beambench_service::ops::project::require_project(&svc)?;
+            editor::calculate(
+                json!({"kind":mode,"ids":object_ids.unwrap_or_default(),"project":{"layers":project.layers,"objects":project.objects}}),
+            )?
+        } else {
+            super::measure::workspace_measurement(svc, &mode, points, object_ids)?
+        };
         *last = json!({"mode":mode,"result":result});
         return Ok(result);
     }
@@ -153,7 +204,7 @@ pub fn workspace_backups(services: &super::Integrations) -> Result<Value, String
     if let Some(ui) = &services.workspace {
         return ui(request);
     }
-    let mut result = json!({"grbl":[],"ruida":[]});
+    let mut result = json!({"grbl":[],"ruida":[],"ruida_rotary":[]});
     for entry in super::backups::controller_backups(services)? {
         if let Some(list) = result[entry["kind"].as_str().unwrap_or_default()].as_array_mut() {
             list.push(entry)
@@ -177,7 +228,7 @@ pub fn workspace_action(
     editing::action(svc, services, project_id, selected_ids, &action)
 }
 
-/// Send an artwork gesture in mm. Without a window use select, hover, isolate or a complete drag with rect, line, polyline, polygon, star, ellipse or measure.
+/// Artwork gestures in mm. The lightweight host also accepts preview/cancel, node click/drag (optional handle in/out), text edit (options.text and range), trim/tabs/radius click, warp, move, two_point and anchor. Use options for sides, points, ratio, radius_mm or anchor.
 #[allow(clippy::too_many_arguments)]
 pub fn workspace_canvas(
     svc: Arc<ServiceContext>,
@@ -190,8 +241,9 @@ pub fn workspace_canvas(
     shift: Option<bool>,
     ctrl: Option<bool>,
     alt: Option<bool>,
+    options: Option<serde_json::Value>,
 ) -> Result<Value, String> {
-    let request = json!({"kind":"canvas","project_id":project_id,"tool":tool,"command":command,"points":points,"path":path,"shift":shift,"ctrl":ctrl,"alt":alt});
+    let request = json!({"options":options,"kind":"canvas","project_id":project_id,"tool":tool,"command":command,"points":points,"path":path,"shift":shift,"ctrl":ctrl,"alt":alt});
     if let Some(ui) = &services.workspace {
         return ui(request);
     }
@@ -199,6 +251,7 @@ pub fn workspace_canvas(
 }
 
 /// Use id new on a plain host to generate a preview. Control the open preview. Transport accepts play, pause, next, previous, start or end. Times are seconds.
+#[allow(clippy::too_many_arguments)]
 pub fn workspace_preview(
     svc: Arc<ServiceContext>,
     services: &super::Integrations,
@@ -207,8 +260,9 @@ pub fn workspace_preview(
     seconds: Option<f64>,
     speed: Option<f64>,
     travel: Option<bool>,
+    display: Option<serde_json::Value>,
 ) -> Result<Value, String> {
-    let request = json!({"kind":"preview","id":id,"transport":transport,"seconds":seconds,"speed":speed,"travel":travel});
+    let request = json!({"kind":"preview","id":id,"transport":transport,"seconds":seconds,"speed":speed,"travel":travel,"display":display});
     if let Some(ui) = &services.workspace {
         return ui(request);
     }
@@ -282,7 +336,7 @@ pub fn workspace_update_status(
     updates::run(&svc, services, request)
 }
 
-/// Check, snooze or skip a release. The desktop can also open, close or install and restart. Poll workspace_update_status.
+/// Check, snooze, skip or install a release and restart. Save changes and disconnect first. The desktop can also open or close its update dialog. Poll workspace_update_status.
 pub fn workspace_update(
     svc: Arc<ServiceContext>,
     services: &super::Integrations,
@@ -337,6 +391,12 @@ pub fn workspace_state(
         .objects
         .is_empty();
     view["has_clipboard"] = json!(clipboard);
+    view["notices"] = json!(
+        svc.pending_notices
+            .lock()
+            .map_err(|e| e.to_string())?
+            .as_slice()
+    );
     let side = svc
         .settings
         .lock()
@@ -480,6 +540,8 @@ pub async fn workspace_assist(
     }
     if task == "list" {
         return Ok(json!({
+            "qr_wifi":"ssid, password, security (WPA, WEP or nopass)",
+            "qr_contact":"name, org, phone, email",
             "grbl_calibrate":"current (steps/mm), requested and measured distances in mm",
             "ruida_calibrate":"current (micrometres/step), requested and measured distances in mm",
             "grbl_import":"text, settings from get_grbl_settings",
@@ -503,6 +565,7 @@ pub async fn workspace_assist(
         .filter(Value::is_object)
         .ok_or("Expected an input object.")?;
     match task.as_str() {
+        "qr_wifi" | "qr_contact" => setup::qr(&task, &data),
         "artwork_fit" => design::artwork_fit(&svc, &data),
         "cell_preset" | "layer_preset" => design::material(&svc, &data, task == "cell_preset"),
         "events" => setup::events(&data),
@@ -515,3 +578,27 @@ pub async fn workspace_assist(
 
 #[cfg(test)]
 mod tests;
+
+/// List editable shortcuts and their defaults. Supply bindings to validate them without saving.
+pub fn workspace_shortcuts(
+    svc: Arc<ServiceContext>,
+    bindings: Option<serde_json::Value>,
+) -> Result<Value, String> {
+    let bindings = match bindings {
+        Some(value) => value,
+        None => json!(
+            svc.settings
+                .lock()
+                .map_err(|e| e.to_string())?
+                .custom_hotkeys
+        ),
+    };
+    editor::shortcuts(&svc, bindings)
+}
+
+pub(super) fn remember_discovery(id: &str) -> Result<(), String> {
+    settings::storage(|data| {
+        settings::save(data, "discovery", json!(id));
+        Ok(())
+    })
+}

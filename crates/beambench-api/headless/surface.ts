@@ -3,6 +3,13 @@
 type Matrix = [number, number, number, number, number, number];
 type Surface = { id: number; width: number; height: number };
 declare function retainSurface(id: number): () => number;
+declare function containsPoint(
+  commands: number[],
+  x: number,
+  y: number,
+  width: number,
+  even: boolean,
+): boolean;
 declare function allocate(width: number, height: number): number;
 declare function draw(id: number, command: string): void;
 declare function pixels(id: number): Uint8Array;
@@ -31,6 +38,7 @@ class Picture {
 }
 
 export class SurfaceCanvas {
+  readonly dataset: Record<string, string> = {};
   width = 0;
   height = 0;
   private native!: () => number;
@@ -146,6 +154,7 @@ class Context extends Path {
   fillStyle = '#000';
   globalAlpha = 1;
   globalCompositeOperation = 'source-over';
+  filter = 'none';
   lineWidth = 1;
   lineCap = 'butt';
   lineJoin = 'miter';
@@ -203,8 +212,19 @@ class Context extends Path {
   beginPath() {
     this.commands = [];
   }
-  clip() {
-    this.clipping = { path: this.commands.slice(), matrix: this.matrix };
+  isPointInPath(path: Path, x: number, y: number, rule?: string) {
+    return containsPoint(path.commands, x, y, 0, rule === 'evenodd');
+  }
+  isPointInStroke(path: Path, x: number, y: number) {
+    return containsPoint(path.commands, x, y, this.lineWidth, false);
+  }
+  clip(rule?: string) {
+    this.clipping = {
+      path: this.commands.slice(),
+      matrix: this.matrix,
+      even: rule === 'evenodd',
+      outer: this.clipping,
+    };
   }
 
   private send(shape: object, stroke = false) {
@@ -216,6 +236,7 @@ class Context extends Path {
         clip: this.clipping,
         alpha: this.globalAlpha,
         blend: this.globalCompositeOperation,
+        invert: this.filter === 'invert(1)',
         style: stroke ? this.strokeStyle : this.fillStyle,
         stroke: stroke
           ? { width: this.lineWidth, cap: this.lineCap, join: this.lineJoin, dash: this.dash }
@@ -262,7 +283,31 @@ class Context extends Path {
   strokeText(text: string, x: number, y: number) {
     this.send(this.label(text, x, y), true);
   }
-  drawImage(image: Surface, x: number, y: number, w = image.width, h = image.height) {
+  drawImage(
+    image: Surface,
+    x: number,
+    y: number,
+    w = image.width,
+    h = image.height,
+    ...destination: number[]
+  ) {
+    if (destination.length === 4) {
+      const [dx, dy, dw, dh] = destination;
+      if (!w || !h) return;
+      this.save();
+      this.beginPath();
+      this.rect(dx, dy, dw, dh);
+      this.clip();
+      this.drawImage(
+        image,
+        dx - (x * dw) / w,
+        dy - (y * dh) / h,
+        (image.width * dw) / w,
+        (image.height * dh) / h,
+      );
+      this.restore();
+      return;
+    }
     this.send({ image: image.id, rect: [x, y, w, h], smooth: this.imageSmoothingEnabled });
   }
   getImageData(x: number, y: number, w: number, h: number) {

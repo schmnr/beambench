@@ -60,6 +60,9 @@ pub fn run(
         }
         Ok((e, s))
     })?;
+    if let Some(source) = state.source.upgrade() {
+        *source.tone.lock().map_err(|e| e.to_string())? = (exposure, shadows);
+    }
     let watching = watch.unwrap_or(state.watching);
     let mut result = json!({"tone":{"exposure":exposure,"shadows":shadows},"live":{"watching":watching,"mode":"poll"}});
     state.watching = false;
@@ -112,6 +115,7 @@ use tokio::sync::watch;
 type Frame = Option<Result<Bytes, String>>;
 
 struct Source {
+    tone: Mutex<(f64, f64)>,
     latest: watch::Sender<Frame>,
     rates: Mutex<Vec<Weak<u16>>>,
 }
@@ -121,7 +125,7 @@ fn interval(fps: u16) -> Duration {
 }
 
 impl Source {
-    fn capture(&self, ctx: &ServiceContext, owner: &Owner, exposure: f64, shadows: f64) {
+    fn capture(&self, ctx: &ServiceContext, owner: &Owner) {
         let mut due = Instant::now();
         let result = stream_camera(ctx, |image, push| {
             if self.latest.is_closed() || !owner.current().allows("camera") {
@@ -144,6 +148,7 @@ impl Source {
                     .unwrap_or(1)
             };
             due = now + interval(rate);
+            let (exposure, shadows) = *self.tone.lock().map_err(|e| e.to_string())?;
             let data = jpeg(image, exposure, shadows)?;
             if !owner.current().allows("camera") || self.latest.send(Some(Ok(data.into()))).is_err()
             {
@@ -191,12 +196,13 @@ impl Viewer {
             let (exposure, shadows) = tone()?;
             let (latest, rx) = watch::channel(None);
             let source = Arc::new(Source {
+                tone: Mutex::new((exposure, shadows)),
                 latest,
                 rates: Mutex::new(vec![Arc::downgrade(&rate)]),
             });
             state.source = Arc::downgrade(&source);
             let policy = owner.clone();
-            tokio::task::spawn_blocking(move || source.capture(&ctx, &policy, exposure, shadows));
+            tokio::task::spawn_blocking(move || source.capture(&ctx, &policy));
             rx
         };
         Ok(Self {

@@ -13,9 +13,12 @@ rolldown = "1.6"
 tokio = { workspace = true }
 
 [dependencies]
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+beambench-buildinfo = { path = "../beambench-buildinfo" }
 tiny-skia = { workspace = true }
 svgtypes = { workspace = true }
 resvg = { workspace = true }
+svg2pdf = { version = "0.13", default-features = false, features = ["image"] }
 fontdb = { workspace = true }
 rustybuzz = "0.20"
 rquickjs = { version = "0.15", features = ["array-buffer"] }
@@ -67,7 +70,12 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 apple-native-keyring-store = { version = "=1.0.2", default-features = false, features = ["keychain"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Printing", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_Foundation"] }
 windows-native-keyring-store = { version = "=1.1.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 zbus-secret-service-keyring-store = { version = "=1.0.1", default-features = false, features = ["rt-tokio-crypto-rust"] }
+
+[target.'cfg(not(windows))'.dependencies]
+libloading = "0.8"

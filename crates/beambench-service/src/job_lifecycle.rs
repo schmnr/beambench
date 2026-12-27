@@ -26,6 +26,8 @@ pub(crate) struct JobResources {
 /// What a completed job is credited to.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct RunRecord {
+    /// Only normal jobs can be repeated. A continuation or a test has no repeat recipe.
+    pub(crate) repeat_options: Option<crate::ops::planning::SessionJobOptions>,
     pub(crate) project_id: Uuid,
     pub(crate) part: Option<PartProgress>,
     /// The serial texts the job engraves. Only these step when it completes.

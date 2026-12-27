@@ -4393,7 +4393,25 @@ pub fn generate_variable_text_batch(
 /// it engraved, when it completes: see `record_completed_part`.
 /// Not an undo step: see `carry_run_state`.
 pub fn advance_auto_variable_text(ctx: &ServiceContext) -> ServiceResult<Vec<ProjectObject>> {
+    advance_after_export(ctx, None)
+}
+
+/// A long export must not advance a newly loaded or changed document.
+pub fn advance_after_export(
+    ctx: &ServiceContext,
+    expected: Option<(u64, u64)>,
+) -> ServiceResult<Vec<ProjectObject>> {
     ctx.atomic_edit(|| {
+        if let Some((document, artwork)) = expected {
+            use std::sync::atomic::Ordering::Acquire;
+            if document != ctx.document_epoch.load(Acquire)
+                || artwork != ctx.artwork_epoch.load(Acquire)
+            {
+                return Err(ServiceError::conflict(
+                    "File exported but artwork changed. Serial numbers were not advanced.",
+                ));
+            }
+        }
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
         let project = project_guard
             .as_mut()
@@ -9078,6 +9096,7 @@ pub(crate) mod tests {
         let project_id = *project.metadata.project_id.as_uuid();
         *ctx.project.lock().unwrap() = Some(project);
         RunRecord {
+            repeat_options: None,
             project_id,
             part: None,
             advancing_text_ids: Vec::new(),
@@ -9270,6 +9289,7 @@ pub(crate) mod tests {
         let project_id = *project.metadata.project_id.as_uuid();
         *ctx.project.lock().unwrap() = Some(project);
         RunRecord {
+            repeat_options: None,
             project_id,
             part: None,
             advancing_text_ids: engraved.iter().map(|id| *id.as_uuid()).collect(),

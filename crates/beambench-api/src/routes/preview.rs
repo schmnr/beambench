@@ -46,7 +46,15 @@ struct ExportGcodeBody {
     pause_between_layers: bool,
 }
 
+pub(super) fn export_epoch(ctx: &ServiceContext) -> (u64, u64) {
+    use std::sync::atomic::Ordering::Acquire;
+    (
+        ctx.document_epoch.load(Acquire),
+        ctx.artwork_epoch.load(Acquire),
+    )
+}
 async fn export_gcode(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<ExportGcodeBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
@@ -57,13 +65,27 @@ async fn export_gcode(
         selected_object_ids: body.selected_object_ids,
         pause_between_layers: body.pause_between_layers,
     };
+    let _guard = ctx.design_transaction_lock.try_lock().map_err(|_| {
+        map_service_error(beambench_service::ServiceError::busy(
+            "Another design operation is running",
+        ))
+    })?;
+    let expected = export_epoch(&ctx);
     let path = planning::export_gcode_to_path_with_options(&ctx, &output_path, &options)
         .map_err(map_service_error)?;
+    let advanced = if policy.allows("edit") {
+        beambench_service::ops::project::advance_after_export(&ctx, Some(expected))
+            .map_err(map_service_error)?
+            .len()
+    } else {
+        0
+    };
     let bytes = std::fs::metadata(&output_path)
         .map(|m| m.len() as usize)
         .unwrap_or_default();
     Ok(Json(serde_json::json!({
         "exported": true,
+        "advanced": advanced,
         "path": path,
         "bytes": bytes,
     })))

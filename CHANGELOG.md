@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Fixed the lightweight foot pedal starting with default artwork. Each press
+  uses the current selection and job options and checks again after planning.
+  A missing selection stops a selection-only start. A pedal press consumes a
+  pending repeat countdown. Counted jobs can enable repeats partway through.
+- Added automatic galvo outline updates, serial Ruida connections, explicit
+  network GRBL choices, numbered background sessions and live API port changes.
+- Added timed project recovery, compatibility notices and automatic serial
+  advancement after successful machine-file exports in the open project.
+- Added rendered playback with burn progress, marking details and live camera
+  tone changes. Expanded background drawing, snapping, selection, dimensions,
+  shortcut validation, QR tools, panel controls and artwork thumbnails.
+- Added live diagnostics, crash and driver history, native print queues and
+  signed CLI updates. See [background operation](docs/cli-background.md).
+
 - The [lightweight background host](docs/cli-background.md) now supports
   24 more command names. Agents can draw, arrange, measure, step through a
   job preview, review driver checks and use file paths in place of pickers.
@@ -12,7 +26,6 @@
   without opening a window.
 - Added camera polling with exposure and shadow adjustments, native macOS
   camera access for the lightweight host, and saved G3 work light restoration.
-- Background agents can check for updates and skip or snooze a version.
 - The lightweight host can read recordings, match events and prepare diagnostic
   bundles and archives offline without installing Node.js.
 - The lightweight CLI now includes its own canvas renderer and fallback font.

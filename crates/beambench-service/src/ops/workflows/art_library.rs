@@ -45,7 +45,22 @@ pub fn load_art_library(
     ctx: &Arc<ServiceContext>,
     path: String,
 ) -> Result<crate::persist::LoadedArtLibrary, String> {
-    ctx.load_art_library(PathBuf::from(path))
+    let mut library = ctx.load_art_library(PathBuf::from(path))?;
+    for item in &mut library.document.items {
+        if item.thumbnail.is_none()
+            && let Some(image) = thumbnail(item)
+            && ctx
+                .commit_art_library_thumbnail(
+                    library.document.library_id,
+                    item.id,
+                    Some(image.clone()),
+                )
+                .is_ok()
+        {
+            item.thumbnail = Some(image);
+        }
+    }
+    Ok(library)
 }
 
 pub fn unload_art_library(ctx: &Arc<ServiceContext>, library_id: String) -> Result<(), String> {
@@ -90,6 +105,71 @@ pub fn add_art_library_item(
     )
 }
 
+fn thumbnail(item: &ArtLibraryItem) -> Option<String> {
+    use base64::engine::general_purpose::STANDARD;
+    let bytes = STANDARD.decode(&item.data).ok()?;
+    let png = if item.kind == ArtLibraryItemKind::SelectionSnapshot {
+        let snapshot: ArtLibrarySelectionSnapshot = serde_json::from_slice(&bytes).ok()?;
+        let mut project = beambench_core::Project::new("Thumbnail");
+        project.objects = snapshot.objects;
+        project.layers = snapshot.layer_templates;
+        for asset in snapshot.assets {
+            let data = STANDARD.decode(asset.data).ok()?;
+            let record = Asset::new(
+                asset.hash.clone(),
+                mime_to_asset_media_type(&asset.media_type)?,
+                data.len() as u64,
+                None,
+                None,
+            );
+            for obj in &mut project.objects {
+                if let ObjectData::RasterImage { asset_key, .. } = &mut obj.data
+                    && *asset_key == asset.hash
+                {
+                    *asset_key = record.id.to_string();
+                }
+            }
+            project.add_asset(record, data);
+        }
+        let print = beambench_core::render_print_document_with_options(
+            &project,
+            beambench_core::PrintMode::Color,
+            beambench_core::PrintAppearance::Operation,
+            false,
+            &[],
+            true,
+        )
+        .ok()?;
+        beambench_core::export_print::library_svg_thumbnail(&print.svg)?
+    } else if item.media_type == "image/svg+xml" {
+        beambench_core::export_print::library_svg_thumbnail(std::str::from_utf8(&bytes).ok()?)?
+    } else if item.media_type.starts_with("image/") {
+        use image::ImageDecoder;
+        let mut decoder = image::ImageReader::new(std::io::Cursor::new(&bytes))
+            .with_guessed_format()
+            .ok()?
+            .into_decoder()
+            .ok()?;
+        let orientation = decoder.orientation().ok()?;
+        let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
+        image.apply_orientation(orientation);
+        let image = image.thumbnail(120, 120);
+        let mut tile = image::RgbaImage::from_pixel(128, 128, image::Rgba([255, 255, 255, 255]));
+        image::imageops::overlay(
+            &mut tile,
+            &image,
+            i64::from((128 - image.width()) / 2),
+            i64::from((128 - image.height()) / 2),
+        );
+        let mut out = std::io::Cursor::new(Vec::new());
+        tile.write_to(&mut out, image::ImageFormat::Png).ok()?;
+        out.into_inner()
+    } else {
+        return None;
+    };
+    Some(STANDARD.encode(png))
+}
+
 fn add_external_file_to_art_library(
     ctx: &ServiceContext,
     library_id: Uuid,
@@ -107,7 +187,7 @@ fn add_external_file_to_art_library(
         .map(|f| f.to_string_lossy().to_string())
         .unwrap_or_else(|| "unknown".to_string());
 
-    let item = ArtLibraryItem {
+    let mut item = ArtLibraryItem {
         id: Uuid::new_v4(),
         kind: ArtLibraryItemKind::ExternalFile,
         name,
@@ -120,6 +200,7 @@ fn add_external_file_to_art_library(
         created_at: Utc::now().to_rfc3339(),
     };
 
+    item.thumbnail = thumbnail(&item);
     let (item, duplicate) = ctx.add_art_library_item_dedupe_external(library_id, item)?;
     Ok(AddArtLibraryItemResult { item, duplicate })
 }
@@ -139,7 +220,7 @@ pub fn add_selection_to_art_library(
     let snapshot = build_selection_snapshot(ctx, &parsed_ids)?;
     let snapshot_json =
         serde_json::to_vec(&snapshot).map_err(|e| format!("Failed to encode snapshot: {e}"))?;
-    let item = ArtLibraryItem {
+    let mut item = ArtLibraryItem {
         id: Uuid::new_v4(),
         kind: ArtLibraryItemKind::SelectionSnapshot,
         name,
@@ -151,6 +232,7 @@ pub fn add_selection_to_art_library(
         thumbnail: None,
         created_at: Utc::now().to_rfc3339(),
     };
+    item.thumbnail = thumbnail(&item);
     ctx.add_art_library_item(parse_uuid(&library_id)?, item.clone())?;
     Ok(item)
 }

@@ -118,9 +118,53 @@ impl Surfaces {
         let blend = match op.blend.as_str() {
             _ if op.clear => BlendMode::Clear,
             "source-in" => BlendMode::SourceIn,
+            "multiply" => BlendMode::Multiply,
             "destination-in" => BlendMode::DestinationIn,
             "destination-out" => BlendMode::DestinationOut,
             _ => BlendMode::SourceOver,
+        };
+        let triangle = op.image.is_some()
+            && op
+                .clip
+                .as_ref()
+                .is_some_and(|c| c.outer.is_none() && !c.even && c.path.len() <= 10);
+        let mask = if let Some(clip) = op.clip.as_ref().filter(|_| !triangle) {
+            if self
+                .mask
+                .as_ref()
+                .is_none_or(|(target, prev, _)| *target != id || prev != clip)
+            {
+                let dst = self
+                    .buffers
+                    .get(id)
+                    .and_then(Option::as_ref)
+                    .ok_or("Invalid canvas handle")?;
+                let mut mask =
+                    Mask::new(dst.width(), dst.height()).ok_or("Invalid clip dimensions")?;
+                let mut layer = Some(clip);
+                let mut first = true;
+                while let Some(current) = layer {
+                    let Some(shape) = path(&current.path) else {
+                        return Ok(());
+                    };
+                    let rule = if current.even {
+                        FillRule::EvenOdd
+                    } else {
+                        FillRule::Winding
+                    };
+                    if first {
+                        mask.fill_path(&shape, rule, true, transform(current.matrix));
+                    } else {
+                        mask.intersect_path(&shape, rule, true, transform(current.matrix));
+                    }
+                    layer = current.outer.as_deref();
+                    first = false;
+                }
+                self.mask = Some((id, clip.clone(), mask));
+            }
+            self.mask.as_ref().map(|(_, _, mask)| mask)
+        } else {
+            None
         };
         if let Some(src) = op.image {
             let [Some(dst), Some(source)] = self
@@ -129,6 +173,20 @@ impl Surfaces {
                 .map_err(|_| "Invalid canvas image handle")?
             else {
                 return Err("Expired canvas image handle".into());
+            };
+            // Invert straight RGB while keeping alpha and premultiplication.
+            let mut inverted;
+            let source = if op.invert {
+                inverted = source.clone();
+                for rgba in inverted.data_mut().as_chunks_mut::<4>().0 {
+                    let alpha = rgba[3];
+                    for channel in &mut rgba[..3] {
+                        *channel = alpha.saturating_sub(*channel)
+                    }
+                }
+                &inverted
+            } else {
+                &*source
             };
             let [x, y, w, h] = op.rect.ok_or("Missing image placement")?;
             let placement = matrix
@@ -139,7 +197,7 @@ impl Surfaces {
             } else {
                 FilterQuality::Nearest
             };
-            if let Some(clip) = op.clip {
+            if let Some(clip) = op.clip.filter(|_| triangle) {
                 // Camera correction paints the source through a mesh of
                 // triangles. Shade just that triangle, without a full-size
                 // temporary mask for every triangle in the mesh.
@@ -173,7 +231,7 @@ impl Surfaces {
                     blend_mode: blend,
                     quality: filter,
                 };
-                dst.draw_pixmap(0, 0, source.as_ref(), &paint, placement, None);
+                dst.draw_pixmap(0, 0, source.as_ref(), &paint, placement, mask);
             }
             return Ok(());
         }
@@ -192,23 +250,6 @@ impl Surfaces {
             path(&op.path)
         };
         let Some(shape) = shape else { return Ok(()) };
-        let mask = if let Some(clip) = op.clip {
-            if self
-                .mask
-                .as_ref()
-                .is_none_or(|(target, prev, _)| *target != id || *prev != clip)
-            {
-                let mut mask =
-                    Mask::new(dst.width(), dst.height()).ok_or("Invalid clip dimensions")?;
-                if let Some(path) = path(&clip.path) {
-                    mask.fill_path(&path, FillRule::Winding, true, transform(clip.matrix));
-                }
-                self.mask = Some((id, clip, mask));
-            }
-            self.mask.as_ref().map(|(_, _, mask)| mask)
-        } else {
-            None
-        };
         let paint = Paint {
             shader: op.style.shader(op.alpha)?,
             blend_mode: blend,
@@ -280,6 +321,8 @@ struct Command {
     matrix: [f32; 6],
     alpha: f32,
     blend: String,
+    #[serde(default)]
+    invert: bool,
     style: Style,
     clip: Option<Clip>,
     rect: Option<[f32; 4]>,
@@ -296,8 +339,11 @@ struct Command {
     evenodd: bool,
 }
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Clone, Deserialize, PartialEq)]
 struct Clip {
+    outer: Option<Box<Clip>>,
+    #[serde(default)]
+    even: bool,
     matrix: [f32; 6],
     path: Vec<f32>,
 }
@@ -359,6 +405,52 @@ impl Style {
             }
         }
     }
+}
+
+pub(crate) fn install_editor(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+    install(ctx, &Rc::new(RefCell::new(Surfaces::default())))?;
+    ctx.globals().set(
+        "containsPoint",
+        Function::new(
+            ctx.clone(),
+            |commands: Vec<f32>, x: f32, y: f32, width: f32, even: bool| {
+                let Some(shape) = path(&commands) else {
+                    return false;
+                };
+                let mut pixel = Pixmap::new(1, 1).unwrap();
+                let paint = Paint {
+                    anti_alias: false,
+                    ..Default::default()
+                };
+                let transform = Transform::from_translate(0.5 - x, 0.5 - y);
+                if width > 0.0 {
+                    pixel.stroke_path(
+                        &shape,
+                        &paint,
+                        &Stroke {
+                            width,
+                            ..Default::default()
+                        },
+                        transform,
+                        None,
+                    )
+                } else {
+                    pixel.fill_path(
+                        &shape,
+                        &paint,
+                        if even {
+                            FillRule::EvenOdd
+                        } else {
+                            FillRule::Winding
+                        },
+                        transform,
+                        None,
+                    )
+                }
+                pixel.data()[3] > 0
+            },
+        )?,
+    )
 }
 
 fn install<'js>(ctx: &Ctx<'js>, surfaces: &Rc<RefCell<Surfaces>>) -> rquickjs::Result<()> {
@@ -474,7 +566,7 @@ fn expand_path(data: &str) -> Option<String> {
     Some(path)
 }
 
-pub(super) fn paint(surfaces: Surfaces, mut scene: Value) -> Result<Vec<u8>, String> {
+pub(crate) fn expand_paths(scene: &mut Value) {
     if let Some(objects) = scene["objects"].as_array_mut() {
         for object in objects {
             for key in ["path_data", "resolved_path_data"] {
@@ -486,6 +578,9 @@ pub(super) fn paint(surfaces: Surfaces, mut scene: Value) -> Result<Vec<u8>, Str
             }
         }
     }
+}
+pub(super) fn paint(surfaces: Surfaces, mut scene: Value) -> Result<Vec<u8>, String> {
+    expand_paths(&mut scene);
     let runtime = Runtime::new().map_err(|e| e.to_string())?;
     runtime.set_memory_limit(384 * 1024 * 1024);
     let started = Instant::now();

@@ -237,40 +237,41 @@ pub fn save_processed_bitmap(
     Ok(path)
 }
 
-// Pass the printer as data, never as a command or a script fragment.
 #[cfg(windows)]
-fn spooler(script: &str) -> std::process::Command {
-    let mut cmd = std::process::Command::new("powershell.exe");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
-    cmd
-}
+#[path = "print_windows.rs"]
+mod print;
+#[cfg(not(windows))]
+#[path = "print_cups.rs"]
+mod print;
 
+struct Paper<'a> {
+    printer: &'a str,
+    copies: u16,
+    actual: bool,
+    size: &'a str,
+    tray: &'a str,
+    landscape: Option<bool>,
+    vector: bool,
+}
 /// List installed paper printer queues. Use an exact queue name when printing.
 pub fn list_printers() -> Result<Vec<String>, String> {
-    #[cfg(windows)]
-    let result=spooler("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Drawing; [System.Drawing.Printing.PrinterSettings]::InstalledPrinters").output();
-    #[cfg(not(windows))]
-    let result = std::process::Command::new("lpstat")
-        .args(["-a"])
-        .env("LC_ALL", "C")
-        .output();
-    let output = result.map_err(|e| format!("Paper printing service unavailable: {e}"))?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|line| {
-            #[cfg(windows)]
-            let name = line.trim();
-            #[cfg(not(windows))]
-            let name = line.split_whitespace().next()?;
-            (!name.is_empty()).then(|| name.to_owned())
-        })
-        .collect())
+    print::list()
 }
 
-/// Submit the current design to a named paper printer, fitted to the printable page. Returns spooler acceptance.
+fn print_pdf(document: &beambench_core::PrintDocument) -> Result<Vec<u8>, String> {
+    let mut options = resvg::usvg::Options::default();
+    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    let tree = resvg::usvg::Tree::from_str(&document.svg, &options).map_err(|e| e.to_string())?;
+    svg2pdf::to_pdf(
+        &tree,
+        Default::default(),
+        svg2pdf::PageOptions { dpi: options.dpi },
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Print to a named queue. Optional paper fields are scale (fit or actual), size, tray, landscape (boolean) and vector (PDF, requires a PDF-capable queue on Windows).
+#[allow(clippy::too_many_arguments)]
 pub fn print_to_printer(
     svc: Arc<ServiceContext>,
     printer: String,
@@ -279,9 +280,10 @@ pub fn print_to_printer(
     selected_ids: Option<Vec<String>>,
     crop_to_content: Option<bool>,
     copies: Option<u16>,
+    paper: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     use beambench_core::{PrintAppearance, PrintMode};
-    use std::{io::Write, process::Stdio};
+
     let mode = match mode.as_deref().unwrap_or("color") {
         "color" => PrintMode::Color,
         "black" => PrintMode::Black,
@@ -292,6 +294,22 @@ pub fn print_to_printer(
         "outline" => PrintAppearance::Outline,
         _ => return Err("Choose operation or outline".into()),
     };
+    let paper = paper.unwrap_or_default();
+    let actual = match paper["scale"].as_str().unwrap_or("fit") {
+        "actual" => true,
+        "fit" => false,
+        _ => return Err("Use actual or fit scale".into()),
+    };
+    let vector = paper["vector"].as_bool().unwrap_or(false);
+    let landscape = paper["landscape"].as_bool();
+    let size = paper["size"].as_str().unwrap_or_default();
+    let tray = paper["tray"].as_str().unwrap_or_default();
+    if [size, tray].iter().any(|v| {
+        v.chars()
+            .any(|c| !(c.is_alphanumeric() || "._- ".contains(c)))
+    }) {
+        return Err("Invalid paper size or tray".into());
+    }
     let copies = copies.unwrap_or(1);
     if copies == 0 || copies > i16::MAX as u16 {
         return Err("Invalid copy count".into());
@@ -305,75 +323,58 @@ pub fn print_to_printer(
         .map(|s| parse_id(s))
         .collect::<Result<_, _>>()?;
     let project = beambench_service::ops::planning::current_project(&svc).map_err(String::from)?;
-    let png = beambench_core::render_print_png_with_options(
-        &project,
-        mode,
-        appearance,
-        !ids.is_empty(),
-        &ids,
-        crop_to_content.unwrap_or(true),
-        300.0 / 25.4,
+    let document = if vector {
+        print_pdf(&beambench_core::render_print_document_with_options(
+            &project,
+            mode,
+            appearance,
+            !ids.is_empty(),
+            &ids,
+            crop_to_content.unwrap_or(true),
+        )?)?
+    } else {
+        beambench_core::render_print_png_with_options(
+            &project,
+            mode,
+            appearance,
+            !ids.is_empty(),
+            &ids,
+            crop_to_content.unwrap_or(true),
+            300.0 / 25.4,
+        )?
+    };
+    let receipt = print::submit(
+        Paper {
+            printer: &printer,
+            copies,
+            actual,
+            size,
+            tray,
+            landscape,
+            vector,
+        },
+        &document,
     )?;
-    #[cfg(not(windows))]
-    let mut command = std::process::Command::new("lp");
-    #[cfg(not(windows))]
-    command.args([
-        "-d",
-        &printer,
-        "-n",
-        &copies.to_string(),
-        "-o",
-        "fit-to-page",
-        "-t",
-        "Beam Bench",
-        "-",
-    ]);
-    #[cfg(windows)]
-    let mut command = spooler(
-        r#"
-$ErrorActionPreference='Stop'
-Add-Type -AssemblyName System.Drawing
-$data = New-Object System.IO.MemoryStream
-[Console]::OpenStandardInput().CopyTo($data)
-$data.Position=0
-$image=[Drawing.Image]::FromStream($data)
-$doc=New-Object Drawing.Printing.PrintDocument
-$doc.PrinterSettings.PrinterName=$env:BB_PRINTER
-if (!$doc.PrinterSettings.IsValid) { throw 'Unknown printer' }
-$doc.PrinterSettings.Copies=[int16]$env:BB_COPIES
-$doc.PrintController=New-Object Drawing.Printing.StandardPrintController
-$doc.add_PrintPage({
-    param($sender,$e)
-    $box=$e.MarginBounds
-    $scale=[Math]::Min($box.Width/$image.Width,$box.Height/$image.Height)
-    $e.Graphics.DrawImage($image,[int]$box.X,[int]$box.Y,[int]($image.Width*$scale),[int]($image.Height*$scale))
-})
-$doc.Print()
-$doc.Dispose()
-$image.Dispose()
-"#,
-    );
-    #[cfg(windows)]
-    command
-        .env("BB_PRINTER", &printer)
-        .env("BB_COPIES", copies.to_string());
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let sent = child
-        .stdin
-        .take()
-        .ok_or("No printer input")?
-        .write_all(&png);
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    Ok(serde_json::json!({"queued":true,"printer":printer,"copies":copies,"receipt":receipt}))
+}
+
+#[cfg(test)]
+mod print_tests {
+    use super::*;
+    #[test]
+    fn vector_paper_uses_physical_page_dimensions() {
+        let pdf=print_pdf(&beambench_core::PrintDocument{
+            title:"Test".into(),width_mm:25.4,height_mm:50.8,
+            svg:r#"<svg xmlns="http://www.w3.org/2000/svg" width="25.4mm" height="50.8mm"><path d="M2 2H12V20Z"/></svg>"#.into(),
+        }).unwrap();
+        assert!(pdf.starts_with(b"%PDF"));
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(
+            text.contains("/MediaBox [0 0 72 144]"),
+            "{}",
+            text.lines()
+                .find(|s| s.contains("MediaBox"))
+                .unwrap_or_default()
+        );
     }
-    sent.map_err(|e| e.to_string())?;
-    Ok(
-        serde_json::json!({"queued":true,"printer":printer,"copies":copies,"receipt":String::from_utf8_lossy(&output.stdout).trim()}),
-    )
 }

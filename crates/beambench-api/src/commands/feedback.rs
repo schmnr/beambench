@@ -279,6 +279,9 @@ pub async fn submit_discovery_report(
             .map_err(|e| format!("{UNCONFIRMED} Invalid receipt: {}", e.without_url()))?,
         &digest,
     )?;
+    if let Err(e) = super::agent::remember_discovery(&result.report_id) {
+        tracing::warn!("Could not link discovery report: {e}");
+    }
     if feedback::record_feedback_submission(&input, result.report_id.clone()).is_err() {
         tracing::warn!("Could not record submitted report in local history");
     }

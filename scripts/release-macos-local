@@ -398,6 +398,8 @@ notarize_cli_archive
   shasum -a 256 "$(basename "$CLI_ARCHIVE")" > "$(basename "$CLI_CHECKSUM")"
   shasum -a 256 -c "$(basename "$CLI_CHECKSUM")"
 )
+(cd "$APP_DIR" && npx tauri signer sign "$CLI_CHECKSUM")
+[[ -s "$CLI_CHECKSUM.sig" ]] || die "CLI update signature missing"
 
 run_bundle_with_retries() {
   local attempt log_file bundle_status
@@ -653,7 +655,7 @@ trap - EXIT INT TERM
 note "Staging verified macOS artifacts"
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR"
-cp "$DMG" "$APP_ARCHIVE" "$APP_SIGNATURE" "$CLI_ARCHIVE" "$CLI_CHECKSUM" "$STAGE_DIR/"
+cp "$DMG" "$APP_ARCHIVE" "$APP_SIGNATURE" "$CLI_ARCHIVE" "$CLI_CHECKSUM" "$CLI_CHECKSUM.sig" "$STAGE_DIR/"
 (cd "$STAGE_DIR" && shasum -a 256 * | sort > SHA256SUMS)
 
 (

@@ -93,6 +93,13 @@ pub fn build_router(ctx: Arc<ServiceContext>) -> Router {
 }
 
 pub(crate) fn build_routes(ctx: Arc<ServiceContext>) -> Router {
+    routes_with(ctx, Default::default())
+}
+
+pub(crate) fn routes_with(
+    ctx: Arc<ServiceContext>,
+    services: crate::commands::Integrations,
+) -> Router {
     let remote = remote::RemoteControl::new(ctx.clone());
     Router::new()
         .nest("/api/v1/remote", remote::router())
@@ -115,9 +122,7 @@ pub(crate) fn build_routes(ctx: Arc<ServiceContext>) -> Router {
         .nest("/api/v1/macros", macros::router())
         .nest("/api/v1/export", export::router())
         .nest("/api/v1/workflows", workflows::router())
-        .layer(axum::Extension(Arc::new(
-            crate::commands::Integrations::default(),
-        )))
+        .layer(axum::Extension(Arc::new(services)))
         .layer(middleware::from_fn_with_state(ctx.clone(), refresh_desktop))
         .layer(middleware::from_fn_with_state(
             remote.clone(),

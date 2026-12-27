@@ -28,11 +28,14 @@ dunce = "1"
 uuid = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 
+sha2 = "0.10"
+tar = "0.4"
+zip = { workspace = true }
+flate2 = "1"
+semver = { workspace = true }
+tempfile = { workspace = true }
 beambench-api = { path = "../beambench-api" }
 tokio = { workspace = true }
-
-[dev-dependencies]
-tempfile = { workspace = true }
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }

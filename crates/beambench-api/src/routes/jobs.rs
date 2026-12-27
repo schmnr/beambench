@@ -152,6 +152,7 @@ async fn cancel_job(
 }
 
 async fn frame_job(
+    axum::Extension(services): axum::Extension<Arc<crate::commands::Integrations>>,
     axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<FrameJobBody>>,
@@ -171,7 +172,9 @@ async fn frame_job(
         return Err(confirmation_required(&["confirm_laser_on"]));
     }
     let frame_mode = body.frame_mode.unwrap_or_else(|| "rectangular".to_string());
-    let selected_object_ids = body.selected_object_ids.unwrap_or_default();
+    let selected_object_ids =
+        machine::frame_selection(body.selected_object_ids).map_err(map_service_error)?;
+    let follow = (frame_mode.clone(), selected_object_ids.clone());
     let frame_ctx = ctx.clone();
     let laser_on_override = body.laser_on_override.unwrap_or(false);
     let feed_rate = body.feed_rate;
@@ -195,6 +198,11 @@ async fn frame_job(
         )))
     })?
     .map_err(map_service_error)?;
+    if let Some(frame) = &progress.continuous_frame {
+        crate::commands::agent::framing::follow(
+            &ctx, &services, frame.id, false, follow.0, follow.1, feed_rate,
+        );
+    }
     machine::spawn_job_tick_loop(ctx.clone());
     Ok(Json(serde_json::json!({
         "framing": true,

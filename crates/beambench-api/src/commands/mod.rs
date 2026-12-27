@@ -29,7 +29,8 @@ pub mod remote_host;
 /// Signed-in services belong to the host and are shared with its UI.
 #[derive(Default)]
 pub struct Integrations {
-    pub session: agent::Session,
+    pub installer: Option<Installer>,
+    pub session: std::sync::Arc<agent::Session>,
     pub open: Option<Open>,
     pub focus: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
     pub workspace: Option<Workspace>,
@@ -38,6 +39,9 @@ pub struct Integrations {
     pub remote: remote_host::RemoteHost,
     pub alive: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
 }
+pub type Replace = Box<dyn FnOnce(u16, bool) -> Result<(), String> + Send>;
+pub type Prepare = std::sync::Arc<dyn Fn(&str) -> Result<Replace, String> + Send + Sync>;
+pub type Installer = std::sync::Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 pub struct Destructive(pub bool);
 pub struct RestorePolicy(pub beambench_service::ops::project::DiscardChanges);
 pub struct Advisories(pub bool);

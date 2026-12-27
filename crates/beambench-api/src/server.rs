@@ -13,6 +13,31 @@ use sha2::{Digest, Sha256};
 use crate::config::ApiConfig;
 use crate::routes;
 
+struct Access(Arc<std::sync::Mutex<Option<usize>>>);
+impl Access {
+    // A blocking operation (including the installer) can outlive its HTTP
+    // client. Keep the request counted until its handler actually returns.
+    fn run(
+        self,
+        request: impl Future<Output = Result<Response, StatusCode>> + Send + 'static,
+    ) -> tokio::task::JoinHandle<Result<Response, StatusCode>> {
+        tokio::spawn(async move {
+            let _access = self;
+            request.await
+        })
+    }
+}
+
+impl Drop for Access {
+    fn drop(&mut self) {
+        if let Ok(mut lock) = self.0.lock()
+            && let Some(n) = lock.as_mut()
+        {
+            *n -= 1;
+        }
+    }
+}
+
 /// Local HTTP API server for Beam Bench.
 pub struct ApiServer {
     config: ApiConfig,
@@ -50,13 +75,7 @@ impl ApiServer {
 
     /// Build the Axum router (useful for testing with `oneshot`).
     pub fn router(&self) -> Router {
-        let mut router = routes::build_routes(self.ctx.clone()).layer(
-            middleware::from_fn_with_state(self.owner.clone(), crate::permissions::guard),
-        );
-        if let Some(desktop) = self.desktop.clone() {
-            router = router.layer(axum::Extension(desktop));
-        }
-        router
+        self.base_router(routes::build_routes(self.ctx.clone()))
             .layer(axum::Extension(routes::agent::Listener(
                 self.config.port,
                 self.config.localhost_only,
@@ -65,6 +84,166 @@ impl ApiServer {
                 (self.config.clone(), self.network_automation),
                 guard_request,
             ))
+    }
+    fn base_router(&self, base: Router) -> Router {
+        let mut router = base.layer(middleware::from_fn_with_state(
+            self.owner.clone(),
+            crate::permissions::guard,
+        ));
+        if let Some(desktop) = self.desktop.clone() {
+            router = router.layer(axum::Extension(desktop));
+        }
+        router
+    }
+
+    /// Retain the session, including machine leases and streams, across port changes.
+    pub async fn run_managed(
+        &self,
+        prepare: crate::commands::Prepare,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut listener = self.bind_std_listener()?;
+        let (send, mut ports) = tokio::sync::mpsc::unbounded_channel();
+        let mut initial = self.config.clone();
+        initial.port = listener.local_addr()?.port();
+        println!(
+            "Beam Bench host listening on {}. Keep this process running. Jobs do not resume after a restart.",
+            listener.local_addr()?
+        );
+        let live = Arc::new(std::sync::Mutex::new(initial));
+        let remote_allowed = !self.config.localhost_only;
+        let active = live.clone();
+        let reconfigure: routes::app::Reconfigure = Arc::new(move |port, local| {
+            let mut config = active.lock().map_err(|e| e.to_string())?;
+            let local = local.unwrap_or(config.localhost_only);
+            if !local && !remote_allowed {
+                return Err(
+                    "Restart the host with --network and a token to enable network access".into(),
+                );
+            }
+            if let Some(port) = port
+                && port != config.port
+            {
+                let ip = if remote_allowed {
+                    "0.0.0.0"
+                } else {
+                    "127.0.0.1"
+                };
+                let bound = std::net::TcpListener::bind((ip, port))
+                    .map_err(|e| format!("Cannot change API port: {e}"))?;
+                bound.set_nonblocking(true).map_err(|e| e.to_string())?;
+                send.send(bound).map_err(|_| "Host is stopping")?;
+                config.port = port;
+            }
+            config.localhost_only = local;
+            Ok(())
+        });
+        let accesses = Arc::new(std::sync::Mutex::new(Some(0usize)));
+        let gate = accesses.clone();
+        let config = live.clone();
+        let ctx = Arc::downgrade(&self.ctx);
+        let installer = Arc::new(move |version: &str| {
+            let ctx = ctx.upgrade().ok_or("Host is stopping")?;
+            let idle = || -> Result<(), String> {
+                if !ctx.session.lock().is_ok_and(|s| s.is_none())
+                    || !ctx.job.lock().is_ok_and(|j| j.is_none())
+                {
+                    return Err("Finish the job and disconnect before restarting".into());
+                }
+                if !ctx
+                    .project
+                    .lock()
+                    .is_ok_and(|p| p.as_ref().is_none_or(|p| !p.dirty))
+                {
+                    return Err("Save or close the project before restarting".into());
+                }
+                Ok(())
+            };
+            idle()?;
+            let replace = prepare(version)?;
+            // Leave the host available while downloading. During replacement,
+            // do not admit a new connection or discard an intervening edit.
+            // Status polling uses POST as well. Let short reads drain.
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(1);
+            let mut gate = loop {
+                let guard = gate.lock().map_err(|e| e.to_string())?;
+                if *guard == Some(1) {
+                    break guard;
+                }
+                drop(guard);
+                if std::time::Instant::now() >= until {
+                    return Err("Another request is active. Retry when idle".into());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+            idle()?;
+            let cfg = config.lock().map_err(|e| e.to_string())?;
+            replace(cfg.port, cfg.localhost_only)?;
+            *gate = None;
+            Ok(())
+        });
+        let base = self.base_router(routes::routes_with(
+            self.ctx.clone(),
+            crate::commands::Integrations {
+                installer: Some(installer),
+                ..Default::default()
+            },
+        ));
+        loop {
+            let port = listener.local_addr()?.port();
+            let net = self.network_automation;
+            let state = live.clone();
+            let gate = accesses.clone();
+            let router = base
+                .clone()
+                .layer(axum::Extension(reconfigure.clone()))
+                .layer(middleware::from_fn(move |mut req: Request, next: Next| {
+                    let state = state.clone();
+                    let gate = gate.clone();
+                    async move {
+                        let access = if req.method() != axum::http::Method::GET {
+                            let mut lock =
+                                gate.lock().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+                            let count = lock.as_mut().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+                            *count += 1;
+                            Some(Access(gate.clone()))
+                        } else {
+                            None
+                        };
+                        let config = state
+                            .lock()
+                            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+                            .clone();
+                        // Recheck existing keep-alive sockets after a settings change.
+                        if config.port != port
+                            || (config.localhost_only
+                                && !req
+                                    .extensions()
+                                    .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+                                    .is_some_and(|peer| peer.ip().is_loopback()))
+                        {
+                            return Err(StatusCode::FORBIDDEN);
+                        }
+                        req.extensions_mut()
+                            .insert(routes::agent::Listener(port, config.localhost_only));
+                        let request = guard_request(State((config, net)), req, next);
+                        match access {
+                            Some(access) => access
+                                .run(request)
+                                .await
+                                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+                            None => request.await,
+                        }
+                    }
+                }));
+            let server = axum::serve(
+                tokio::net::TcpListener::from_std(listener)?,
+                router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            );
+            tokio::select! {
+                result=server=>return Ok(result?),
+                Some(new)=ports.recv()=>listener=new,
+            }
+        }
     }
 
     /// Validate authentication before binding or replacing an active listener.
@@ -233,6 +412,26 @@ async fn guard_request(
 mod tests {
     use super::*;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn disconnect_does_not_release_an_active_write_during_update() {
+        let gate = Arc::new(std::sync::Mutex::new(Some(2)));
+        let other = Access(gate.clone());
+        let (finish, wait) = tokio::sync::oneshot::channel();
+        let (done, completed) = tokio::sync::oneshot::channel();
+        let client = Access(gate.clone()).run(async move {
+            wait.await.unwrap();
+            done.send(()).unwrap();
+            Err(StatusCode::SERVICE_UNAVAILABLE)
+        });
+        drop(client);
+        assert_eq!(*gate.lock().unwrap(), Some(2));
+        finish.send(()).unwrap();
+        completed.await.unwrap();
+        assert_eq!(*gate.lock().unwrap(), Some(1));
+        drop(other);
+        assert_eq!(*gate.lock().unwrap(), Some(0));
+    }
 
     #[tokio::test]
     async fn full_network_access_requires_a_separate_opt_in() {

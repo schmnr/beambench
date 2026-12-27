@@ -133,7 +133,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            view: json!({"mode":"design","zoom":100,"offset":[0,0],"snap_to_objects":true,"snap_to_grid":false,"grid":true,"tool":"select"}),
+            view: json!({"mode":"design","zoom":100,"offset":[0,0],"snap_to_objects":false,"snap_to_grid":false,"grid":true,"tool":"select"}),
             prefs: json!({"job_options":{"cut_selected_graphics":false,"use_selection_origin":false,"pause_between_layers":false},
             "jog_mm":10,"jog_feed":1000,
             "nest_settings":{"paddingMm":0,"allowRotation":true,"allowMirror":false,"lockInnerObjects":false,"timeLimitMs":15000,"rotationStepDeg":15},
@@ -297,6 +297,9 @@ pub fn view(svc: &Arc<ServiceContext>, services: &Integrations, r: Value) -> Res
             "zoom",
             "offset",
             "snap_to_grid",
+            "show_last_position",
+            "measured_area",
+            "flash_layer",
             "snap_to_objects",
             "grid",
         ] {
@@ -417,6 +420,16 @@ fn adjust(layout: &mut PanelLayout, run: bool, r: &Value) -> Result<(), String> 
     let Some(command) = r["command"].as_str() else {
         return Ok(());
     };
+    if matches!(command, "hide_toolbar" | "show_toolbar") {
+        let key = r["panel"]
+            .as_str()
+            .filter(|k| !k.is_empty())
+            .ok_or("Supply the toolbar ID in panel")?;
+        layout
+            .toolbar_visibility
+            .insert(key.into(), command == "show_toolbar");
+        return Ok(());
+    }
     let panel = r["panel"]
         .as_str()
         .filter(|p| PANELS.contains(p))
@@ -458,6 +471,7 @@ fn adjust(layout: &mut PanelLayout, run: bool, r: &Value) -> Result<(), String> 
     floating.retain(|p| p.panel_id != panel);
     hidden.retain(|p| p != panel);
     match command {
+        "hide"=>hidden.push(panel.into()),
         "dock" if ZONES.contains(&zone) => {
             if zone == "bottom" && r["bottom"].is_null() {
                 let h = if run {
@@ -545,7 +559,7 @@ fn adjust(layout: &mut PanelLayout, run: bool, r: &Value) -> Result<(), String> 
                 origin_index,
             });
         }
-        _ => return Err("Use dock, float or activate with a valid zone or rectangle".into()),
+        _ => return Err("Use dock, float, hide, show_toolbar, hide_toolbar or activate with a valid zone or rectangle".into()),
     }
     Ok(())
 }

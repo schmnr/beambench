@@ -482,6 +482,19 @@ jobs:
           node scripts/check-windows-runtime.mjs target/x86_64-pc-windows-msvc/release/beambench-tauri.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Sign the standalone CLI checksum
+        working-directory: tauri-app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.tag.outputs.version }}"
+          checksum="../target/release-staging/cli/$version/x86_64-pc-windows-msvc/Beam.Bench.CLI_${version}_x86_64-pc-windows-msvc.zip.sha256"
+          npx tauri signer sign "$checksum"
+          test -s "$checksum.sig"
+
       - name: Locate Windows artifacts
         id: locate
         run: |
@@ -510,7 +523,7 @@ jobs:
             Write-Error "Verified standalone CLI archive or checksum is missing."
             exit 1
           }
-          $cliArtifacts = @(Get-Item $cliArchive, $cliChecksum)
+          $cliArtifacts = @(Get-Item $cliArchive, $cliChecksum, "$cliChecksum.sig")
           $artifacts = @(($bundleArtifacts + $cliArtifacts) | Sort-Object FullName)
 
           if ($artifacts.Count -eq 0) {

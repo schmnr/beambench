@@ -159,3 +159,42 @@ pub(super) fn events(data: &Value) -> Result<Value, String> {
     }
     Ok(json!({"count":count,"inbound":inbound,"bytes":bytes,"elapsed":elapsed,"samples":samples}))
 }
+
+pub(super) fn qr(task: &str, data: &Value) -> Result<Value, String> {
+    let field = |key: &str| data[key].as_str().unwrap_or_default();
+    let payload = if task == "qr_wifi" {
+        let escape = |s: &str| {
+            s.replace('\\', "\\\\")
+                .replace(';', "\\;")
+                .replace(',', "\\,")
+                .replace(':', "\\:")
+                .replace('"', "\\\"")
+        };
+        let security = data["security"].as_str().unwrap_or("WPA");
+        if field("ssid").is_empty() {
+            return Err("Supply a Wi-Fi ssid".into());
+        }
+        format!(
+            "WIFI:T:{};S:{};P:{};;",
+            escape(security),
+            escape(field("ssid")),
+            escape(field("password"))
+        )
+    } else {
+        let mut lines = vec!["BEGIN:VCARD".to_owned(), "VERSION:3.0".to_owned()];
+        for (key, name) in [
+            ("name", "FN"),
+            ("org", "ORG"),
+            ("phone", "TEL"),
+            ("email", "EMAIL"),
+        ] {
+            let value = field(key);
+            if !value.is_empty() {
+                lines.push(format!("{name}:{value}"))
+            }
+        }
+        lines.push("END:VCARD".into());
+        lines.join("\n")
+    };
+    Ok(json!({"payload":payload}))
+}

@@ -298,3 +298,5 @@ agent::workspace_update_status custom
 agent::workspace_update custom
 agent::workspace_live_camera custom
 app::get_update_environment_blocker run
+
+agent::workspace_shortcuts custom

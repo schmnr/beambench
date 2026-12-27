@@ -199,7 +199,6 @@ export async function runWorkspaceTool(r: Request) {
       const pedal = useFootPedalStore.getState();
       if (r.enabled || r.pedal) {
         if (useRemoteHostStore.getState().enabled || !productionPanel.current) throw new Error('Open the local Laser panel before arming.');
-        if (r.enabled ? pedal.armed : auto.enabled) throw new Error('Disarm the other start mode first.');
         const run = useProjectStore.getState().project?.production;
         if (r.enabled && (!run || run.parts_done >= run.parts_wanted)) throw new Error('Set a target with remaining parts first.');
       }

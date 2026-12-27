@@ -150,7 +150,7 @@ pub fn rehearse_bsl_frame(project: Project) -> ServiceResult<BslFrameRehearsal> 
 /// A frame started from the laser panel, and what its outline is planned
 /// with. The lens tables are read once, when the frame starts.
 pub(crate) struct LiveFrame {
-    id: uuid::Uuid,
+    pub(crate) id: uuid::Uuid,
     project_id: uuid::Uuid,
     generation: u64,
     profile: beambench_core::MachineProfile,

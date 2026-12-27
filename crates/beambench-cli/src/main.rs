@@ -461,6 +461,7 @@ impl ControllerArg {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum SerialControllerArg {
+    Ruida,
     AutoDetect,
     Grbl,
     FluidNc,
@@ -477,6 +478,7 @@ impl SerialControllerArg {
     fn selection_json(self) -> Value {
         match self {
             Self::AutoDetect => ControllerArg::AutoDetect.selection_json(),
+            Self::Ruida => ControllerArg::Ruida.selection_json(),
             Self::Grbl => ControllerArg::Grbl.selection_json(),
             Self::FluidNc => ControllerArg::FluidNc.selection_json(),
             Self::GrblHal => ControllerArg::GrblHal.selection_json(),
@@ -492,6 +494,8 @@ impl SerialControllerArg {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum NetworkControllerArg {
+    Grbl,
+    GenericGrblCompatible,
     AutoDetect,
     FluidNc,
     GrblHal,
@@ -510,6 +514,8 @@ impl NetworkControllerArg {
             Self::FluidNc => ControllerArg::FluidNc.selection_json(),
             Self::GrblHal => ControllerArg::GrblHal.selection_json(),
             Self::LaserPecker => ControllerArg::LaserPecker.selection_json(),
+            Self::Grbl => ControllerArg::Grbl.selection_json(),
+            Self::GenericGrblCompatible => ControllerArg::GenericGrblCompatible.selection_json(),
             Self::XtoolD1 => known_controller_selection("xtool_d1"),
             Self::XtoolM1 => ControllerArg::XtoolM1.selection_json(),
             Self::XtoolV2 => ControllerArg::XtoolV2.selection_json(),
@@ -526,7 +532,11 @@ impl NetworkControllerArg {
             Self::XtoolM1 => 8080,
             Self::XtoolV2 => 28900,
             Self::AliencellWifi => 6688,
-            Self::AutoDetect | Self::FluidNc | Self::GrblHal => 23,
+            Self::AutoDetect
+            | Self::Grbl
+            | Self::GenericGrblCompatible
+            | Self::FluidNc
+            | Self::GrblHal => 23,
         }
     }
 }
@@ -1089,8 +1099,11 @@ enum DesignCmd {
 
 #[derive(Subcommand)]
 enum DiagnosticsCmd {
-    /// Export version, platform, and arch info as JSON
+    /// Export system information, optionally including diagnostics from the running host
     Export {
+        /// Include connection diagnostics, current agent state and startup notices
+        #[arg(long)]
+        live: bool,
         /// Output file path (prints to stdout if omitted)
         #[arg(short, long)]
         output: Option<String>,
@@ -1976,7 +1989,9 @@ fn check_local(
             command: DesignCmd::CleanupRenders { .. },
         }
         | Commands::Diagnostics {
-            command: DiagnosticsCmd::Export { output: Some(_) },
+            command: DiagnosticsCmd::Export {
+                output: Some(_), ..
+            },
         }
         | Commands::Feedback {
             command: FeedbackCmd::Save { .. },
@@ -2186,6 +2201,11 @@ fn handle_project(
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
+                if let Some(notices) = response["notices"].as_array() {
+                    for notice in notices.iter().filter_map(Value::as_str) {
+                        eprintln!("Warning: {notice}");
+                    }
+                }
                 println!(
                     "Opened project '{}'",
                     response["metadata"]["project_name"]
@@ -4688,14 +4708,22 @@ fn json_array_len(value: Option<&Value>) -> usize {
 
 fn handle_diagnostics(cmd: DiagnosticsCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
-        DiagnosticsCmd::Export { output } => {
-            let diag = serde_json::json!({
+        DiagnosticsCmd::Export { output, live } => {
+            let mut diag = serde_json::json!({
                 "version": env!("CARGO_PKG_VERSION"),
                 "platform": std::env::consts::OS,
                 "arch": std::env::consts::ARCH,
                 "timestamp": chrono::Utc::now().to_rfc3339(),
             });
 
+            if live {
+                diag["host"] = local_api_json_request(Method::GET, "/api/v1/agent/state", None)?;
+                diag["connection"] = local_api_json_request(
+                    Method::POST,
+                    "/api/v1/desktop/run",
+                    Some(serde_json::json!({"operation":"get_connection_diagnostics"})),
+                )?;
+            }
             let content = serde_json::to_string_pretty(&diag)?;
 
             if let Some(path) = output {
@@ -6043,7 +6071,7 @@ fn handle_job(
                 "/api/v1/jobs/frame",
                 Some(serde_json::json!({
                     "frame_mode": mode,
-                    "selected_object_ids": selected_ids,
+                    "selected_object_ids": (!selected_ids.is_empty()).then_some(selected_ids),
                     "laser_on_override": laser_on,"feed_rate":feed_rate,"use_visible_source":use_visible_source,
                     "confirm_motion": confirmations.confirm_motion,
                     "confirm_laser_on": confirmations.confirm_laser_on,
@@ -6718,6 +6746,7 @@ mod tests {
         assert_eq!(
             serial,
             [
+                "ruida",
                 "auto-detect",
                 "grbl",
                 "fluid-nc",
@@ -6739,6 +6768,8 @@ mod tests {
         assert_eq!(
             network,
             [
+                "grbl",
+                "generic-grbl-compatible",
                 "auto-detect",
                 "fluid-nc",
                 "grbl-hal",
@@ -7786,7 +7817,7 @@ mod tests {
         let cli = Cli::try_parse_from(["beambench", "diagnostics", "export"]).unwrap();
         match cli.command {
             Commands::Diagnostics {
-                command: DiagnosticsCmd::Export { output },
+                command: DiagnosticsCmd::Export { output, .. },
             } => {
                 assert!(output.is_none());
             }
@@ -7806,7 +7837,7 @@ mod tests {
         .unwrap();
         match cli.command {
             Commands::Diagnostics {
-                command: DiagnosticsCmd::Export { output },
+                command: DiagnosticsCmd::Export { output, .. },
             } => {
                 assert_eq!(output, Some("diag.json".to_string()));
             }

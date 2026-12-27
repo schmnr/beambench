@@ -1426,6 +1426,7 @@ pub fn agent_state_for_listener(
         "schema_version": AGENT_SCHEMA_VERSION,
         "app_version": env!("CARGO_PKG_VERSION"),
         "generated_at": generated_at,
+        "notices":ctx.pending_notices.lock().map(|n|n.clone()).unwrap_or_default(),
         "app": {
             "version": env!("CARGO_PKG_VERSION"),
             "settings": {

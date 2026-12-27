@@ -186,6 +186,7 @@ fn native_selection_edit_undo_and_preview_reject_stale_input() {
             None,
             None,
             None,
+            None,
         )
     };
     let state = drag().unwrap();
@@ -197,6 +198,7 @@ fn native_selection_edit_undo_and_preview_reject_stale_input() {
             services,
             key.into(),
             Some("end".into()),
+            None,
             None,
             None,
             None,
@@ -276,7 +278,19 @@ fn remembered_choices_and_legacy_backups_survive_handoff() {
         settings::preferences(&svc, host, json!({"jog_mm":7,"job_options":{"bad":true}})).is_err()
     );
     assert_eq!(workspace_status(svc.clone(), host).unwrap()["jog_mm"], 10);
-    assert!(workspace_preview(svc.clone(), host, "new".into(), None, None, None, None).is_err());
+    assert!(
+        workspace_preview(
+            svc.clone(),
+            host,
+            "new".into(),
+            None,
+            None,
+            None,
+            None,
+            None
+        )
+        .is_err()
+    );
     workspace_live_camera(svc, host, Some(false), Some(1.), Some(0.)).unwrap();
     let pending = sync_editor_choices(json!({"thumbnail_size":128})).unwrap();
     assert_eq!(pending["thumbnail_size"], 96);
@@ -315,6 +329,7 @@ fn isolated_drag_and_select_all_stay_inside_the_current_group() {
         None,
         None,
         None,
+        None,
     )
     .unwrap();
     let state = workspace_canvas(
@@ -324,6 +339,7 @@ fn isolated_drag_and_select_all_stay_inside_the_current_group() {
         "select".into(),
         "drag".into(),
         Some(vec![[-10., -10.], [40., 40.]]),
+        None,
         None,
         None,
         None,
@@ -386,4 +402,172 @@ fn clipboard_preserves_images_when_switching_projects() {
         .unwrap();
     assert_eq!(p.get_asset_data(pasted.id), Some([1].as_slice()));
     assert_eq!(p.get_asset_data(original), Some([2].as_slice()));
+}
+
+#[test]
+fn first_pedal_press_uses_live_workspace_and_never_falls_back_to_all() {
+    let (svc, p, id, layer) = fixture();
+    let services = Integrations::default();
+    {
+        let mut state = services.session.settings.lock().unwrap();
+        state.prefs["job_options"] = json!({"cut_selected_graphics":true,"use_selection_origin":true,"pause_between_layers":true});
+    }
+    assert!(pedal_options(&services.session, &svc).is_err());
+    workspace_select(svc.clone(), &services, p, vec![id], Some(layer)).unwrap();
+    let opts = pedal_options(&services.session, &svc).unwrap();
+    assert!(opts.cut_selected_graphics && opts.use_selection_origin && opts.pause_between_layers);
+    assert_eq!(opts.selected_object_ids, vec![id.to_string()]);
+    svc.project
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .objects
+        .clear();
+    assert!(pedal_options(&services.session, &svc).is_err());
+}
+
+#[test]
+fn shortcut_checks_and_qr_helpers_match_the_desktop() {
+    let (ctx, ..) = fixture();
+    let commands = workspace_shortcuts(ctx.clone(), None).unwrap();
+    assert!(commands["commands"].as_array().unwrap().len() > 10);
+    let double = json!({"edit.undo":"Ctrl+Q","edit.redo":"Ctrl+Q"});
+    assert!(workspace_shortcuts(ctx, Some(double)).is_err());
+    let wifi = setup::qr("qr_wifi", &json!({"ssid":"A,B","password":"a;b"})).unwrap();
+    assert_eq!(wifi["payload"], r"WIFI:T:WPA;S:A\,B;P:a\;b;;");
+    let vcard = setup::qr("qr_contact", &json!({"name":"Jess","phone":"123"})).unwrap();
+    assert_eq!(
+        vcard["payload"],
+        "BEGIN:VCARD\nVERSION:3.0\nFN:Jess\nTEL:123\nEND:VCARD"
+    );
+}
+
+#[test]
+fn canvas_uses_shape_edges_snap_points_and_editable_nodes() {
+    let (svc, id, path, _) = fixture();
+    let host = Integrations::default();
+    let gesture = |tool: &str, command: &str, points: Vec<[f64; 2]>, opts: Value| {
+        workspace_canvas(
+            svc.clone(),
+            &host,
+            id,
+            tool.into(),
+            command.into(),
+            Some(points),
+            None,
+            None,
+            None,
+            None,
+            Some(opts),
+        )
+        .unwrap()
+    };
+    let drag = vec![[20., 20.], [60., 60.]];
+    gesture("ellipse", "preview", drag.clone(), Value::Null);
+    assert_eq!(
+        workspace_state(svc.clone(), &host).unwrap()["object_count"],
+        1
+    );
+    gesture("ellipse", "drag", drag, Value::Null);
+    assert!(gesture("select", "hover", vec![[20.1, 20.1]], Value::Null)["bounds_hit"].is_null());
+    assert!(gesture("select", "hover", vec![[40., 20.]], Value::Null)["bounds_hit"].is_string());
+    let node = json!({"object_id":path});
+    let first = gesture("node", "click", vec![[-5., 0.]], node.clone());
+    assert_eq!(first["paths"][0]["nodes"][0]["position"]["x"], -5.);
+    gesture("node", "drag", vec![[-5., 0.], [-7., 1.]], node.clone());
+    let second = gesture("node", "click", vec![[-7., 1.]], node);
+    assert_eq!(second["paths"][0]["nodes"][0]["position"]["x"], -7.);
+    host.session.settings.lock().unwrap().view["snap_to_grid"] = json!(true);
+    let rect = gesture(
+        "rect",
+        "drag",
+        vec![[1.23, 4.56], [11.27, 19.94]],
+        Value::Null,
+    );
+    assert_ne!(rect["selection_bounds_mm"]["w"], 11.27 - 1.23);
+    let result = gesture("anchor", "apply", vec![], json!({"anchor":"top_left"}));
+    assert_eq!(result["selection_bounds_mm"]["minX"], 0.);
+}
+
+#[tokio::test]
+async fn headless_playback_renders_different_start_and_end_images() {
+    let (svc, id, ..) = fixture();
+    svc.project
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .objects
+        .clear();
+    let host = Arc::new(Integrations::default());
+    workspace_canvas(
+        svc.clone(),
+        &host,
+        id,
+        "rect".into(),
+        "drag".into(),
+        Some(vec![[10., 10.], [90., 60.]]),
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    let file = tempfile::tempdir().unwrap();
+    let mut key = "new".to_string();
+    let mut saved = Vec::new();
+    for command in ["start", "end"] {
+        let frame = workspace_preview(
+            svc.clone(),
+            &host,
+            key.clone(),
+            Some(command.into()),
+            None,
+            None,
+            Some(false),
+            None,
+        )
+        .unwrap();
+        key = frame["id"].as_str().unwrap().to_owned();
+        let path = file.path().join(format!("{command}.png"));
+        canvas::render(
+            svc.clone(),
+            host.clone(),
+            path.clone(),
+            beambench_common::CameraOverlayRenderView::Fit,
+            true,
+            (800, 500),
+        )
+        .await
+        .unwrap();
+        saved.push(std::fs::read(path).unwrap());
+    }
+    assert!(
+        saved[0] != saved[1],
+        "Playback did not change the rendered image"
+    );
+}
+
+#[tokio::test]
+async fn a_late_outline_update_cannot_resurrect_a_finished_preview() {
+    let (svc, _, object, _) = fixture();
+    let services = Integrations::default();
+    let session = &services.session;
+    let id = Uuid::new_v4();
+    let watch = framing::BslWatch(session.clone(), id);
+    framing::follow(
+        &svc,
+        &services,
+        id,
+        true,
+        "rectangular".into(),
+        vec![],
+        None,
+    );
+    assert!(session.follow.lock().unwrap().is_some());
+    drop(watch);
+    framing::revise_bsl(&svc, session, id, "hull".into(), vec![object.to_string()]);
+    assert!(session.follow.lock().unwrap().is_none());
 }

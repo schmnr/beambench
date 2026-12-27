@@ -4,6 +4,8 @@
 pub mod commands;
 pub mod config;
 pub mod host;
+pub mod logging;
+pub mod panic_reports;
 pub mod permissions;
 pub mod response;
 pub mod routes;

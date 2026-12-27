@@ -1,5 +1,6 @@
 //! Direct document operations for a windowless host. Only advertise actions
 //! that resolve to a document edit, never arbitrary command or key dispatch.
+mod gestures;
 use super::super::Integrations;
 use super::*;
 use beambench_common::{Bounds, Point2D};
@@ -61,6 +62,12 @@ impl Clipboard {
 }
 
 const ACTIONS: &[(&str, usize)] = &[
+    ("edit.select_similar.type", 1),
+    ("edit.select_similar.layer", 1),
+    ("edit.select_similar.operation", 1),
+    ("edit.select_similar.circle_diameter", 1),
+    ("edit.select_similar.open_closed", 1),
+    ("edit.select_similar.size", 1),
     ("edit.undo", 0),
     ("edit.redo", 0),
     ("edit.select_all", 0),
@@ -113,7 +120,22 @@ pub fn actions(
 ) -> Value {
     let enabled = |name: &str, minimum: usize| {
         let Some(project) = project else { return false };
-        if selected.len() < minimum || (!design && !name.starts_with("window.")) {
+        let reads = name.starts_with("window.")
+            || name.starts_with("edit.select_")
+            || matches!(
+                name,
+                "edit.invert_selection" | "edit.copy" | "tools.measure"
+            );
+        if selected.len() < minimum || (!design && !reads) {
+            return false;
+        }
+        if !reads
+            && minimum > 0
+            && project
+                .objects
+                .iter()
+                .any(|o| o.locked && selected.iter().any(|s| o.id.to_string() == **s))
+        {
             return false;
         }
         match name {
@@ -128,7 +150,18 @@ pub fn actions(
                             && matches!(o.data, ObjectData::Group { .. })
                     })
             }
-            "edit.convert_to_path" => selected.len() == 1,
+            "edit.convert_to_path" => {
+                selected.len() == 1
+                    && project.objects.iter().any(|o| {
+                        o.id.to_string() == *selected[0]
+                            && !matches!(
+                                o.data,
+                                ObjectData::Group { .. }
+                                    | ObjectData::RasterImage { .. }
+                                    | ObjectData::Barcode { .. }
+                            )
+                    })
+            }
             _ => true,
         }
     };
@@ -173,6 +206,7 @@ fn selectable<'a>(
     }
     Ok(project.objects.iter().filter(move |o| {
         o.visible
+            && project.find_layer(o.layer_id).is_some_and(|l| l.visible)
             && !o.locked
             && isolated.map_or_else(|| !children.contains(&o.id), |ids| ids.contains(&o.id))
     }))
@@ -219,6 +253,27 @@ pub fn action(
         return preview::generate(&svc, services, &state);
     }
     let project = project(&svc, id)?;
+    if let Some(criterion) = action.strip_prefix("edit.select_similar.") {
+        let isolation = services
+            .session
+            .settings
+            .lock()
+            .map_err(|e| e.to_string())?
+            .prefs["isolation"]
+            .as_array()
+            .and_then(|v| v.last())
+            .cloned();
+        let hits = editor::calculate(
+            json!({"kind":"similar","project":{"objects":project.objects,"layers":project.layers},"anchor":selected.last(),"criterion":criterion,"isolation":isolation}),
+        )?;
+        return select(
+            &svc,
+            services,
+            id,
+            serde_json::from_value(hits).map_err(|e| e.to_string())?,
+            None,
+        );
+    }
     let mut ids: Vec<_> = selected.into_iter().map(ObjectId::from_uuid).collect();
     let mut changed = true;
     match action {
@@ -394,7 +449,7 @@ pub fn canvas(
         .map_err(|_| "Another design operation is running")?;
     let project = project(&svc, id)?;
     let state = workspace_state(svc.clone(), services)?;
-    if state["mode"] != "design" {
+    if state["mode"] != "design" && !matches!(r["tool"].as_str(), Some("select" | "measure")) {
         return Err("Switch to design mode first".into());
     }
     if r["command"] == "isolate" {
@@ -416,21 +471,81 @@ pub fn canvas(
         settings.prefs["isolation"] = json!(path);
         return Ok(json!(path));
     }
-    let points: Vec<[f64; 2]> =
-        serde_json::from_value(r["points"].clone()).map_err(|_| "Supply XY points in mm")?;
+    services
+        .session
+        .settings
+        .lock()
+        .map_err(|e| e.to_string())?
+        .view["overlay"] = Value::Null;
+    let points: Vec<[f64; 2]> = if r["points"].is_null() {
+        vec![]
+    } else {
+        serde_json::from_value(r["points"].clone()).map_err(|_| "Supply XY points in mm")?
+    };
+    let geometry = |kind: &str, points: &[[f64; 2]]| {
+        let settings = {
+            let s = svc.settings.lock().map_err(|e| e.to_string())?;
+            let galvo = s
+                .machine_profiles
+                .iter()
+                .find(|p| Some(p.id) == s.active_profile_id)
+                .is_some_and(|p| {
+                    p.galvo.is_some()
+                        || matches!(
+                            p.firmware_type.to_ascii_lowercase().as_str(),
+                            "bsl" | "jcz" | "jcz_lmc" | "jcz_galvo" | "ezcad2" | "ezcad2_lite"
+                        )
+                });
+            let origin = if galvo {
+                [
+                    project.workspace.bed_width_mm / 2.,
+                    project.workspace.bed_height_mm / 2.,
+                ]
+            } else {
+                [0., 0.]
+            };
+            json!({"origin":origin,"snap":s.snap_threshold_px,"click_tolerance_px":s.click_tolerance_px,"unit":s.display_unit,"spacing":s.grid_spacing_mm})
+        };
+        editor::calculate(
+            json!({"kind":kind,"settings":settings,"project":{"objects":project.objects,"layers":project.layers},"points":points,"state":state}),
+        )
+    };
     let tool = match r["tool"].as_str() {
         Some("rect") => "rectangle",
         Some(t) => t,
         None => "",
     };
+    if r["command"] == "preview"
+        || r["command"] == "cancel"
+        || matches!(
+            tool,
+            "node" | "text" | "trim" | "tabs" | "radius" | "warp" | "two_point" | "anchor" | "move"
+        )
+    {
+        let mut snapped = points.clone();
+        if (state["snap_to_grid"] == true || state["snap_to_objects"] == true)
+            && (r["command"] == "preview" || matches!(tool, "node" | "move" | "two_point"))
+        {
+            snapped =
+                serde_json::from_value(geometry("snap", &points)?).map_err(|e| e.to_string())?;
+            if r["command"] != "preview"
+                && let Some(p) = snapped.first_mut()
+            {
+                *p = points[0];
+            }
+        }
+        return gestures::apply(&svc, services, &project, &state, tool, &r, &snapped);
+    }
     if matches!(r["command"].as_str(), Some("click" | "hover"))
         && let [[x, y]] = points.as_slice()
     {
         let point = Point2D::new(*x, *y);
-        let hit = selectable(&project, services)?
-            .filter(|o| o.world_bounds().contains(&point))
-            .max_by_key(|o| o.z_index);
-        let hit = hit.map(|o| *o.id.as_uuid());
+        let hits: Vec<Uuid> =
+            serde_json::from_value(geometry("point", &points)?).map_err(|e| e.to_string())?;
+        let allowed: HashSet<_> = selectable(&project, services)?
+            .map(|o| *o.id.as_uuid())
+            .collect();
+        let hit = hits.into_iter().find(|id| allowed.contains(id));
         if r["command"] == "hover" {
             return Ok(json!({"bounds_hit":hit,"point":point}));
         }
@@ -464,11 +579,28 @@ pub fn canvas(
         || points.len() < 2
         || !matches!(
             tool,
-            "rectangle" | "ellipse" | "line" | "polyline" | "select" | "star" | "polygon"
+            "rectangle"
+                | "ellipse"
+                | "line"
+                | "polyline"
+                | "select"
+                | "star"
+                | "polygon"
+                | "triangle"
+                | "pentagon"
+                | "octagon"
+                | "dual_star"
         )
     {
-        return Err("Use drag with rect, ellipse, star, polygon, line, polyline, measure or select. Interactive gestures require --workspace.".into());
+        return Err("Use drag with rect, ellipse, star, polygon, line, polyline, measure or select. Use preview to inspect a drag before committing it.".into());
     }
+    let points: Vec<[f64; 2]> = if tool != "select"
+        && (state["snap_to_grid"] == true || state["snap_to_objects"] == true)
+    {
+        serde_json::from_value(geometry("snap", &points)?).map_err(|e| e.to_string())?
+    } else {
+        points
+    };
     let [x, y] = points[0];
     let [mut u, mut v] = *points.last().unwrap();
     if r["shift"] == true && matches!(tool, "rectangle" | "ellipse") {
@@ -486,11 +618,10 @@ pub fn canvas(
         Point2D::new(x.max(u), y.max(v)),
     );
     if tool == "select" {
+        let hits: HashSet<Uuid> =
+            serde_json::from_value(geometry("box", &points)?).map_err(|e| e.to_string())?;
         let ids = selectable(&project, services)?
-            .filter(|o| {
-                let b = o.world_bounds();
-                bounds.contains(&b.min) && bounds.contains(&b.max)
-            })
+            .filter(|o| hits.contains(o.id.as_uuid()))
             .map(|o| *o.id.as_uuid())
             .collect();
         return select(&svc, services, id, ids, None);
@@ -512,17 +643,22 @@ pub fn canvas(
             return Err("Drag a non-empty shape".into());
         }
         match tool {
-            "star" => ObjectData::Star {
-                points: 5,
+            "star" | "dual_star" => ObjectData::Star {
+                points: gestures::count(&r, "points", 5)?,
                 bulge: 0.,
-                ratio: 0.5,
-                dual_radius: false,
-                ratio2: Some(0.7),
+                ratio: gestures::ratio(&r, "ratio", 0.5)?,
+                dual_radius: tool == "dual_star",
+                ratio2: Some(gestures::ratio(&r, "ratio2", 0.7)?),
                 corner_radius: 0.,
                 corner_radii: vec![],
             },
-            "polygon" => ObjectData::Polygon {
-                sides: 6,
+            "polygon" | "triangle" | "pentagon" | "octagon" => ObjectData::Polygon {
+                sides: match tool {
+                    "triangle" => 3,
+                    "pentagon" => 5,
+                    "octagon" => 8,
+                    _ => gestures::count(&r, "sides", 6)?,
+                },
                 radius: bounds.width().min(bounds.height()) / 2.,
             },
             _ => ObjectData::Shape {

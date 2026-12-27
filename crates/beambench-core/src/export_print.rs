@@ -287,6 +287,31 @@ fn object_world_path(obj: &ProjectObject) -> Result<Option<VecPath>, String> {
     Ok(object_to_world_vecpath(obj))
 }
 
+/// Fit an SVG into a library tile while keeping its proportions and refusing external assets.
+pub fn library_svg_thumbnail(svg: &str) -> Option<Vec<u8>> {
+    let mut options = usvg::Options {
+        font_family: "Liberation Sans".into(),
+        ..Default::default()
+    };
+    let fonts = options.fontdb_mut();
+    fonts.load_font_data(include_bytes!("../../fonts/LiberationSans-Regular.ttf").to_vec());
+    fonts.set_sans_serif_family("Liberation Sans");
+    fonts.set_serif_family("Liberation Sans");
+    fonts.set_monospace_family("Liberation Sans");
+    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    let tree = usvg::Tree::from_data(svg.as_bytes(), &options).ok()?;
+    let mut tile = tiny_skia::Pixmap::new(128, 128)?;
+    tile.fill(tiny_skia::Color::WHITE);
+    let size = tree.size();
+    let scale = 120. / size.width().max(size.height());
+    let transform = tiny_skia::Transform::from_scale(scale, scale).post_translate(
+        (128. - scale * size.width()) / 2.,
+        (128. - scale * size.height()) / 2.,
+    );
+    resvg::render(&tree, transform, &mut tile.as_mut());
+    tile.encode_png().ok()
+}
+
 fn render_svg_document_to_png(svg: &str, width_px: u32, height_px: u32) -> Result<Vec<u8>, String> {
     let options = usvg::Options::default();
     let tree = usvg::Tree::from_data(svg.as_bytes(), &options)

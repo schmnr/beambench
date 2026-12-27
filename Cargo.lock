@@ -481,6 +481,7 @@ dependencies = [
  "arboard",
  "axum",
  "base64 0.22.1",
+ "beambench-buildinfo",
  "beambench-common",
  "beambench-core",
  "beambench-grbl",
@@ -499,6 +500,8 @@ dependencies = [
  "http-body-util",
  "image",
  "keyring-core",
+ "libc",
+ "libloading 0.8.9",
  "objc2-app-kit",
  "objc2-foundation",
  "open",
@@ -512,6 +515,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "svg2pdf",
  "svgtypes",
  "syn 2.0.117",
  "tempfile",
@@ -519,8 +523,10 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "windows-native-keyring-store",
+ "windows-sys 0.61.2",
  "zbus-secret-service-keyring-store",
  "zeroize",
 ]
@@ -568,16 +574,21 @@ dependencies = [
  "clap",
  "dirs",
  "dunce",
+ "flate2",
  "quote",
  "reqwest 0.12.28",
+ "semver",
  "serde",
  "serde_derive_internals",
  "serde_json",
+ "sha2 0.10.9",
  "syn 2.0.117",
+ "tar",
  "tempfile",
  "tokio",
  "uuid",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]
@@ -2160,7 +2171,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -5666,6 +5677,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
 
 [[package]]
+name = "pdf-writer"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5df03c7d216de06f93f398ef06f1385a60f2c597bb96f8195c8d98e08a26b1d5"
+dependencies = [
+ "bitflags 2.13.1",
+ "itoa",
+ "memchr",
+ "ryu",
+]
+
+[[package]]
 name = "pdf417"
 version = "0.2.1"
 dependencies = [
@@ -7910,6 +7933,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c64fc7232dd8d2e4ac5ce4ef302b1d81e0b80d055b9d77c7c4f51f6aa4c867d6"
 dependencies = [
  "is_ci",
+]
+
+[[package]]
+name = "svg2pdf"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e50dc062439cc1a396181059c80932a6e6bd731b130e674c597c0c8874b6df22"
+dependencies = [
+ "image",
+ "log",
+ "miniz_oxide 0.8.9",
+ "once_cell",
+ "pdf-writer",
+ "usvg",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 //! Render a windowless host's own canvas with the desktop's CanvasRenderer.
 //! The embedded engine can only draw on this request's in-memory surfaces.
 mod graphics;
+pub(super) use graphics::{expand_paths, install_editor};
 mod text;
 use super::{live, workspace_state};
 use crate::commands::Integrations;
@@ -20,7 +21,7 @@ fn scene(
     surfaces: &mut graphics::Surfaces,
     (width, height): (u32, u32),
 ) -> ServiceResult<Value> {
-    let (project, state, tabs, cylinder) = {
+    let (project, state, tabs, cylinder, playback) = {
         let _guard = ctx
             .design_transaction_lock
             .try_lock()
@@ -39,7 +40,27 @@ fn scene(
             let status=planning::cylinder_status(ctx).ok()??;
             Some(json!({"axis":correction.axis,"centreMm":status.centre_line_mm,"halfWidthMm":status.reach_limit_mm}))
         });
-        (project, state, tabs, cylinder)
+        let playback = super::preview::frame(ctx, services, &project, &state)
+            .map_err(ServiceError::invalid_state)?;
+        (project, state, tabs, cylinder, playback)
+    };
+    let playback = if let Some((mut plan, mut display)) = playback {
+        let mut images = json!({});
+        for layer in &mut plan.layers {
+            for raster in &mut layer.raster_regions {
+                if let Some(bitmap) = &mut raster.preview_bitmap {
+                    images[raster.sequence.to_string()] = surfaces
+                        .decode(&bitmap.png_bytes, false)
+                        .map_err(ServiceError::invalid_state)?;
+                    bitmap.png_bytes.clear();
+                }
+            }
+        }
+        display["plan"] = json!(plan);
+        display["images"] = images;
+        display
+    } else {
+        Value::Null
     };
     let settings = {
         let s = ctx
@@ -123,6 +144,25 @@ fn scene(
     }
     let c = camera::get_camera_state(ctx)?;
     let mut camera = Value::Null;
+    let measured = c.alignment.as_ref().and_then(|a| {
+        a.pattern_fit
+            .as_ref()
+            .map(|fit| fit.measured_area_mm)
+            .map(|area| json!({"areaMm":area,"centeredBedMm":a.centered_bed_mm}))
+    });
+    let laser = if state["show_last_position"] == true {
+        ctx.session.try_lock().ok().and_then(|s| {
+            use beambench_common::SessionState::{Alarm, Paused, Ready, Running};
+            let machine = s.as_ref()?;
+            let status = machine.machine_status();
+            (!status.position_unavailable
+                && machine.capabilities().reports_absolute_position
+                && matches!(machine.session_state(), Ready | Running | Paused | Alarm))
+            .then_some(status.work_position)
+        })
+    } else {
+        None
+    };
     if c.display.overlay_visible
         && c.display.effective_transform.is_some()
         && let Some(frame) = c.frame
@@ -145,7 +185,7 @@ fn scene(
     }
     Ok(
         json!({"width":width,"height":height,"workspace":project.workspace,"layers":project.layers,
-        "objects":project.objects,"view":state,"tabs":tabs,"cylinder":cylinder,"fit":matches!(view,CameraOverlayRenderView::Fit),
+        "playback":playback,"measured":measured,"laser":laser,"objects":project.objects,"view":state,"tabs":tabs,"cylinder":cylinder,"fit":matches!(view,CameraOverlayRenderView::Fit),
         "settings":settings,"isolation":isolation,"camera":camera,"images":images,"barcodes":barcodes}),
     )
 }
@@ -271,6 +311,35 @@ mod tests {
         let image = rgb(buffers, input);
         assert_eq!(image.get_pixel(120, 120).0, [237, 0, 0]);
         assert_eq!(image.get_pixel(200, 120), image.get_pixel(80, 120));
+    }
+
+    #[test]
+    fn playback_paints_bitmap_rows_and_inverts_the_burn_in_dark_mode() {
+        let render = |seconds: f64, invert: bool| {
+            let mut input = example();
+            let mut buffers = Surfaces::default();
+            let source=br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="black"/></svg>"#;
+            let img = buffers.decode(source, true).unwrap();
+            let runs:Vec<_>=(0..8).map(|row|json!({"y_mm":12.5+row as f64*5.,"start_x_mm":20,"end_x_mm":80,"direction":"left_to_right"})).collect();
+            input["playback"] = json!({
+                "plan":{"travel_moves":[],"stats":{"estimated_duration_secs":10},
+                "layers":[{"layer_id":"red","vector_paths":[],"raster_regions":[{
+                    "bounds":input["objects"][0]["bounds"],"sequence":0,"duration_secs":10,
+                    "line_count":8,"line_interval_mm":5,"speed_mm_min":600,
+                    "scan_axis":"horizontal","scan_angle_deg":0,"direction_mode":"unidirectional",
+                    "local_origin_mm":{"x":20,"y":10},"local_width_mm":60,"local_height_mm":40,
+                    "run_extents":runs,"preview_bitmap":{"width_px":8,"height_px":8,"png_bytes":[]}
+                }]}]},
+                "display":{"invert":invert,"progress":true},"seconds":seconds,"images":{"0":img}
+            });
+            rgb(buffers, input)
+        };
+        let mid = render(5., false);
+        let light = render(10., false);
+        let dark = render(10., true);
+        assert!(mid != light);
+        assert!(light.get_pixel(155, 119)[0] < 32);
+        assert!(dark.get_pixel(155, 119)[0] > 220);
     }
 
     #[test]

@@ -232,6 +232,7 @@ pub async fn rehearse_bsl_frame(
 
 #[tauri::command]
 pub async fn preview_bsl_frame(
+    services: State<'_, Arc<beambench_api::commands::Integrations>>,
     project_id: Uuid,
     frame_mode: Option<String>,
     frame_id: Option<Uuid>,
@@ -239,6 +240,7 @@ pub async fn preview_bsl_frame(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
     beambench_api::commands::machine::preview_bsl_frame(
+        services.inner(),
         project_id,
         frame_mode,
         frame_id,
@@ -253,6 +255,7 @@ pub async fn preview_bsl_frame(
 /// it is.
 #[tauri::command]
 pub async fn update_bsl_frame(
+    services: State<'_, Arc<beambench_api::commands::Integrations>>,
     frame_id: Uuid,
     project_id: Uuid,
     frame_mode: Option<String>,
@@ -260,6 +263,7 @@ pub async fn update_bsl_frame(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bool, String> {
     beambench_api::commands::machine::update_bsl_frame(
+        services.inner(),
         frame_id,
         project_id,
         frame_mode,
@@ -792,6 +796,7 @@ pub async fn frame_job_continue_remainder(
 /// the frame as it is.
 #[tauri::command]
 pub async fn update_frame(
+    services: State<'_, Arc<beambench_api::commands::Integrations>>,
     svc: State<'_, Arc<ServiceContext>>,
     frame_id: Uuid,
     project_id: Uuid,
@@ -800,6 +805,7 @@ pub async fn update_frame(
     feed_rate: Option<f64>,
 ) -> Result<bool, ServiceError> {
     beambench_api::commands::machine::update_frame(
+        services.inner(),
         svc.inner().clone(),
         frame_id,
         project_id,
@@ -1201,6 +1207,7 @@ pub fn bootstrap_machine_profile(
 
 #[tauri::command]
 pub async fn frame_job(
+    services: State<'_, Arc<beambench_api::commands::Integrations>>,
     svc: State<'_, Arc<ServiceContext>>,
     frame_mode: Option<String>,
     selected_object_ids: Option<Vec<String>>,
@@ -1209,6 +1216,7 @@ pub async fn frame_job(
     use_visible_source: Option<bool>,
 ) -> Result<JobProgress, ServiceError> {
     beambench_api::commands::machine::frame_job(
+        services.inner(),
         beambench_api::commands::Laser(true),
         svc.inner().clone(),
         frame_mode,

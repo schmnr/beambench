@@ -514,7 +514,9 @@ pub async fn frame_galvo_rotary_centerline(
 }
 
 /// Trace the open project or selected objects on the connected laser in rectangular, rubber-band, or contour mode.
+#[allow(clippy::too_many_arguments)]
 pub async fn frame_job(
+    services: &super::Integrations,
     permitted: super::Laser,
     svc: Arc<ServiceContext>,
     frame_mode: Option<String>,
@@ -526,6 +528,7 @@ pub async fn frame_job(
     let tick_svc = svc.clone();
     let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
     let ids = machine::frame_selection(selected_object_ids)?;
+    let follow = (mode.clone(), ids.clone());
     let progress = tokio::task::spawn_blocking(move || {
         machine::with_automation_output(permitted.0, false, || {
             machine::frame_job_with_visible_source(
@@ -540,6 +543,11 @@ pub async fn frame_job(
     })
     .await
     .map_err(|error| ServiceError::internal(format!("Frame start task failed: {error}")))??;
+    if let Some(frame) = &progress.continuous_frame {
+        super::agent::framing::follow(
+            &tick_svc, services, frame.id, false, follow.0, follow.1, feed_rate,
+        );
+    }
     machine::spawn_job_tick_loop(tick_svc);
     Ok(progress)
 }
@@ -996,6 +1004,7 @@ pub async fn pair_xtool_v2(
 
 /// Frame the open project or selected objects on an idle BSL galvo laser using its positioning light.
 pub async fn preview_bsl_frame(
+    services: &super::Integrations,
     project_id: Uuid,
     frame_mode: Option<String>,
     frame_id: Option<Uuid>,
@@ -1009,7 +1018,38 @@ pub async fn preview_bsl_frame(
     let generation = svc
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
+    let frame_id = frame_id.or_else(|| services.workspace.is_none().then(Uuid::new_v4));
+    let reservation = if services.workspace.is_none() {
+        Some(
+            services
+                .session
+                .outline
+                .clone()
+                .try_lock_owned()
+                .map_err(|_| "An outline is already active")?,
+        )
+    } else {
+        None
+    };
+    if let Some(id) = frame_id {
+        super::agent::framing::follow(
+            &svc,
+            services,
+            id,
+            true,
+            frame_mode.unwrap_or_else(|| "rectangular".into()),
+            selection.clone(),
+            None,
+        );
+    }
+    let watch = frame_id
+        .filter(|_| services.workspace.is_none())
+        .map(|id| super::agent::framing::BslWatch(services.session.clone(), id));
     tokio::task::spawn_blocking(move || {
+        // Retain both the reservation and cleanup through cancellation of
+        // the caller, until the blocking board operation actually returns.
+        let _reservation = reservation;
+        let _watch = watch;
         beambench_service::ops::planning::preview_bsl_frame(
             &svc, project_id, shape, generation, frame_id, &selection,
         )
@@ -1433,10 +1473,11 @@ pub async fn set_bsl_work_light(
 /// Arm or disarm guarded job starts from the configured galvo input.
 pub fn set_galvo_foot_pedal_armed(
     armed: bool,
+    advisories: super::Advisories,
     svc: Arc<ServiceContext>,
     services: &super::Integrations,
 ) -> Result<bool, String> {
-    super::production::pedal(svc, services, armed)
+    super::production::pedal(svc, services, armed, advisories.0)
 }
 
 pub async fn set_pedal_native(armed: bool, svc: Arc<ServiceContext>) -> Result<bool, String> {
@@ -1607,6 +1648,7 @@ pub async fn step_bsl_lift(
 /// when its outline has not changed. A refused outline leaves the frame as
 /// it is.
 pub async fn update_bsl_frame(
+    services: &super::Integrations,
     frame_id: Uuid,
     project_id: Uuid,
     frame_mode: Option<String>,
@@ -1617,20 +1659,28 @@ pub async fn update_bsl_frame(
     let shape = beambench_service::ops::planning::FrameShape::from_mode(
         frame_mode.as_deref().unwrap_or("rectangular"),
     );
-    tokio::task::spawn_blocking(move || {
+    let recipe = (
+        frame_mode.unwrap_or_else(|| "rectangular".into()),
+        selection.clone(),
+    );
+    let follow = svc.clone();
+    let changed = tokio::task::spawn_blocking(move || {
         beambench_service::ops::planning::update_bsl_frame(
             &svc, frame_id, project_id, shape, &selection,
         )
     })
     .await
     .map_err(|error| error.to_string())?
-    .map_err(String::from)
+    .map_err(String::from)?;
+    super::agent::framing::revise_bsl(&follow, &services.session, frame_id, recipe.0, recipe.1);
+    Ok(changed)
 }
 
 /// Have the continuous galvo frame `frame_id` follow the artwork as it is
 /// now. `false` when its outline has not changed. A refused outline leaves
 /// the frame as it is.
 pub async fn update_frame(
+    services: &super::Integrations,
     svc: Arc<ServiceContext>,
     frame_id: Uuid,
     project_id: Uuid,
@@ -1640,11 +1690,17 @@ pub async fn update_frame(
 ) -> Result<bool, ServiceError> {
     let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
     let ids = machine::frame_selection(selected_object_ids)?;
-    tokio::task::spawn_blocking(move || {
+    let recipe = (mode.clone(), ids.clone(), feed_rate);
+    let follow = svc.clone();
+    let changed = tokio::task::spawn_blocking(move || {
         machine::update_frame(&svc, frame_id, project_id, &mode, &ids, feed_rate)
     })
     .await
-    .map_err(|error| ServiceError::internal(format!("Frame update task failed: {error}")))?
+    .map_err(|error| ServiceError::internal(format!("Frame update task failed: {error}")))??;
+    super::agent::framing::follow(
+        &follow, services, frame_id, false, recipe.0, recipe.1, recipe.2,
+    );
+    Ok(changed)
 }
 
 /// Validate, write, and read back a batch of allowlisted EEPROM registers on an idle Ruida controller.

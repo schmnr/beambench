@@ -1614,6 +1614,7 @@ pub(crate) fn run_record_for(
         return None;
     }
     Some(RunRecord {
+        repeat_options: None,
         project_id,
         part: project
             .production
@@ -1623,6 +1624,16 @@ pub(crate) fn run_record_for(
             }),
         advancing_text_ids,
     })
+}
+
+/// Snapshot the active counted job, never the most recent completed job.
+pub fn active_repeat_options(ctx: &ServiceContext) -> Option<planning::SessionJobOptions> {
+    let job = ctx.job.lock().ok()?;
+    job.as_ref()?;
+    let resources = ctx.job_resources.lock().ok()?;
+    let run = resources.run.as_ref()?;
+    run.part?;
+    run.repeat_options.clone()
 }
 
 /// A serial number with a last value has nothing left to engrave once it
@@ -8050,6 +8061,10 @@ pub fn start_job_while(
             *project.metadata.project_id.as_uuid(),
             planning::advancing_text_ids(project, job_options),
         )
+        .map(|mut run| {
+            run.repeat_options = Some(job_options.clone());
+            run
+        })
     });
     launch_preflighted_job(
         ctx,
@@ -8060,6 +8075,7 @@ pub fn start_job_while(
         None,
         run,
         job_options.pause_between_layers,
+        &authorized,
     )
 }
 
@@ -8103,6 +8119,7 @@ pub(super) fn start_prepared_job(
         // A generated test is not a part of the open project.
         None,
         false,
+        &|| true,
     )
 }
 
@@ -8118,6 +8135,7 @@ fn launch_preflighted_job(
     test: Option<&super::quality_test::QualityTestLaunch>,
     run: Option<RunRecord>,
     pause_between_layers: bool,
+    authorized: &dyn Fn() -> bool,
 ) -> ServiceResult<JobProgress> {
     *ctx.pending_relative_frame_confirmation
         .lock()
@@ -8355,7 +8373,16 @@ fn launch_preflighted_job(
     // shares.
     let built = match built {
         BuiltJob::Grbl(job) => {
-            return launch_grbl_job(ctx, gate, *job, session_epoch, &profile, recording, run);
+            return launch_grbl_job(
+                ctx,
+                gate,
+                *job,
+                session_epoch,
+                &profile,
+                recording,
+                run,
+                authorized,
+            );
         }
         other => other,
     };
@@ -8376,6 +8403,12 @@ fn launch_preflighted_job(
     }
     // Everything that can fail happens before the first byte is sent, so a
     // started job is always tracked.
+    // Compilation can take seconds. Revalidate after reacquiring the session
+    // and before handing any part of a prepared job to the controller.
+    if !authorized() {
+        return Err(ServiceError::invalid_state("Automatic start cancelled"));
+    }
+    let repeat = run.as_ref().and_then(|r| r.repeat_options.clone());
     clear_retained_terminal_job(ctx)?;
     install_job_resources(ctx, sleep, None, estop_generation, false)?;
     credit_job_to(ctx, run);
@@ -8491,9 +8524,15 @@ fn launch_preflighted_job(
     *job_lock = Some(job);
     drop(session_lock);
     recording.install(ctx);
+    // Publish the launch snapshot while ticks are still excluded. Even a
+    // one-line job must announce its options before it can complete.
+    let mut event = events::job_summary(&progress);
+    if let Some(options) = repeat {
+        event["repeat_options"] = json!(options);
+    }
+    ctx.emit_event("job.started", event);
     drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
-    ctx.emit_event("job.started", events::job_summary(&progress));
     Ok(progress)
 }
 
@@ -8501,6 +8540,7 @@ fn launch_preflighted_job(
 /// Continue. Everything that can fail happens before the first byte is sent,
 /// so a started job is always tracked. `recording` is dropped, with whatever
 /// that does to its set, if the job does not start.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn launch_grbl_job(
     ctx: &ServiceContext,
     gate: JobLaunchGate<'_>,
@@ -8509,6 +8549,7 @@ pub(crate) fn launch_grbl_job(
     profile: &MachineProfile,
     recording: job_recovery::NewJobRecording,
     run: Option<RunRecord>,
+    authorized: &dyn Fn() -> bool,
 ) -> ServiceResult<JobProgress> {
     let JobLaunchGate {
         sleep,
@@ -8532,12 +8573,23 @@ pub(crate) fn launch_grbl_job(
     if recording.is_continuation() {
         crate::ops::job_recovery::continue_job::recheck_at_launch(ctx, session_lock.as_ref())?;
     }
+    // Restoring overrides also writes to the controller. Recheck the
+    // launch before changing them, then again before starting the stream.
+    if !authorized() {
+        return Err(ServiceError::invalid_state("Automatic start cancelled"));
+    }
     if let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() {
         match recording.saved_overrides() {
             Some((feed, spindle)) => restore_overrides(session, feed, spindle)?,
             None => clear_changed_overrides(session)?,
         }
     }
+    // Compilation can take seconds. Revalidate after reacquiring the session
+    // and before handing any part of a prepared job to the controller.
+    if !authorized() {
+        return Err(ServiceError::invalid_state("Automatic start cancelled"));
+    }
+    let repeat = run.as_ref().and_then(|r| r.repeat_options.clone());
     clear_retained_terminal_job(ctx)?;
     install_job_resources(ctx, sleep, None, estop_generation, false)?;
     credit_job_to(ctx, run);
@@ -8581,9 +8633,15 @@ pub(crate) fn launch_grbl_job(
     *job_lock = Some(job);
     drop(session_lock);
     recording.install(ctx);
+    // Publish the launch snapshot while ticks are still excluded. Even a
+    // one-line job must announce its options before it can complete.
+    let mut event = events::job_summary(&progress);
+    if let Some(options) = repeat {
+        event["repeat_options"] = json!(options);
+    }
+    ctx.emit_event("job.started", event);
     drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
-    ctx.emit_event("job.started", events::job_summary(&progress));
     Ok(progress)
 }
 
@@ -25434,6 +25492,29 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn automatic_job_rechecks_authorization_after_building_the_output() {
+        let ctx = profile_switch_preflight_context(100.);
+        let checks = std::cell::Cell::new(0);
+        let error = start_job_while(
+            &ctx,
+            &planning::SessionJobOptions::default(),
+            true,
+            0,
+            || {
+                checks.set(checks.get() + 1);
+                checks.get() == 1
+            },
+        )
+        .unwrap_err();
+        assert!(
+            error.message.contains("Automatic start cancelled"),
+            "{error:?}"
+        );
+        assert_eq!(checks.get(), 2);
+        assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
     fn job_launch_refuses_an_interruption_queued_after_preflight() {
         for message in ["Grbl 1.1h", "ALARM:1", "<Alarm:1|MPos:0,0,0>"] {
             let (ctx, transport) = ready_grbl_context(MachineProfile::default());
@@ -25453,6 +25534,7 @@ pub(crate) mod tests {
                 &MachineProfile::default(),
                 job_recovery::NewJobRecording::none(),
                 None,
+                &|| true,
             );
             assert!(result.is_err(), "{message}");
             assert!(sent_lines(&transport).is_empty());
@@ -26923,3 +27005,16 @@ mod rotary_and_lihuiyu_ergonomics_tests {
 #[cfg(test)]
 #[path = "machine_jcz_tests.rs"]
 mod jcz_tests;
+
+/// Cancel only the matching live outline when switching documents.
+pub fn jcz_frame_session(ctx: &ServiceContext) -> bool {
+    ctx.session
+        .lock()
+        .is_ok_and(|s| matches!(s.as_ref(), Some(MachineSessionHandle::Jcz(_))))
+}
+pub fn active_bsl_outline(ctx: &ServiceContext, id: uuid::Uuid) -> bool {
+    crate::bsl_runtime::active_outline(ctx, id)
+}
+pub fn stop_bsl_outline(ctx: &ServiceContext, id: uuid::Uuid) {
+    crate::bsl_runtime::stop_outline(ctx, id)
+}

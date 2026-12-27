@@ -245,3 +245,19 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for BufferLayer {
         }
     }
 }
+
+/// Capture host diagnostics using the same redaction and bounded buffers as the desktop.
+pub fn start_host(ctx: &Arc<ServiceContext>) {
+    use tracing_subscriber::prelude::*;
+    crate::panic_reports::install_panic_hook();
+    crate::panic_reports::load_startup_panics_into_context(ctx);
+    install_startup_diagnostics();
+    let _ = tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .with(BufferLayer::new(ctx.clone()))
+        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
+        .try_init();
+    tracing::info!("Beam Bench background host started");
+}

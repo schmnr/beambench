@@ -22,6 +22,8 @@ async fn get_status(
     let has_project = ctx.project.lock().map(|p| p.is_some()).unwrap_or(false);
     Ok(Json(serde_json::json!({
         "app_version": status.version,
+        "instance":beambench_common::desktop_instance::number(),
+        "notices": ctx.pending_notices.lock().map(|n|n.clone()).unwrap_or_default(),
         "state": status.state,
         "connected": connected,
         "has_project": has_project,
@@ -37,13 +39,34 @@ async fn get_settings(
     Ok(Json(serde_json::to_value(settings).unwrap_or_default()))
 }
 
+pub(crate) type Reconfigure =
+    Arc<dyn Fn(Option<u16>, Option<bool>) -> Result<(), String> + Send + Sync>;
 async fn update_settings(
+    reconfigure: Option<axum::Extension<Reconfigure>>,
     State(ctx): State<Arc<ServiceContext>>,
-    Json(input): Json<UpdateAppSettingsInput>,
+    Json(mut input): Json<UpdateAppSettingsInput>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let updated = app::update_app_settings(&ctx, input)
-        .map_err(map_service_error)?
-        .redacted_for_api();
+    if let Some(bindings) = input.custom_hotkeys.take() {
+        let result = crate::commands::agent::editor::shortcuts(&ctx, serde_json::json!(bindings))
+            .map_err(|e| {
+            map_service_error(beambench_service::ServiceError::invalid_input(e))
+        })?;
+        input.custom_hotkeys = Some(serde_json::from_value(result["bindings"].clone()).map_err(
+            |e| {
+                map_service_error(beambench_service::ServiceError::invalid_input(
+                    e.to_string(),
+                ))
+            },
+        )?);
+    }
+    let updated = app::update_app_settings_with_listener(&ctx, input, |port, local| {
+        if let Some(axum::Extension(apply)) = reconfigure {
+            apply(port, local)?;
+        }
+        Ok(())
+    })
+    .map_err(map_service_error)?
+    .redacted_for_api();
     Ok(Json(serde_json::to_value(updated).unwrap_or_default()))
 }
 

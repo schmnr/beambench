@@ -116,7 +116,13 @@ async fn open_project(
         policy.discard_mode(body.confirm_destructive),
     )
     .map_err(map_service_error)?;
-    Ok(Json(serde_json::to_value(loaded).unwrap_or_default()))
+    let mut result = serde_json::to_value(loaded).unwrap_or_default();
+    if let Ok(notices) = ctx.pending_notices.lock()
+        && !notices.is_empty()
+    {
+        result["notices"] = serde_json::json!(&*notices);
+    }
+    Ok(Json(result))
 }
 
 async fn save_project(

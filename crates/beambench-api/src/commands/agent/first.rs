@@ -196,6 +196,39 @@ fn traffic(entries: &[Value], start: i64) -> (Value, Value) {
     )
 }
 
+fn observe_machine(ctx: &ServiceContext, review: &mut Value) {
+    let Ok(session) = ctx.session.try_lock() else {
+        return;
+    };
+    let Some(device) = session.as_ref() else {
+        return;
+    };
+    let state = json!(device.session_state());
+    let run = json!(device.machine_status().run_state);
+    drop(session);
+    let elapsed = (now() - review["start"].as_i64().unwrap_or_default()).max(0);
+    if !review["machineEvents"].is_array() {
+        review["machineEvents"] = json!([])
+    }
+    if let Some(events) = review["machineEvents"].as_array_mut() {
+        if events
+            .last()
+            .is_some_and(|e| e["session"] == state && e["run"] == run)
+        {
+            return;
+        }
+        if events.len() < 24 {
+            events.push(json!({"session":state,"run":run,"ms":elapsed}));
+        } else {
+            flag(review, "machineTimelineLimited");
+        }
+    }
+    if matches!(state.as_str(), Some("alarm" | "error"))
+        || matches!(run.as_str(), Some("alarm" | "door"))
+    {
+        flag(review, "unexpectedState");
+    }
+}
 impl State {
     fn finish(&mut self, svc: &Arc<ServiceContext>, outcome: &str) -> Result<(), String> {
         let Some(start) = self.current["start"].as_i64() else {
@@ -437,9 +470,20 @@ pub(crate) fn observe(
     let services = Arc::downgrade(services);
     tokio::spawn(async move {
         loop {
-            let event = events.recv().await;
+            let event =
+                tokio::time::timeout(std::time::Duration::from_millis(200), events.recv()).await;
             let (Some(ctx), Some(services)) = (ctx.upgrade(), services.upgrade()) else {
                 return;
+            };
+            let Ok(event) = event else {
+                let Ok(mut s) = services.session.first.lock() else {
+                    return;
+                };
+                if s.current["start"] != ms || !s.observing {
+                    return;
+                }
+                observe_machine(&ctx, &mut s.current);
+                continue;
             };
             let event = match event {
                 Ok(msg) => match serde_json::from_str::<Value>(&msg) {
@@ -451,7 +495,8 @@ pub(crate) fn observe(
             let p = &event["payload"];
             let outcome = match event["type"].as_str() {
                 Some("job.completed") => "completed",
-                Some("job.failed" | "job.tick_failed") => "failed",
+                Some("job.failed") => "failed",
+                Some("job.tick_failed") => "tickFailed",
                 Some("job.cancelled") => "cancelled",
                 Some("machine.disconnected") => "disconnected",
                 Some("interrupted") => "interrupted",
@@ -462,6 +507,7 @@ pub(crate) fn observe(
                     if s.current["start"] != ms || !s.observing {
                         return;
                     }
+                    observe_machine(&ctx, &mut s.current);
                     progress(&mut s.current, p);
                     continue;
                 }
@@ -476,6 +522,7 @@ pub(crate) fn observe(
                 }
                 let p = &event["payload"];
                 if p["sent_lines"].is_number() {
+                    observe_machine(&ctx, &mut s.current);
                     progress(&mut s.current, p);
                 }
                 if let Err(err) = s.finish(&ctx, outcome) {

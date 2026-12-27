@@ -2,10 +2,10 @@ use super::super::Integrations;
 use super::*;
 use beambench_service::ops::app::{UpdateAppSettingsInput, update_app_settings};
 
-// Match the stable feed configured in tauri.conf.json. Only read release
-// metadata. Installation still belongs to the signed desktop updater.
+// The stable feed supplies a version. The installer chooses its own fixed release URL.
 async fn check() -> Result<Value, String> {
     let client = reqwest::Client::builder()
+        .https_only(true)
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?;
@@ -30,10 +30,26 @@ async fn check() -> Result<Value, String> {
     Ok(Value::Null)
 }
 pub fn run(svc: &ServiceContext, services: &Integrations, r: Value) -> Result<Value, String> {
-    let mut offer = services.session.update.lock().map_err(|e| e.to_string())?;
+    let mut offer = match services.session.update.try_lock() {
+        Ok(offer) => offer,
+        Err(std::sync::TryLockError::WouldBlock) if r["command"].is_null() => {
+            return Ok(json!({"status":"downloading","currentVersion":env!("CARGO_PKG_VERSION")}));
+        }
+        Err(_) => return Err("An update operation is already in progress".into()),
+    };
     match r["command"].as_str() {
         None => (),
         Some("check") => *offer = tokio::runtime::Handle::current().block_on(check())?,
+        Some("install") => {
+            let version = offer["version"]
+                .as_str()
+                .ok_or("Check for an available update first")?;
+            services
+                .installer
+                .as_ref()
+                .ok_or("This host has no standalone installer")?(version)?;
+            return Ok(json!({"status":"restarting","version":version}));
+        }
         Some(cmd @ ("snooze" | "skip")) => {
             let version = offer["version"]
                 .as_str()
@@ -55,13 +71,10 @@ pub fn run(svc: &ServiceContext, services: &Integrations, r: Value) -> Result<Va
                 },
             )?;
         }
-        _ => return Err(
-            "Use check, snooze or skip. The installer and update dialog require the desktop app."
-                .into(),
-        ),
+        _ => return Err("Use check, snooze, skip or install.".into()),
     }
     let settings = svc.settings.lock().map_err(|e| e.to_string())?;
     Ok(
-        json!({"status":if offer.is_null(){"idle"}else{"available"},"currentVersion":env!("CARGO_PKG_VERSION"),"availableUpdate":*offer,"dialogOpen":false,"snoozed_until":settings.update_snoozed_until,"skipped_version":settings.skipped_update_version,"blocker":"Install updates from the desktop app or replace the standalone CLI."}),
+        json!({"status":if offer.is_null(){"idle"}else{"available"},"currentVersion":env!("CARGO_PKG_VERSION"),"availableUpdate":*offer,"dialogOpen":false,"snoozed_until":settings.update_snoozed_until,"skipped_version":settings.skipped_update_version,"canInstall":services.installer.is_some(),"blocker":null}),
     )
 }

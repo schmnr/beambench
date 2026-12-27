@@ -369,6 +369,17 @@ async fn run(
                 req.confirmations.push("confirm_motion".into())
             }
         }
+        if matches!(
+            op.name,
+            "production_auto_start" | "set_galvo_foot_pedal_armed"
+        ) {
+            if policy.automatic("advisories") {
+                req.confirmations.push("confirm_advisories".into());
+            }
+            if !policy.allows("advisories") {
+                req.confirmations.retain(|s| s != "confirm_advisories");
+            }
+        }
         if op.name == "frame_job" {
             if !keys.contains(&"laser") {
                 req.confirmations.retain(|v| v != "confirm_laser_on");
@@ -426,7 +437,8 @@ async fn run(
         // Keep the lease exclusion alive even if the HTTP client disconnects.
         let hold_lease=desktop.is_none() && matches!(op.name,"production_auto_start"|"set_galvo_foot_pedal_armed");
         let edit = op.edits_project && !req.validate_only;
-        let _guard = if edit {
+        let advance = !req.validate_only && matches!(op.name,"export_offline_machine_file"|"export_ruida_rd") && policy.allows("edit");
+        let _guard = if edit || advance {
             Some(
                 ctx.design_transaction_lock
                     .try_lock()
@@ -440,6 +452,8 @@ async fn run(
         } else {
             None
         };
+
+        let expected=super::preview::export_epoch(&ctx);
         let mut result = if let Some(d) = desktop
             .as_ref()
             .filter(|d| d.operations.iter().any(|e| e.name == op.name))
@@ -469,6 +483,7 @@ async fn run(
                 json!({"operation":op.name,"valid":true,"allowed":allowed,"permissions":keys,"confirmation":confirmation,"needs_desktop":false}),
             ));
         }
+        if advance {beambench_service::ops::project::advance_after_export(&ctx,Some(expected))?;}
         if hold_lease {services.production.retain_lease(permit);}
         crate::response::redact_profiles(&mut result);
         if edit {

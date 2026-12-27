@@ -4,6 +4,9 @@ use super::*;
 use beambench_service::ops::{planning, project};
 use std::time::Instant;
 pub struct Timeline {
+    plan: beambench_preview::PreviewData,
+    display: Value,
+    marking: Value,
     id: Uuid,
     revision: String,
     profile: Value,
@@ -52,12 +55,19 @@ pub fn generate(
     let revision = planning::revision_hash(&project::require_project(svc)?)?;
     let plan = planning::generate_preview_with_options(svc, &args)?;
     let (entries, duration) = segments(&plan);
+    let project = project::require_project(svc)?;
+    let marking = editor::calculate(
+        json!({"kind":"marking","project":{"layers":project.layers},"profile":profile,"plan":plan}),
+    )?;
     let mut t = Timeline {
+        display: json!({"visible":true,"power":false,"progress":true,"overscan":false,"invert":false,"color_by_source":false,"source":null}),
+        marking,
         id: Uuid::new_v4(),
         revision,
         profile,
         options,
         stats: json!(plan.stats),
+        plan,
         entries,
         duration,
         time: duration,
@@ -168,6 +178,25 @@ fn segments(plan: &beambench_preview::PreviewData) -> (Vec<(f64, Value)>, f64) {
 }
 impl Timeline {
     fn seek(&mut self, r: &Value) -> Result<Value, String> {
+        if !r["display"].is_null() {
+            let mut next = self.display.clone();
+            for (key, value) in r["display"].as_object().ok_or("Expected display options")? {
+                match key.as_str() {
+                    "visible" | "power" | "progress" | "overscan" | "invert"
+                    | "color_by_source"
+                        if value.is_boolean() => {}
+                    "source"
+                        if value.is_null()
+                            || matches!(
+                                value.as_str(),
+                                Some("fiber" | "diode" | "uv" | "co2" | "unknown")
+                            ) => {}
+                    _ => return Err(format!("Invalid preview display setting {key}")),
+                }
+                next[key] = value.clone();
+            }
+            self.display = next;
+        }
         let now = Instant::now();
         if let Some(start) = self.playing {
             self.time = (self.time + (now - start).as_secs_f64() * self.speed).min(self.duration);
@@ -230,9 +259,30 @@ impl Timeline {
             .find(|(s, _)| *s <= self.time)
             .map(|e| &e.1);
         Ok(
-            json!({"id":self.id,"seconds":self.time,"duration":self.duration,"playing":self.playing.is_some(),"travel":self.travel,"speed":self.speed,"stats":self.stats,"current":item,"timing_model":"desktop","estimated_timing":true,"job_options":self.options}),
+            json!({"id":self.id,"display":self.display,"marking":self.marking,"warnings":self.plan.warnings,"seconds":self.time,"duration":self.duration,"playing":self.playing.is_some(),"travel":self.travel,"speed":self.speed,"stats":self.stats,"current":item,"timing_model":"desktop","estimated_timing":true,"job_options":self.options}),
         )
     }
+}
+pub(super) fn frame(
+    svc: &ServiceContext,
+    services: &Integrations,
+    project: &beambench_core::Project,
+    state: &Value,
+) -> Result<Option<(beambench_preview::PreviewData, Value)>, String> {
+    let mut slot = services.session.preview.lock().map_err(|e| e.to_string())?;
+    let Some(t) = slot.as_mut() else {
+        return Ok(None);
+    };
+    if t.display["visible"] != true
+        || t.revision != planning::revision_hash(project)?
+        || t.profile != profile(svc)?
+        || options(services, state).ok().as_ref() != Some(&t.options)
+    {
+        return Ok(None);
+    }
+    let mut view = t.seek(&Value::Null)?;
+    view["galvo"] = t.profile["galvo"].clone();
+    Ok(Some((t.plan.clone(), view)))
 }
 pub fn run(svc: Arc<ServiceContext>, services: &Integrations, r: Value) -> Result<Value, String> {
     let _guard = svc

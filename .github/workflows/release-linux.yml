@@ -270,6 +270,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - name: Sign the standalone CLI checksum
+        working-directory: tauri-app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.tag.outputs.version }}"
+          checksum="../target/release-staging/cli/$version/x86_64-unknown-linux-gnu/Beam.Bench.CLI_${version}_x86_64-unknown-linux-gnu.tar.gz.sha256"
+          npx tauri signer sign "$checksum"
+          test -s "$checksum.sig"
+
       - name: Locate AppImage
         id: locate
         run: |
@@ -305,7 +318,7 @@ jobs:
           echo "name=$(basename "$appimage")" >> "$GITHUB_OUTPUT"
           {
             echo "files<<EOF"
-            printf '%s\n' "$appimage" "$signature" "$cli_archive" "$cli_checksum"
+            printf '%s\n' "$appimage" "$signature" "$cli_archive" "$cli_checksum" "$cli_checksum.sig"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 

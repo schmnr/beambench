@@ -340,6 +340,19 @@ jobs:
             exit 1
           fi
 
+      - name: Sign the standalone CLI checksum
+        working-directory: tauri-app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.tag.outputs.version }}"
+          checksum="../target/release-staging/cli/$version/universal-apple-darwin/Beam.Bench.CLI_${version}_universal-apple-darwin.zip.sha256"
+          npx tauri signer sign "$checksum"
+          test -s "$checksum.sig"
+
       - name: Locate macOS artifacts
         id: locate
         run: |
@@ -361,6 +374,7 @@ jobs:
             "$bundle_dir/macos/Beam Bench.app.tar.gz.sig"
             "$cli_archive"
             "$cli_checksum"
+            "$cli_checksum.sig"
           )
           for artifact in "${artifacts[@]}"; do
             if [ ! -s "$artifact" ]; then
