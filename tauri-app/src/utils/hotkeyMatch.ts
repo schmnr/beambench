@@ -43,6 +43,18 @@ const NAMED_KEY_ALIASES: Record<string, string> = {
   comma: ',',
 };
 
+/**
+ * With Shift held, a US keyboard types a brace on the bracket keys, so an event
+ * never carries the bracket a shortcut such as "Ctrl+Shift+]" is written with.
+ * Both sides are read as the bracket. Going by the character and not by the
+ * place of the key keeps other keyboard layouts out of it.
+ */
+const SHIFTED_BRACKETS: Record<string, string> = { '{': '[', '}': ']' };
+
+function unshiftBracket(key: string, shift: boolean): string {
+  return shift ? SHIFTED_BRACKETS[key] ?? key : key;
+}
+
 export function normalizeHotkeyKey(key: string): string {
   const trimmed = key.trim();
   if (!trimmed) return '';
@@ -87,7 +99,7 @@ export function parseHotkey(spec: string | null | undefined): ParsedHotkey | nul
     }
   }
   if (!key) return null;
-  return { ctrl, shift, alt, key };
+  return { ctrl, shift, alt, key: unshiftBracket(key, shift) };
 }
 
 export function normalizeHotkey(spec: string | null | undefined): string | null {
@@ -123,7 +135,7 @@ export function matchesHotkey(spec: string | null | undefined, e: KeyboardEvent)
  */
 function eventKey(e: KeyboardEvent): string {
   const letter = e.altKey && isMacPlatform() ? /^Key([A-Z])$/.exec(e.code ?? '')?.[1] : undefined;
-  return normalizeHotkeyKey(letter && !/^[a-z]$/i.test(e.key) ? letter : e.key);
+  return unshiftBracket(normalizeHotkeyKey(letter && !/^[a-z]$/i.test(e.key) ? letter : e.key), e.shiftKey);
 }
 
 export function hotkeyFromKeyboardEvent(e: KeyboardEvent): string | null {

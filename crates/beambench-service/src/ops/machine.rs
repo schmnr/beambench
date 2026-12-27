@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::ToSocketAddrs;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -21,8 +21,8 @@ use beambench_common::machine::{
 };
 use beambench_core::object::ObjectData;
 use beambench_core::{
-    GrblJogMode, MachineProfile, MachineProfileId, MarlinLaserCommandMode, Project, RuidaTableAxis,
-    SerialDtrMode, Workspace,
+    GrblJogMode, LaserTube, MachineProfile, MachineProfileId, MarlinLaserCommandMode, Project,
+    RuidaTableAxis, SerialDtrMode, Workspace,
 };
 use beambench_grbl::{
     FluidNcNetworkAdapter, FluidNcSerialAdapter, GrblError, GrblFamilyAdapter,
@@ -51,8 +51,8 @@ use beambench_planner::{
 use beambench_ruida::{
     DEFAULT_MAGIC, RUIDA_USB_BAUD_RATE, RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaCompilationConfig,
     RuidaCompiledJob, RuidaCoordinateTransform, RuidaJogAxis, RuidaPowerOverride,
-    RuidaReferencePoint, RuidaUdpIo, RuidaUsbPort, RuidaUsbTransport, SerialRuidaUsbPort,
-    compile_ruida_job, is_valid_ruida_magic_key,
+    RuidaReferencePoint, RuidaTube, RuidaTubePower, RuidaTubeSetting, RuidaUdpIo, RuidaUsbPort,
+    RuidaUsbTransport, SerialRuidaUsbPort, compile_ruida_job, is_valid_ruida_magic_key,
 };
 use beambench_serial::{
     RealSerialTransport, SerialError, SerialTransport, TcpLineTransport, list_available_ports,
@@ -521,6 +521,10 @@ pub struct RuidaRdExportResult {
     pub path: String,
     pub bytes: usize,
     pub layers: usize,
+    /// Some layers are for a second tube the laser is not set up with, and
+    /// were written for its only one.
+    #[serde(default)]
+    pub second_tube_ignored: bool,
 }
 
 fn configured_ruida_magic_key(ctx: &ServiceContext) -> ServiceResult<u8> {
@@ -589,10 +593,29 @@ pub(crate) fn compile_ruida_execution_plan(
     };
     let mut air_assist_cut_entry_ids = Vec::new();
     let mut min_power_overrides = Vec::new();
+    let mut tube_settings = Vec::new();
     for entry in project.layers.iter().flat_map(|layer| layer.entries.iter()) {
         let cut_entry_id = entry.id.to_string();
         if entry.air_assist {
             air_assist_cut_entry_ids.push(cut_entry_id.clone());
+        }
+        if profile.ruida_two_tubes
+            && let Some(settings) = entry.laser_tube
+        {
+            tube_settings.push(RuidaTubeSetting {
+                cut_entry_id: cut_entry_id.clone(),
+                tube: match settings.tube {
+                    LaserTube::First => RuidaTube::First,
+                    LaserTube::Second => RuidaTube::Second,
+                    LaserTube::Both => RuidaTube::Both,
+                },
+                second_power: settings.second.map(|power| RuidaTubePower {
+                    min_power_percent: (power.power_min_percent != 0.0)
+                        .then_some(power.power_min_percent),
+                    max_power_percent: power.power_percent,
+                    first_max_power_percent: entry.power_percent,
+                }),
+            });
         }
         // Zero is the project default. Leave the segment's own minimum intact.
         if entry.power_min_percent.is_finite() && entry.power_min_percent > 0.0 {
@@ -620,9 +643,36 @@ pub(crate) fn compile_ruida_execution_plan(
         },
         air_assist_cut_entry_ids,
         min_power_overrides,
+        tube_settings,
     };
     compile_ruida_job(plan, &config)
         .map_err(|error| format!("Ruida job compilation failed: {error}"))
+}
+
+/// Whether the job burns a layer meant for a second tube on a laser that is set
+/// up with one. The controller then burns it with that tube.
+fn second_tube_ignored(plan: &ExecutionPlan, project: &Project, profile: &MachineProfile) -> bool {
+    if profile.ruida_two_tubes {
+        return false;
+    }
+    let for_second_tube: HashSet<String> = project
+        .layers
+        .iter()
+        .flat_map(|layer| &layer.entries)
+        .filter(|entry| {
+            entry
+                .laser_tube
+                .is_some_and(|settings| settings.tube != LaserTube::First)
+        })
+        .map(|entry| entry.id.to_string())
+        .collect();
+    !for_second_tube.is_empty()
+        && plan.segments.iter().any(|segment| match segment {
+            PlanSegment::Vector { cut_entry_id, .. }
+            | PlanSegment::Dot { cut_entry_id, .. }
+            | PlanSegment::Raster { cut_entry_id, .. } => for_second_tube.contains(cut_entry_id),
+            _ => false,
+        })
 }
 
 /// Plan the open project and atomically write a compiled Ruida `.rd` file using
@@ -645,6 +695,7 @@ pub fn export_ruida_rd(
         path: path_str.clone(),
         bytes: rd_bytes.len(),
         layers: compiled.layers.len(),
+        second_tube_ignored: second_tube_ignored(&plan, &project, &profile),
     };
     ctx.emit_event(
         "export.ruida_rd.exported",
@@ -654,6 +705,7 @@ pub fn export_ruida_rd(
             "path": path_str,
             "bytes": result.bytes,
             "layers": result.layers,
+            "second_tube_ignored": result.second_tube_ignored,
         }),
     );
     Ok(result)
@@ -886,8 +938,24 @@ fn run_ruida_preflight(
             PreflightOutcome::Fail
         },
         checks,
-        advisories: Vec::new(),
+        advisories: ruida_tube_advisory(plan, project, profile)
+            .into_iter()
+            .collect(),
     }
+}
+
+fn ruida_tube_advisory(
+    plan: &ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> Option<PreflightAdvisory> {
+    second_tube_ignored(plan, project, profile).then(|| PreflightAdvisory {
+        code: "second_tube_ignored".to_string(),
+        description: "This job uses laser tube 2".to_string(),
+        message: "This laser is set up with one tube, so everything burns with that tube. If your laser has two tubes, turn on Two laser tubes in its settings.".to_string(),
+        recommended_overscan_mm: None,
+        recommended_speed_mm_min: None,
+    })
 }
 
 /// The project's cylinder correction for a job or frame on the JCZ driver,
@@ -13143,6 +13211,7 @@ pub fn save_profile(
             optimize_z_moves: profile.optimize_z_moves,
             ruida_table_axis: profile.ruida_table_axis,
             ruida_magic_key: profile.ruida_magic_key,
+            ruida_two_tubes: profile.ruida_two_tubes,
             ruida_rotary_axis: profile.ruida_rotary_axis,
             ruida_rotary_steps_per_rotation: profile.ruida_rotary_steps_per_rotation,
             marlin_laser_command_mode: profile.marlin_laser_command_mode,
@@ -18389,6 +18458,162 @@ pub(crate) mod tests {
                         .any(|w| w == [0xc6, 0x01, hi, lo])
                 );
             }
+        }
+    }
+
+    /// One 20 mm line at 40 % on a Ruida laser, on a layer with this tube choice.
+    fn tube_choice_job(
+        laser_tube: Option<beambench_core::LaserTubeSettings>,
+        ruida_two_tubes: bool,
+    ) -> (ExecutionPlan, Project, MachineProfile) {
+        let profile = MachineProfile {
+            name: "Ruida CO2".to_string(),
+            firmware_type: "ruida".to_string(),
+            bed_width_mm: 500.0,
+            bed_height_mm: 300.0,
+            ruida_two_tubes,
+            ..MachineProfile::default()
+        };
+        let mut layer =
+            beambench_core::layer::Layer::new("cut", beambench_core::layer::OperationType::Line);
+        layer.entries[0].laser_tube = laser_tube;
+        layer.entries[0].power_percent = 40.0;
+        let mut plan = dummy_plan();
+        plan.segments = vec![beambench_planner::PlanSegment::Vector {
+            wait: Default::default(),
+            polyline: vec![Point2D::new(10.0, 10.0), Point2D::new(30.0, 10.0)],
+            closed: false,
+            power_percent: 40.0,
+            speed_mm_min: 1_200.0,
+            layer_id: layer.id.to_string(),
+            cut_entry_id: layer.entries[0].id.to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        }];
+        let mut project = Project::new("Tube choice");
+        project.layers = vec![layer];
+        (plan, project, profile)
+    }
+
+    fn tube_choice(
+        tube: beambench_core::LaserTube,
+        second: Option<(f64, f64)>,
+    ) -> Option<beambench_core::LaserTubeSettings> {
+        Some(beambench_core::LaserTubeSettings {
+            tube,
+            second: second.map(|(power_percent, power_min_percent)| {
+                beambench_core::SecondTubePower {
+                    power_percent,
+                    power_min_percent,
+                }
+            }),
+        })
+    }
+
+    fn tube_job_bytes(
+        laser_tube: Option<beambench_core::LaserTubeSettings>,
+        ruida_two_tubes: bool,
+    ) -> Vec<u8> {
+        let (plan, project, profile) = tube_choice_job(laser_tube, ruida_two_tubes);
+        compile_ruida_execution_plan(&plan, &project, &profile)
+            .unwrap()
+            .clear_bytes
+    }
+
+    #[test]
+    fn a_layer_burns_with_the_tube_it_is_set_to() {
+        use beambench_core::LaserTube::{Both, First, Second};
+        let has = |bytes: &[u8], needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
+        let power = |command: [u8; 2], percent: f64| {
+            let [hi, lo] = beambench_ruida::encode_power_percent(percent).unwrap();
+            [command[0], command[1], hi, lo]
+        };
+        let plain = tube_job_bytes(None, false);
+        assert!(has(&plain, &[0xCA, 0x03, 0x01]));
+        assert_eq!(tube_job_bytes(None, true), plain);
+        assert_eq!(tube_job_bytes(tube_choice(First, None), true), plain);
+        assert!(has(
+            &tube_job_bytes(tube_choice(Second, None), true),
+            &[0xCA, 0x03, 0x02]
+        ));
+
+        let both = tube_job_bytes(tube_choice(Both, Some((25.0, 5.0))), true);
+        assert!(has(&both, &[0xCA, 0x03, 0x03]));
+        assert!(has(&both, &power([0xC6, 0x02], 40.0)));
+        assert!(has(&both, &power([0xC6, 0x21], 5.0)));
+        assert!(has(&both, &power([0xC6, 0x22], 25.0)));
+        // A minimum of zero is "not set" for a cut, as it is for the first tube.
+        let steady = tube_job_bytes(tube_choice(Both, Some((25.0, 0.0))), true);
+        assert!(has(&steady, &power([0xC6, 0x21], 25.0)));
+    }
+
+    #[test]
+    fn a_laser_with_one_tube_burns_everything_with_it_and_says_so() {
+        use beambench_core::LaserTube::{Both, First, Second};
+        for tube in [Second, Both] {
+            let choice = tube_choice(tube, Some((25.0, 5.0)));
+            assert_eq!(tube_job_bytes(choice, false), tube_job_bytes(None, false));
+            let (plan, project, profile) = tube_choice_job(choice, false);
+            let notice = ruida_tube_advisory(&plan, &project, &profile).unwrap();
+            assert_eq!(notice.code, "second_tube_ignored");
+            let (plan, project, profile) = tube_choice_job(choice, true);
+            assert!(ruida_tube_advisory(&plan, &project, &profile).is_none());
+        }
+        for choice in [None, tube_choice(First, None)] {
+            let (plan, project, profile) = tube_choice_job(choice, false);
+            assert!(ruida_tube_advisory(&plan, &project, &profile).is_none());
+        }
+        // A layer that burns nothing in this job is no reason for a notice.
+        let (mut plan, project, profile) = tube_choice_job(tube_choice(Second, None), false);
+        plan.segments.clear();
+        assert!(ruida_tube_advisory(&plan, &project, &profile).is_none());
+    }
+
+    #[test]
+    fn the_second_tube_shades_a_picture_down_to_its_own_minimum() {
+        use beambench_core::LaserTube::Both;
+        for (minimum, expected) in [(0.0, 0.0), (5.0, 5.0)] {
+            let (mut plan, project, profile) =
+                tube_choice_job(tube_choice(Both, Some((25.0, minimum))), true);
+            let entry = &project.layers[0].entries[0];
+            plan.segments = vec![beambench_planner::PlanSegment::Raster {
+                wait: Default::default(),
+                scanlines: vec![beambench_planner::Scanline {
+                    y_mm: 20.0,
+                    runs: vec![beambench_planner::ScanRun {
+                        start_x_mm: 20.0,
+                        end_x_mm: 22.0,
+                        power_values: vec![128, 255],
+                    }]
+                    .into(),
+                    direction: beambench_planner::ScanDirection::LeftToRight,
+                }],
+                line_interval_mm: 0.1,
+                direction_mode: beambench_planner::DirectionMode::Bidirectional,
+                power_mode: beambench_planner::PowerMode::Grayscale,
+                speed_mm_min: 3_000.0,
+                layer_id: project.layers[0].id.to_string(),
+                cut_entry_id: entry.id.to_string(),
+                scan_angle_deg: 0.0,
+                scan_origin: Point2D::new(0.0, 0.0),
+                overscan_mm: 0.5,
+                outlines: Vec::new(),
+                scan_axis: beambench_planner::ScanAxis::Horizontal,
+                power_max_percent: 40.0,
+                power_min_percent: 0.0,
+                dot_width_correction_mm: 0.0,
+                ramp_length_mm: 0.0,
+                x_pixel_mm: 1.0,
+                depth_pass: None,
+            }];
+            let bytes = compile_ruida_execution_plan(&plan, &project, &profile)
+                .unwrap()
+                .clear_bytes;
+            let [hi, lo] = beambench_ruida::encode_power_percent(expected).unwrap();
+            assert!(bytes.windows(4).any(|w| w == [0xC6, 0x21, hi, lo]));
         }
     }
 

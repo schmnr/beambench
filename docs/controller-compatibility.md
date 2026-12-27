@@ -442,7 +442,15 @@ The machine's width still limits X travel.
 It leaves the uploaded RD job and controller rotary settings unchanged. Use Apply
 & Verify to turn rotary mode off at the controller. Follow the power-cycle and
 homing instructions for the machine. Continuous jog, changing the controller's
-work origin, manual fire and dual-head operation remain unavailable.
+work origin and manual fire remain unavailable.
+
+For a laser with two tubes, turn on **Two laser tubes** in the machine profile.
+Each layer then burns with tube 1, tube 2 or both, and tube 2 can have its own
+power and minimum power while both burn. Beam Bench does not shift the artwork
+for the distance between two laser heads, and material tests use tube 1. This has
+not been run on a laser with two tubes yet, so try it on scrap first. On a laser
+set up with one tube, every layer burns with that tube, and Beam Bench says so
+before a job that asks for tube 2.
 
 For Ruida USB connections, select **Serial (USB / COM port)** with **Ruida**
 at 115200 baud (FTDI VCP `0403:6001` with hardware RTS/CTS

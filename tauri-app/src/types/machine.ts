@@ -1055,6 +1055,8 @@ export interface MachineProfile {
   ruida_table_axis?: 'disabled' | 'z' | 'u';
   /** Optional Ruida wire-protocol swizzle key (`null`/`undefined` = standard `0x88`). */
   ruida_magic_key?: number | null;
+  /** Two laser tubes on one Ruida controller, chosen per cut entry. */
+  ruida_two_tubes?: boolean;
   /** Ruida controller axis channel wired to a rotary attachment (`y` or `u`). */
   ruida_rotary_axis?: RuidaRotaryAxis;
   /** Stepper pulses per full 360° revolution for a Ruida rotary attachment. */

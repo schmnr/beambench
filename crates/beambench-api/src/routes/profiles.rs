@@ -142,6 +142,8 @@ struct SaveProfileRequest {
     #[serde(default, deserialize_with = "present_ruida_magic_key")]
     ruida_magic_key: Option<Option<u8>>,
     #[serde(default)]
+    ruida_two_tubes: Option<bool>,
+    #[serde(default)]
     ruida_rotary_axis: Option<RuidaRotaryAxis>,
     #[serde(default)]
     ruida_rotary_steps_per_rotation: Option<u32>,
@@ -323,6 +325,7 @@ fn create_save_input(
         optimize_z_moves: body.optimize_z_moves.unwrap_or(defaults.optimize_z_moves),
         ruida_table_axis: body.ruida_table_axis.unwrap_or(defaults.ruida_table_axis),
         ruida_magic_key: body.ruida_magic_key.flatten(),
+        ruida_two_tubes: body.ruida_two_tubes.unwrap_or(defaults.ruida_two_tubes),
         ruida_rotary_axis: body.ruida_rotary_axis.unwrap_or(defaults.ruida_rotary_axis),
         ruida_rotary_steps_per_rotation: body
             .ruida_rotary_steps_per_rotation
@@ -464,6 +467,7 @@ fn merge_save_input(
         optimize_z_moves: body.optimize_z_moves.unwrap_or(existing.optimize_z_moves),
         ruida_table_axis: body.ruida_table_axis.unwrap_or(existing.ruida_table_axis),
         ruida_magic_key: body.ruida_magic_key.unwrap_or(existing.ruida_magic_key),
+        ruida_two_tubes: body.ruida_two_tubes.unwrap_or(existing.ruida_two_tubes),
         ruida_rotary_axis: body.ruida_rotary_axis.unwrap_or(existing.ruida_rotary_axis),
         ruida_rotary_steps_per_rotation: body
             .ruida_rotary_steps_per_rotation

@@ -1846,6 +1846,8 @@ describe('Keyboard shortcuts', () => {
         await dispatchCancelableKeyDown({ key: ']', metaKey: true, altKey: true }),
         await dispatchCancelableKeyDown({ key: ']', metaKey: true, shiftKey: true }),
         await dispatchCancelableKeyDown({ key: '[', metaKey: true, shiftKey: true }),
+        await dispatchCancelableKeyDown({ key: '}', metaKey: true, shiftKey: true }),
+        await dispatchCancelableKeyDown({ key: '{', metaKey: true, shiftKey: true }),
       ];
 
       for (const event of events) {

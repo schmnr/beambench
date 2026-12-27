@@ -597,6 +597,10 @@
           "title": "L’accélération nécessite plus de surbalayage",
           "message": "La vitesse choisie nécessite une plus grande distance d’accélération. Augmentez le surbalayage ou réduisez la vitesse pour obtenir des bords plus réguliers."
         },
+        "second_tube_ignored": {
+          "title": "Ce travail utilise le tube laser 2",
+          "message": "Ce laser est configuré avec un seul tube, donc tout est gravé avec ce tube. Si votre laser a deux tubes, activez « Deux tubes laser » dans ses réglages."
+        },
         "speed_limited": {
           "title": "La vitesse demandée dépasse la limite de la machine",
           "message": "Le plan de travail conserve la vitesse demandée. Réduisez-la pour respecter la limite du profil de la machine."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Prend en charge les mouvements Z",
       "z_feed": "Avance Z",
       "ruida_table_axis": "Axe de table élévatrice Ruida",
+      "ruida_two_tubes": "Deux tubes laser",
       "ruida_table_feed": "Vitesse de la table élévatrice",
       "enable_dot_width": "Activer la correction de la largeur des points",
       "dot_width": "Largeur du point",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dynamique (M4)",
       "power_mode_constant_m3": "Constante (M3)",
       "set_power_on_machine_panel": "Régler la puissance sur le panneau de la machine",
+      "laser_tube": "Tube laser",
+      "laser_tube_first": "Tube 1",
+      "laser_tube_second": "Tube 2",
+      "laser_tube_both": "Les deux",
+      "tube_2_power_percent": "Puissance du tube 2 (%)",
+      "tube_2_min_power_percent": "Puissance min. du tube 2 (%)",
       "gcode_source": "Source laser",
       "gcode_source_unknown": "Inconnue ({id})",
       "gcode_source_unknown_warning": "La source « {id} » n'est pas configurée dans ce profil machine. Choisissez une source prise en charge avant de lancer.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Paramètres du calque copiés"
     },
     "move": {
-      "autofocus_hint": "Expérimental. Placez d’abord la tige de mise au point au-dessus du matériau.",
+      "autofocus_hint": "Bêta. Placez d’abord la tige de mise au point au-dessus du matériau.",
       "step_mm": "Pas",
       "positions": {
         "top_left": "HG",

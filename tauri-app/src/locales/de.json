@@ -597,6 +597,10 @@
           "title": "Die Rasterbeschleunigung erfordert mehr Overscan",
           "message": "Die gewählte Geschwindigkeit erfordert einen größeren Beschleunigungsweg. Erhöhen Sie den Overscan oder verringern Sie die Geschwindigkeit, um gleichmäßigere Zeilenränder zu erzielen."
         },
+        "second_tube_ignored": {
+          "title": "Dieser Job verwendet Laserröhre 2",
+          "message": "Dieser Laser ist mit einer Röhre eingerichtet, daher wird alles mit dieser Röhre gebrannt. Hat dein Laser zwei Röhren, schalte in seinen Einstellungen „Zwei Laserröhren“ ein."
+        },
         "speed_limited": {
           "title": "Die angeforderte Geschwindigkeit überschreitet das Maschinenlimit",
           "message": "Der Auftragsplan behält die angeforderte Geschwindigkeit bei. Verringern Sie sie, um den Grenzwert im Maschinenprofil einzuhalten."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Unterstützt Z-Bewegungen",
       "z_feed": "Z-Vorschub",
       "ruida_table_axis": "Ruida-Hubtischachse",
+      "ruida_two_tubes": "Zwei Laserröhren",
       "ruida_table_feed": "Hubtisch-Vorschub",
       "enable_dot_width": "Aktivieren Sie die Punktbreitenkorrektur",
       "dot_width": "Punktbreite",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dynamisch (M4)",
       "power_mode_constant_m3": "Konstant (M3)",
       "set_power_on_machine_panel": "Leistung am Bedienfeld der Maschine einstellen",
+      "laser_tube": "Laserröhre",
+      "laser_tube_first": "Röhre 1",
+      "laser_tube_second": "Röhre 2",
+      "laser_tube_both": "Beide",
+      "tube_2_power_percent": "Leistung Röhre 2 (%)",
+      "tube_2_min_power_percent": "Min. Leistung Röhre 2 (%)",
       "gcode_source": "Laserquelle",
       "gcode_source_unknown": "Unbekannt ({id})",
       "gcode_source_unknown_warning": "Quelle „{id}“ ist in diesem Maschinenprofil nicht konfiguriert. Wählen Sie vor dem Start eine unterstützte Quelle.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Ebeneneinstellungen kopiert"
     },
     "move": {
-      "autofocus_hint": "Experimentell. Bringe zuerst den Fokusstift über das Material.",
+      "autofocus_hint": "Beta. Bringe zuerst den Fokusstift über das Material.",
       "step_mm": "Schritt",
       "positions": {
         "top_left": "OL",

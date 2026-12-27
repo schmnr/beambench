@@ -597,6 +597,10 @@
           "title": "La aceleración ráster necesita más sobreexploración",
           "message": "La velocidad seleccionada necesita más distancia de aceleración. Aumente la sobreexploración o reduzca la velocidad para obtener bordes de fila más uniformes."
         },
+        "second_tube_ignored": {
+          "title": "Este trabajo usa el tubo láser 2",
+          "message": "Este láser está configurado con un solo tubo, así que todo se graba con ese tubo. Si su láser tiene dos tubos, active «Dos tubos láser» en su configuración."
+        },
         "speed_limited": {
           "title": "La velocidad solicitada excede el límite de la máquina",
           "message": "El plan de trabajo conserva la velocidad solicitada. Redúzcala para respetar el límite del perfil de la máquina."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Soporta movimientos Z",
       "z_feed": "Avance Z",
       "ruida_table_axis": "Eje de mesa elevable Ruida",
+      "ruida_two_tubes": "Dos tubos láser",
       "ruida_table_feed": "Velocidad de mesa elevable",
       "enable_dot_width": "Habilitar corrección de ancho de punto",
       "dot_width": "Ancho de punto",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dinámica (M4)",
       "power_mode_constant_m3": "Constante (M3)",
       "set_power_on_machine_panel": "Ajuste la potencia en el panel de la máquina",
+      "laser_tube": "Tubo láser",
+      "laser_tube_first": "Tubo 1",
+      "laser_tube_second": "Tubo 2",
+      "laser_tube_both": "Ambos",
+      "tube_2_power_percent": "Potencia del tubo 2 (%)",
+      "tube_2_min_power_percent": "Potencia mín. del tubo 2 (%)",
       "gcode_source": "Fuente láser",
       "gcode_source_unknown": "Desconocida ({id})",
       "gcode_source_unknown_warning": "La fuente \"{id}\" no está configurada en este perfil de máquina. Elija una fuente compatible antes de ejecutar.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Configuración de capa copiada"
     },
     "move": {
-      "autofocus_hint": "Experimental. Primero coloque el pasador de enfoque sobre el material.",
+      "autofocus_hint": "Beta. Primero coloque el pasador de enfoque sobre el material.",
       "step_mm": "Paso",
       "positions": {
         "top_left": "SI",

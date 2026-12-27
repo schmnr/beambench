@@ -597,6 +597,10 @@
           "title": "Przyspieszenie rastrowe wymaga większego overscanu",
           "message": "Wybrana prędkość wymaga większej odległości przyspieszenia. Zwiększ overscan lub zmniejsz prędkość, aby uzyskać bardziej równe krawędzie rzędów."
         },
+        "second_tube_ignored": {
+          "title": "To zadanie używa tuby lasera 2",
+          "message": "Ten laser jest skonfigurowany z jedną tubą, więc wszystko jest wypalane tą tubą. Jeśli laser ma dwie tuby, włącz „Dwie tuby lasera” w jego ustawieniach."
+        },
         "speed_limited": {
           "title": "Żądana prędkość przekracza limit maszyny",
           "message": "Plan zadania zachowuje żądaną prędkość. Zmniejsz ją tak, aby mieściła się w limicie profilu maszyny."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Obsługuje ruchy Z",
       "z_feed": "Z Posuw",
       "ruida_table_axis": "Oś stołu podnoszonego Ruida",
+      "ruida_two_tubes": "Dwie tuby lasera",
       "ruida_table_feed": "Posuw stołu podnoszonego",
       "enable_dot_width": "Włącz korekcję szerokości kropki",
       "dot_width": "Szerokość kropki",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dynamiczny (M4)",
       "power_mode_constant_m3": "Stały (M3)",
       "set_power_on_machine_panel": "Ustaw moc na panelu maszyny",
+      "laser_tube": "Tuba lasera",
+      "laser_tube_first": "Tuba 1",
+      "laser_tube_second": "Tuba 2",
+      "laser_tube_both": "Obie",
+      "tube_2_power_percent": "Moc tuby 2 (%)",
+      "tube_2_min_power_percent": "Min. moc tuby 2 (%)",
       "gcode_source": "Źródło lasera",
       "gcode_source_unknown": "Nieznane ({id})",
       "gcode_source_unknown_warning": "Źródło „{id}” nie jest skonfigurowane w tym profilu maszyny. Przed uruchomieniem wybierz obsługiwane źródło.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Skopiowano ustawienia warstwy"
     },
     "move": {
-      "autofocus_hint": "Eksperymentalne. Najpierw ustaw kołek ostrości nad materiałem.",
+      "autofocus_hint": "Beta. Najpierw ustaw kołek ostrości nad materiałem.",
       "step_mm": "Krok",
       "positions": {
         "top_left": "LG",

@@ -597,6 +597,10 @@
           "title": "光柵加速需要更多的過掃描",
           "message": "選擇的速度需要更長的加速距離。增加過掃描或降低速度以獲得更均勻的行邊緣。"
         },
+        "second_tube_ignored": {
+          "title": "此工作使用雷射管 2",
+          "message": "此雷射機設定為一支雷射管，因此全部用這支雷射管加工。如果您的雷射機有兩支雷射管，請在其設定中開啟「兩支雷射管」。"
+        },
         "speed_limited": {
           "title": "請求的速度超出機器限制",
           "message": "作業計畫會保留要求的速度。請將速度降至機器設定檔規定的上限以內。"
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "支援Z軸移動",
       "z_feed": "Z軸進給",
       "ruida_table_axis": "Ruida 升降台軸",
+      "ruida_two_tubes": "兩支雷射管",
       "ruida_table_feed": "升降台進給速度",
       "enable_dot_width": "啟用點寬度校正",
       "dot_width": "點寬",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "動態功率（M4）",
       "power_mode_constant_m3": "恆定功率（M3）",
       "set_power_on_machine_panel": "請在裝置面板上設定功率",
+      "laser_tube": "雷射管",
+      "laser_tube_first": "雷射管 1",
+      "laser_tube_second": "雷射管 2",
+      "laser_tube_both": "兩者",
+      "tube_2_power_percent": "雷射管 2 功率 (%)",
+      "tube_2_min_power_percent": "雷射管 2 最小功率 (%)",
       "gcode_source": "雷射光源",
       "gcode_source_unknown": "未知 ({id})",
       "gcode_source_unknown_warning": "光源「{id}」未在此機器設定檔中定義。執行前請選擇支援的光源。",
@@ -3601,7 +3612,7 @@
       "settings_copied": "已複製圖層設定"
     },
     "move": {
-      "autofocus_hint": "實驗性。請先將對焦針移到材料上方。",
+      "autofocus_hint": "測試版。請先將對焦針移到材料上方。",
       "step_mm": "步長",
       "positions": {
         "top_left": "左上",

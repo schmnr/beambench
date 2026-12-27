@@ -254,9 +254,10 @@ const NODE_EDIT_KEYS = new Set([
 function isJogLaserBrowserNavigationShortcut(event: KeyboardEvent): boolean {
   const ctrl = event.ctrlKey || event.metaKey;
   if (!ctrl) return false;
-  const key = event.key;
-  if (key !== '[' && key !== ']') return false;
-  return (event.altKey && !event.shiftKey) || (event.shiftKey && !event.altKey);
+  const bracket = event.key === '[' || event.key === ']';
+  if (event.altKey) return bracket && !event.shiftKey;
+  // With Shift, many keyboards report the brackets as braces.
+  return event.shiftKey && (bracket || event.key === '{' || event.key === '}');
 }
 
 function PreviewWindowBridge() {

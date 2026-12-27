@@ -597,6 +597,10 @@
           "title": "L'accelerazione raster richiede più overscan",
           "message": "La velocità selezionata richiede una maggiore distanza di accelerazione. Aumenta l'overscan o riduci la velocità per ottenere bordi delle file più uniformi."
         },
+        "second_tube_ignored": {
+          "title": "Questo lavoro usa il tubo laser 2",
+          "message": "Questo laser è configurato con un solo tubo, quindi tutto viene inciso con quel tubo. Se il tuo laser ha due tubi, attiva «Due tubi laser» nelle sue impostazioni."
+        },
         "speed_limited": {
           "title": "La velocità richiesta supera il limite della macchina",
           "message": "Il piano di lavoro mantiene la velocità richiesta. Riducila per rispettare il limite del profilo macchina."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Supporta le mosse Z",
       "z_feed": "Avanzamento Z",
       "ruida_table_axis": "Asse tavola elevabile Ruida",
+      "ruida_two_tubes": "Due tubi laser",
       "ruida_table_feed": "Avanzamento tavola elevabile",
       "enable_dot_width": "Abilita la correzione della larghezza del punto",
       "dot_width": "Larghezza punto",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dinamica (M4)",
       "power_mode_constant_m3": "Costante (M3)",
       "set_power_on_machine_panel": "Imposta la potenza sul pannello della macchina",
+      "laser_tube": "Tubo laser",
+      "laser_tube_first": "Tubo 1",
+      "laser_tube_second": "Tubo 2",
+      "laser_tube_both": "Entrambi",
+      "tube_2_power_percent": "Potenza tubo 2 (%)",
+      "tube_2_min_power_percent": "Potenza min. tubo 2 (%)",
       "gcode_source": "Sorgente laser",
       "gcode_source_unknown": "Sconosciuta ({id})",
       "gcode_source_unknown_warning": "La sorgente \"{id}\" non è configurata su questo profilo macchina. Scegli una sorgente supportata prima di eseguire.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Impostazioni livello copiate"
     },
     "move": {
-      "autofocus_hint": "Sperimentale. Porta prima il perno di messa a fuoco sopra il materiale.",
+      "autofocus_hint": "Beta. Porta prima il perno di messa a fuoco sopra il materiale.",
       "step_mm": "Passo",
       "positions": {
         "top_left": "AS",

@@ -597,6 +597,10 @@
           "title": "A rasztergyorsításhoz több túlpásztázásra van szükség",
           "message": "A kiválasztott sebességhez több gyorsulási távolságra van szükség. Növelje a túlpásztázást vagy csökkentse a sebességet az egyenletesebb sorélek érdekében."
         },
+        "second_tube_ignored": {
+          "title": "Ez a feladat a 2. lézercsövet használja",
+          "message": "Ez a lézer egy csővel van beállítva, ezért minden azzal a csővel készül. Ha a lézerének két csöve van, kapcsolja be a „Két lézercső” lehetőséget a beállításaiban."
+        },
         "speed_limited": {
           "title": "A kért sebesség meghaladja a gép határértékét",
           "message": "A munkaterv megtartja a kért sebességet. Csökkentse a sebességet a gépprofilban megadott határértékre vagy az alá."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Támogatja a Z mozgásokat",
       "z_feed": "Z Előtolás",
       "ruida_table_axis": "Ruida emelőasztal tengelye",
+      "ruida_two_tubes": "Két lézercső",
       "ruida_table_feed": "Emelőasztal előtolása",
       "enable_dot_width": "Pontszélesség-korrekció engedélyezése",
       "dot_width": "Pont szélessége",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dinamikus (M4)",
       "power_mode_constant_m3": "Állandó (M3)",
       "set_power_on_machine_panel": "Állítsa be a teljesítményt a gép paneljén",
+      "laser_tube": "Lézercső",
+      "laser_tube_first": "1. cső",
+      "laser_tube_second": "2. cső",
+      "laser_tube_both": "Mindkettő",
+      "tube_2_power_percent": "2. cső teljesítménye (%)",
+      "tube_2_min_power_percent": "2. cső min. teljesítménye (%)",
       "gcode_source": "Lézerforrás",
       "gcode_source_unknown": "Ismeretlen ({id})",
       "gcode_source_unknown_warning": "A(z) „{id}” forrás nincs beállítva ebben a gépprofilban. Futtatás előtt válasszon támogatott forrást.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Rétegbeállítások másolva"
     },
     "move": {
-      "autofocus_hint": "Kísérleti. Először vigye a fókusztüskét az anyag fölé.",
+      "autofocus_hint": "Béta. Először vigye a fókusztüskét az anyag fölé.",
       "step_mm": "Lépés",
       "positions": {
         "top_left": "BF",

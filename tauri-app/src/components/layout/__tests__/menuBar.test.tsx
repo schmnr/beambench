@@ -249,6 +249,24 @@ describe('MenuBar', () => {
     fireEvent.click(screen.getByText('File'));
     fireEvent.click(screen.getByText('Save .rd File'));
     await waitFor(() => expect(exportRuidaRd).toHaveBeenCalledOnce());
+    expect(useNotificationStore.getState().notifications.some((n) => n.type === 'warning')).toBe(false);
+  });
+
+  it('says when an .rd file burns a layer for the second tube with the only one', async () => {
+    setProjectWithSelection();
+    usePreviewStore.setState({ state: 'current' });
+    const ruidaProfile = { ...useMachineStore.getState().profiles[0], id: 'ruida-menu', name: 'Ruida', firmware_type: 'ruida' };
+    useMachineStore.setState({ profiles: [ruidaProfile as never], activeProfileId: 'ruida-menu' });
+    vi.spyOn(previewService, 'exportRuidaRd').mockResolvedValue({
+      path: 'output.rd', bytes: 100, layers: 1, second_tube_ignored: true,
+    });
+
+    render(<MenuBar />);
+    fireEvent.click(screen.getByText('File'));
+    fireEvent.click(screen.getByText('Save .rd File'));
+    await waitFor(() => expect(
+      useNotificationStore.getState().notifications.find((n) => n.type === 'warning')?.message,
+    ).toContain('turn on Two laser tubes'));
   });
 
   it('File menu exposes Beta offline export for Trocen profiles', async () => {

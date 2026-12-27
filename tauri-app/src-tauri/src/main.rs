@@ -5,6 +5,8 @@ mod commands;
 mod desktop;
 mod events;
 mod host_opener;
+#[cfg(target_os = "linux")]
+mod linux_camera;
 mod logging;
 mod native_menu;
 mod panic_reports;
@@ -932,6 +934,10 @@ fn main() {
             services.library.bind_events(Arc::new(move |change|{let _=tauri::Emitter::emit(&handle,"connected-library-changed",change);}));
             app.manage(Arc::new(services));
             native_menu::install(app)?;
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.with_webview(|webview| linux_camera::allow_camera(&webview.inner()))?;
+            }
             let ctx = app.state::<Arc<ServiceContext>>();
             let mut api_runtime = app.state::<ApiRuntime>().inner().clone();
             api_runtime.desktop = Some(desktop::dispatcher(app.handle().clone(),hidden));

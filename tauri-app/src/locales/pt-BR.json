@@ -597,6 +597,10 @@
           "title": "A aceleração raster precisa de mais overscan",
           "message": "A velocidade selecionada precisa de mais distância de aceleração. Aumente o overscan ou reduza a velocidade para obter bordas de linha mais uniformes."
         },
+        "second_tube_ignored": {
+          "title": "Este trabalho usa o tubo laser 2",
+          "message": "Este laser está configurado com um só tubo, então tudo é gravado com esse tubo. Se o seu laser tem dois tubos, ative “Dois tubos laser” nas configurações dele."
+        },
         "speed_limited": {
           "title": "A velocidade solicitada excede o limite da máquina",
           "message": "O plano de trabalho mantém a velocidade solicitada. Reduza-a para respeitar o limite do perfil da máquina."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Suporta movimentos Z",
       "z_feed": "Alimentação Z",
       "ruida_table_axis": "Eixo da mesa elevatória Ruida",
+      "ruida_two_tubes": "Dois tubos laser",
       "ruida_table_feed": "Avanço da mesa elevatória",
       "enable_dot_width": "Ativar correção de largura de ponto",
       "dot_width": "Largura do ponto",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dinâmica (M4)",
       "power_mode_constant_m3": "Constante (M3)",
       "set_power_on_machine_panel": "Ajuste a potência no painel da máquina",
+      "laser_tube": "Tubo laser",
+      "laser_tube_first": "Tubo 1",
+      "laser_tube_second": "Tubo 2",
+      "laser_tube_both": "Ambos",
+      "tube_2_power_percent": "Potência do tubo 2 (%)",
+      "tube_2_min_power_percent": "Potência mín. do tubo 2 (%)",
       "gcode_source": "Fonte do laser",
       "gcode_source_unknown": "Desconhecida ({id})",
       "gcode_source_unknown_warning": "A fonte \"{id}\" não está configurada neste perfil de máquina. Escolha uma fonte compatível antes de executar.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Configurações da camada copiadas"
     },
     "move": {
-      "autofocus_hint": "Experimental. Primeiro coloque o pino de foco sobre o material.",
+      "autofocus_hint": "Beta. Primeiro coloque o pino de foco sobre o material.",
       "step_mm": "Passo",
       "positions": {
         "top_left": "SE",

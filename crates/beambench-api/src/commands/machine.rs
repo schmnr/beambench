@@ -1290,6 +1290,7 @@ pub fn save_machine_profile(
             optimize_z_moves: profile.optimize_z_moves,
             ruida_table_axis: profile.ruida_table_axis,
             ruida_magic_key: profile.ruida_magic_key,
+            ruida_two_tubes: profile.ruida_two_tubes,
             ruida_rotary_axis: profile.ruida_rotary_axis,
             ruida_rotary_steps_per_rotation: profile.ruida_rotary_steps_per_rotation,
             marlin_laser_command_mode: profile.marlin_laser_command_mode,

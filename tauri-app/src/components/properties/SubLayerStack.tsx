@@ -3,6 +3,7 @@ import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { projectUsesGalvoSettings, sourceDisplayName, sourceLabels } from '../../canvas/previewSources';
 import { GalvoEntryControls } from './GalvoEntryControls';
 import { GcodeSourceControl } from './GcodeSourceControl';
+import { LaserTubeControl, SecondTubePowerFields } from './LaserTubeFields';
 import { formatGcodeSourceLabel, isMultiSourceGcodeProfile, resolveEntryGcodeSource } from '../../utils/gcodeSource';
 import { useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -720,6 +721,13 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     onChange={(gcode_source_id) => void updateCutEntry(layer.id, entry.id, { gcode_source_id })}
                   />
                 )}
+                {features.ruida && (
+                  <LaserTubeControl
+                    twoTubes={activeProfile?.ruida_two_tubes ?? false}
+                    settings={entry.laser_tube}
+                    onChange={(laser_tube) => void updateCutEntry(layer.id, entry.id, { laser_tube })}
+                  />
+                )}
                 <div data-cut-control="speed">
                   <CommitRangeInput
                     label={t('panels.sub_layer_stack.speed_with_unit', { unit: speedLabel })}
@@ -832,6 +840,14 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       </Button>
                     </Tooltip>
                   </div>
+                )}
+                {features.ruida && activeProfile?.ruida_two_tubes && (
+                  <SecondTubePowerFields
+                    entry={entry}
+                    step={features.powerStep(entry.galvo)}
+                    fieldWidthClassName={CORE_FIELD_WIDTH}
+                    onChange={(laser_tube) => updateCutEntry(layer.id, entry.id, { laser_tube })}
+                  />
                 )}
                 {!isDepthMap && (
                 <div data-cut-control="passes">

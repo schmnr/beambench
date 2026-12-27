@@ -1,6 +1,6 @@
 //! CLB material-library XML import. No machine or library state is changed here.
 
-use crate::layer::PerforationLengths;
+use crate::layer::{LaserTubeSettings, PerforationLengths, SecondTubePower};
 use crate::{CutEntry, CutEntryTemplate, MaterialPreset, OperationType};
 use beambench_common::RasterMode;
 use roxmltree::Node;
@@ -161,11 +161,35 @@ fn parse_preset(
     };
     // CLB files omit values equal to the format's defaults.
     let speed = number(setting, "speed", 100.0)? * 60.0;
+    let second_tube = if boolean(setting, "enableLaser2", false)? {
+        let power = SecondTubePower {
+            power_percent: number(setting, "maxPower2", 20.0)?,
+            power_min_percent: number(setting, "minPower2", 20.0)?,
+        };
+        if !(0.0..=100.0).contains(&power.power_percent)
+            || !(0.0..=100.0).contains(&power.power_min_percent)
+        {
+            return Err("Power must be between 0 and 100 percent".into());
+        }
+        Some(power)
+    } else {
+        None
+    };
     let power = number(setting, "maxPower", 20.0)?;
+    let power_min = number(setting, "minPower", 20.0)?;
     let passes = number(setting, "numPasses", 1.0)?;
     if !speed.is_finite() || speed <= 0.0 || !(0.0..=100.0).contains(&power) {
         return Err("Speed must be positive and power must be between 0 and 100 percent".into());
     }
+    if !(0.0..=100.0).contains(&power_min) {
+        return Err("Minimum power must be between 0 and 100 percent".into());
+    }
+    let (power, power_min, laser_tube) = LaserTubeSettings::imported(
+        boolean(setting, "enableLaser1", true)?,
+        power,
+        power_min,
+        second_tube,
+    );
     if passes < 1.0 || passes > u32::MAX as f64 || passes.fract() != 0.0 {
         return Err("Pass count must be a positive whole number".into());
     }
@@ -237,10 +261,8 @@ fn parse_preset(
     let mut cut = CutEntry::new(operation);
     cut.speed_mm_min = speed;
     cut.power_percent = power;
-    cut.power_min_percent = number(setting, "minPower", 20.0)?;
-    if !(0.0..=100.0).contains(&cut.power_min_percent) {
-        return Err("Minimum power must be between 0 and 100 percent".into());
-    }
+    cut.power_min_percent = power_min;
+    cut.laser_tube = laser_tube;
     cut.air_assist = boolean(setting, "runBlower", true)?;
     cut.z_offset_mm = number(setting, "zOffset", 0.0)?;
     let layer_setting = setting
@@ -293,6 +315,7 @@ fn parse_preset(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layer::LaserTube;
 
     fn library(settings: &str) -> String {
         format!(
@@ -328,6 +351,46 @@ mod tests {
         assert_eq!(p.bidirectional, Some(false));
         assert_eq!(p.flood_fill, Some(true));
         assert_eq!(p.overscan_mm, Some(0.0));
+    }
+
+    #[test]
+    fn a_recipe_keeps_the_tube_it_was_made_for() {
+        let recipe = |switches: &str| {
+            let report = parse_clb_library(&library(&format!(
+                r#"<CutSetting><minPower Value="10"/><maxPower Value="60"/><minPower2 Value="12"/><maxPower2 Value="30"/>{switches}</CutSetting>"#
+            )))
+            .unwrap();
+            report.presets[0].clone()
+        };
+        let one = recipe(r#"<enableLaser2 Value="0"/>"#);
+        assert_eq!(one.entries[0].laser_tube, None);
+
+        let both = recipe(r#"<enableLaser2 Value="1"/>"#);
+        assert_eq!(both.power_percent, 60.0);
+        let settings = both.entries[0].laser_tube.unwrap();
+        assert_eq!(settings.tube, LaserTube::Both);
+        let second = settings.second.unwrap();
+        assert_eq!(
+            (second.power_percent, second.power_min_percent),
+            (30.0, 12.0)
+        );
+
+        let alone = recipe(r#"<enableLaser1 Value="0"/><enableLaser2 Value="1"/>"#);
+        assert_eq!(alone.power_percent, 30.0);
+        assert_eq!(alone.entries[0].power_percent, 30.0);
+        assert_eq!(alone.entries[0].power_min_percent, 12.0);
+        assert_eq!(alone.entries[0].laser_tube.unwrap().tube, LaserTube::Second);
+
+        for powers in [
+            r#"<maxPower2 Value="101"/>"#,
+            r#"<maxPower Value="-10"/><maxPower2 Value="30"/>"#,
+        ] {
+            let invalid = parse_clb_library(&library(&format!(
+                r#"<CutSetting><enableLaser2 Value="1"/>{powers}</CutSetting>"#
+            )))
+            .unwrap();
+            assert!(invalid.presets.is_empty(), "{powers}");
+        }
     }
 
     #[test]

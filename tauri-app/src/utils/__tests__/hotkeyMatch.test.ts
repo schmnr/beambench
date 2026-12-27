@@ -98,3 +98,32 @@ describe('Option shortcuts on macOS', () => {
     expect(matchesHotkey('Alt+c', optionC)).toBe(false);
   });
 });
+
+describe('brackets typed with Shift', () => {
+  it('match the shortcut written with the plain bracket', () => {
+    // A US keyboard reports the shifted character, never "]" or "[".
+    const up = makeEvent({ key: '}', code: 'BracketRight', ctrlKey: true, shiftKey: true });
+    const down = makeEvent({ key: '{', code: 'BracketLeft', ctrlKey: true, shiftKey: true });
+    expect(matchesHotkey('Ctrl+Shift+]', up)).toBe(true);
+    expect(matchesHotkey('Ctrl+Shift+[', down)).toBe(true);
+    expect(matchesHotkey('Ctrl+Shift+[', up)).toBe(false);
+    expect(hotkeyFromKeyboardEvent(up)).toBe('Ctrl+Shift+]');
+  });
+
+  it('still matches a shortcut saved with the typed character', () => {
+    const up = makeEvent({ key: '}', code: 'BracketRight', ctrlKey: true, shiftKey: true });
+    expect(matchesHotkey('Ctrl+Shift+}', up)).toBe(true);
+    expect(normalizeHotkey('Ctrl+Shift+}')).toBe('Ctrl+Shift+]');
+  });
+
+  it('goes by the character, so the same place on another keyboard does nothing', () => {
+    // German: the key right of "ü" types "+" and, with Shift, "*".
+    const german = makeEvent({ key: '*', code: 'BracketRight', ctrlKey: true, shiftKey: true });
+    expect(matchesHotkey('Ctrl+Shift+]', german)).toBe(false);
+  });
+
+  it('leaves a brace typed without Shift alone', () => {
+    const brace = makeEvent({ key: '}', ctrlKey: true, altKey: true });
+    expect(hotkeyFromKeyboardEvent(brace)).toBe('Ctrl+Alt+}');
+  });
+});

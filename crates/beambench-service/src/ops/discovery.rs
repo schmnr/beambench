@@ -448,6 +448,7 @@ pub fn bootstrap_profile(
             optimize_z_moves: false,
             ruida_table_axis: beambench_core::RuidaTableAxis::Disabled,
             ruida_magic_key: None,
+            ruida_two_tubes: false,
             ruida_rotary_axis: beambench_core::RuidaRotaryAxis::Y,
             ruida_rotary_steps_per_rotation: 10_000,
             marlin_laser_command_mode: beambench_core::MarlinLaserCommandMode::Standard,

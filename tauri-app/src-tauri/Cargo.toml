@@ -70,6 +70,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 open = "5.3"
+# The version and feature level the webview runtime already uses.
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

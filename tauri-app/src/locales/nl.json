@@ -597,6 +597,10 @@
           "title": "Rasterversnelling heeft meer overscan nodig",
           "message": "De geselecteerde snelheid heeft een grotere acceleratieafstand nodig. Verhoog de overscan of verlaag de snelheid voor gelijkmatigere rijranden."
         },
+        "second_tube_ignored": {
+          "title": "Deze taak gebruikt laserbuis 2",
+          "message": "Deze laser is ingesteld met één buis, dus alles wordt met die buis gebrand. Heeft je laser twee buizen, zet dan ‘Twee laserbuizen’ aan in de instellingen van de laser."
+        },
         "speed_limited": {
           "title": "De gevraagde snelheid overschrijdt de machinelimiet",
           "message": "Het taakplan behoudt de gevraagde snelheid. Verlaag de snelheid tot binnen de limiet van het machineprofiel."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Ondersteunt Z-bewegingen",
       "z_feed": "Z-voeding",
       "ruida_table_axis": "Ruida-as voor heftafel",
+      "ruida_two_tubes": "Twee laserbuizen",
       "ruida_table_feed": "Voeding heftafel",
       "enable_dot_width": "Schakel puntbreedtecorrectie in",
       "dot_width": "Puntbreedte",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dynamisch (M4)",
       "power_mode_constant_m3": "Constant vermogen (M3)",
       "set_power_on_machine_panel": "Stel vermogen in op het machinepaneel",
+      "laser_tube": "Laserbuis",
+      "laser_tube_first": "Buis 1",
+      "laser_tube_second": "Buis 2",
+      "laser_tube_both": "Beide",
+      "tube_2_power_percent": "Vermogen buis 2 (%)",
+      "tube_2_min_power_percent": "Min. vermogen buis 2 (%)",
       "gcode_source": "Laserbron",
       "gcode_source_unknown": "Onbekend ({id})",
       "gcode_source_unknown_warning": "Bron \"{id}\" is niet geconfigureerd op dit machineprofiel. Kies een ondersteunde bron voordat u start.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Laaginstellingen gekopieerd"
     },
     "move": {
-      "autofocus_hint": "Experimenteel. Plaats de focuspen eerst boven het materiaal.",
+      "autofocus_hint": "Bèta. Plaats de focuspen eerst boven het materiaal.",
       "step_mm": "Stap",
       "positions": {
         "top_left": "LB",

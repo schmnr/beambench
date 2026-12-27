@@ -13,6 +13,7 @@ use beambench_common::{RasterAdjustments, RasterMode, Transform2D};
 use roxmltree::Node;
 
 use crate::OperationType;
+use crate::layer::{LaserTubeSettings, SecondTubePower};
 
 // The external XML format uses a product-specific root element. Keep the
 // compatibility token out of user-facing names while still accepting genuine
@@ -54,6 +55,7 @@ pub struct LbrnCutEntry {
     pub scan_angle_deg: Option<f64>,
     pub crosshatch: bool,
     pub raster_mode: Option<RasterMode>,
+    pub laser_tube: Option<LaserTubeSettings>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -309,6 +311,21 @@ fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
         .and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(0.0)
         .clamp(0.0, 100.0);
+    let second_tube = child_bool(node, &["enableLaser2"]).then(|| SecondTubePower {
+        power_percent: child_value(node, &["maxPower2"])
+            .and_then(|value| value.parse::<f64>().ok())
+            .unwrap_or(DEFAULT_MAX_POWER_PERCENT)
+            .clamp(0.0, 100.0),
+        power_min_percent: child_value(node, &["minPower2"])
+            .and_then(|value| value.parse::<f64>().ok())
+            .unwrap_or(0.0)
+            .clamp(0.0, 100.0),
+    });
+    let first_tube = child_value(node, &["enableLaser1"])
+        .map(parse_lbrn_bool)
+        .unwrap_or(true);
+    let (power_percent, power_min_percent, laser_tube) =
+        LaserTubeSettings::imported(first_tube, power_percent, power_min_percent, second_tube);
     let passes = child_value(node, &["numPasses", "passes", "passCount"])
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(1)
@@ -343,6 +360,7 @@ fn parse_cut_layer(node: Node<'_, '_>) -> Option<LbrnLayer> {
             scan_angle_deg,
             crosshatch,
             raster_mode,
+            laser_tube,
         })
         .collect();
 
@@ -1027,6 +1045,7 @@ fn lbrn_layer_name(index: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layer::LaserTube;
 
     const PROJECT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LBRN_PROJECT_ROOT AppVersion="1.6.03" FormatVersion="1" MaterialHeight="3" MirrorX="False" MirrorY="False">
@@ -1104,6 +1123,54 @@ mod tests {
             ));
             assert_eq!(entries[0].air_assist, expected, "{setting}");
         }
+    }
+
+    #[test]
+    fn a_layer_keeps_the_tube_it_was_made_for() {
+        let both = LaserTubeSettings {
+            tube: LaserTube::Both,
+            second: Some(SecondTubePower {
+                power_percent: 30.0,
+                power_min_percent: 12.0,
+            }),
+        };
+        let second = LaserTubeSettings {
+            tube: LaserTube::Second,
+            second: None,
+        };
+        for (switches, powers, tube) in [
+            ("", (60.0, 10.0), None),
+            (r#"<enableLaser2 Value="0"/>"#, (60.0, 10.0), None),
+            (r#"<enableLaser2 Value="1"/>"#, (60.0, 10.0), Some(both)),
+            (
+                r#"<enableLaser1 Value="1"/><enableLaser2 Value="1"/>"#,
+                (60.0, 10.0),
+                Some(both),
+            ),
+            (
+                r#"<enableLaser1 Value="0"/><enableLaser2 Value="1"/>"#,
+                (30.0, 12.0),
+                Some(second),
+            ),
+            // Both off: the layer burns nothing.
+            (r#"<enableLaser1 Value="0"/>"#, (0.0, 0.0), None),
+        ] {
+            let entries = cut_layer_entries(&format!(
+                r#"<CutSetting type="Cut"><index Value="1"/><minPower Value="10"/><maxPower Value="60"/><minPower2 Value="12"/><maxPower2 Value="30"/>{switches}</CutSetting>"#
+            ));
+            assert_eq!(
+                (entries[0].power_percent, entries[0].power_min_percent),
+                powers,
+                "{switches}"
+            );
+            assert_eq!(entries[0].laser_tube, tube, "{switches}");
+        }
+        // A first tube at no power burns nothing, so only the second counts.
+        let entries = cut_layer_entries(
+            r#"<CutSetting type="Cut"><index Value="1"/><maxPower Value="0"/><maxPower2 Value="30"/><enableLaser2 Value="1"/></CutSetting>"#,
+        );
+        assert_eq!(entries[0].power_percent, 30.0);
+        assert_eq!(entries[0].laser_tube, Some(second));
     }
 
     #[test]

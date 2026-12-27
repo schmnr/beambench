@@ -597,6 +597,10 @@
           "title": "光栅加速需要更多的过扫描",
           "message": "选择的速度需要更长的加速距离。增加过扫描或降低速度以获得更均匀的行边缘。"
         },
+        "second_tube_ignored": {
+          "title": "此作业使用激光管 2",
+          "message": "此激光机设置为一支激光管，因此全部用这支激光管加工。如果您的激光机有两支激光管，请在其设置中开启“两支激光管”。"
+        },
         "speed_limited": {
           "title": "请求的速度超出机器限制",
           "message": "作业计划会保留请求的速度。请将速度降至机器配置文件规定的上限以内。"
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "支持Z轴移动",
       "z_feed": "Z轴进给",
       "ruida_table_axis": "Ruida 升降台轴",
+      "ruida_two_tubes": "两支激光管",
       "ruida_table_feed": "升降台进给速度",
       "enable_dot_width": "启用点宽度校正",
       "dot_width": "点宽",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "动态功率（M4）",
       "power_mode_constant_m3": "恒定功率（M3）",
       "set_power_on_machine_panel": "请在设备面板上设置功率",
+      "laser_tube": "激光管",
+      "laser_tube_first": "激光管 1",
+      "laser_tube_second": "激光管 2",
+      "laser_tube_both": "两者",
+      "tube_2_power_percent": "激光管 2 功率 (%)",
+      "tube_2_min_power_percent": "激光管 2 最小功率 (%)",
       "gcode_source": "激光光源",
       "gcode_source_unknown": "未知 ({id})",
       "gcode_source_unknown_warning": "光源“{id}”未在此设备配置中定义。运行前请选择受支持的光源。",
@@ -3601,7 +3612,7 @@
       "settings_copied": "已复制图层设置"
     },
     "move": {
-      "autofocus_hint": "实验性。请先将对焦针移到材料上方。",
+      "autofocus_hint": "测试版。请先将对焦针移到材料上方。",
       "step_mm": "步长",
       "positions": {
         "top_left": "左上",

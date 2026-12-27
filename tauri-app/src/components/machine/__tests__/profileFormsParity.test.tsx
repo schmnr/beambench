@@ -180,6 +180,7 @@ describe('profileDraft canonical helpers', () => {
       grbl_jog_mode: 'auto',
       ruida_table_axis: 'disabled',
       ruida_magic_key: 0x88,
+      ruida_two_tubes: false,
     });
 
     expect(sameProfileSnapshot(draft, saved)).toBe(true);
@@ -319,6 +320,7 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
       // Ruida controls present
       expect(screen.getByRole('combobox', { name: 'Ruida lift table axis' })).toBeInTheDocument();
       expect(screen.getByTestId('ruida-magic-key-section')).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'Two laser tubes' })).not.toBeChecked();
 
       // GRBL/G-code controls strictly absent
       expect(screen.queryByTestId('serial-advanced-section')).toBeNull();
@@ -332,6 +334,7 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
       await chooseOptionByValue('Ruida lift table axis', 'u');
       fireEvent.click(screen.getByTestId('ruida-magic-key-toggle'));
       await chooseOptionByValue(/Protocol key/i, String(0x11));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Two laser tubes' }));
 
       save();
       await waitFor(() => expect(saveProfile).toHaveBeenCalledOnce());
@@ -339,6 +342,7 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
         ruida_table_axis: 'u',
         supports_z_moves: false,
         ruida_magic_key: 0x11,
+        ruida_two_tubes: true,
       });
     },
   );

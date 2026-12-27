@@ -597,6 +597,10 @@
           "title": "Raster hızlandırmanın daha fazla taramaya ihtiyacı var",
           "message": "Seçilen hız daha fazla hızlanma mesafesi gerektiriyor. Daha düzgün satır kenarları için aşırı taramayı artırın veya hızı azaltın."
         },
+        "second_tube_ignored": {
+          "title": "Bu iş lazer tüpü 2'yi kullanıyor",
+          "message": "Bu lazer tek tüple ayarlanmış, bu yüzden her şey o tüple yakılır. Lazerinizde iki tüp varsa ayarlarında “İki lazer tüpü” seçeneğini açın."
+        },
         "speed_limited": {
           "title": "İstenen hız makine sınırını aşıyor",
           "message": "İş planı istenen hızı korur. Makine profilindeki sınıra uymak için hızı düşürün."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Z hareketlerini destekler",
       "z_feed": "Z İlerleme",
       "ruida_table_axis": "Ruida kaldırma tablası ekseni",
+      "ruida_two_tubes": "İki lazer tüpü",
       "ruida_table_feed": "Kaldırma tablası ilerlemesi",
       "enable_dot_width": "Nokta Genişliği Düzeltmeyi Etkinleştir",
       "dot_width": "Nokta Genişliği",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dinamik (M4)",
       "power_mode_constant_m3": "Sabit (M3)",
       "set_power_on_machine_panel": "Gücü makine panelinden ayarlayın",
+      "laser_tube": "Lazer tüpü",
+      "laser_tube_first": "Tüp 1",
+      "laser_tube_second": "Tüp 2",
+      "laser_tube_both": "İkisi",
+      "tube_2_power_percent": "Tüp 2 gücü (%)",
+      "tube_2_min_power_percent": "Tüp 2 min. gücü (%)",
       "gcode_source": "Lazer kaynağı",
       "gcode_source_unknown": "Bilinmeyen ({id})",
       "gcode_source_unknown_warning": "\"{id}\" kaynağı bu makine profilinde yapılandırılmamış. Çalıştırmadan önce desteklenen bir kaynak seçin.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Katman ayarları kopyalandı"
     },
     "move": {
-      "autofocus_hint": "Deneysel. Önce odak pimini malzemenin üzerine getirin.",
+      "autofocus_hint": "Beta. Önce odak pimini malzemenin üzerine getirin.",
       "step_mm": "Adım",
       "positions": {
         "top_left": "SL",

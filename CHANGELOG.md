@@ -98,6 +98,18 @@
   many short straight lines.
 - A line you draw from the open end of another line on the same layer now
   continues that line. Meeting both ends closes the shape.
+- Ruida lasers with two tubes: turn on **Two laser tubes** in the laser's
+  settings, then choose tube 1, tube 2 or both for each layer. Tube 2 can have its
+  own power. Beam Bench does not move the artwork for the distance between two
+  laser heads. This has not been run on a laser with two tubes yet.
+- Imported project files and material libraries keep the tube a layer was made
+  for. A layer for tube 2 alone used to come in with the power of tube 1. If the
+  laser is set up with one tube, Beam Bench now says so before the job.
+- Fixed the Jog Laser Up and Down shortcuts (Ctrl+Shift+] and Ctrl+Shift+[),
+  which did nothing on Windows and Linux.
+- Fixed the live camera on Linux. The system refused it before anything could be
+  asked. Microphones stay blocked.
+- Autofocus for the Two Trees TS2 is now Beta.
 - The OMTech Pronto 75 preset is now Beta and starts from the rear left corner. If
   you already added this laser, set its origin to rear left yourself.
 

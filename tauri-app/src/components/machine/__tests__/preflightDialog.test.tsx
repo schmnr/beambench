@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import '@testing-library/jest-dom/vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { PreflightDialog } from '../PreflightDialog';
 import type { PreflightReport } from '../../../types/machine';
@@ -86,6 +87,17 @@ describe('PreflightDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /1800 mm\/min/i }));
 
     expect(onReduceSpeed).toHaveBeenCalledWith(1800);
+  });
+
+  it('says why a layer for the second tube burns with the only one', () => {
+    const report = makeReport('pass_with_warnings');
+    report.advisories = [{ code: 'second_tube_ignored', description: 'd', message: 'm' }];
+    render(<PreflightDialog report={report} onClose={vi.fn()} onContinue={vi.fn()} />);
+
+    const notice = screen.getByTestId('preflight-advisory-second_tube_ignored');
+    expect(notice.textContent).toContain('This job uses laser tube 2');
+    expect(notice.textContent).toContain('turn on Two laser tubes');
+    expect(screen.getByRole('button', { name: /continue anyway/i })).toBeEnabled();
   });
 
   it('localizes segment counts and failed bed bounds', () => {

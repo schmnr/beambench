@@ -597,6 +597,10 @@
           "title": "Rasteracceleration kræver mere overscanning",
           "message": "Den valgte hastighed kræver mere accelerationsafstand. Øg overscanning eller reducer hastigheden for mere jævne rækkekanter."
         },
+        "second_tube_ignored": {
+          "title": "Dette job bruger laserrør 2",
+          "message": "Denne laser er sat op med ét rør, så alt brændes med det rør. Hvis din laser har to rør, skal du slå “To laserrør” til i dens indstillinger."
+        },
         "speed_limited": {
           "title": "Den ønskede hastighed overskrider maskingrænsen",
           "message": "Jobplanen beholder den ønskede hastighed. Sænk den for at overholde grænsen i maskinprofilen."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Understøtter Z-bevægelser",
       "z_feed": "Z-fremføring",
       "ruida_table_axis": "Ruida-akse til løftebord",
+      "ruida_two_tubes": "To laserrør",
       "ruida_table_feed": "Fremføring for løftebord",
       "enable_dot_width": "Aktiver punktbreddekorrektion",
       "dot_width": "Punktbredde",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dynamisk (M4)",
       "power_mode_constant_m3": "Konstant (M3)",
       "set_power_on_machine_panel": "Indstil effekt på maskinens panel",
+      "laser_tube": "Laserrør",
+      "laser_tube_first": "Rør 1",
+      "laser_tube_second": "Rør 2",
+      "laser_tube_both": "Begge",
+      "tube_2_power_percent": "Effekt for rør 2 (%)",
+      "tube_2_min_power_percent": "Min. effekt for rør 2 (%)",
       "gcode_source": "Laserkilde",
       "gcode_source_unknown": "Ukendt ({id})",
       "gcode_source_unknown_warning": "Kilden \"{id}\" er ikke konfigureret på denne maskinprofil. Vælg en understøttet kilde før kørsel.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Lagindstillinger kopieret"
     },
     "move": {
-      "autofocus_hint": "Eksperimentel. Placer først fokusstiften over materialet.",
+      "autofocus_hint": "Beta. Placer først fokusstiften over materialet.",
       "step_mm": "Trin",
       "positions": {
         "top_left": "ØV",

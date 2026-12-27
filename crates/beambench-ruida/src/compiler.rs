@@ -120,6 +120,81 @@ pub struct RuidaPowerOverride {
     pub min_power_percent: f64,
 }
 
+/// Laser tube that burns a cut entry on a machine with two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuidaTube {
+    #[default]
+    First,
+    Second,
+    Both,
+}
+
+impl RuidaTube {
+    /// Bit mask of the enabled tubes, as the controller expects it.
+    const fn mask(self) -> u8 {
+        match self {
+            Self::First => 1,
+            Self::Second => 2,
+            Self::Both => 3,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RuidaTubePower {
+    /// Absent means "not set": a cut then keeps its power through corners, and
+    /// a picture shades down to nothing.
+    #[serde(default)]
+    pub min_power_percent: Option<f64>,
+    pub max_power_percent: f64,
+    /// The layer's power for the first tube. A shape that burns with a share of
+    /// it gets the same share from the second.
+    pub first_max_power_percent: f64,
+}
+
+impl RuidaTubePower {
+    fn for_part(
+        &self,
+        first: NativePower,
+        operation: &NativeOperation,
+    ) -> Result<NativePower, RuidaCompilationError> {
+        validate_operation_settings(
+            operation.speed_mm_min,
+            self.min_power_percent.unwrap_or(0.0),
+            self.max_power_percent,
+        )?;
+        let share = if self.first_max_power_percent > 0.0 {
+            first.max_power_percent / self.first_max_power_percent
+        } else {
+            1.0
+        };
+        let max_power_percent = (self.max_power_percent * share).min(100.0);
+        let not_set = if operation.raster_axis.is_some() {
+            0.0
+        } else {
+            max_power_percent
+        };
+        Ok(NativePower {
+            min_power_percent: self
+                .min_power_percent
+                .unwrap_or(not_set)
+                .min(max_power_percent),
+            max_power_percent,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RuidaTubeSetting {
+    pub cut_entry_id: String,
+    pub tube: RuidaTube,
+    /// The second tube's own powers while both burn. Without them it burns
+    /// with the powers of the first.
+    #[serde(default)]
+    pub second_power: Option<RuidaTubePower>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuidaCompilationConfig {
     #[serde(default = "default_magic")]
@@ -132,6 +207,9 @@ pub struct RuidaCompilationConfig {
     pub air_assist_cut_entry_ids: Vec<String>,
     #[serde(default)]
     pub min_power_overrides: Vec<RuidaPowerOverride>,
+    /// Entries that do not burn with the first tube alone.
+    #[serde(default)]
+    pub tube_settings: Vec<RuidaTubeSetting>,
 }
 
 const fn default_magic() -> u8 {
@@ -146,6 +224,7 @@ impl Default for RuidaCompilationConfig {
             coordinate_transform: RuidaCoordinateTransform::default(),
             air_assist_cut_entry_ids: Vec::new(),
             min_power_overrides: Vec::new(),
+            tube_settings: Vec::new(),
         }
     }
 }
@@ -285,6 +364,57 @@ struct NativeOperation {
     bounds: NativeBounds,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct NativePower {
+    min_power_percent: f64,
+    max_power_percent: f64,
+}
+
+/// Which tubes burn a part, and with what power the second one does.
+#[derive(Debug, Clone, Copy)]
+struct NativeTubes {
+    choice: RuidaTube,
+    first: NativePower,
+    second: NativePower,
+}
+
+impl NativeTubes {
+    fn for_operation(
+        operation: &NativeOperation,
+        settings: &[RuidaTubeSetting],
+    ) -> Result<Self, RuidaCompilationError> {
+        let first = NativePower {
+            min_power_percent: operation.min_power_percent,
+            max_power_percent: operation.max_power_percent,
+        };
+        let setting = settings
+            .iter()
+            .find(|setting| setting.cut_entry_id == operation.cut_entry_id);
+        let choice = setting.map(|setting| setting.tube).unwrap_or_default();
+        let own = setting
+            .filter(|_| choice == RuidaTube::Both)
+            .and_then(|setting| setting.second_power);
+        let second = match own {
+            Some(power) => power.for_part(first, operation)?,
+            None => first,
+        };
+        Ok(Self {
+            choice,
+            first,
+            second,
+        })
+    }
+
+    /// The second tube's power for a shade from 0 to 1.
+    fn second_power(&self, shade: f64) -> f64 {
+        interpolate_power_percent(
+            shade,
+            self.second.min_power_percent,
+            self.second.max_power_percent,
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 enum NativePathMotion {
     Move(NativePoint),
@@ -303,6 +433,9 @@ enum NativeRasterMotion {
         end: NativePoint,
         min_power_percent: f64,
         max_power_percent: f64,
+        /// Where the two powers lie in the power range, from 0 to 1.
+        min_shade: f64,
+        max_shade: f64,
     },
 }
 
@@ -624,15 +757,20 @@ pub fn compile_ruida_job(
             return Err(RuidaCompilationError::OutsideBed);
         }
     }
+    let tubes = operations
+        .iter()
+        .map(|operation| NativeTubes::for_operation(operation, &config.tube_settings))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut builder = JobBuilder::default();
     write_header(
         &mut builder,
         &operations,
+        &tubes,
         job_bounds,
         config.reference_point,
     )?;
-    for (index, operation) in operations.iter().enumerate() {
-        write_operation(&mut builder, index as u8, operation)?;
+    for (index, (operation, tubes)) in operations.iter().zip(&tubes).enumerate() {
+        write_operation(&mut builder, index as u8, operation, tubes)?;
         write_layer_end(&mut builder);
     }
     let clear_file_sum = builder
@@ -1240,7 +1378,8 @@ fn compile_raster_lines(
                         run_end,
                         ramp_length_mm,
                     ) {
-                        let (min_power, max_power) = if ramp_length_mm > 0.0 {
+                        let ramped = ramp_length_mm > 0.0;
+                        let (min_power, max_power) = if ramped {
                             let power = interpolate_power_percent(
                                 segment.power_fraction,
                                 min_power_percent,
@@ -1253,8 +1392,12 @@ fn compile_raster_lines(
                         push_raster_cut(
                             &mut motions,
                             to_native(segment.end_x_mm, scanline.y_mm)?,
-                            min_power,
-                            max_power,
+                            (min_power, max_power),
+                            if ramped {
+                                (segment.power_fraction, segment.power_fraction)
+                            } else {
+                                (0.0, 1.0)
+                            },
                         );
                     }
                 }
@@ -1262,8 +1405,8 @@ fn compile_raster_lines(
                     push_raster_cut(
                         &mut motions,
                         to_native(run_end, scanline.y_mm)?,
-                        max_power_percent,
-                        max_power_percent,
+                        (max_power_percent, max_power_percent),
+                        (1.0, 1.0),
                     );
                 }
                 PowerMode::Grayscale => {
@@ -1276,16 +1419,17 @@ fn compile_raster_lines(
                     for index in 1..=powers.len() {
                         if index == powers.len() || powers[index] != group_power {
                             let end_pos = run_start + index as f64 * pixel_width;
+                            let shade = f64::from(group_power) / 255.0;
                             let power = interpolate_power_percent(
-                                f64::from(group_power) / 255.0,
+                                shade,
                                 min_power_percent,
                                 max_power_percent,
                             );
                             push_raster_cut(
                                 &mut motions,
                                 to_native(end_pos, scanline.y_mm)?,
-                                power,
-                                power,
+                                (power, power),
+                                (shade, shade),
                             );
                             if index < powers.len() {
                                 group_power = powers[index];
@@ -1327,14 +1471,16 @@ fn interpolate_power_percent(fraction: f64, min_power: f64, max_power: f64) -> f
 fn push_raster_cut(
     motions: &mut Vec<NativeRasterMotion>,
     end: NativePoint,
-    min_power_percent: f64,
-    max_power_percent: f64,
+    (min_power_percent, max_power_percent): (f64, f64),
+    (min_shade, max_shade): (f64, f64),
 ) {
     if max_power_percent > 0.0 {
         motions.push(NativeRasterMotion::Cut {
             end,
             min_power_percent,
             max_power_percent,
+            min_shade,
+            max_shade,
         });
     } else {
         motions.push(NativeRasterMotion::Move(end));
@@ -1360,6 +1506,7 @@ impl JobBuilder {
 fn write_header(
     builder: &mut JobBuilder,
     operations: &[NativeOperation],
+    tubes: &[NativeTubes],
     bounds: NativeBounds,
     reference_point: RuidaReferencePoint,
 ) -> Result<(), RuidaCompilationError> {
@@ -1403,7 +1550,7 @@ fn write_header(
     builder.push(ARRAY_DIRECTION);
     builder.push(&[0]);
 
-    for (index, operation) in operations.iter().enumerate() {
+    for (index, (operation, tubes)) in operations.iter().zip(tubes).enumerate() {
         let part = index as u8;
         let min_point = NativePoint {
             x: operation.bounds.min_x,
@@ -1416,8 +1563,18 @@ fn write_header(
         push_part_speed(builder, SPEED_LASER_1_PART, part, operation.speed_mm_min)?;
         push_part_power(builder, MIN_POWER_1_PART, part, operation.min_power_percent)?;
         push_part_power(builder, MAX_POWER_1_PART, part, operation.max_power_percent)?;
-        push_part_power(builder, MIN_POWER_2_PART, part, operation.min_power_percent)?;
-        push_part_power(builder, MAX_POWER_2_PART, part, operation.max_power_percent)?;
+        push_part_power(
+            builder,
+            MIN_POWER_2_PART,
+            part,
+            tubes.second.min_power_percent,
+        )?;
+        push_part_power(
+            builder,
+            MAX_POWER_2_PART,
+            part,
+            tubes.second.max_power_percent,
+        )?;
         builder.push(LAYER_COLOR_PART);
         builder.push(&[part]);
         builder.push(&encode_i32(layer_color(index)));
@@ -1478,6 +1635,7 @@ fn write_operation(
     builder: &mut JobBuilder,
     part: u8,
     operation: &NativeOperation,
+    tubes: &NativeTubes,
 ) -> Result<(), RuidaCompilationError> {
     if let Some(axis) = operation.raster_axis {
         builder.push(match axis {
@@ -1501,10 +1659,10 @@ fn write_operation(
     builder.push(&encode_i32(operation.laser_off_delay_us));
     push_power(builder, MIN_POWER_1, operation.min_power_percent)?;
     push_power(builder, MAX_POWER_1, operation.max_power_percent)?;
-    push_power(builder, MIN_POWER_2, operation.min_power_percent)?;
-    push_power(builder, MAX_POWER_2, operation.max_power_percent)?;
+    push_power(builder, MIN_POWER_2, tubes.second.min_power_percent)?;
+    push_power(builder, MAX_POWER_2, tubes.second.max_power_percent)?;
     builder.push(ENABLE_LASER_TUBE_START);
-    builder.push(&[1]);
+    builder.push(&[tubes.choice.mask()]);
 
     for path in &operation.paths {
         builder.push(MOVE_ABS_XY);
@@ -1541,10 +1699,7 @@ fn write_operation(
             builder.push_point(dot);
         }
     }
-    let mut active_raster_power = (
-        operation.min_power_percent.to_bits(),
-        operation.max_power_percent.to_bits(),
-    );
+    let mut active_raster_power = (tubes.first, tubes.second);
     for line in &operation.raster_lines {
         for motion in &line.motions {
             match *motion {
@@ -1556,14 +1711,31 @@ fn write_operation(
                     end,
                     min_power_percent,
                     max_power_percent,
+                    min_shade,
+                    max_shade,
                 } => {
-                    let requested = (min_power_percent.to_bits(), max_power_percent.to_bits());
-                    if requested != active_raster_power {
+                    let first = NativePower {
+                        min_power_percent,
+                        max_power_percent,
+                    };
+                    let second = if tubes.choice == RuidaTube::First {
+                        tubes.second
+                    } else {
+                        NativePower {
+                            min_power_percent: tubes.second_power(min_shade),
+                            max_power_percent: tubes.second_power(max_shade),
+                        }
+                    };
+                    if (first, second) != active_raster_power {
                         // The reference implementation's Ruida raster path changes channel-one
                         // max then min power immediately before the affected cut.
-                        push_power(builder, MAX_POWER_1, max_power_percent)?;
-                        push_power(builder, MIN_POWER_1, min_power_percent)?;
-                        active_raster_power = requested;
+                        push_power(builder, MAX_POWER_1, first.max_power_percent)?;
+                        push_power(builder, MIN_POWER_1, first.min_power_percent)?;
+                        if tubes.choice != RuidaTube::First {
+                            push_power(builder, MAX_POWER_2, second.max_power_percent)?;
+                            push_power(builder, MIN_POWER_2, second.min_power_percent)?;
+                        }
+                        active_raster_power = (first, second);
                     }
                     builder.push(CUT_ABS_XY);
                     builder.push_point(end);
@@ -1846,6 +2018,195 @@ mod tests {
                 .windows(AIR_ASSIST_ON.len())
                 .any(|window| window == AIR_ASSIST_ON)
         );
+    }
+
+    fn tube_job(segment: PlanSegment, tube: RuidaTube, second: Option<(f64, f64)>) -> Vec<u8> {
+        let layer_power = match &segment {
+            PlanSegment::Vector { power_percent, .. } => *power_percent,
+            PlanSegment::Raster {
+                power_max_percent, ..
+            } => *power_max_percent,
+            _ => unreachable!(),
+        };
+        tube_job_of_layer(segment, layer_power, tube, second)
+    }
+
+    fn tube_job_of_layer(
+        segment: PlanSegment,
+        layer_power: f64,
+        tube: RuidaTube,
+        second: Option<(f64, f64)>,
+    ) -> Vec<u8> {
+        let config = RuidaCompilationConfig {
+            tube_settings: vec![RuidaTubeSetting {
+                cut_entry_id: "cut-1".to_string(),
+                tube,
+                second_power: second.map(|(min_power_percent, max_power_percent)| RuidaTubePower {
+                    min_power_percent: Some(min_power_percent),
+                    max_power_percent,
+                    first_max_power_percent: layer_power,
+                }),
+            }],
+            ..RuidaCompilationConfig::default()
+        };
+        compile_ruida_job(&plan(vec![segment]), &config)
+            .unwrap()
+            .clear_bytes
+    }
+
+    fn with_power(command: &[u8], power: f64) -> Vec<u8> {
+        [command, &encode_power_percent(power).unwrap()].concat()
+    }
+
+    fn find(bytes: &[u8], needle: &[u8]) -> Option<usize> {
+        bytes
+            .windows(needle.len())
+            .position(|window| window == needle)
+    }
+
+    #[test]
+    fn a_layer_for_the_first_tube_is_written_as_on_a_laser_with_one() {
+        let untouched =
+            compile_ruida_job(&plan(vec![square()]), &RuidaCompilationConfig::default())
+                .unwrap()
+                .clear_bytes;
+        assert_eq!(tube_job(square(), RuidaTube::First, None), untouched);
+        assert!(find(&untouched, &[0xCA, 0x03, 0x01]).is_some());
+    }
+
+    #[test]
+    fn a_layer_for_the_second_tube_switches_on_that_tube_alone() {
+        let first = tube_job(square(), RuidaTube::First, None);
+        let second = tube_job(square(), RuidaTube::Second, None);
+        assert!(find(&second, &[0xCA, 0x03, 0x02]).is_some());
+        assert!(find(&second, &[0xCA, 0x03, 0x01]).is_none());
+        // Everything but the tube and the file sum stays the same.
+        let differing = first.iter().zip(&second).filter(|(a, b)| a != b).count();
+        assert_eq!(first.len(), second.len());
+        assert!((1..=2).contains(&differing), "{differing}");
+    }
+
+    #[test]
+    fn both_tubes_burn_with_their_own_power() {
+        let PlanSegment::Vector { power_percent, .. } = square() else {
+            unreachable!()
+        };
+        let bytes = tube_job(square(), RuidaTube::Both, Some((12.0, 34.0)));
+        assert!(find(&bytes, &[0xCA, 0x03, 0x03]).is_some());
+        for (command, power) in [
+            (MIN_POWER_1, power_percent),
+            (MAX_POWER_1, power_percent),
+            (MIN_POWER_2, 12.0),
+            (MAX_POWER_2, 34.0),
+        ] {
+            assert!(find(&bytes, &with_power(command, power)).is_some());
+        }
+        for (command, power) in [
+            (MAX_POWER_1_PART, power_percent),
+            (MIN_POWER_2_PART, 12.0),
+            (MAX_POWER_2_PART, 34.0),
+        ] {
+            assert!(find(&bytes, &with_power(&[command, &[0]].concat(), power)).is_some());
+        }
+        // Without powers of its own the second tube follows the first.
+        let same = tube_job(square(), RuidaTube::Both, None);
+        assert!(find(&same, &with_power(MAX_POWER_2, power_percent)).is_some());
+    }
+
+    #[test]
+    fn a_shape_with_less_power_gets_less_from_both_tubes() {
+        let PlanSegment::Vector { power_percent, .. } = square() else {
+            unreachable!()
+        };
+        // The layer burns with twice the power this shape is allowed.
+        for (second, minimum, maximum) in [((10.0, 50.0), 10.0, 25.0), ((40.0, 50.0), 25.0, 25.0)] {
+            let bytes =
+                tube_job_of_layer(square(), power_percent * 2.0, RuidaTube::Both, Some(second));
+            assert!(find(&bytes, &with_power(MIN_POWER_2, minimum)).is_some());
+            assert!(find(&bytes, &with_power(MAX_POWER_2, maximum)).is_some());
+        }
+    }
+
+    #[test]
+    fn a_shaded_picture_changes_the_power_of_every_burning_tube() {
+        let picture = |min: f64, max: f64| {
+            let mut raster = raster_segment(
+                ScanDirection::LeftToRight,
+                PowerMode::Grayscale,
+                vec![0, 128],
+            );
+            if let PlanSegment::Raster {
+                power_min_percent,
+                power_max_percent,
+                ..
+            } = &mut raster
+            {
+                *power_min_percent = min;
+                *power_max_percent = max;
+            }
+            raster
+        };
+        let shade = 128.0 / 255.0;
+        let first = interpolate_power_percent(shade, 10.0, 90.0);
+        let pair = |one: f64, two: f64| {
+            [
+                with_power(MAX_POWER_1, one),
+                with_power(MIN_POWER_1, one),
+                with_power(MAX_POWER_2, two),
+                with_power(MIN_POWER_2, two),
+            ]
+            .concat()
+        };
+
+        let both = tube_job(picture(10.0, 90.0), RuidaTube::Both, Some((20.0, 40.0)));
+        let second = interpolate_power_percent(shade, 20.0, 40.0);
+        assert!(find(&both, &pair(first, second)).is_some());
+        assert!(find(&both, &pair(10.0, 20.0)).is_some());
+
+        // The first tube may keep one power while the second one shades.
+        let steady = tube_job(picture(50.0, 50.0), RuidaTube::Both, Some((20.0, 40.0)));
+        assert!(find(&steady, &pair(50.0, second)).is_some());
+        assert!(find(&steady, &pair(50.0, 20.0)).is_some());
+
+        let alone = tube_job(picture(10.0, 90.0), RuidaTube::Second, None);
+        assert!(find(&alone, &pair(first, first)).is_some());
+
+        // One tube: only its own channel changes, as before.
+        let one = tube_job(picture(10.0, 90.0), RuidaTube::First, None);
+        assert!(find(&one, &pair(first, first)).is_none());
+        assert!(
+            find(
+                &one,
+                &[
+                    with_power(MAX_POWER_1, first),
+                    with_power(MIN_POWER_1, first)
+                ]
+                .concat()
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn a_second_tube_power_outside_its_range_is_refused() {
+        for second_power in [(0.0, 101.0), (50.0, 40.0), (0.0, f64::NAN)] {
+            let config = RuidaCompilationConfig {
+                tube_settings: vec![RuidaTubeSetting {
+                    cut_entry_id: "cut-1".to_string(),
+                    tube: RuidaTube::Both,
+                    second_power: Some(RuidaTubePower {
+                        min_power_percent: Some(second_power.0),
+                        max_power_percent: second_power.1,
+                        first_max_power_percent: 60.0,
+                    }),
+                }],
+                ..RuidaCompilationConfig::default()
+            };
+            assert!(matches!(
+                compile_ruida_job(&plan(vec![square()]), &config),
+                Err(RuidaCompilationError::InvalidNumericValue { .. })
+            ));
+        }
     }
 
     #[test]

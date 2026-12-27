@@ -21,6 +21,8 @@ export interface RuidaRdExportResult {
   path: string;
   bytes: number;
   layers: number;
+  /** Layers for a second tube were written for the laser's only one. */
+  second_tube_ignored?: boolean;
 }
 
 const OFFLINE_FORMAT_DIALOG: Record<

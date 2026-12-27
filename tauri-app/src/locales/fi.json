@@ -597,6 +597,10 @@
           "title": "Rasterikiihdytys vaatii enemmän yliskannausta",
           "message": "Valittu nopeus vaatii enemmän kiihdytysmatkaa. Lisää yliskannausta tai vähennä nopeutta, jotta rivin reunat ovat tasaisempia."
         },
+        "second_tube_ignored": {
+          "title": "Tämä työ käyttää laserputkea 2",
+          "message": "Tähän laseriin on määritetty yksi putki, joten kaikki poltetaan sillä. Jos laserissasi on kaksi putkea, ota ”Kaksi laserputkea” käyttöön sen asetuksissa."
+        },
         "speed_limited": {
           "title": "Pyydetty nopeus ylittää koneen rajan",
           "message": "Työsuunnitelma säilyttää pyydetyn nopeuden. Pienennä nopeutta koneprofiilin rajan mukaiseksi."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Tukee Z-liikkeitä",
       "z_feed": "Z Syöttö",
       "ruida_table_axis": "Ruida-nostopöydän akseli",
+      "ruida_two_tubes": "Kaksi laserputkea",
       "ruida_table_feed": "Nostopöydän syöttö",
       "enable_dot_width": "Ota pisteen leveyden korjaus käyttöön",
       "dot_width": "Pisteen leveys",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dynaaminen (M4)",
       "power_mode_constant_m3": "Vakioteho (M3)",
       "set_power_on_machine_panel": "Säädä teho koneen paneelista",
+      "laser_tube": "Laserputki",
+      "laser_tube_first": "Putki 1",
+      "laser_tube_second": "Putki 2",
+      "laser_tube_both": "Molemmat",
+      "tube_2_power_percent": "Putken 2 teho (%)",
+      "tube_2_min_power_percent": "Putken 2 min. teho (%)",
       "gcode_source": "Laserlähde",
       "gcode_source_unknown": "Tuntematon ({id})",
       "gcode_source_unknown_warning": "Lähdettä \"{id}\" ei ole määritetty tähän koneprofiiliin. Valitse tuettu lähde ennen ajoa.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Tason asetukset kopioitu"
     },
     "move": {
-      "autofocus_hint": "Kokeellinen. Vie tarkennustappi ensin materiaalin päälle.",
+      "autofocus_hint": "Beta. Vie tarkennustappi ensin materiaalin päälle.",
       "step_mm": "Askel",
       "positions": {
         "top_left": "YV",

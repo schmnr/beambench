@@ -3,6 +3,7 @@ import { APP_COMMANDS } from './appCommandIds';
 import {
   getCommand,
   getCommandMetadata,
+  findCommandForKeyboardEvent,
   getEffectiveHotkey,
   getMissingCommandTranslationMetadata,
   hotkeyConflictsWithCommand,
@@ -65,6 +66,13 @@ describe('command registry product ids', () => {
     expect(nativeAcceleratorForCommand(APP_COMMANDS.ARRANGE_ALIGN_LEFT, {})).toBe('Alt+ArrowLeft');
     expect(nativeAcceleratorForCommand(APP_COMMANDS.ARRANGE_TWO_POINT_ROTATE_SCALE, {})).toBe('CmdOrCtrl+2');
     expect(nativeAcceleratorForCommand(APP_COMMANDS.ARRANGE_JOG_LASER_LEFT, {})).toBe('CmdOrCtrl+Alt+[');
+  });
+
+  it('finds the jog commands from the keys a US keyboard sends', () => {
+    const pressed = (key: string, code: string) =>
+      findCommandForKeyboardEvent(new KeyboardEvent('keydown', { key, code, ctrlKey: true, shiftKey: true }), {});
+    expect(pressed('}', 'BracketRight')).toBe(APP_COMMANDS.ARRANGE_JOG_LASER_UP);
+    expect(pressed('{', 'BracketLeft')).toBe(APP_COMMANDS.ARRANGE_JOG_LASER_DOWN);
   });
 
   it('removes BB-only sizing commands from the Arrange registry', () => {

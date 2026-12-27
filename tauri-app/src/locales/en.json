@@ -797,6 +797,10 @@
           "title": "Raster acceleration needs more overscan",
           "message": "The selected speed needs more acceleration distance. Increase overscan or reduce speed for more even row edges."
         },
+        "second_tube_ignored": {
+          "title": "This job uses laser tube 2",
+          "message": "This laser is set up with one tube, so everything burns with that tube. If your laser has two tubes, turn on Two laser tubes in its settings."
+        },
         "speed_limited": {
           "title": "Requested speed exceeds the machine limit",
           "message": "The job plan keeps the requested speed. Reduce it to stay within the machine profile limit."
@@ -2023,6 +2027,7 @@
       "supports_z_moves": "Supports Z moves",
       "z_feed": "Z Feed",
       "ruida_table_axis": "Ruida lift table axis",
+      "ruida_two_tubes": "Two laser tubes",
       "ruida_table_feed": "Lift table feed",
       "enable_dot_width": "Enable Dot Width Correction",
       "dot_width": "Dot Width",
@@ -3759,6 +3764,12 @@
       "power_mode_dynamic_m4": "Dynamic (M4)",
       "power_mode_constant_m3": "Constant (M3)",
       "set_power_on_machine_panel": "Set power on machine panel",
+      "laser_tube": "Laser tube",
+      "laser_tube_first": "Tube 1",
+      "laser_tube_second": "Tube 2",
+      "laser_tube_both": "Both",
+      "tube_2_power_percent": "Tube 2 Power (%)",
+      "tube_2_min_power_percent": "Tube 2 Min Power (%)",
       "gcode_source": "Laser source",
       "gcode_source_unknown": "Unknown ({id})",
       "gcode_source_unknown_warning": "Source \"{id}\" is not configured on this machine profile. Choose a supported source before running.",
@@ -3847,7 +3858,7 @@
       "settings_copied": "Layer settings copied"
     },
     "move": {
-      "autofocus_hint": "Experimental. Put the focus pin over the material first.",
+      "autofocus_hint": "Beta. Put the focus pin over the material first.",
       "step_mm": "Step",
       "positions": {
         "top_left": "TL",

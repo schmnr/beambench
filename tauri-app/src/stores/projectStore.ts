@@ -2400,6 +2400,11 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       const result = requireCurrentDocument(generation, await previewService.exportRuidaRd(
         sessionJobOptions(jobOptions, get().selectedObjectIds),
       ));
+      if (result.second_tube_ignored) {
+        useNotificationStore
+          .getState()
+          .push(i18n.t('dialog.preflight.advisories.second_tube_ignored.message'), 'warning');
+      }
       requireCurrentDocument(generation, await get().advanceAutoVariableText());
       return result;
     } catch (e) {

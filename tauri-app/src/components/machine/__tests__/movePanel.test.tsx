@@ -125,7 +125,7 @@ function connectMachine() {
 
 describe('MovePanel', () => {
   describe('autofocus on a laser with a focus pin', () => {
-    const HINT = 'Experimental. Put the focus pin over the material first.';
+    const HINT = 'Beta. Put the focus pin over the material first.';
     const button = () => screen.queryByRole('button', { name: 'Autofocus' }) as HTMLButtonElement | null;
 
     async function renderWith(preset_id: string | null, status = makeMachineStatus({ run_state: 'idle' })) {

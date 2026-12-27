@@ -597,6 +597,10 @@
           "title": "Rastrsko pospeševanje potrebuje več prostora za skeniranje",
           "message": "Izbrana hitrost zahteva večjo razdaljo pospeška. Za bolj enakomerne robove vrstic povečajte obseg ali zmanjšajte hitrost."
         },
+        "second_tube_ignored": {
+          "title": "To opravilo uporablja lasersko cev 2",
+          "message": "Ta laser je nastavljen z eno cevjo, zato se vse žge s to cevjo. Če ima vaš laser dve cevi, v njegovih nastavitvah vklopite »Dve laserski cevi«."
+        },
         "speed_limited": {
           "title": "Zahtevana hitrost presega omejitev stroja",
           "message": "Načrt opravila ohrani zahtevano hitrost. Zmanjšajte jo, da bo znotraj omejitve profila stroja."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Podpira Z poteze",
       "z_feed": "Z podajanje",
       "ruida_table_axis": "Os dvižne mize Ruida",
+      "ruida_two_tubes": "Dve laserski cevi",
       "ruida_table_feed": "Pomik dvižne mize",
       "enable_dot_width": "Omogoči popravek širine pike",
       "dot_width": "Širina pike",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dinamična (M4)",
       "power_mode_constant_m3": "Stalna (M3)",
       "set_power_on_machine_panel": "Nastavite moč na plošči stroja",
+      "laser_tube": "Laserska cev",
+      "laser_tube_first": "Cev 1",
+      "laser_tube_second": "Cev 2",
+      "laser_tube_both": "Obe",
+      "tube_2_power_percent": "Moč cevi 2 (%)",
+      "tube_2_min_power_percent": "Najm. moč cevi 2 (%)",
       "gcode_source": "Laserski vir",
       "gcode_source_unknown": "Neznano ({id})",
       "gcode_source_unknown_warning": "Vir »{id}« ni nastavljen v tem profilu stroja. Pred zagonom izberite podprt vir.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Nastavitve plasti kopirane"
     },
     "move": {
-      "autofocus_hint": "Eksperimentalno. Najprej postavite zatič za ostrenje nad material.",
+      "autofocus_hint": "Beta. Najprej postavite zatič za ostrenje nad material.",
       "step_mm": "Korak",
       "positions": {
         "top_left": "ZL",

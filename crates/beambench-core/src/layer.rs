@@ -680,6 +680,88 @@ pub enum LayerPowerMode {
     ConstantM3,
 }
 
+/// Laser tube that burns a cut entry on a machine with two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaserTube {
+    First,
+    Second,
+    Both,
+}
+
+/// The second tube's own powers while both tubes burn. A minimum of zero is
+/// "not set", as it is for the entry's own minimum.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SecondTubePower {
+    pub power_percent: f64,
+    #[serde(default)]
+    pub power_min_percent: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LaserTubeSettings {
+    pub tube: LaserTube,
+    /// Used only while both tubes burn. Absent means the second tube follows
+    /// the entry's own powers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second: Option<SecondTubePower>,
+}
+
+impl SecondTubePower {
+    fn is_valid(&self) -> bool {
+        [self.power_percent, self.power_min_percent]
+            .iter()
+            .all(|power| (0.0..=100.0).contains(power))
+    }
+}
+
+impl LaserTubeSettings {
+    /// Without what the choice does not use: the first tube needs no choice,
+    /// and a tube that burns alone takes the entry's powers.
+    fn tidied(self) -> Option<Self> {
+        match self.tube {
+            LaserTube::First => None,
+            LaserTube::Second => Some(Self {
+                second: None,
+                ..self
+            }),
+            LaserTube::Both => Some(self),
+        }
+    }
+
+    /// Power, minimum power and tube of a layer from a file that switches each
+    /// tube on and off. `second` is `None` while the second tube is off.
+    pub(crate) fn imported(
+        first_on: bool,
+        power_percent: f64,
+        power_min_percent: f64,
+        second: Option<SecondTubePower>,
+    ) -> (f64, f64, Option<Self>) {
+        let Some(mut second) = second else {
+            return if first_on {
+                (power_percent, power_min_percent, None)
+            } else {
+                // Neither tube burns this layer.
+                (0.0, 0.0, None)
+            };
+        };
+        second.power_min_percent = second.power_min_percent.min(second.power_percent);
+        if first_on && power_percent > 0.0 {
+            let both = Self {
+                tube: LaserTube::Both,
+                second: Some(second),
+            };
+            return (power_percent, power_min_percent, Some(both));
+        }
+        // The only tube that burns takes the layer's own powers.
+        let alone = Self {
+            tube: LaserTube::Second,
+            second: None,
+        };
+        (second.power_percent, second.power_min_percent, Some(alone))
+    }
+}
+
 /// M4: clipboard payload shape for `paste_layer_entries` — mirrors `CutEntry` minus `id`.
 ///
 /// The backend mints a fresh `CutEntryId` for every entry built from a template, so a single
@@ -718,6 +800,10 @@ pub struct CutEntryTemplate {
     /// single-source machines so saved files stay unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gcode_source_id: Option<String>,
+    /// Tube that burns this entry on a laser with two. Absent means the first
+    /// tube, so other files stay unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laser_tube: Option<LaserTubeSettings>,
 }
 
 impl CutEntryTemplate {
@@ -739,6 +825,7 @@ impl CutEntryTemplate {
             output_enabled: entry.output_enabled,
             galvo: entry.galvo.clone(),
             gcode_source_id: entry.gcode_source_id.clone(),
+            laser_tube: entry.laser_tube,
         }
     }
 
@@ -761,6 +848,7 @@ impl CutEntryTemplate {
             output_enabled: self.output_enabled,
             galvo: self.galvo,
             gcode_source_id: self.gcode_source_id,
+            laser_tube: self.laser_tube,
         }
     }
 }
@@ -799,6 +887,10 @@ pub struct CutEntry {
     /// single-source machines so saved files stay unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gcode_source_id: Option<String>,
+    /// Tube that burns this entry on a laser with two. Absent means the first
+    /// tube, so other files stay unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laser_tube: Option<LaserTubeSettings>,
 }
 
 impl CutEntry {
@@ -824,6 +916,7 @@ impl CutEntry {
             output_enabled: false,
             galvo: None,
             gcode_source_id: None,
+            laser_tube: None,
         }
     }
 
@@ -861,6 +954,7 @@ impl CutEntry {
             output_enabled: true,
             galvo: None,
             gcode_source_id: None,
+            laser_tube: None,
         }
     }
 
@@ -892,6 +986,11 @@ impl CutEntry {
     pub fn apply_patch(&mut self, patch: &CutEntryPatch) -> bool {
         if patch.z_step_per_pass_mm.is_some_and(|v| !v.is_finite())
             || patch.z_offset_mm.is_some_and(|v| !v.is_finite())
+            || patch
+                .laser_tube
+                .flatten()
+                .and_then(|settings| settings.second)
+                .is_some_and(|power| !power.is_valid())
         {
             return false;
         }
@@ -945,6 +1044,9 @@ impl CutEntry {
         }
         if let Some(gcode_source_id) = &patch.gcode_source_id {
             next.gcode_source_id = gcode_source_id.clone();
+        }
+        if let Some(laser_tube) = patch.laser_tube {
+            next.laser_tube = laser_tube.and_then(LaserTubeSettings::tidied);
         }
 
         if operation_changed {
@@ -1042,6 +1144,13 @@ pub struct CutEntryPatch {
         deserialize_with = "crate::double_option::deserialize"
     )]
     pub gcode_source_id: Option<Option<String>>,
+    /// `Some(None)` goes back to the first tube; `None` leaves the choice alone.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::double_option::deserialize"
+    )]
+    pub laser_tube: Option<Option<LaserTubeSettings>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1773,6 +1882,63 @@ mod tests {
         let clear: CutEntryPatch = serde_json::from_str(r#"{"power_mode":null}"#).unwrap();
         assert!(entry.apply_patch(&clear));
         assert_eq!(entry.power_mode, None);
+    }
+
+    #[test]
+    fn the_laser_tube_is_saved_copied_and_cleared() {
+        let mut entry = CutEntry::new(OperationType::Line);
+        assert!(
+            !serde_json::to_string(&entry)
+                .unwrap()
+                .contains("laser_tube")
+        );
+
+        let patch: CutEntryPatch = serde_json::from_str(
+            r#"{"laser_tube":{"tube":"both","second":{"power_percent":40.0}}}"#,
+        )
+        .unwrap();
+        assert!(entry.apply_patch(&patch));
+        let both = Some(LaserTubeSettings {
+            tube: LaserTube::Both,
+            second: Some(SecondTubePower {
+                power_percent: 40.0,
+                power_min_percent: 0.0,
+            }),
+        });
+        assert_eq!(entry.laser_tube, both);
+        let saved: CutEntry =
+            serde_json::from_str(&serde_json::to_string(&entry).unwrap()).unwrap();
+        assert_eq!(saved.laser_tube, both);
+        let copied = CutEntryTemplate::from_entry(&entry).into_entry();
+        assert_eq!(copied.laser_tube, both);
+
+        let speed: CutEntryPatch = serde_json::from_str(r#"{"speed_mm_min":123.0}"#).unwrap();
+        entry.apply_patch(&speed);
+        assert_eq!(entry.laser_tube, both);
+        // The second tube alone uses the entry's powers, and the first tube is
+        // what an entry burns with anyway.
+        let alone: CutEntryPatch = serde_json::from_str(
+            r#"{"laser_tube":{"tube":"second","second":{"power_percent":40.0}}}"#,
+        )
+        .unwrap();
+        let mut changed = entry.clone();
+        assert!(changed.apply_patch(&alone));
+        let choice = changed.laser_tube.unwrap();
+        assert_eq!((choice.tube, choice.second), (LaserTube::Second, None));
+        let first: CutEntryPatch =
+            serde_json::from_str(r#"{"laser_tube":{"tube":"first"}}"#).unwrap();
+        assert!(changed.apply_patch(&first));
+        assert_eq!(changed.laser_tube, None);
+        for bad in ["120.0", "-1.0"] {
+            let bad: CutEntryPatch = serde_json::from_str(&format!(
+                r#"{{"laser_tube":{{"tube":"both","second":{{"power_percent":{bad}}}}}}}"#
+            ))
+            .unwrap();
+            assert!(!changed.apply_patch(&bad));
+        }
+        let cleared: CutEntryPatch = serde_json::from_str(r#"{"laser_tube":null}"#).unwrap();
+        entry.apply_patch(&cleared);
+        assert_eq!(entry.laser_tube, None);
     }
 
     #[test]

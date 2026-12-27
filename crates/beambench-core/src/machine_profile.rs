@@ -438,6 +438,10 @@ pub struct MachineProfile {
     /// Must be one of [`RUIDA_KNOWN_MAGIC_KEYS`]. Never auto-probed over USB.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ruida_magic_key: Option<u8>,
+    /// The laser has two tubes on one Ruida controller, so each cut entry can
+    /// choose the first, the second or both.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ruida_two_tubes: bool,
     /// Controller channel used for a Ruida DSP rotary attachment (`y` or `u`).
     #[serde(default)]
     pub ruida_rotary_axis: RuidaRotaryAxis,
@@ -582,6 +586,7 @@ impl Default for MachineProfile {
             optimize_z_moves: false,
             ruida_table_axis: RuidaTableAxis::Disabled,
             ruida_magic_key: None,
+            ruida_two_tubes: false,
             ruida_rotary_axis: RuidaRotaryAxis::Y,
             ruida_rotary_steps_per_rotation: default_ruida_rotary_steps_per_rotation(),
             marlin_laser_command_mode: MarlinLaserCommandMode::Standard,

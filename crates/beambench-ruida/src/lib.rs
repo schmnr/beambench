@@ -16,8 +16,8 @@ pub mod virtual_controller;
 pub use adapter::{RuidaAdapterDescriptor, RuidaEthernetAdapter, RuidaUsbAdapter};
 pub use compiler::{
     RuidaCompilationConfig, RuidaCompilationError, RuidaCompiledJob, RuidaCoordinateTransform,
-    RuidaLayerSummary, RuidaPowerOverride, RuidaReferencePoint, compile_ruida_job,
-    compile_ruida_storage_sentinel,
+    RuidaLayerSummary, RuidaPowerOverride, RuidaReferencePoint, RuidaTube, RuidaTubePower,
+    RuidaTubeSetting, compile_ruida_job, compile_ruida_storage_sentinel,
 };
 pub use protocol::{
     ACK, DEFAULT_MAGIC, ENQ, ERR, KNOWN_MACHINE_STATUS_BITS, KNOWN_RUIDA_MAGIC_KEYS,

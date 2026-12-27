@@ -597,6 +597,10 @@
           "title": "Rasteracceleration behöver mer överskanning",
           "message": "Den valda hastigheten behöver mer accelerationssträcka. Öka överskanningen eller minska hastigheten för jämnare radkanter."
         },
+        "second_tube_ignored": {
+          "title": "Det här jobbet använder laserrör 2",
+          "message": "Den här lasern är inställd med ett rör, så allt bränns med det röret. Om din laser har två rör slår du på ”Två laserrör” i dess inställningar."
+        },
         "speed_limited": {
           "title": "Önskad hastighet överskrider maskingränsen",
           "message": "Jobbplanen behåller den begärda hastigheten. Sänk den för att hålla dig inom maskinprofilens gräns."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Stöder Z-rörelser",
       "z_feed": "Z-matning",
       "ruida_table_axis": "Ruida-axel för lyftbord",
+      "ruida_two_tubes": "Två laserrör",
       "ruida_table_feed": "Matning för lyftbord",
       "enable_dot_width": "Aktivera punktbreddskorrigering",
       "dot_width": "Punktbredd",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dynamisk (M4)",
       "power_mode_constant_m3": "Konstant (M3)",
       "set_power_on_machine_panel": "Ställ in effekt på maskinens panel",
+      "laser_tube": "Laserrör",
+      "laser_tube_first": "Rör 1",
+      "laser_tube_second": "Rör 2",
+      "laser_tube_both": "Båda",
+      "tube_2_power_percent": "Effekt för rör 2 (%)",
+      "tube_2_min_power_percent": "Min effekt för rör 2 (%)",
       "gcode_source": "Laserkälla",
       "gcode_source_unknown": "Okänd ({id})",
       "gcode_source_unknown_warning": "Källan \"{id}\" är inte konfigurerad i denna maskinprofil. Välj en stödd källa före körning.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Lagerinställningar kopierade"
     },
     "move": {
-      "autofocus_hint": "Experimentell. Placera först fokusstiftet över materialet.",
+      "autofocus_hint": "Beta. Placera först fokusstiftet över materialet.",
       "step_mm": "Steg",
       "positions": {
         "top_left": "ÖV",

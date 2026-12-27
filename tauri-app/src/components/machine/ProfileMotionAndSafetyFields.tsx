@@ -122,6 +122,11 @@ export function ProfileRuidaCapabilitiesFields({
         value={profile.ruida_magic_key}
         onChange={(key) => updateField('ruida_magic_key', key)}
       />
+      <Toggle
+        label={t('dialog.machine_profile.ruida_two_tubes')}
+        checked={profile.ruida_two_tubes ?? false}
+        onChange={(v) => updateField('ruida_two_tubes', v)}
+      />
     </>
   );
 }

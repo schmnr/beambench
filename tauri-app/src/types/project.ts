@@ -242,9 +242,25 @@ export interface GalvoWobble {
  */
 export type LayerPowerMode = 'inherit' | 'dynamic_m4' | 'constant_m3';
 
+/** Which tube of a two-tube laser burns a cut entry. */
+export type LaserTube = 'first' | 'second' | 'both';
+
+/** The second tube's own powers while both burn. A minimum of 0 is "not set". */
+export interface SecondTubePower {
+  power_percent: number;
+  power_min_percent: number;
+}
+
+export interface LaserTubeSettings {
+  tube: LaserTube;
+  /** Absent: the second tube follows the entry's own powers. */
+  second?: SecondTubePower | null;
+}
+
 export interface CutEntryTemplate {
   galvo?: GalvoEntrySettings | null;
   gcode_source_id?: string | null;
+  laser_tube?: LaserTubeSettings | null;
   operation: OperationType;
   speed_mm_min: number;
   power_percent: number;
@@ -274,6 +290,7 @@ export type LayerBatchToggle =
 export interface CutEntry {
   galvo?: GalvoEntrySettings | null;
   gcode_source_id?: string | null;
+  laser_tube?: LaserTubeSettings | null;
   id: string;
   operation: OperationType;
   speed_mm_min: number;
@@ -293,6 +310,7 @@ export interface CutEntry {
 export interface CutEntryPatch {
   galvo?: GalvoEntrySettings | null;
   gcode_source_id?: string | null;
+  laser_tube?: LaserTubeSettings | null;
   id?: string;
   operation?: OperationType;
   speed_mm_min?: number;

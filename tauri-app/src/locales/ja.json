@@ -597,6 +597,10 @@
           "title": "ラスターの高速化にはより多くのオーバースキャンが必要です",
           "message": "選択した速度には、より多くの加速距離が必要です。行エッジをより均一にするには、オーバースキャンを増やすか速度を下げます。"
         },
+        "second_tube_ignored": {
+          "title": "このジョブはレーザー管 2 を使います",
+          "message": "このレーザーは管 1 本の設定なので、すべてその管で加工されます。レーザー管が 2 本ある場合は、レーザーの設定で「レーザー管 2 本」をオンにしてください。"
+        },
         "speed_limited": {
           "title": "要求された速度がマシンの制限を超えています",
           "message": "ジョブ計画では指定した速度が維持されます。速度をマシンプロファイルの上限以下に下げてください。"
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Z移動をサポート",
       "z_feed": "Z送り",
       "ruida_table_axis": "Ruida 昇降テーブル軸",
+      "ruida_two_tubes": "レーザー管 2 本",
       "ruida_table_feed": "昇降テーブル送り速度",
       "enable_dot_width": "ドット幅補正を有効にする",
       "dot_width": "ドット幅",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "ダイナミック（M4）",
       "power_mode_constant_m3": "定出力（M3）",
       "set_power_on_machine_panel": "本体パネルで出力を設定",
+      "laser_tube": "レーザー管",
+      "laser_tube_first": "管 1",
+      "laser_tube_second": "管 2",
+      "laser_tube_both": "両方",
+      "tube_2_power_percent": "管 2 のパワー (%)",
+      "tube_2_min_power_percent": "管 2 の最小パワー (%)",
       "gcode_source": "レーザー光源",
       "gcode_source_unknown": "不明 ({id})",
       "gcode_source_unknown_warning": "光源「{id}」はこのマシンプロファイルに設定されていません。実行前に対応する光源を選択してください。",
@@ -3601,7 +3612,7 @@
       "settings_copied": "レイヤー設定をコピーしました"
     },
     "move": {
-      "autofocus_hint": "実験的。先にフォーカスピンを材料の上に合わせてください。",
+      "autofocus_hint": "ベータ。先にフォーカスピンを材料の上に合わせてください。",
       "step_mm": "ステップ",
       "positions": {
         "top_left": "左上",

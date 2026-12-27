@@ -266,6 +266,8 @@ const ALLOWED_BY_LOCALE: Record<string, Record<string, string>> = {
     'dialog.material_test.min_with_unit': 'same',
   },
   'fr': {
+    'panels.sub_layer_stack.laser_tube_first': 'same',
+    'panels.sub_layer_stack.laser_tube_second': 'same',
     'dialog.preflight.messages.segment_count_one': 'same',
     'dialog.preflight.messages.segment_count_other': 'same',
     'dialog.camera_calibration.point': 'same',

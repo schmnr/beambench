@@ -812,6 +812,7 @@ fn lbrn_cut_entry(source: &LbrnCutEntry) -> CutEntry {
     entry.power_min_percent = source.power_min_percent.clamp(0.0, 100.0);
     entry.air_assist = source.air_assist;
     entry.output_enabled = source.output_enabled;
+    entry.laser_tube = source.laser_tube;
 
     if source.operation.uses_raster_settings() {
         let settings = entry
@@ -1283,6 +1284,7 @@ fn import_lbrn_document(
                 scan_angle_deg: None,
                 crosshatch: false,
                 raster_mode: None,
+                laser_tube: None,
             }],
             is_tool_layer: index >= 30,
         };
@@ -3026,7 +3028,7 @@ mod tests {
     fn sample_lbrn_project() -> Vec<u8> {
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <LBRN_PROJECT_ROOT AppVersion="1.6.03" FormatVersion="1" MaterialHeight="3">
-  <CutSetting type="Cut"><index Value="1"/><name Value="C01"/><minPower Value="5"/><maxPower Value="20"/><speed Value="100"/><priority Value="0"/></CutSetting>
+  <CutSetting type="Cut"><index Value="1"/><name Value="C01"/><minPower Value="5"/><maxPower Value="20"/><minPower2 Value="5"/><maxPower2 Value="45"/><enableLaser1 Value="0"/><enableLaser2 Value="1"/><speed Value="100"/><priority Value="0"/></CutSetting>
   <CutSetting type="Cut"><index Value="2"/><name Value="C02"/><maxPower Value="35"/><speed Value="50"/><priority Value="1"/></CutSetting>
   <Shape Type="Group"><XForm>1 0 0 1 10 20</XForm><Children>
     <Shape Type="Rect" CutIndex="1" W="40" H="20" Cr="2"><XForm>1 0 0 1 30 40</XForm></Shape>
@@ -3974,7 +3976,12 @@ mod tests {
             .unwrap();
         assert_eq!(c01.color_tag.0, "#0000FF");
         assert_eq!(c01.primary_entry().speed_mm_min, 6000.0);
-        assert_eq!(c01.primary_entry().power_percent, 20.0);
+        // This layer is for the second tube alone, so it takes that one's power.
+        assert_eq!(c01.primary_entry().power_percent, 45.0);
+        assert_eq!(
+            c01.primary_entry().laser_tube.map(|settings| settings.tube),
+            Some(beambench_core::LaserTube::Second)
+        );
         assert_eq!(c01.primary_entry().power_min_percent, 5.0);
         assert_eq!(project.material_height_mm, Some(3.0));
         assert_eq!(project.notes, "Imported notes");

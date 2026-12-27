@@ -597,6 +597,10 @@
           "title": "Zrychlení rastru vyžaduje více přeskenování",
           "message": "Zvolená rychlost vyžaduje větší vzdálenost zrychlení. Zvyšte přeskenování nebo snižte rychlost pro rovnoměrnější okraje řádků."
         },
+        "second_tube_ignored": {
+          "title": "Tato úloha používá laserovou trubici 2",
+          "message": "Tento laser je nastaven s jednou trubicí, takže se vše vypaluje touto trubicí. Pokud má váš laser dvě trubice, zapněte v jeho nastavení „Dvě laserové trubice“."
+        },
         "speed_limited": {
           "title": "Požadovaná rychlost překračuje limit stroje",
           "message": "Plán úlohy zachovává požadovanou rychlost. Snižte ji tak, aby nepřekročila limit v profilu stroje."
@@ -1867,6 +1871,7 @@
       "supports_z_moves": "Podporuje pohyby Z",
       "z_feed": "Z posuv",
       "ruida_table_axis": "Osa zvedacího stolu Ruida",
+      "ruida_two_tubes": "Dvě laserové trubice",
       "ruida_table_feed": "Posuv zvedacího stolu",
       "enable_dot_width": "Povolit korekci šířky bodu",
       "dot_width": "Šířka bodu",
@@ -3513,6 +3518,12 @@
       "power_mode_dynamic_m4": "Dynamický (M4)",
       "power_mode_constant_m3": "Konstantní (M3)",
       "set_power_on_machine_panel": "Nastavte výkon na panelu stroje",
+      "laser_tube": "Laserová trubice",
+      "laser_tube_first": "Trubice 1",
+      "laser_tube_second": "Trubice 2",
+      "laser_tube_both": "Obě",
+      "tube_2_power_percent": "Výkon trubice 2 (%)",
+      "tube_2_min_power_percent": "Min. výkon trubice 2 (%)",
       "gcode_source": "Zdroj laseru",
       "gcode_source_unknown": "Neznámý ({id})",
       "gcode_source_unknown_warning": "Zdroj „{id}“ není v tomto profilu stroje nastaven. Před spuštěním vyberte podporovaný zdroj.",
@@ -3601,7 +3612,7 @@
       "settings_copied": "Nastavení vrstvy zkopírováno"
     },
     "move": {
-      "autofocus_hint": "Experimentální. Nejprve umístěte ostřicí kolík nad materiál.",
+      "autofocus_hint": "Beta. Nejprve umístěte ostřicí kolík nad materiál.",
       "step_mm": "Krok",
       "positions": {
         "top_left": "LH",
