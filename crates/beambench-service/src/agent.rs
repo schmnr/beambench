@@ -783,7 +783,7 @@ pub fn capabilities() -> Vec<AgentCapability> {
             vec![],
             vec![],
             vec![
-                "Canvas images use the desktop renderer in a workspace or a headless browser. Use camera stream for live video.",
+                "Canvas images use the workspace or the built-in renderer. Use camera stream for live video.",
                 "Run camera doctor first when capture or render fails; it reports API reachability, frontend bridge state, and camera devices.",
             ],
         ),

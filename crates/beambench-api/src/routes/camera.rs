@@ -173,10 +173,8 @@ async fn get_camera_state(
     let mut result = serde_json::to_value(&state).unwrap_or_default();
     result["canvas_renderer"] = serde_json::json!(if state.frontend_bridge_connected {
         "workspace"
-    } else if crate::commands::agent::canvas::browser().is_some() {
-        "chromium"
     } else {
-        "unavailable"
+        "embedded"
     });
     Ok(Json(result))
 }

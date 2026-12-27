@@ -1,95 +1,64 @@
 //! Render a windowless host's own canvas with the desktop's CanvasRenderer.
-//! The isolated page contains embedded assets only. No control API or bridge.
+//! The embedded engine can only draw on this request's in-memory surfaces.
+mod graphics;
+mod text;
 use super::{live, workspace_state};
 use crate::commands::Integrations;
-use base64::{Engine, engine::general_purpose::STANDARD};
 use beambench_common::{CameraArtifactInfo, CameraOverlayRenderView};
 use beambench_core::{ObjectData, barcode_gen};
 use beambench_service::{
     ServiceContext, ServiceError, ServiceResult,
-    ops::{camera, project},
+    ops::{camera, planning, project, workflows::vector::resolve_tab_markers},
 };
 use serde_json::{Value, json};
-use std::{env, path::PathBuf, sync::Arc, time::Duration};
-
-pub(crate) fn browser() -> Option<PathBuf> {
-    if let Some(path) = env::var_os("BEAMBENCH_CHROMIUM") {
-        let path = PathBuf::from(path);
-        return (path.is_absolute() && path.is_file()).then_some(path);
-    }
-    #[cfg(target_os = "macos")]
-    for name in [
-        "Google Chrome",
-        "Chromium",
-        "Microsoft Edge",
-        "Brave Browser",
-    ] {
-        let path = PathBuf::from(format!("/Applications/{name}.app/Contents/MacOS/{name}"));
-        if path.is_file() {
-            return Some(path);
-        }
-    }
-    #[cfg(windows)]
-    for root in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"]
-        .into_iter()
-        .filter_map(env::var_os)
-    {
-        for name in [
-            "Google/Chrome/Application/chrome.exe",
-            "Microsoft/Edge/Application/msedge.exe",
-            "Chromium/Application/chrome.exe",
-        ] {
-            let path = PathBuf::from(&root).join(name);
-            if path.is_absolute() && path.is_file() {
-                return Some(path);
-            }
-        }
-    }
-    env::split_paths(&env::var_os("PATH")?)
-        .filter(|dir| dir.is_absolute())
-        .flat_map(|dir| {
-            [
-                "chromium",
-                "chromium-browser",
-                "google-chrome",
-                "google-chrome-stable",
-                "microsoft-edge",
-                "chrome.exe",
-                "msedge.exe",
-            ]
-            .map(|name| dir.join(name))
-        })
-        .find(|path| path.is_file())
-}
+use std::{path::PathBuf, sync::Arc};
 
 fn scene(
     ctx: &Arc<ServiceContext>,
     services: &Integrations,
     view: CameraOverlayRenderView,
+    surfaces: &mut graphics::Surfaces,
     (width, height): (u32, u32),
 ) -> ServiceResult<Value> {
-    let (project, state) = {
+    let (project, state, tabs, cylinder) = {
         let _guard = ctx
             .design_transaction_lock
             .try_lock()
             .map_err(|_| ServiceError::busy("Another design operation is running"))?;
         let state = workspace_state(ctx.clone(), services).map_err(ServiceError::internal)?;
-        (project::require_project(ctx)?, state)
+        let project = project::require_project(ctx)?;
+        let tabs: Vec<_> = project
+            .objects
+            .iter()
+            .filter(|obj| !obj.tabs.is_empty())
+            .filter_map(|obj| resolve_tab_markers(ctx, obj.id.to_string()).ok())
+            .flatten()
+            .map(|m| json!({"worldX":m.world_x,"worldY":m.world_y}))
+            .collect();
+        let cylinder = project.cylinder_correction.as_ref().and_then(|correction|{
+            let status=planning::cylinder_status(ctx).ok()??;
+            Some(json!({"axis":correction.axis,"centreMm":status.centre_line_mm,"halfWidthMm":status.reach_limit_mm}))
+        });
+        (project, state, tabs, cylinder)
     };
     let settings = {
         let s = ctx
             .settings
             .lock()
             .map_err(|e| ServiceError::internal(e.to_string()))?;
-        let galvo = s
+        let profile = s
             .machine_profiles
             .iter()
-            .find(|p| Some(p.id) == s.active_profile_id)
-            .is_some_and(|p| {
-                p.galvo.is_some() || matches!(p.firmware_type.as_str(), "bsl" | "jcz")
-            });
+            .find(|p| Some(p.id) == s.active_profile_id);
+        let galvo = profile.is_some_and(|p| {
+            p.galvo.is_some()
+                || matches!(
+                    p.firmware_type.to_ascii_lowercase().as_str(),
+                    "bsl" | "jcz" | "jcz_lmc" | "jcz_galvo" | "ezcad2" | "ezcad2_lite"
+                )
+        });
         json!({"theme":s.ui_theme,"dark":s.dark_mode,"spacing":s.grid_spacing_mm,"unit":s.display_unit,
-            "mode":s.artwork_display_mode,"antialiasing":s.antialiasing,"galvo":galvo})
+            "mode":s.artwork_display_mode,"antialiasing":s.antialiasing,"galvo":galvo,"rotary":profile.is_some_and(|p|p.rotary_enabled)})
     };
     let isolation = services
         .session
@@ -102,7 +71,16 @@ fn scene(
         .cloned();
     let mut images = json!({});
     let mut barcodes = json!({});
+    let hidden: std::collections::HashSet<_> = project
+        .layers
+        .iter()
+        .filter(|l| !l.visible)
+        .map(|l| l.id)
+        .collect();
     for obj in &project.objects {
+        if !obj.visible || hidden.contains(&obj.layer_id) {
+            continue;
+        }
         // Preserve the clone's appearance, but generate its barcode at the
         // clone's own dimensions, matching CanvasRenderer's cache key.
         let resolved = project.resolve_clone(obj);
@@ -118,15 +96,9 @@ fn scene(
                     .asset_data
                     .get(&asset.id)
                     .ok_or_else(|| ServiceError::invalid_state("Missing artwork image data"))?;
-                let format = match asset.media_type.extension() {
-                    "jpg" => "jpeg",
-                    "svg" => "svg+xml",
-                    fmt => fmt,
-                };
-                images[asset_key] = json!(format!(
-                    "data:image/{format};base64,{}",
-                    STANDARD.encode(bytes.as_slice())
-                ));
+                images[asset_key] = surfaces
+                    .decode(bytes.as_slice(), asset.media_type.extension() == "svg")
+                    .map_err(ServiceError::invalid_state)?;
             }
             ObjectData::Barcode {
                 barcode_type,
@@ -155,13 +127,15 @@ fn scene(
         && c.display.effective_transform.is_some()
         && let Some(frame) = c.frame
     {
-        let (exposure, shadows) = live::tone().map_err(ServiceError::internal)?;
+        let (exposure, shadows) = if beambench_service::persist::config_dir().is_some() {
+            live::tone().map_err(ServiceError::internal)?
+        } else {
+            (0., 0.)
+        };
         let bytes = std::fs::read(&frame.file_path)?;
-        let url = format!(
-            "data:{};base64,{}",
-            frame.media_type,
-            STANDARD.encode(bytes)
-        );
+        let url = surfaces
+            .decode(&bytes, false)
+            .map_err(ServiceError::invalid_state)?;
         let warp = c
             .alignment
             .filter(|_| c.overlay_ready)
@@ -171,19 +145,12 @@ fn scene(
     }
     Ok(
         json!({"width":width,"height":height,"workspace":project.workspace,"layers":project.layers,
-        "objects":project.objects,"view":state,"fit":matches!(view,CameraOverlayRenderView::Fit),
+        "objects":project.objects,"view":state,"tabs":tabs,"cylinder":cylinder,"fit":matches!(view,CameraOverlayRenderView::Fit),
         "settings":settings,"isolation":isolation,"camera":camera,"images":images,"barcodes":barcodes}),
     )
 }
 
-fn page(scene: Value) -> String {
-    // No project data is interpolated as markup, a URL or JavaScript source.
-    let payload = STANDARD.encode(scene.to_string());
-    let script = STANDARD.encode(include_bytes!(concat!(env!("OUT_DIR"), "/canvas.js")));
-    format!(
-        r#"<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src data:; img-src data:; base-uri 'none'"><body><div id="scene">{payload}</div><script src="data:text/javascript;base64,{script}"></script>"#
-    )
-}
+static PAINTER: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 pub async fn render(
     ctx: Arc<ServiceContext>,
@@ -193,7 +160,6 @@ pub async fn render(
     keep: bool,
     size: (u32, u32),
 ) -> ServiceResult<Value> {
-    use tokio::{process::Command, time::timeout};
     if size.0 == 0
         || size.1 == 0
         || size.0 > 32767
@@ -204,86 +170,19 @@ pub async fn render(
             "Canvas dimensions must be positive, at most 32767 per side and 40 million pixels total",
         ));
     }
-    let executable=browser().ok_or_else(||ServiceError::invalid_state("Install Chrome, Chromium or Edge on the host or set BEAMBENCH_CHROMIUM to the browser executable. For an artwork-only image use design render."))?;
-    let mut temp_builder = tempfile::Builder::new();
-    temp_builder.prefix("beambench-viewport-");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        temp_builder.permissions(std::fs::Permissions::from_mode(0o700));
-    }
-    // Linux Snap browsers have a private /tmp. A non-hidden, private
-    // directory under the user's home is visible to both processes.
-    #[cfg(target_os = "linux")]
-    let temp = match env::var_os("HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-    {
-        Some(home) => temp_builder
-            .tempdir_in(home)
-            .or_else(|_| temp_builder.tempdir())?,
-        None => temp_builder.tempdir()?,
-    };
-    #[cfg(not(target_os = "linux"))]
-    let temp = temp_builder.tempdir()?;
-    let html = temp.path().join("canvas.html");
-    let url = reqwest::Url::from_file_path(&html)
-        .map_err(|_| ServiceError::internal("Invalid temporary directory"))?;
+    let permit = PAINTER
+        .acquire()
+        .await
+        .map_err(|e| ServiceError::internal(e.to_string()))?;
     let svc = ctx.clone();
-    tokio::task::spawn_blocking(move || -> ServiceResult<()> {
-        std::fs::write(html, page(scene(&svc, &services, view, size)?))?;
-        Ok(())
+    let bytes = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let mut surfaces = graphics::Surfaces::default();
+        let scene = scene(&svc, &services, view, &mut surfaces, size)?;
+        graphics::paint(surfaces, scene).map_err(ServiceError::invalid_state)
     })
     .await
     .map_err(|e| ServiceError::internal(e.to_string()))??;
-    let mut cmd = Command::new(executable);
-    cmd.env_remove("BEAMBENCH_API_TOKEN")
-        .kill_on_drop(true)
-        .arg(format!(
-            "--user-data-dir={}",
-            temp.path().join("profile").display()
-        ))
-        .args([
-            "--headless",
-            "--disable-gpu",
-            "--disable-background-networking",
-            "--disable-sync",
-            "--disable-extensions",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-component-update",
-            "--virtual-time-budget=5000",
-            "--dump-dom",
-            url.as_str(),
-        ]);
-    #[cfg(windows)]
-    cmd.creation_flags(0x08000000);
-    let output = timeout(Duration::from_secs(25), cmd.output())
-        .await
-        .map_err(|_| ServiceError::invalid_state("Offscreen canvas timed out"))??;
-    let html = String::from_utf8_lossy(&output.stdout);
-    let body = html
-        .split_once("<body>")
-        .and_then(|(_, s)| s.split_once("</body>"))
-        .map(|(s, _)| s)
-        .unwrap_or_default();
-    let data=body.strip_prefix("data:image/png;base64,").ok_or_else(||ServiceError::invalid_state(
-        if body.starts_with("Render failed.") {body.chars().take(240).collect::<String>()}
-        else {"Headless browser could not paint the canvas. Check BEAMBENCH_CHROMIUM and the browser installation.".into()}))?;
-    let bytes = STANDARD
-        .decode(data)
-        .map_err(|_| ServiceError::internal("Invalid canvas PNG data"))?;
-    if !output.status.success()
-        || !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
-        || bytes.get(16..24)
-            != Some(
-                [size.0.to_be_bytes(), size.1.to_be_bytes()]
-                    .concat()
-                    .as_slice(),
-            )
-    {
-        return Err(ServiceError::invalid_state("Incomplete canvas render"));
-    }
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
@@ -299,4 +198,115 @@ pub async fn render(
     Ok(
         json!({"schema_version":camera::CAMERA_AGENT_SCHEMA_VERSION,"path":path,"bytes":bytes.len(),"temporary":!keep,"view":view,"format":"png","width":size.0,"height":size.1}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::graphics::{Surfaces, paint};
+    use serde_json::{Value, json};
+
+    // At 100% one millimetre spans two pixels. The bed starts at (60, 60).
+    fn example() -> Value {
+        json!({
+            "width":320,"height":240,"workspace":{"bed_width_mm":100,"bed_height_mm":60,"origin":"top_left"},
+            "layers":[{"id":"red","color_tag":"#ed0000","visible":true,"entries":[],"order_index":0}],
+            "objects":[{"id":"part","layer_id":"red","visible":true,"z_index":0,
+                "bounds":{"min":{"x":20,"y":10},"max":{"x":80,"y":50}},
+                "transform":{"a":1,"b":0,"c":0,"d":1,"tx":0,"ty":0},
+                "data":{"type":"shape","kind":"rectangle","corner_radius":4,"width":60,"height":40}}],
+            "images":{},"barcodes":{},
+            "view":{"grid":false,"zoom":100,"offset":[50,30],"selected_ids":[]},
+            "settings":{"theme":"light","dark":false,"mode":"filled","unit":"mm","spacing":10,"antialiasing":true}
+        })
+    }
+
+    fn rgb(buffers: Surfaces, input: Value) -> image::RgbImage {
+        let png = paint(buffers, input).unwrap();
+        image::load_from_memory(&png).unwrap().into_rgb8()
+    }
+
+    #[test]
+    fn embedded_canvas_paints_workspace_layer_selection_and_view() {
+        let mut input = example();
+        let image = rgb(Surfaces::default(), input.clone());
+        assert_eq!(image.dimensions(), (320, 240));
+        assert_eq!(image.get_pixel(160, 120).0, [237, 0, 0]);
+        assert_ne!(image.get_pixel(70, 70), image.get_pixel(160, 120));
+        assert_eq!(image, rgb(Surfaces::default(), input.clone()));
+        input["view"]["selected_ids"] = json!(["part"]);
+        let selected = rgb(Surfaces::default(), input.clone());
+        assert!(image != selected);
+        input["view"]["offset"] = json!([100, 30]);
+        let shifted = rgb(Surfaces::default(), input);
+        assert_ne!(image.get_pixel(160, 120), shifted.get_pixel(160, 120));
+        assert!(super::text::width("12px sans-serif".into(), "123".into()) > 0.);
+    }
+
+    #[test]
+    fn vector_paths_use_the_desktop_parser_and_respect_layer_visibility() {
+        let mut input = example();
+        input["objects"][0]["data"] = json!({"type":"vector_path","closed":true,
+            "path_data":"M0 0 H60 V40 H0 Z M20 10 H40 V30 H20 Z"});
+        let image = rgb(Surfaces::default(), input.clone());
+        assert_eq!(image.get_pixel(120, 120).0, [237, 0, 0]);
+        assert_eq!(image.get_pixel(160, 120), image.get_pixel(80, 120));
+        input["layers"][0]["visible"] = json!(false);
+        let hidden = rgb(Surfaces::default(), input);
+        assert_eq!(hidden.get_pixel(120, 120), hidden.get_pixel(80, 120));
+    }
+
+    #[test]
+    fn raster_color_and_masks_are_preserved_without_external_assets() {
+        let mut input = example();
+        let mut buffers = Surfaces::default();
+        let source=br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="black"/></svg>"#;
+        input["images"]["photo"] = buffers.decode(source, true).unwrap();
+        let mut mask = input["objects"][0].clone();
+        mask["id"] = json!("mask");
+        mask["visible"] = json!(false);
+        mask["bounds"]["max"]["x"] = json!(50);
+        input["objects"][0]["data"] = json!({"type":"raster_image","asset_key":"photo","original_width_px":8,"original_height_px":8,
+            "masks":[{"object_id":"mask","polarity":"keep_inside"}]});
+        input["objects"].as_array_mut().unwrap().push(mask);
+        let image = rgb(buffers, input);
+        assert_eq!(image.get_pixel(120, 120).0, [237, 0, 0]);
+        assert_eq!(image.get_pixel(200, 120), image.get_pixel(80, 120));
+    }
+
+    #[test]
+    fn embedded_photos_obey_exif_orientation() {
+        use image::ImageEncoder;
+        let mut jpeg = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut jpeg);
+        // TIFF IFD0 with one orientation tag, 6 (90 degrees clockwise).
+        encoder.set_exif_metadata(b"II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00".to_vec()).unwrap();
+        encoder
+            .write_image(&[230, 10], 2, 1, image::ExtendedColorType::L8)
+            .unwrap();
+        let handle = Surfaces::default().decode(&jpeg, false).unwrap();
+        assert_eq!(
+            (handle["width"].as_u64(), handle["height"].as_u64()),
+            (Some(1), Some(2))
+        );
+    }
+
+    #[test]
+    fn camera_pixels_are_positioned_and_toned_by_the_canvas_renderer() {
+        let mut input = example();
+        input["objects"] = json!([]);
+        let mut buffers = Surfaces::default();
+        let mut pixmap = tiny_skia::Pixmap::new(80, 80).unwrap();
+        pixmap.fill(tiny_skia::Color::from_rgba8(100, 60, 10, 255));
+        let handle = buffers
+            .decode(&pixmap.encode_png().unwrap(), false)
+            .unwrap();
+        input["camera"] = json!({"frame":{"handle_id":"cam","width_px":80,"height_px":80},
+            "warp":{"output_width_px":80,"output_height_px":80,"radial_coefficient":0,
+                "homography":[1,0,0,0,1,0,0,0,1]},
+            "url":handle,"tone":{"exposure":0.5,"shadows":0},
+            "display":{"overlay_opacity":1.0,"effective_transform":{"translation_x":45,"translation_y":25,"scale":0.125,"rotation_deg":90}}});
+        let image = rgb(buffers, input);
+        assert_eq!(image.get_pixel(140, 120).0, [200, 120, 20]);
+        assert_eq!(image.get_pixel(160, 120), image.get_pixel(80, 120));
+    }
 }

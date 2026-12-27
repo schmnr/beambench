@@ -161,7 +161,7 @@ async fn schema(
     let mut requirements = json!({
         "clipboard": "Uses the host login's system clipboard.",
         "browser": "Sign-in requires a browser on the host and the account owner's consent.",
-        "camera": "Use camera stream for live video. Canvas images use the workspace or a headless browser. Check camera doctor.",
+        "camera": "Use camera stream for live video. Canvas images use the workspace or the built-in renderer. Check camera doctor.",
         "calculations": "Run workspace_assist with task list to find supported calculations.",
     });
     if !desktop {

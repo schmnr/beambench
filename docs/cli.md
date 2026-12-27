@@ -180,7 +180,7 @@ For desktop control, enable Local API in Beam Bench's General settings and leave
 | `feedback save`, `feedback diagnostics` | Local diagnostic context and optional project file |
 | `feedback submit --confirm-submit` | Sends a report to the configured feedback endpoint |
 | Other `project` commands, `profile`, `import`, vector-format `export`, `machine`, `vector`, `design`, `job`, `console`, `material`, `macro`, other `agent` commands | Running app's local API and current project/session |
-| `camera` | Host API. The lightweight host uses a headless browser for canvas screenshots. |
+| `camera` | Host API. Canvas screenshots use the lightweight host's built-in renderer or the connected workspace. |
 
 API project commands change the app's current project. `job preflight <file>` also opens that file in the app. Save your work before switching projects. Profile commands read and update the running app, so its in-memory profiles and saved settings stay in sync. Local feedback preparation does not update recent files or rewrite settings.
 

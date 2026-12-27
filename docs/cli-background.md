@@ -7,7 +7,7 @@ existing desktop's Local API instead.
 
 | Start in a terminal | What it provides | What it needs |
 | --- | --- | --- |
-| `beambench-cli host serve` | Project editing, file rendering, machine control, direct tools and calculations | No graphical login or Node.js needed. Canvas screenshots use an installed Chromium-based browser. |
+| `beambench-cli host serve` | Project editing, file rendering, machine control, direct tools and calculations | The CLI executable for your operating system. No graphical login, browser, Node.js or desktop app needed. |
 | `beambench-cli host serve --workspace` | The same commands as the desktop, with the main window hidden | A graphical login and the matching Beam Bench app. Keep the login active. |
 
 Both use the owner's [Agent access](agent-permissions.md) choices, starting
@@ -50,7 +50,10 @@ The schema's `host_mode` is `headless`, `background_workspace` or `desktop`.
 The `operations` list reflects the build and host. A workspace lists its
 desktop handlers in `desktop_only`. Six picker names also have direct forms on a plain host. Use `actions validate` to check a particular
 request against the current permissions. An operation can still need a
-driver, camera, printer or other system service.
+driver, camera, printer or other system service. Optional integrations have
+their own requirements. For example, interactive sign-in opens a browser,
+live network diagnostics use Wireshark's dumpcap, and some Windows driver
+diagnostics use USBPcap or Beam Bench discovery helpers.
 
 Use [dialog commands](cli-dialogs.md) for in-app fields, choices and buttons.
 The hidden host skips automatic welcome, crash report, recovery and update
@@ -146,16 +149,18 @@ is 1280 × 900 pixels. Set both dimensions to match a particular viewport.
 The maximum is 32,767 pixels per side and 40 million pixels total.
 Use the host's camera and export permissions.
 
-Install Chrome, Chromium or Edge on the host, or set `BEAMBENCH_CHROMIUM` to
-the absolute path of a compatible browser executable before starting the host.
-Only a screenshot starts a headless browser, with a temporary profile and the
-scene embedded locally. The browser closes after the image is rendered.
+The CLI draws the image in memory. It includes the drawing code, image
+decoder and a fallback font. `camera doctor --json` reports `embedded` for
+the built-in renderer. The old `BEAMBENCH_CHROMIUM` setting is ignored.
+To match custom lettering across computers, keep the same fonts available
+or convert the text to paths.
+
 A visible or hidden workspace captures its own actual canvas at its current
 size. The lightweight host has no transient pointer or drag state. Fonts,
-display scaling and browser antialiasing can change individual pixels.
+display scaling and edge smoothing can change individual pixels.
 For an exact copy of a particular window's canvas, connect to that window's
 Local API and use `--view current`.
-For just the artwork, `design render` works without a browser.
+For just the artwork, use `design render`.
 
 ### Continuous camera video
 

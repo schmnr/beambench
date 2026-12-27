@@ -15,8 +15,9 @@
 - Background agents can check for updates and skip or snooze a version.
 - The lightweight host can read recordings, match events and prepare diagnostic
   bundles and archives offline without installing Node.js.
-- `camera overlay render` can now paint the workspace and selection using
-  Chrome, Chromium or Edge without a graphical login.
+- The lightweight CLI now includes its own canvas renderer and fallback font.
+  `camera overlay render` saves the workspace, selection and camera overlay
+  without a browser, a graphical login or a separate Beam Bench installation.
 - `camera stream` delivers continuous video as JPEGs or JSON lines.
 - Lightweight preview playback now follows the desktop timeline, including
   framing, repeats, wobble, dot dwell, travel and raster scan timing.

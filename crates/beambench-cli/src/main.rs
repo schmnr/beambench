@@ -3429,21 +3429,21 @@ fn camera_doctor_report() -> Value {
             "Frontend camera bridge is connected",
         ));
     } else if api_reachable {
-        let browser = camera_state
+        let renderer = camera_state
             .as_ref()
-            .is_some_and(|s| s["canvas_renderer"] == "chromium");
-        checks.push(camera_doctor_check(
-            "canvas.renderer",
-            if browser { "ok" } else { "warn" },
-            if browser {
-                "Found a headless browser for canvas images."
-            } else {
-                "No headless browser detected. Camera capture and streaming run independently."
-            },
-        ));
-        if !browser {
-            next_steps.push("For canvas images, install Chrome, Chromium or Edge on the host or set BEAMBENCH_CHROMIUM to its executable.".to_string());
-        }
+            .and_then(|s| s["canvas_renderer"].as_str());
+        let (status, message) = match renderer {
+            Some("embedded") => ("ok", "Canvas rendering is built into the host."),
+            Some("chromium") => (
+                "ok",
+                "This older host uses its installed browser for canvas images.",
+            ),
+            _ => (
+                "warn",
+                "The host did not report a canvas renderer. Camera capture and streaming run independently.",
+            ),
+        };
+        checks.push(camera_doctor_check("canvas.renderer", status, message));
     }
 
     let reported_devices = camera_devices
