@@ -33,13 +33,24 @@ async fn main() {
             "@tauri-apps/api/core",
         ]
         .map(|id| (id.to_owned(), vec![Some(stub.clone())]));
+        let mut aliases = Vec::from(aliases);
+        aliases.push((
+            "rbush".into(),
+            vec![Some(
+                root.join("headless/bounds.ts")
+                    .to_string_lossy()
+                    .into_owned(),
+            )],
+        ));
         let mut bundler = Bundler::new(BundlerOptions {
             input: Some(vec![format!("./headless/{name}.ts").into()]),
             cwd: Some(root.clone()),
             format: Some(OutputFormat::Iife),
             code_splitting: Some(CodeSplittingMode::Bool(false)),
             resolve: Some(ResolveOptions {
-                alias: Some(aliases.into()),
+                alias: Some(aliases),
+                // Never resolve desktop npm packages, even in a developer checkout.
+                modules: Some(Vec::new()),
                 ..Default::default()
             }),
             ..Default::default()
