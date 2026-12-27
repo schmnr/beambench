@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- The [lightweight background host](docs/cli-background.md) now supports
+  24 more command names. Agents can draw, arrange, measure, step through a
+  job preview, review driver checks and use file paths in place of pickers.
+  Use `--workspace-options` to apply the current selection and job options
+  to preview, preflight, G-code export or job start.
+- The desktop shares saved editor backups, driver reviews, camera and library
+  choices with the lightweight host. Panel layout changes can be saved
+  without opening a window.
+- Added camera polling with exposure and shadow adjustments, native macOS
+  camera access for the lightweight host, and saved G3 work light restoration.
+- Background agents can check for updates and skip or snooze a version.
+- With Node.js 22.15 or newer, the lightweight host can read saved recordings,
+  match events and prepare diagnostic bundles and archives offline.
+
 - Run the [full workspace in the background](docs/cli-background.md) with
   `beambench-cli host serve --workspace`. Agents can work through dialogs,
   preview jobs and export the canvas while the main window stays hidden.

@@ -40,6 +40,7 @@ function readStoredFonts(key: string): string[] {
 function storeFonts(key: string, fonts: string[]) {
   try {
     localStorage.setItem(key, JSON.stringify(fonts));
+    window.dispatchEvent(new Event('beambench:editor-choices'));
   } catch {
     // Font preferences are a convenience; private storage modes may reject writes.
   }

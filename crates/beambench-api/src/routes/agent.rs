@@ -35,14 +35,24 @@ async fn get_capabilities(
         if id == "camera.overlay" && desktop.is_none() {
             capability["status"] = "partial".into();
             capability["notes"] = serde_json::json!([
-                "Use host serve --workspace for the exact canvas view and native Mac camera. Network cameras, saved frames and alignment work without a window."
+                "Use host serve --workspace for the exact canvas view. Native cameras, network cameras, saved frames and alignment work without a window."
             ]);
             continue;
         }
         if id == "edit.selection_and_clipboard" && desktop.is_none() && local_only.is_none() {
             capability["status"] = "partial".into();
             capability["notes"] = serde_json::json!([
-                "Use workspace_state and workspace_select for the host project. Clipboard access requires a host clipboard. Use host serve --workspace for interactive edit actions."
+                "Use workspace_state for available actions. Use workspace_canvas for direct drawing. System clipboard access requires a host clipboard."
+            ]);
+            continue;
+        }
+        if matches!(id, "window.view_controls" | "view.canvas_controls")
+            && desktop.is_none()
+            && local_only.is_none()
+        {
+            capability["status"] = "partial".into();
+            capability["notes"] = serde_json::json!([
+                "Use workspace_layout, workspace_view and workspace_canvas. Showing windows and interactive tools require --workspace."
             ]);
             continue;
         }

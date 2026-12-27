@@ -155,6 +155,7 @@ function savePersistedTextDefaults(defaults: TextDefaults): void {
   if (typeof window === 'undefined' || import.meta.env.VITEST) return;
   try {
     window.localStorage.setItem(TEXT_DEFAULTS_STORAGE_KEY, JSON.stringify(defaults));
+    window.dispatchEvent(new Event('beambench:editor-choices'));
   } catch {
     // Storage quota / restricted webview: ignore silently.
   }

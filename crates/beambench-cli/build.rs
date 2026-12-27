@@ -118,6 +118,13 @@ fn read_types(path: &Path, types: &mut Vec<Value>) {
 }
 
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=Info.plist");
+        println!(
+            "cargo:rustc-link-arg-bin=beambench-cli=-Wl,-sectcreate,__TEXT,__info_plist,{}/Info.plist",
+            std::env::var("CARGO_MANIFEST_DIR").unwrap()
+        );
+    }
     let mut types = vec![];
     for dir in [
         "../beambench-api/src/commands",

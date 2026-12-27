@@ -191,8 +191,11 @@ pub(super) fn write_grbl(ctx: &ServiceContext, values: Vec<(u16, f64)>) -> Resul
 /// Read dated backups from this host and, on desktop, from both machine settings editors.
 pub fn controller_backups(services: &super::Integrations) -> Result<Vec<Value>, String> {
     let mut entries = read()?;
-    if let Some(ui) = &services.workspace {
-        let legacy = ui(json!({"kind":"backups"}))?;
+    {
+        let legacy = match &services.workspace {
+            Some(ui) => ui(json!({"kind":"backups"}))?,
+            None => super::agent::editor_backups()?,
+        };
         for kind in ["grbl", "ruida"] {
             if let Some(list) = legacy[kind].as_array() {
                 for item in list {

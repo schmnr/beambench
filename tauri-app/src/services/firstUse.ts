@@ -95,6 +95,7 @@ function write(key: string, value?: string) {
   try {
     if (value === undefined) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    window.dispatchEvent(new Event('beambench:editor-choices'));
   } catch {
     /* In-memory only. */
   }

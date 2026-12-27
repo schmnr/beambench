@@ -48,6 +48,58 @@ fn nearest((a, b): Segment, (c, d): Segment) -> Segment {
     .unwrap()
 }
 
+fn drag(a: Point, b: Point) -> Value {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    json!({"start":a,"end":b,"dxMm":dx,"dyMm":dy,"lengthMm":dx.hypot(dy),"angleDeg":dy.atan2(dx).to_degrees()})
+}
+
+pub(super) fn workspace_measurement(
+    svc: Arc<ServiceContext>,
+    mode: &str,
+    points: Option<Vec<[f64; 2]>>,
+    ids: Option<Vec<uuid::Uuid>>,
+) -> Result<Value, String> {
+    let mut result = measure_artwork(svc, mode.into(), points.clone(), ids.clone())?;
+    if mode == "objects" {
+        return Ok(result);
+    }
+    result["kind"] = json!(mode);
+    let points = points.unwrap_or_default();
+    match mode {
+        "linear" | "angle" => {
+            let pt = |i: usize| Point::new(points[i][0], points[i][1]);
+            let mut first = drag(pt(0), pt(1));
+            if mode == "linear" {
+                result
+                    .as_object_mut()
+                    .unwrap()
+                    .append(first.as_object_mut().unwrap())
+            } else {
+                let mut second = drag(pt(2), pt(3));
+                first["segmentIndex"] = json!(0);
+                first["t"] = json!(0);
+                second["segmentIndex"] = json!(1);
+                second["t"] = json!(0);
+                result["first"] = first;
+                result["second"] = second;
+                result["angleDeg"] = result["angle_deg"].clone();
+                result["labelPoint"] = json!({"x":points.iter().map(|p|p[0]).sum::<f64>()/4.,"y":points.iter().map(|p|p[1]).sum::<f64>()/4.});
+            }
+        }
+        "gap" => {
+            let start =
+                serde_json::from_value(result["start"].clone()).map_err(|e| e.to_string())?;
+            let end = serde_json::from_value(result["end"].clone()).map_err(|e| e.to_string())?;
+            result
+                .as_object_mut()
+                .unwrap()
+                .append(drag(start, end).as_object_mut().unwrap());
+        }
+        _ => (),
+    }
+    Ok(result)
+}
+
 /// Measure linear distance (2 XY points), angle (4 points), ellipse radius, objects or gap (2 IDs). Units are mm. Curves use a 0.01 mm tolerance.
 pub fn measure_artwork(
     svc: Arc<ServiceContext>,
@@ -92,14 +144,48 @@ pub fn measure_artwork(
                 return Err("Choose an ellipse".into());
             }
             let t = &obj.transform;
+            let x = obj.bounds.width() * t.a.hypot(t.b) / 2.;
+            let y = obj.bounds.height() * t.c.hypot(t.d) / 2.;
+            let center = Point::new(
+                (obj.bounds.min.x + obj.bounds.max.x) / 2. + t.tx,
+                (obj.bounds.min.y + obj.bounds.max.y) / 2. + t.ty,
+            );
+            let edge = Point::new(
+                center.x + t.a * obj.bounds.width() / 2.,
+                center.y + t.b * obj.bounds.width() / 2.,
+            );
             return Ok(
-                json!({"radius_x_mm":obj.bounds.width()*t.a.hypot(t.b)/2.0,"radius_y_mm":obj.bounds.height()*t.c.hypot(t.d)/2.0}),
+                json!({"objectId":id,"objectName":obj.name,"center":center,"edgePoint":edge,"radiusXmm":x,"radiusYmm":y,"diameterXmm":2.*x,"diameterYmm":2.*y,"circular":(x-y).abs()<=x.max(y).max(1.)*1e-4,"radius_x_mm":x,"radius_y_mm":y}),
             );
         }
         let mut segments = Vec::new();
         let mut area = None;
         let bounds = obj.world_bounds();
+        let mut details = json!({"objectId":id,"objectName":obj.name,"widthMm":bounds.width(),"heightMm":bounds.height(),"center":{"x":(bounds.min.x+bounds.max.x)/2.,"y":(bounds.min.y+bounds.max.y)/2.},"nodes":null,"lines":null,"curves":null,"closed":null});
         if let Some(path) = object_to_world_vecpath_resolved(obj, &project) {
+            use beambench_common::path::PathCommand::*;
+            let (mut lines, mut curves, mut nodes) = (0, 0, 0);
+            for sub in &path.subpaths {
+                for command in &sub.commands {
+                    match command {
+                        MoveTo { .. } => nodes += 1,
+                        LineTo { .. } => {
+                            nodes += 1;
+                            lines += 1
+                        }
+                        QuadTo { .. } | CubicTo { .. } => {
+                            nodes += 1;
+                            curves += 1
+                        }
+                        Close => lines += 1,
+                    }
+                }
+            }
+            details["lines"] = json!(lines);
+            details["nodes"] = json!(nodes);
+            details["curves"] = json!(curves);
+            details["closed"] =
+                json!(!path.subpaths.is_empty() && path.subpaths.iter().all(|s| s.closed));
             for line in flatten_vecpath(&path, 0.01) {
                 let p = &line.points;
                 if p.len() < 2 {
@@ -117,7 +203,8 @@ pub fn measure_artwork(
             segments.extend(p.windows(2).map(|w| (w[0], w[1])));
         }
         let length: f64 = segments.iter().map(|(a, b)| a.distance_to(b)).sum();
-        metrics.push(json!({"id":id,"bounds":bounds,"perimeter_mm":length,"area_mm2":area.map(f64::abs),"bounds_only":area.is_none() && !matches!(obj.data,ObjectData::VectorPath{..})}));
+        details.as_object_mut().unwrap().extend(json!({"id":id,"bounds":bounds,"perimeter_mm":length,"area_mm2":area.map(f64::abs),"perimeterMm":length,"areaMm2":area.map(f64::abs),"bounds_only":area.is_none() && !matches!(obj.data,ObjectData::VectorPath{..})}).as_object().unwrap().clone());
+        metrics.push(details);
         groups.push(segments);
     }
     if mode == "gap" {
@@ -126,7 +213,17 @@ pub fn measure_artwork(
             .flat_map(|a| groups[1].iter().map(move |b| nearest(*a, *b)))
             .min_by(|(p, q), (r, s)| p.distance_to(q).total_cmp(&r.distance_to(s)))
             .ok_or("Missing geometry")?;
-        return Ok(json!({"length_mm":a.distance_to(&b),"start":a,"end":b}));
+        let one = &metrics[0];
+        let two = &metrics[1];
+        let gap = |k: &str| {
+            let v = |obj: &Value, p: &str| obj["bounds"][p][k].as_f64().unwrap_or_default();
+            (v(one, "min") - v(two, "max"))
+                .max(v(two, "min") - v(one, "max"))
+                .max(0.)
+        };
+        return Ok(
+            json!({"length_mm":a.distance_to(&b),"start":a,"end":b,"firstObjectId":one["id"],"firstObjectName":one["objectName"],"secondObjectId":two["id"],"secondObjectName":two["objectName"],"horizontalGapMm":gap("x"),"verticalGapMm":gap("y")}),
+        );
     }
     Ok(json!(metrics))
 }

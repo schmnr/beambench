@@ -89,6 +89,7 @@ export function loadCameraTone(): CameraTone {
 export function saveCameraTone(tone: CameraTone): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tone));
+    window.dispatchEvent(new Event('beambench:editor-choices'));
   } catch {
     // Storage can be switched off. The tone then lasts until the app closes.
   }

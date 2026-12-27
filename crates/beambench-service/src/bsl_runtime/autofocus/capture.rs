@@ -2,10 +2,10 @@
 #[cfg(not(windows))]
 use super::fresh_frame;
 use super::{ServiceContext, Setup};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use super::{await_frame, mpsc};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 type FrameReply = (
     PilotFrame,
     mpsc::SyncSender<Result<image::RgbImage, String>>,
@@ -19,13 +19,13 @@ pub(super) enum PilotFrame {
 
 // This worker never owns the laser. The run drops the only request sender
 // on exit, including cancellation. No unsolicited frame is ever queued.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(super) struct Worker {
     requests: Option<mpsc::Sender<FrameReply>>,
     finished: mpsc::Receiver<()>,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 impl Worker {
     pub(super) fn send(&self, request: FrameReply) -> Result<(), String> {
         self.requests
@@ -36,7 +36,7 @@ impl Worker {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 impl Drop for Worker {
     fn drop(&mut self) {
         self.requests.take();
@@ -103,12 +103,39 @@ pub(super) fn focus_worker(id: String, paired: bool) -> Worker {
     }
 }
 
+// One serial stream for the whole run. Do not hold the controller while
+// waiting for permission or frames. The worker has no access to the laser.
+#[cfg(target_os = "macos")]
+fn native_worker(id: String) -> Worker {
+    let (tx, rx) = mpsc::channel::<FrameReply>();
+    let (done, finished) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _done = done;
+        let mut camera = beambench_camera::macos::Stream::focus(&id);
+        while let Ok((_, reply)) = rx.recv() {
+            let frame = match &mut camera {
+                Ok(stream) => stream.read(),
+                Err(e) => Err(e.clone()),
+            };
+            if reply.send(frame).is_err() {
+                break;
+            }
+        }
+    });
+    Worker {
+        requests: Some(tx),
+        finished,
+    }
+}
+
 #[derive(Default)]
 pub(super) struct FocusCapture {
     #[cfg(windows)]
     worker: std::cell::OnceCell<Worker>,
     #[cfg(target_os = "macos")]
     camera: std::cell::OnceCell<super::mac_camera::MacCamera>,
+    #[cfg(target_os = "macos")]
+    stream: std::cell::OnceCell<Worker>,
 }
 
 impl FocusCapture {
@@ -134,13 +161,25 @@ impl FocusCapture {
                 if cancelled() {
                     return Err(super::STOPPED.into());
                 }
-                fresh_frame(_ctx, &setup.camera, true, cancelled)
+                if _ctx
+                    .camera_agent_bridge_connected
+                    .load(std::sync::atomic::Ordering::Acquire)
+                {
+                    fresh_frame(_ctx, &setup.camera, true, cancelled)
+                } else {
+                    let stream = self
+                        .stream
+                        .get_or_init(|| native_worker(setup.camera.clone()));
+                    let (tx, rx) = mpsc::sync_channel(1);
+                    stream.send((kind, tx))?;
+                    await_frame(&rx, cancelled)
+                }
             };
             if matches!(kind, PilotFrame::Normal) {
                 return read();
             }
             if self.camera.get().is_none() {
-                // Start WebKit first. Stream startup can reset device controls.
+                // Start the stream first. Stream startup can reset device controls.
                 drop(read()?);
                 if cancelled() {
                     return Err(super::STOPPED.into());

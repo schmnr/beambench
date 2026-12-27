@@ -69,6 +69,7 @@ async fn run_preflight(
 }
 
 async fn start_job(
+    axum::Extension(services): axum::Extension<Arc<crate::commands::Integrations>>,
     axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<StartJobBody>>,
@@ -90,12 +91,17 @@ async fn start_job(
     let allow_warnings = policy.automatic("advisories");
     let job_options = options.options.clone();
     let progress = tokio::task::spawn_blocking(move || {
+        let events = options.diagnostic_ms.map(|_| job_ctx.events.subscribe());
         let _diagnostics = crate::commands::feedback::start_job_diagnostics(options.diagnostic_ms);
-        machine::start_job_with_options_confirming_advisories(
+        let result = machine::start_job_with_options_confirming_advisories(
             &job_ctx,
             &job_options,
             policy.advisories(options.confirm_advisories),
-        )
+        );
+        if let (Some(ms), Some(events)) = (options.diagnostic_ms, events) {
+            crate::commands::agent::first::observe(&job_ctx, &services, ms, events, result.is_ok());
+        }
+        result
     })
     .await
     .map_err(|error| {

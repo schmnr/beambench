@@ -29,6 +29,7 @@ pub mod remote_host;
 /// Signed-in services belong to the host and are shared with its UI.
 #[derive(Default)]
 pub struct Integrations {
+    pub session: agent::Session,
     pub open: Option<Open>,
     pub focus: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
     pub workspace: Option<Workspace>,

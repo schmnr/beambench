@@ -48,7 +48,7 @@ printf '%s\n' '{"task":"list"}' | beambench-cli actions run workspace_assist --i
 
 The schema's `host_mode` is `headless`, `background_workspace` or `desktop`.
 The `operations` list reflects the build and host. A workspace lists its
-extra commands in `desktop_only`. Use `actions validate` to check a particular
+desktop handlers in `desktop_only`. Six picker names also have direct forms on a plain host. Use `actions validate` to check a particular
 request against the current permissions. An operation can still need a
 driver, camera, printer or other system service.
 
@@ -74,7 +74,7 @@ provide paths and printer names directly where possible.
 
 Both hosts support `workspace_state` and `workspace_select`. The lightweight
 host reports the project, selected objects and layer, object count and selection
-bounds. It has no open dialogs or enabled menu items. Use `design describe`
+bounds. It lists supported actions and tracks the current tool and view. Use `design describe`
 for the full document. Both provide the following `workspace_assist` tasks.
 
 - Compare, export and calibrate GRBL and Ruida settings and derive GRBL profile values.
@@ -94,23 +94,114 @@ credentials in a keyring, supply `remember: false` to
 `remote_host_configure` or `connected_library_connect`. A temporary remote
 connection leaves any previously stored account in place for the next launch.
 
-## What still uses a workspace
+## Working without a graphical login
 
-The following groups cover the extra commands in a standard workspace build.
-The direct tools in the last column work without a workspace.
+Of the 35 commands that originally needed a workspace, 24 now have a form
+that runs on the lightweight host. They use the same owner permissions.
+Use `beambench-cli actions schema --json` on the target host for the actual
+inputs. For example, a command that opens a file picker on the desktop needs
+a path on the computer running the lightweight host.
 
-| Task | Requires a desktop or hidden workspace | Direct tools on the lightweight host |
+### Editing and preview
+
+- `workspace_action` runs enabled actions from `workspace_state`. These include
+  selection, the internal artwork clipboard, undo, redo, grouping, alignment,
+  distribution, docking and nesting. Pass the current project ID and selection.
+- `workspace_canvas` takes drawing coordinates in millimetres. Send a complete
+  drag for a rectangle (`rect`), ellipse, star, polygon, line or polyline.
+  Use `select` for clicks and box selection. Hover tests object bounds.
+  `isolate` sets the group path for clicks. Use the full workspace for gestures
+  such as editing individual nodes with the pointer.
+- `workspace_measure` measures points or objects. Omit the mode to get the last
+  result in this session. The direct `measure_artwork` command also works.
+- `workspace_view` tracks the mode, zoom, pan, grid and snapping choices.
+  Coordinates supplied directly in mm stay exact. The lightweight host has
+  no painted viewport. Use `design render` to get an image of the artwork.
+- `workspace_preview` with `id` set to `new` generates a plan. Use the returned
+  ID to play, pause, seek or step through paths, raster regions and travel.
+  Timing within the plan is approximate. Regenerate after editing.
+  Previewing never starts a job.
+
+```sh
+printf '%s\n' '{"mode":"linear","points":[[0,0],[3,4]]}' | beambench-cli actions run workspace_measure --input - --json
+printf '%s\n' '{"id":"new","transport":"next"}' | beambench-cli actions run workspace_preview --input - --json
+```
+
+### Preferences, equipment and maintenance
+
+| Commands | What the lightweight host does |
+| --- | --- |
+| `workspace_status`, `workspace_preferences` | Read and change tool defaults, jog values, library choices, job, nesting and docking options. |
+| `workspace_layout` | Save docked panels, floating rectangles, tabs and column sizes for the next desktop session. Run and Design have independent layouts. |
+| `workspace_light` | Remember camera illumination by machine profile. Supported G3 connections restore it when idle. Use `set_bsl_work_light` for an immediate change. |
+| `workspace_live_camera` | Set `watch` to true, then poll for fresh frames with a tone-adjusted JPEG. Set it to false to stop. No frames are collected between calls. |
+| `workspace_backups` | List shared GRBL and Ruida settings snapshots, including older editor history after a desktop sync. |
+| `workspace_first_use`, `workspace_first_use_status`, `workspace_first_use_report`, `workspace_first_use_finish` | Prepare a guided check, monitor it, prepare a report and finish the review. Use the returned `diagnostic_ms` with a separately authorized `job start --diagnostic-ms`. Include traffic samples only with `raw` set to true. Preparing a report does not submit it. |
+| `workspace_update_status`, `workspace_update`, `get_update_environment_blocker` | Check the stable release feed, skip or snooze an offer, and inspect the running app bundle. Use the desktop installer or replace the standalone CLI to update it. |
+
+Session options affect the lightweight preview. To use the host's job options
+and current selection with `preview current`, `job check`, `job start` or
+`export gcode-current`, add `--workspace-options`. Without that flag these
+commands continue to use explicit options. Check the selected IDs before
+starting a job.
+
+Open the updated desktop once with the same settings folder to make previous
+editor backups, pending driver checks, light, tone, text and library choices
+available. Use the same folder for later sessions. This handoff happens on
+startup and when choices are saved. It does not merge two live projects.
+On macOS, allow Camera access for the host before relying on unattended
+capture. Native focus measurements require the correct factory camera and
+sensor mode. Check `camera doctor` for availability.
+
+### Six file pickers with direct equivalents
+
+The first column also works on the lightweight host. It uses the inputs and
+checks of the second column. Use the second column on either host to avoid
+opening a picker.
+
+| Desktop picker name | Direct command |
+| --- | --- |
+| `pick_and_import_files` | `import_files` |
+| `backup_bsl_board` | `backup_bsl_board_to` |
+| `onboarding_passive_usb` | `record_usb` |
+| `onboarding_payload` | `record_transfers` |
+| `onboarding_save_payload` | `save_recording` |
+| `onboarding_settings` | `inspect_onboarding_settings` |
+
+## Eleven commands that still need the graphical workspace
+
+| What needs a graphical session | Commands | What to do on the lightweight host |
 | --- | --- | --- |
-| Interactive editing | `workspace_action`, `workspace_dialog`, `workspace_discard`, `workspace_canvas`, `workspace_view`, `workspace_measure`, `workspace_preview` | Edit with `design` and `project edit`, measure with `measure_artwork`, render with `design render`, and review a job with preflight. |
-| Layout and saved UI choices | `workspace_status`, `workspace_preferences`, `workspace_layout`, `workspace_light`, `workspace_remote_mode` | Supply job options directly, use `set_bsl_work_light` for the current light and `remote_*` for remote control. |
-| Live camera | `workspace_live_camera`, the exact canvas screenshot, native Mac webcam and BSL camera measurements on Mac | Use `camera doctor`, supported native cameras, network cameras or saved frames. |
-| Window management | `workspace_window`, `request_window_attention`, `request_window_close`, `get_laser_window_number`, `open_laser_window` | A plain host has no window. |
-| Local files and printing | `pick_artwork_export_path`, `pick_and_import_files`, `print_current_webview`, `reveal_feedback_report`, `backup_bsl_board` | Use `import_files`, direct export paths, `print_to_printer`, `save_feedback_report` and `backup_bsl_board_to`. |
-| Device setup with file pickers | `onboarding_passive_usb`, `onboarding_payload`, `onboarding_save_payload`, `onboarding_settings` | Use `record_usb`, `record_transfers`, `save_recording` and `inspect_onboarding_settings`. |
-| Guided first run | `workspace_first_use`, `workspace_first_use_status`, `workspace_first_use_report`, `workspace_first_use_finish` | Use job diagnostics and `first_use_console` for direct monitoring. |
-| Advanced diagnostics | The `recording`, `correlate`, `bundle` and `archive` calculation tasks for parsing captures, matching events to transfers, building a report and packing evidence | Direct recording, event CSV analysis and report preview are available. |
-| Old backups | `workspace_backups` includes snapshots stored by the desktop editor | Use `controller_backups` and `restore_controller_backup` for shared controller history. |
-| App updates | `workspace_update_status`, `workspace_update`, `get_update_environment_blocker` | Install a matching CLI when updating the host. |
+| Show, hide, identify, open, close or draw attention to windows | `workspace_window`, `get_laser_window_number`, `open_laser_window`, `request_window_close`, `request_window_attention` | Run another host on its own port for another independent session. |
+| Operate a dialog or answer an unsaved-changes prompt | `workspace_dialog`, `workspace_discard` | Use [direct operations](cli-dialogs.md) and the applicable discard permission. |
+| Switch the desktop's local or remote controls | `workspace_remote_mode` | Address the remote host directly with `remote_*`. |
+| Show a save picker, print the current web page or show a report in the file manager | `pick_artwork_export_path`, `print_current_webview`, `reveal_feedback_report` | Supply export paths directly, print artwork with `print_to_printer` or use `save_feedback_report` with a path. |
+
+Within shared commands the full workspace also provides an exact canvas
+screenshot, live video panel, interactive menu tools and the desktop update
+installer.
+
+### Optional diagnostic calculations
+
+Four more tasks inside `workspace_assist` use the desktop's diagnostic code
+without opening a window. These tasks are separate from the 35 command names.
+
+| Task | What it does |
+| --- | --- |
+| `recording` | Read an existing USB capture or text log supplied as data. |
+| `correlate` | Match recorded actions to messages in the log. |
+| `bundle` | Prepare a local summary for driver support. |
+| `archive` | Check and compress selected files for a report. |
+
+For these four tasks only, the lightweight host uses Node.js 22.15 or newer.
+Use a trusted Node installation on the host's PATH or set `BEAMBENCH_NODE`
+to the absolute path of the actual Node executable before starting the host.
+If you use a version manager, `node -p "process.execPath"` shows that path.
+The worker starts with a clean environment, so a version manager's launcher
+may fail. No packages or source checkout are needed. A full workspace runs the same calculations
+without a separate Node installation. The tasks accept the data inline,
+never start a recording and never send the report. The results can include
+raw machine traffic and project data. Review them before sharing.
 
 Developer builds with the `test-center` feature also support simulator queries
 and `save_virtual_machine_report_to` on either host. The save dialog requires

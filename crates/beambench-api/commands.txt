@@ -279,3 +279,22 @@ test_center::save_virtual_machine_report_to custom
 agent::workspace_state custom
 agent::workspace_select custom
 agent::workspace_assist custom
+
+agent::workspace_status custom
+agent::workspace_preferences custom
+agent::workspace_view custom
+agent::workspace_layout custom
+agent::workspace_light custom
+agent::workspace_measure custom
+agent::workspace_backups custom
+agent::workspace_action custom
+agent::workspace_canvas custom
+agent::workspace_preview custom
+agent::workspace_first_use_status custom
+agent::workspace_first_use custom recording
+agent::workspace_first_use_finish custom destructive
+agent::workspace_first_use_report custom
+agent::workspace_update_status custom
+agent::workspace_update custom
+agent::workspace_live_camera custom
+app::get_update_environment_blocker run

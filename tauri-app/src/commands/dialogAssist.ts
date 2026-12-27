@@ -50,11 +50,6 @@ function numeric(value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Expected a finite number.');
   return value;
 }
-function file(data: Input) {
-  const bytes = Uint8Array.from(atob(requiredString(data.base64)), c => c.charCodeAt(0));
-  return new File([bytes], requiredString(data.filename));
-}
-
 function material(input: Input, cell: boolean) {
   const { project } = useProjectStore.getState();
   const m = useMachineStore.getState();
@@ -148,31 +143,9 @@ export async function dialogAssist(task: string | undefined, value: unknown) {
     }
     case 'bsl_merge': return mergeBslDraft((data.draft ?? null) as Parameters<typeof mergeBslDraft>[0],
       data.report as Parameters<typeof mergeBslDraft>[1], file => i18n.t('dialog.galvo_config_import.cor_file_next_step', { file }));
-    case 'recording': return (await import('../services/laserEvidenceFrames')).readRecording(file(data));
     case 'events': return (await import('../services/laserEvidence')).importEvents(requiredString(data.text));
-    case 'correlate': {
-      const { correlate } = await import('../services/laserEvidenceCorrelation');
-      return correlate(object(data.trace), data.background as Parameters<typeof correlate>[1]);
-    }
-    case 'bundle': {
-      const { driverBundle } = await import('../services/laserEvidenceFrames');
-      type Args = Parameters<typeof driverBundle>;
-      const include = data.include ?? [];
-      if (!Array.isArray(include) || include.some(key => !['idle', 'connect'].includes(key))) throw new Error('Invalid recording selection.');
-      return driverBundle(data.evidence as Args[0], data.dossier as Args[1], (data.triage ?? null) as Args[2], data.network === true, include);
-    }
-    case 'archive': {
-      const { addFiles } = await import('../services/laserEvidenceArchive');
-      let packed: Parameters<typeof addFiles>[0] = [];
-      if (!Array.isArray(data.files)) throw new Error('Supply files.');
-      for (const item of data.files) {
-        const info = object(item);
-        const kind = info.kind;
-        if (kind !== 'pcap' && kind !== 'settings' && kind !== 'project') throw new Error('Invalid archive type.');
-        packed = await addFiles(packed, [file(info)], kind);
-      }
-      return packed;
-    }
+    case 'recording': case 'correlate': case 'bundle': case 'archive':
+      return (await import('../services/laserEvidenceTools')).evidenceTool(task, data);
     default: throw new Error('Unknown calculation. Use task "list".');
   }
 }

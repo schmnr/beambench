@@ -64,7 +64,12 @@ before `project edit set-material-height --input height.json`, with
 sample. For a sequence of edits that must succeed together, use
 `design plan` and `design apply`.
 
-### Working with a visible or hidden workspace
+### Working with a host
+
+The [lightweight host](cli-background.md) supports direct drawing, arrangement,
+measurement, job preview and camera polling. Its action list contains the
+operations it can perform without a window. Dialogs and interactive menu
+tools use a visible desktop or a hidden workspace.
 
 Read `desktop run workspace_state --json` for the live project ID, selection,
 view, tool, clipboard availability and enabled actions. Pass `project_id` and

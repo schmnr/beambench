@@ -167,6 +167,7 @@ export function ArtLibraryPanel() {
     const storage = getStorage();
     if (!storage) return;
     storage.setItem(ICON_SIZE_STORAGE_KEY, String(iconSize));
+    window.dispatchEvent(new Event('beambench:editor-choices'));
   }, [iconSize]);
 
   const currentLibrary = libraries.find((library) => library.library_id === selectedLibraryId) ?? null;

@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[build-dependencies]
+cc = "1"
+
 [dependencies]
 beambench-common = { path = "../beambench-common" }
 chrono = { workspace = true }

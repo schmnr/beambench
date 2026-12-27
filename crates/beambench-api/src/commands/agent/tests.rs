@@ -72,8 +72,8 @@ fn planning_respects_locks_and_leaves_the_original_untouched() {
     assert!(design::artwork_fit(&svc, &data).unwrap()["entries"].is_null());
 }
 
-#[test]
-fn existing_workspace_owns_live_state_and_calculations() {
+#[tokio::test]
+async fn existing_workspace_owns_live_state_and_calculations() {
     let (svc, p, id, layer) = fixture();
     let services = Integrations {
         workspace: Some(Arc::new(Ok)),
@@ -88,7 +88,9 @@ fn existing_workspace_owns_live_state_and_calculations() {
         "select"
     );
     assert_eq!(
-        workspace_assist(svc, &services, "list".into(), None).unwrap()["kind"],
+        workspace_assist(svc, &services, "list".into(), None)
+            .await
+            .unwrap()["kind"],
         "assist"
     );
 }
@@ -151,4 +153,237 @@ fn setup_preserves_other_sources_and_prior_warnings() {
     assert_eq!(events["bytes"], 37);
     assert_eq!(events["inbound"], 1);
     assert!(setup::events(&json!({"text":"ms,direction,length\n2,out,32\n1,in,5"})).is_err());
+}
+
+#[test]
+fn native_selection_edit_undo_and_preview_reject_stale_input() {
+    let (svc, id, object, layer) = fixture();
+    svc.project.lock().unwrap().as_mut().unwrap().objects[0]
+        .transform
+        .tx = 20.;
+    let services = &Integrations::default();
+    workspace_select(svc.clone(), services, id, vec![object], Some(layer)).unwrap();
+    let duplicate = || {
+        workspace_action(
+            svc.clone(),
+            services,
+            Some(id),
+            vec![object],
+            "edit.duplicate".into(),
+        )
+    };
+    assert_eq!(duplicate().unwrap()["object_count"], 2);
+    assert!(duplicate().is_err());
+    let drag = || {
+        workspace_canvas(
+            svc.clone(),
+            services,
+            id,
+            "rect".into(),
+            "drag".into(),
+            Some(vec![[1., 2.], [10., 6.]]),
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    let state = drag().unwrap();
+    assert_eq!(state["selection_bounds_mm"]["w"], 9.);
+    assert_eq!(state["tool"], "rect");
+    let preview = |key: &str| {
+        workspace_preview(
+            svc.clone(),
+            services,
+            key.into(),
+            Some("end".into()),
+            None,
+            None,
+            None,
+        )
+    };
+    let t = preview("new").unwrap();
+    assert_eq!(t["seconds"], t["duration"]);
+    let ids = serde_json::from_value(state["selected_ids"].clone()).unwrap();
+    assert_eq!(
+        workspace_action(svc.clone(), services, Some(id), ids, "edit.undo".into()).unwrap()["object_count"],
+        2
+    );
+    assert!(preview(t["id"].as_str().unwrap()).is_err());
+    assert!(svc.job.lock().unwrap().is_none());
+}
+
+#[test]
+fn readout_is_scoped_to_host_and_ui_keeps_interactive_tools() {
+    let (svc, id, _, _) = fixture();
+    let host = Integrations::default();
+    let read = |h: &Integrations| workspace_measure(svc.clone(), h, None, None, None).unwrap();
+    let result = workspace_measure(
+        svc.clone(),
+        &host,
+        Some("linear".into()),
+        Some(vec![[0., 0.], [3., 4.]]),
+        None,
+    )
+    .unwrap();
+    assert_eq!(result["lengthMm"], 5.);
+    assert_eq!(read(&host)["result"], result);
+    assert_eq!(read(&Integrations::default()), Value::Null);
+    let ui = Integrations {
+        workspace: Some(Arc::new(Ok)),
+        ..Default::default()
+    };
+    assert_eq!(read(&ui)["kind"], "measure");
+    assert_eq!(
+        workspace_action(svc.clone(), &ui, Some(id), vec![], "app.preferences".into()).unwrap()["kind"],
+        "action"
+    );
+    assert_eq!(
+        workspace_first_use_status(svc.clone(), &ui).unwrap()["kind"],
+        "firstUse"
+    );
+    assert_eq!(
+        workspace_status(svc.clone(), &ui).unwrap()["kind"],
+        "preferences"
+    );
+    assert_eq!(
+        workspace_live_camera(svc, &ui, Some(false), None, None).unwrap()["kind"],
+        "live"
+    );
+}
+
+#[test]
+fn remembered_choices_and_legacy_backups_survive_handoff() {
+    let _guard = crate::test_support::PersistTestGuard::new();
+    let (svc, _, _, _) = fixture();
+    let host = &Integrations::default();
+    let legacy = json!({"grbl":[{"id":"old","settings":{}}],"ruida":[]});
+    sync_editor_choices(json!({"backups":legacy,"text_defaults":{"legacy_field":1,"bold":true}}))
+        .unwrap();
+    assert!(
+        workspace_backups(host).unwrap()["grbl"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["id"] == "old")
+    );
+    let p=settings::preferences(&svc,host,json!({"text_defaults":{"on_path":true},"thumbnail_size":88,"recent_fonts":["A","A","B"],"job_options":{"cut_selected_graphics":true}})).unwrap();
+    assert_eq!(p["text_defaults"]["on_path"], false);
+    assert_eq!(p["text_defaults"]["bold"], true);
+    assert_eq!(p["thumbnail_size"], 96);
+    assert_eq!(p["recent_fonts"], json!(["A", "B"]));
+    assert!(
+        settings::preferences(&svc, host, json!({"jog_mm":7,"job_options":{"bad":true}})).is_err()
+    );
+    assert_eq!(workspace_status(svc.clone(), host).unwrap()["jog_mm"], 10);
+    assert!(workspace_preview(svc.clone(), host, "new".into(), None, None, None, None).is_err());
+    workspace_live_camera(svc, host, Some(false), Some(1.), Some(0.)).unwrap();
+    let pending = sync_editor_choices(json!({"thumbnail_size":128})).unwrap();
+    assert_eq!(pending["thumbnail_size"], 96);
+    let mut echo = pending;
+    echo["tone"] = json!({"exposure":1,"shadows":0});
+    assert_eq!(sync_editor_choices(echo).unwrap(), json!({}));
+    assert!(sync_editor_choices(json!({"agent_permissions":"full"})).is_err());
+}
+
+#[test]
+fn isolated_drag_and_select_all_stay_inside_the_current_group() {
+    let (svc, id, child, _) = fixture();
+    let host = Integrations::default();
+    let group = {
+        let mut doc = svc.project.lock().unwrap();
+        let p = doc.as_mut().unwrap();
+        let mut g = p.objects[0].clone();
+        let mut outside = g.clone();
+        outside.id = beambench_core::ObjectId::new();
+        g.data = ObjectData::Group {
+            children: vec![g.id],
+        };
+        g.id = beambench_core::ObjectId::new();
+        let key = *g.id.as_uuid();
+        p.objects.extend([outside, g]);
+        key
+    };
+    workspace_canvas(
+        svc.clone(),
+        &host,
+        id,
+        "select".into(),
+        "isolate".into(),
+        None,
+        Some(vec![group]),
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    let state = workspace_canvas(
+        svc.clone(),
+        &host,
+        id,
+        "select".into(),
+        "drag".into(),
+        Some(vec![[-10., -10.], [40., 40.]]),
+        None,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(state["selected_ids"], json!([child]));
+    let all =
+        workspace_action(svc, &host, Some(id), vec![child], "edit.select_all".into()).unwrap();
+    assert_eq!(all["selected_ids"], json!([child]));
+}
+
+#[test]
+fn clipboard_preserves_images_when_switching_projects() {
+    let (svc, id, obj, _) = fixture();
+    let host = Integrations::default();
+    let mut destination = Project::new("Destination");
+    let target = *destination.metadata.project_id.as_uuid();
+    let asset = beambench_core::Asset::new(
+        "pixel.png",
+        beambench_core::AssetMediaType::Png,
+        1,
+        Some(1),
+        Some(1),
+    );
+    let original = asset.id;
+    destination.add_asset(asset.clone(), vec![2]);
+    {
+        let mut doc = svc.project.lock().unwrap();
+        let p = doc.as_mut().unwrap();
+        p.add_asset(asset, vec![1]);
+        p.objects[0].data = ObjectData::RasterImage {
+            asset_key: original.to_string(),
+            original_width_px: 1,
+            original_height_px: 1,
+            adjustments: None,
+            masks: vec![],
+        };
+    }
+    workspace_select(svc.clone(), &host, id, vec![obj], None).unwrap();
+    workspace_action(svc.clone(), &host, Some(id), vec![obj], "edit.copy".into()).unwrap();
+    *svc.project.lock().unwrap() = Some(destination);
+    workspace_action(
+        svc.clone(),
+        &host,
+        Some(target),
+        vec![],
+        "edit.paste".into(),
+    )
+    .unwrap();
+    let doc = svc.project.lock().unwrap();
+    let p = doc.as_ref().unwrap();
+    let ObjectData::RasterImage { asset_key, .. } = &p.objects[0].data else {
+        panic!()
+    };
+    let pasted = p
+        .assets
+        .iter()
+        .find(|asset| asset.id.to_string() == *asset_key)
+        .unwrap();
+    assert_eq!(p.get_asset_data(pasted.id), Some([1].as_slice()));
+    assert_eq!(p.get_asset_data(original), Some([2].as_slice()));
 }

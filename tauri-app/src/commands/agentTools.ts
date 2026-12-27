@@ -135,7 +135,13 @@ function preferences(r: Request) {
     if (r.job_options.cut_selected_graphics != null || r.job_options.use_selection_origin != null) {
       useUiStore.setState({ showSelectionJobOptions: true });
     }
-    ui.updateJobOptions(r.job_options);
+    const options = { ...r.job_options };
+    if (options.use_selection_origin && options.cut_selected_graphics === false) {
+      throw new Error('Selection origin requires cutting the selection.');
+    }
+    if (options.use_selection_origin) options.cut_selected_graphics = true;
+    if (options.cut_selected_graphics === false) options.use_selection_origin = false;
+    ui.updateJobOptions(options);
   }
   if (r.text_defaults) ui.updateTextDefaults(r.text_defaults);
   if (r.dock_settings) ui.updateDockSettings(r.dock_settings);

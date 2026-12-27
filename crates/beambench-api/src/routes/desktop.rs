@@ -44,7 +44,7 @@ pub struct Field {
     pub file: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Operation {
     pub name: &'static str,
     pub group: &'static str,
@@ -75,15 +75,10 @@ pub(super) fn document_changed(ctx: &ServiceContext, replaced: bool) {
 }
 
 pub fn router() -> Router<Arc<ServiceContext>> {
-    Router::new()
-        .route("/schema", get(schema))
-        .route(
-            "/run",
-            post(run).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
-        )
-        .layer(Extension(
-            Arc::new(crate::commands::Integrations::default()),
-        ))
+    Router::new().route("/schema", get(schema)).route(
+        "/run",
+        post(run).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+    )
 }
 
 /// Only these two dialog fields carry paths. Other strings, including text
@@ -128,6 +123,17 @@ pub(super) fn host_mode(desktop: Option<&Desktop>) -> &'static str {
     }
 }
 
+// A picker cannot run without a display. Offer its direct variant with
+// explicit arguments and dispatch through the original validation and policy.
+const DIRECT: [(&str, &str); 6] = [
+    ("pick_and_import_files", "import_files"),
+    ("backup_bsl_board", "backup_bsl_board_to"),
+    ("onboarding_passive_usb", "record_usb"),
+    ("onboarding_payload", "record_transfers"),
+    ("onboarding_save_payload", "save_recording"),
+    ("onboarding_settings", "inspect_onboarding_settings"),
+];
+
 async fn schema(
     Extension(policy): Extension<crate::permissions::Policy>,
     extension: Option<Extension<Desktop>>,
@@ -135,10 +141,21 @@ async fn schema(
     let mode = host_mode(extension.as_ref().map(|ext| &ext.0));
     let desktop = extension.is_some();
     let mut ops = OPERATIONS.iter().collect::<Vec<_>>();
+    let aliases;
     let mut desktop_only = Vec::new();
     if let Some(ext) = extension {
         desktop_only.extend(ext.operations.iter().map(|op| op.name));
         ops.extend(ext.operations);
+    } else {
+        aliases = DIRECT.map(|(name, target)| Operation {
+            name,
+            ..OPERATIONS
+                .iter()
+                .find(|op| op.name == target)
+                .expect("direct operation")
+                .clone()
+        });
+        ops.extend(&aliases);
     }
     ops.sort_unstable_by_key(|op| op.name);
     let mut requirements = json!({
@@ -151,12 +168,6 @@ async fn schema(
         requirements["workspace"] = json!(
             "For dialogs and the rendered canvas, start beambench-cli host serve --workspace in a graphical login."
         );
-        if cfg!(target_os = "macos") {
-            requirements["needs_desktop"] =
-                json!(["align_bsl_camera", "autofocus_bsl", "save_bsl_focus"]);
-            requirements["bsl_height_action"] =
-                json!("Validate the requested action. Camera measurements require a workspace.");
-        }
     }
     Json(json!({
         "permissions":policy.describe(), "schema_version":1,"host_mode":mode,
@@ -198,6 +209,11 @@ async fn run(
     Json(mut req): Json<Request>,
 ) -> Result<Json<Value>, ApiError> {
     let desktop = extension.map(|e| e.0);
+    if desktop.is_none()
+        && let Some((_, target)) = DIRECT.iter().find(|(alias, _)| req.operation == *alias)
+    {
+        req.operation = target.to_string();
+    }
     let invalid = |message: String| map_service_error(ServiceError::invalid_input(message));
     let op = OPERATIONS
         .iter()
@@ -312,7 +328,7 @@ async fn run(
         }
         _ => (op.confirmation, false),
     };
-    let needs_window = needs_camera && cfg!(target_os = "macos") && desktop.is_none();
+
     let keys = policy.requirements(op, &req.input, confirmation);
     let allowed = keys.iter().all(|key| policy.allows(key));
     let confirmation: Vec<_> = confirmation
@@ -419,11 +435,6 @@ async fn run(
         } else {
             None
         };
-        if needs_window && !req.validate_only {
-            return Err(ServiceError::invalid_state(
-                "On macOS the BSL camera uses the Beam Bench window. Use host serve --workspace or a running desktop.",
-            ));
-        }
         let _focus = if !req.validate_only && needs_camera {
             desktop.as_ref().map(|d| (d.focus_camera)()).transpose()?
         } else {
@@ -455,7 +466,7 @@ async fn run(
         })?;
         if req.validate_only {
             return Ok(Json(
-                json!({"operation":op.name,"valid":true,"allowed":allowed,"permissions":keys,"confirmation":confirmation,"needs_desktop":needs_window}),
+                json!({"operation":op.name,"valid":true,"allowed":allowed,"permissions":keys,"confirmation":confirmation,"needs_desktop":false}),
             ));
         }
         if hold_lease {services.production.retain_lease(permit);}
@@ -540,6 +551,27 @@ mod tests {
             ] {
                 assert_eq!(ops.iter().filter(|o| o["name"] == op).count(), 1);
             }
+            if mode == "headless" {
+                for (name, target) in DIRECT {
+                    let find = |key: &str| ops.iter().find(|o| o["name"] == key).unwrap();
+                    for field in ["fields", "confirmation", "edits_project"] {
+                        assert_eq!(find(name)[field], find(target)[field])
+                    }
+                }
+                for name in [
+                    "workspace_view",
+                    "workspace_canvas",
+                    "workspace_layout",
+                    "workspace_measure",
+                    "workspace_first_use_report",
+                    "workspace_preview",
+                    "workspace_update",
+                    "workspace_live_camera",
+                    "get_update_environment_blocker",
+                ] {
+                    assert_eq!(ops.iter().filter(|o| o["name"] == name).count(), 1)
+                }
+            }
             assert_eq!(schema["desktop"], mode == "background_workspace");
         }
     }
@@ -611,10 +643,7 @@ mod tests {
             let (status, result) = post(host.clone(), body).await;
             assert_eq!(status, StatusCode::OK, "{result}");
             assert_eq!(result["confirmation"], expected);
-            assert_eq!(
-                result["needs_desktop"],
-                cfg!(target_os = "macos") && kind == "measure"
-            );
+            assert_eq!(result["needs_desktop"], false);
         }
         let missing = std::env::temp_dir()
             .join("missing-frame")
@@ -650,6 +679,45 @@ mod tests {
             let (status, error) = post(host.clone(), body).await;
             assert_eq!(status, StatusCode::BAD_REQUEST);
             assert!(error.to_string().contains("absolute"), "{error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn picker_replacements_use_the_real_input_and_permission_checks() {
+        let host = crate::routes::build_router(Arc::new(ServiceContext::with_settings(
+            Default::default(),
+        )));
+        for (alias, op, input) in [
+            (
+                "onboarding_payload",
+                "record_transfers",
+                json!({"seconds":10}),
+            ),
+            (
+                "onboarding_passive_usb",
+                "record_usb",
+                json!({"vid":1,"pid":2,"seconds":5}),
+            ),
+            (
+                "pick_and_import_files",
+                "import_files",
+                json!({"paths":["relative"]}),
+            ),
+            (
+                "onboarding_save_payload",
+                "save_recording",
+                json!({"path":"relative","trace":{}}),
+            ),
+        ] {
+            let body = |name: &str| json!({"operation":name,"input":input,"validate_only":true});
+            let direct = post(host.clone(), body(op)).await;
+            let wrapped = post(host.clone(), body(alias)).await;
+            assert_eq!(direct, wrapped);
+            if op.starts_with("record_") {
+                assert_eq!(wrapped.1["confirmation"], json!(["confirm_recording"]))
+            } else {
+                assert_ne!(wrapped.0, StatusCode::OK)
+            }
         }
     }
 

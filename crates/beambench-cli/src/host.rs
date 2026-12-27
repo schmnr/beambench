@@ -101,6 +101,7 @@ impl HostCmd {
                     return launch_workspace(app, &launch);
                 }
                 let ctx = Arc::new(ServiceContext::new());
+                let sync_light = policy.allows("profiles");
                 let server = ApiServer::new(config, ctx.clone())
                     .with_network_automation(network_automation)
                     .with_permissions(beambench_api::permissions::Owner::new(policy));
@@ -112,12 +113,17 @@ impl HostCmd {
                     // Poll idle controller state even with no connected desktop.
                     let poll_ctx = ctx.clone();
                     let poller = tokio::spawn(async move {
+                        let mut previous=None;
                         loop {
                             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                             let ctx = poll_ctx.clone();
-                            let _ = tokio::task::spawn_blocking(move || {
-                                if !ctx.job_tick_loop_running.load(std::sync::atomic::Ordering::Acquire) { let _ = machine::machine_status(&ctx); }
-                            }).await;
+                            previous = tokio::task::spawn_blocking(move || {
+                                if !ctx.job_tick_loop_running.load(std::sync::atomic::Ordering::Acquire) {
+                                    let _ = machine::machine_status(&ctx);
+                                    if sync_light {return beambench_api::commands::agent::sync_light(&ctx,previous)}
+                                }
+                                previous
+                            }).await.unwrap_or(previous);
                         }
                     });
                     println!("Beam Bench host listening on {}. Keep this process running; no job resumes after a host restart.", server.listen_addr());

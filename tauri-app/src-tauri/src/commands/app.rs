@@ -111,61 +111,7 @@ pub fn get_build_info() -> Result<BuildInfo, String> {
 /// a plain-language remedy, or None when an update can proceed.
 #[tauri::command]
 pub fn get_update_environment_blocker() -> Result<Option<String>, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        Ok(macos_update_environment_blocker(&exe))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        // Windows updates run a signed installer and the Linux AppImage
-        // path already picks a temp dir on the target volume.
-        Ok(None)
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn macos_update_environment_blocker(exe: &std::path::Path) -> Option<String> {
-    // Climb from the executable to the .app bundle root. Dev builds run
-    // straight from target/debug with no bundle: nothing to block.
-    let bundle = exe
-        .ancestors()
-        .find(|p| p.extension().is_some_and(|ext| ext == "app"))?;
-
-    // Gatekeeper runs quarantined apps from a randomized read-only mount.
-    if bundle.to_string_lossy().contains("/AppTranslocation/") {
-        return Some("not_in_applications".to_string());
-    }
-
-    let parent = bundle.parent()?;
-
-    // Read-only volume probe (running from the mounted DMG). A plain
-    // PermissionDenied is NOT a blocker: that is the normal /Applications
-    // case for non-admin users, which the updater handles with an admin
-    // prompt.
-    let probe = parent.join(".beambench-update-probe");
-    match std::fs::write(&probe, b"probe") {
-        Ok(()) => {
-            let _ = std::fs::remove_file(&probe);
-        }
-        Err(e) => {
-            const EROFS: i32 = 30; // macOS: filesystem mounted read-only
-            if e.raw_os_error() == Some(EROFS) {
-                return Some("not_in_applications".to_string());
-            }
-        }
-    }
-
-    // Different volume than the temp folder: the updater's rename-based
-    // swap cannot cross devices.
-    use std::os::unix::fs::MetadataExt;
-    let bundle_dev = std::fs::metadata(bundle).ok()?.dev();
-    let tmp_dev = std::fs::metadata(std::env::temp_dir()).ok()?.dev();
-    if bundle_dev != tmp_dev {
-        return Some("other_disk".to_string());
-    }
-
-    None
+    beambench_api::commands::app::get_update_environment_blocker()
 }
 
 /// Open an http, https or mailto URL in the system handler, rejecting all other schemes.
@@ -401,47 +347,6 @@ pub fn delete_image_preset(
     name: String,
 ) -> Result<(), String> {
     beambench_api::commands::app::delete_image_preset(svc.inner().clone(), name)
-}
-
-#[cfg(all(test, target_os = "macos"))]
-mod update_environment_tests {
-    use super::macos_update_environment_blocker;
-
-    fn make_bundle(root: &std::path::Path, rel: &str) -> std::path::PathBuf {
-        let exe = root.join(rel);
-        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
-        std::fs::write(&exe, b"stub").unwrap();
-        exe
-    }
-
-    #[test]
-    fn dev_build_without_bundle_is_not_blocked() {
-        let dir = tempfile::tempdir().unwrap();
-        let exe = make_bundle(dir.path(), "target/debug/beambench-tauri");
-        assert_eq!(macos_update_environment_blocker(&exe), None);
-    }
-
-    #[test]
-    fn translocated_bundle_is_blocked() {
-        let dir = tempfile::tempdir().unwrap();
-        let exe = make_bundle(
-            dir.path(),
-            "AppTranslocation/9D4F/d/Beam Bench.app/Contents/MacOS/beambench-tauri",
-        );
-        assert_eq!(
-            macos_update_environment_blocker(&exe),
-            Some("not_in_applications".to_string())
-        );
-    }
-
-    #[test]
-    fn writable_bundle_on_temp_volume_is_not_blocked() {
-        // tempdir lives on the same volume as std::env::temp_dir(), so a
-        // normal writable bundle there must produce no blocker.
-        let dir = tempfile::tempdir().unwrap();
-        let exe = make_bundle(dir.path(), "Beam Bench.app/Contents/MacOS/beambench-tauri");
-        assert_eq!(macos_update_environment_blocker(&exe), None);
-    }
 }
 
 #[cfg(test)]

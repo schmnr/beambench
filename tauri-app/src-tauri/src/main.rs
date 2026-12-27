@@ -443,6 +443,7 @@ fn main() {
             commands::app::get_image_presets,
             commands::app::save_image_preset,
             commands::app::delete_image_preset,
+            commands::agent::sync_editor_choices,
             commands::agent::agent_sync_selection,
             native_menu::update_native_menu_state,
             native_menu::rebuild_native_menu,

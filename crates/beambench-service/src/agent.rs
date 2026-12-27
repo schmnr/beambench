@@ -783,7 +783,7 @@ pub fn capabilities() -> Vec<AgentCapability> {
             vec![],
             vec![],
             vec![
-                "Use the desktop or host serve --workspace for the exact canvas view and native Mac camera.",
+                "Use the desktop or host serve --workspace for the exact canvas view.",
                 "Run camera doctor first when capture or render fails; it reports API reachability, frontend bridge state, and camera devices.",
             ],
         ),

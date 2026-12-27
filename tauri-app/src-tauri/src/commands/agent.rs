@@ -5,6 +5,11 @@ use beambench_service::agent::{self, AgentSelectionSyncInput};
 use tauri::State;
 
 #[tauri::command]
+pub fn sync_editor_choices(choices: serde_json::Value) -> Result<serde_json::Value, String> {
+    beambench_api::commands::agent::sync_editor_choices(choices)
+}
+
+#[tauri::command]
 pub fn agent_sync_selection(
     svc: State<'_, Arc<ServiceContext>>,
     selected_object_ids: Vec<String>,
@@ -71,37 +76,6 @@ pub(crate) fn workspace(
         .ok_or_else(|| "Missing workspace response".to_string())
 }
 
-/// Set zoom in percent, pan in pixels, grid, snapping and side panels. Mode is design or run.
-#[allow(clippy::too_many_arguments)]
-pub fn workspace_view(
-    app: tauri::AppHandle,
-    zoom: Option<f64>,
-    offset: Option<[f64; 2]>,
-    grid: Option<bool>,
-    snap_to_grid: Option<bool>,
-    snap_to_objects: Option<bool>,
-    side_panels: Option<bool>,
-    mode: Option<String>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"view","zoom":zoom,"offset":offset,"grid":grid,"snap_to_grid":snap_to_grid,"snap_to_objects":snap_to_objects,"side_panels":side_panels,"mode":mode}),
-    )
-}
-
-/// Execute an enabled action from workspace_state on the specified project and selection.
-pub fn workspace_action(
-    app: tauri::AppHandle,
-    project_id: Option<uuid::Uuid>,
-    selected_ids: Vec<uuid::Uuid>,
-    action: String,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"action","project_id":project_id,"selected_ids":selected_ids,"action":action}),
-    )
-}
-
 struct FocusSession(tauri::AppHandle, uuid::Uuid);
 impl Drop for FocusSession {
     fn drop(&mut self) {
@@ -142,81 +116,6 @@ pub fn workspace_discard(app: tauri::AppHandle, id: String) -> Result<serde_json
     workspace(app, serde_json::json!({"kind":"discard","id":id}))
 }
 
-/// Control the open preview. Transport accepts play, pause, next, previous, start or end. Times are seconds.
-pub fn workspace_preview(
-    app: tauri::AppHandle,
-    id: String,
-    transport: Option<String>,
-    seconds: Option<f64>,
-    speed: Option<f64>,
-    travel: Option<bool>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"preview","id":id,"transport":transport,"seconds":seconds,"speed":speed,"travel":travel}),
-    )
-}
-
-/// Read desktop job options, panel layout, tool defaults, editing state and local library preferences.
-pub fn workspace_status(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    workspace(app, serde_json::json!({"kind":"preferences",}))
-}
-
-/// Change desktop defaults using fields from workspace_status. Jog units are mm and mm/min.
-#[allow(clippy::too_many_arguments)]
-pub fn workspace_preferences(
-    app: tauri::AppHandle,
-    job_options: Option<serde_json::Value>,
-    jog_mm: Option<f64>,
-    jog_feed: Option<f64>,
-    text_defaults: Option<serde_json::Value>,
-    dock_settings: Option<serde_json::Value>,
-    nest_settings: Option<serde_json::Value>,
-    drawer: Option<bool>,
-    tab: Option<String>,
-    favorite_fonts: Option<Vec<String>>,
-    recent_fonts: Option<Vec<String>>,
-    collapsed_materials: Option<Vec<String>>,
-    thumbnail_size: Option<u32>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"preferences","job_options":job_options,"jog_mm":jog_mm,"jog_feed":jog_feed,"text_defaults":text_defaults,"dock_settings":dock_settings,"nest_settings":nest_settings,"drawer":drawer,"tab":tab,"favorite_fonts":favorite_fonts,"recent_fonts":recent_fonts,"collapsed_materials":collapsed_materials,"thumbnail_size":thumbnail_size}),
-    )
-}
-
-/// Dock, float or activate a panel by ID and zone, or resize workspace columns in pixels.
-#[allow(clippy::too_many_arguments)]
-pub fn workspace_layout(
-    app: tauri::AppHandle,
-    command: Option<String>,
-    panel: Option<String>,
-    zone: Option<String>,
-    index: Option<u32>,
-    rect: Option<[i32; 4]>,
-    left: Option<u32>,
-    right: Option<u32>,
-    bottom: Option<u32>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"layout","command":command,"panel":panel,"zone":zone,"index":index,"rect":rect,"left":left,"right":right,"bottom":bottom}),
-    )
-}
-
-/// Remember work light on/off and brightness (0–100) for a profile when it reconnects.
-pub fn workspace_light(
-    app: tauri::AppHandle,
-    profile_id: uuid::Uuid,
-    on: Option<bool>,
-    brightness: Option<u8>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"light","profile_id":profile_id,"on":on,"brightness":brightness}),
-    )
-}
-
 /// Switch the desktop between local and remote control when both are idle.
 pub fn workspace_remote_mode(
     app: tauri::AppHandle,
@@ -225,64 +124,6 @@ pub fn workspace_remote_mode(
     workspace(
         app,
         serde_json::json!({"kind":"remoteMode","remote":remote}),
-    )
-}
-
-/// Set live viewing in the open camera panel and adjust exposure or shadows. Poll for playback and errors.
-pub fn workspace_live_camera(
-    app: tauri::AppHandle,
-    watch: Option<bool>,
-    exposure: Option<f64>,
-    shadows: Option<f64>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"live","watch":watch,"exposure":exposure,"shadows":shadows}),
-    )
-}
-
-/// Read the offered version, download progress, restart status and blocking conditions.
-pub fn workspace_update_status(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    workspace(app, serde_json::json!({"kind":"update",}))
-}
-
-/// Check, snooze, skip, install and restart, or open or close the update dialog. Poll workspace_update_status.
-pub fn workspace_update(
-    app: tauri::AppHandle,
-    command: String,
-) -> Result<serde_json::Value, String> {
-    workspace(app, serde_json::json!({"kind":"update","command":command}))
-}
-
-/// Measure linear (two XY points), angle (two pairs of endpoints), radius, gap or objects by ID, in mm. Omit mode for current readout.
-pub fn workspace_measure(
-    app: tauri::AppHandle,
-    mode: Option<String>,
-    points: Option<Vec<[f64; 2]>>,
-    object_ids: Option<Vec<uuid::Uuid>>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"measure","mode":mode,"points":points,"object_ids":object_ids}),
-    )
-}
-
-/// Send hover, click, double or drag to an artwork tool with XY points in mm. Use isolate with an object path.
-#[allow(clippy::too_many_arguments)]
-pub fn workspace_canvas(
-    app: tauri::AppHandle,
-    project_id: uuid::Uuid,
-    tool: String,
-    command: String,
-    points: Option<Vec<[f64; 2]>>,
-    path: Option<Vec<uuid::Uuid>>,
-    shift: Option<bool>,
-    ctrl: Option<bool>,
-    alt: Option<bool>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"canvas","project_id":project_id,"tool":tool,"command":command,"points":points,"path":path,"shift":shift,"ctrl":ctrl,"alt":alt}),
     )
 }
 
@@ -320,51 +161,4 @@ pub fn workspace_window(
     Ok(
         serde_json::json!({"visible":window.is_visible().map_err(err)?,"position":window.outer_position().map_err(err)?,"size":window.inner_size().map_err(err)?,"maximized":window.is_maximized().map_err(err)?,"minimized":window.is_minimized().map_err(err)?}),
     )
-}
-
-/// Read the guided driver check, observations and traffic summary.
-pub fn workspace_first_use_status(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    workspace(app, serde_json::json!({"kind":"firstUse",}))
-}
-
-/// Arm, begin, cancel or decline a guided driver check. Supply the returned diagnostic_ms to job start.
-pub fn workspace_first_use(
-    app: tauri::AppHandle,
-    command: String,
-    repeat: Option<bool>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"firstUse","command":command,"repeat":repeat}),
-    )
-}
-
-/// Prepare an assessment from the operator’s observations for preview or submission.
-pub fn workspace_first_use_report(
-    app: tauri::AppHandle,
-    observed: String,
-    notes: Option<String>,
-    raw: Option<bool>,
-    physical: Option<serde_json::Value>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"firstUseReport","observed":observed,"notes":notes,"raw":raw,"physical":physical}),
-    )
-}
-
-/// Discard the pending driver review or mark a submitted report complete.
-pub fn workspace_first_use_finish(
-    app: tauri::AppHandle,
-    submitted: bool,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"firstUseFinish","submitted":submitted}),
-    )
-}
-
-/// List desktop GRBL and Ruida editor snapshots, including legacy settings saved on this computer.
-pub fn workspace_backups(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    workspace(app, serde_json::json!({"kind":"backups",}))
 }

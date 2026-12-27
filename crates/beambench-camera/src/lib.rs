@@ -1,4 +1,6 @@
 pub mod camera_fit;
+#[cfg(target_os = "macos")]
+pub mod macos;
 pub mod network_source;
 pub mod pattern;
 pub mod pattern_alignment;
@@ -736,7 +738,7 @@ pub fn match_camera_device<'a>(
 }
 
 #[cfg(target_os = "macos")]
-fn query_macos_native_devices() -> Option<Vec<CameraDeviceInfo>> {
+fn query_macos_camera_data() -> Option<serde_json::Value> {
     let output = match std::process::Command::new("system_profiler")
         .args(["-json", "SPCameraDataType"])
         .output()
@@ -760,6 +762,11 @@ fn query_macos_native_devices() -> Option<Vec<CameraDeviceInfo>> {
         warn!("system_profiler SPCameraDataType returned invalid JSON during camera discovery");
         return None;
     };
+    Some(value)
+}
+#[cfg(target_os = "macos")]
+fn query_macos_native_devices() -> Option<Vec<CameraDeviceInfo>> {
+    let value = query_macos_camera_data()?;
     let parsed = parse_macos_system_profiler_cameras(&value);
     if parsed.is_none() {
         warn!("system_profiler SPCameraDataType JSON did not contain a camera device array");
@@ -1005,16 +1012,9 @@ fn capture_native_frame(
     preferred_resolution: Option<(u32, u32)>,
 ) -> Result<CameraFrameHandle, String> {
     #[cfg(target_os = "macos")]
-    {
-        let _ = (camera, preferred_resolution);
-        Err(
-            "Native camera capture on macOS is handled by the in-app camera capture path"
-                .to_string(),
-        )
-    }
-
+    let img = macos::snapshot(camera, preferred_resolution)?;
     #[cfg(not(target_os = "macos"))]
-    {
+    let img = {
         use nokhwa::utils::Resolution;
         #[cfg(windows)]
         let _lease = claim_camera_stream()?;
@@ -1108,26 +1108,25 @@ fn capture_native_frame(
                 }
             }
         }
-        let img = decoded_img.ok_or_else(|| {
+        decoded_img.ok_or_else(|| {
             last_err.unwrap_or_else(|| "Failed to capture native camera frame".to_string())
-        })?;
+        })?
+    };
+    let dir = frame_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create frame directory: {e}"))?;
+    let handle_id = Uuid::new_v4().to_string();
+    let file_path = dir.join(format!("{handle_id}.png"));
+    img.save(&file_path)
+        .map_err(|e| format!("Failed to save camera frame: {e}"))?;
 
-        let dir = frame_dir();
-        fs::create_dir_all(&dir).map_err(|e| format!("Failed to create frame directory: {e}"))?;
-        let handle_id = Uuid::new_v4().to_string();
-        let file_path = dir.join(format!("{handle_id}.png"));
-        img.save(&file_path)
-            .map_err(|e| format!("Failed to save camera frame: {e}"))?;
-
-        Ok(CameraFrameHandle {
-            handle_id,
-            file_path: file_path.to_string_lossy().to_string(),
-            width_px: img.width(),
-            height_px: img.height(),
-            media_type: "image/png".to_string(),
-            captured_at: Utc::now().to_rfc3339(),
-        })
-    }
+    Ok(CameraFrameHandle {
+        handle_id,
+        file_path: file_path.to_string_lossy().to_string(),
+        width_px: img.width(),
+        height_px: img.height(),
+        media_type: "image/png".to_string(),
+        captured_at: Utc::now().to_rfc3339(),
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -1206,7 +1205,7 @@ pub fn capture_frame(camera_id: &str) -> Result<CameraFrameHandle, String> {
 }
 
 /// The sensor mode the laser's height table was made in.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 const BSL_FOCUS_SIZE: (u32, u32) = (3264, 2448);
 
 /// The name a camera is listed under. Linux reports many USB cameras as
@@ -1226,7 +1225,11 @@ pub fn camera_display_name(reported: &str) -> String {
 /// Acquire a fresh image in the height table's native sensor mode.
 /// Opening a new stream keeps a buffered pre-movement frame out of autofocus.
 pub fn capture_bsl_focus_image(camera_id: &str) -> Result<image::RgbImage, String> {
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::Stream::focus(camera_id)?.read()
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = camera_id;
         Err("Focus capture is taken by the app window on this system.".into())
@@ -1274,12 +1277,12 @@ pub fn capture_bsl_focus_image(camera_id: &str) -> Result<image::RgbImage, Strin
     }
 }
 
-// A cancelled Media Foundation read can still be finishing on the capture
+// A cancelled native read can still be finishing on the capture
 // thread. Keep the lease until exposure restoration and stream teardown finish.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 static CAMERA_STREAM: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn claim_camera_stream() -> Result<std::sync::MutexGuard<'static, ()>, String> {
     CAMERA_STREAM
         .try_lock()
@@ -2510,25 +2513,22 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn native_capture_on_macos_is_handled_by_browser_path() {
-        let err = capture_native_frame(
-            &CameraDeviceInfo {
-                camera_id: "camera-native:test".to_string(),
-                display_name: "Test Camera".to_string(),
-                backend_kind: CameraBackendKind::Native,
-                available: true,
-                width_px: 0,
-                height_px: 0,
-                status_text: "Ready".to_string(),
-                legacy_camera_ids: Vec::new(),
-            },
-            None,
-        )
-        .unwrap_err();
-
-        assert_eq!(
-            err,
-            "Native camera capture on macOS is handled by the in-app camera capture path"
+    fn native_capture_on_macos_rejects_unknown_camera_before_opening() {
+        assert!(
+            macos::unique_id(
+                &serde_json::json!({}),
+                &CameraDeviceInfo {
+                    camera_id: "unknown".into(),
+                    display_name: "Unknown".into(),
+                    backend_kind: CameraBackendKind::Native,
+                    available: true,
+                    width_px: 0,
+                    height_px: 0,
+                    status_text: String::new(),
+                    legacy_camera_ids: vec![]
+                }
+            )
+            .is_none()
         );
     }
 

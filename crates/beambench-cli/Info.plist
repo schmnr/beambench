@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.beambench.cli</string>
+    <key>CFBundleName</key>
+    <string>Beam Bench CLI</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Beam Bench captures the selected camera for alignment, measurement and artwork placement.</string>
+</dict>
+</plist>

@@ -294,6 +294,7 @@ export function saveRuidaAutoBackup(
   if (window.localStorage.getItem(RUIDA_BACKUP_STORAGE_KEY) !== encoded) {
     throw new Error('Backup could not be verified');
   }
+  window.dispatchEvent(new Event('beambench:editor-choices'));
   return next;
 }
 

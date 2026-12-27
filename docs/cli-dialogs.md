@@ -76,8 +76,9 @@ or saved automatically.
 
 `workspace_assist` calculates without changing the machine or saving the
 result. It works even when the corresponding dialog is closed. The lightweight
-host supports the tasks below except `recording`, `correlate`, `bundle` and
-`archive`. Use `host serve --workspace` for the full set.
+host uses [Node.js 22.15 or newer](cli-background.md#optional-diagnostic-calculations)
+for `recording`, `correlate`, `bundle` and `archive`. The other calculations
+and the full workspace need no separate Node installation.
 Pass `task` and an `input` object. For example, a 10 mm move measured as 9 mm
 with a current setting of 100 steps per millimetre gives 111.111 steps per millimetre.
 

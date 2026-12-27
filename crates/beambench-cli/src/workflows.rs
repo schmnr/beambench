@@ -2,6 +2,9 @@ use super::*;
 
 #[derive(Args)]
 pub(super) struct SelectionArgs {
+    /// Use current workspace job options and, if enabled, the live selection
+    #[arg(long,conflicts_with_all=["selected_ids","use_selection_origin","pause_between_layers"])]
+    workspace_options: bool,
     /// Pause between layers for manual power adjustment on supported controllers
     #[arg(long)]
     pause_between_layers: bool,
@@ -14,7 +17,31 @@ pub(super) struct SelectionArgs {
 }
 
 impl SelectionArgs {
-    pub(super) fn body(self) -> Value {
+    pub(super) fn body(self) -> Result<Value, Box<dyn std::error::Error>> {
+        if self.workspace_options {
+            let read = |operation: &str| {
+                local_api_json_request(
+                    Method::POST,
+                    "/api/v1/desktop/run",
+                    Some(serde_json::json!({"operation":operation,"input":{}})),
+                )
+            };
+            let status = read("workspace_status")?;
+            let mut options = status["job_options"].clone();
+            if !options["cut_selected_graphics"].is_boolean()
+                || !options["use_selection_origin"].is_boolean()
+            {
+                return Err("This host did not return workspace job options".into());
+            }
+            if options["cut_selected_graphics"] == true || options["use_selection_origin"] == true {
+                let state = read("workspace_state")?;
+                if state["selected_ids"].as_array().is_none_or(Vec::is_empty) {
+                    return Err("Select artwork before using selection-based job options".into());
+                }
+                options["selected_object_ids"] = state["selected_ids"].clone();
+            }
+            return Ok(options);
+        }
         let mut options = serde_json::json!({
             "cut_selected_graphics": !self.selected_ids.is_empty(),
             "selected_object_ids": self.selected_ids,
@@ -23,7 +50,7 @@ impl SelectionArgs {
         if self.pause_between_layers {
             options["pause_between_layers"] = true.into();
         }
-        options
+        Ok(options)
     }
 }
 

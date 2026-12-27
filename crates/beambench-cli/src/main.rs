@@ -2319,7 +2319,7 @@ fn handle_project(
 fn handle_export(cmd: ExportCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
         ExportCmd::GcodeCurrent { output, selection } => {
-            let mut body = selection.body();
+            let mut body = selection.body()?;
             body["output_path"] = api_file_path(&output)?.into();
             workflows::request(Method::POST, "/api/v1/preview/export/gcode", Some(body))?;
         }
@@ -3248,7 +3248,7 @@ fn handle_preview(cmd: PreviewCmd, json: bool) -> Result<(), Box<dyn std::error:
         PreviewCmd::Current { selection } => workflows::request(
             Method::POST,
             "/api/v1/preview/generate",
-            Some(selection.body()),
+            Some(selection.body()?),
         )?,
         PreviewCmd::CurrentStats => workflows::request(Method::GET, "/api/v1/preview/stats", None)?,
         PreviewCmd::Generate { input } => {
@@ -3460,7 +3460,7 @@ fn camera_doctor_report() -> Value {
 
     if cfg!(target_os = "macos") {
         notes.push(
-            "On macOS, real-camera capture must be granted to the Beam Bench .app bundle; the CLI cannot grant Camera permission."
+            "On macOS, grant Camera access to the application running this host. A background login may need approval from a graphical login first."
                 .to_string(),
         );
     }
@@ -5682,7 +5682,7 @@ fn handle_job(
                 serde_json::from_value(local_api_json_request(
                     Method::POST,
                     "/api/v1/jobs/preflight",
-                    Some(selection.body()),
+                    Some(selection.body()?),
                 )?)?;
             if report.outcome == beambench_common::machine::PreflightOutcome::Fail {
                 return Err(preflight_error(&report)?);
@@ -5703,7 +5703,7 @@ fn handle_job(
                     return Err(confirmation_required_error(&["confirm_laser_on"]));
                 }
             }
-            let mut body = selection.body();
+            let mut body = selection.body()?;
             body["confirm_motion"] = confirmations.confirm_motion.into();
             body["confirm_laser_on"] = confirmations.confirm_laser_on.into();
             body["confirm_advisories"] = confirmations.confirm_advisories.into();

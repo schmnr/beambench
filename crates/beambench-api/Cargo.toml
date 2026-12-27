@@ -9,6 +9,7 @@ repository.workspace = true
 test-center = ["beambench-service/test-center"]
 
 [dependencies]
+semver = { workspace = true }
 open = "5.3"
 arboard = "3.4"
 beambench-common = { path = "../beambench-common" }

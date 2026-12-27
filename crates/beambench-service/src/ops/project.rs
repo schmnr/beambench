@@ -3830,6 +3830,18 @@ pub fn paste_objects(
     in_place: bool,
     image_layers: &[ClipboardImageLayer],
 ) -> ServiceResult<Vec<ProjectObject>> {
+    paste_objects_with_assets(ctx, objects, in_place, image_layers, &[])
+}
+
+/// Paste the artwork and its embedded images as one undoable edit. A copy
+/// can outlive its source document. Remap image references on collisions.
+pub fn paste_objects_with_assets(
+    ctx: &ServiceContext,
+    objects: &[ProjectObject],
+    in_place: bool,
+    image_layers: &[ClipboardImageLayer],
+    assets: &[(beambench_core::Asset, std::sync::Arc<Vec<u8>>)],
+) -> ServiceResult<Vec<ProjectObject>> {
     ctx.atomic_edit(|| {
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
         let project = project_guard
@@ -3892,6 +3904,24 @@ pub fn paste_objects(
         }
         if !image_layers.is_empty() {
             super::image_layers::prepare_paste(project, &mut prepared, image_layers, &id_map)?;
+        }
+        for (source, bytes) in assets {
+            let mut asset = source.clone();
+            if project.find_asset(asset.id).is_some() {
+                if project.asset_data.get(&asset.id) == Some(bytes) {
+                    continue;
+                }
+                asset.id = beambench_core::AssetId::new();
+                for item in &mut prepared {
+                    if let ObjectData::RasterImage { asset_key, .. } = &mut item.data
+                        && *asset_key == source.id.to_string()
+                    {
+                        *asset_key = asset.id.to_string();
+                    }
+                }
+            }
+            project.asset_data.insert(asset.id, bytes.clone());
+            project.assets.push(asset);
         }
         let added: Vec<_> = prepared
             .into_iter()

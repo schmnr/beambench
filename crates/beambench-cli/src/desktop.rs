@@ -111,8 +111,10 @@ impl DesktopCmd {
                     "Supply confirmations as command-line flags only",
                 ));
             }
-            if matches!(key.as_str(), "path" | "file_path" | "recovery_path")
-                || (dialog_file && key == "value")
+            if matches!(
+                key.as_str(),
+                "path" | "file_path" | "recovery_path" | "application_path"
+            ) || (dialog_file && key == "value")
             {
                 if let Value::String(path) = value {
                     *path = api_file_path(path)?;

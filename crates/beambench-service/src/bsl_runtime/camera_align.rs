@@ -94,7 +94,10 @@ fn frame_and_photograph(
         ctx.shutting_down.load(Ordering::Acquire)
             || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
     };
-    let window_camera = cfg!(target_os = "macos");
+    let window_camera = cfg!(target_os = "macos")
+        && ctx
+            .camera_agent_bridge_connected
+            .load(std::sync::atomic::Ordering::Acquire);
     let brightest_of = |count: usize, cancelled: &dyn Fn() -> bool| -> Result<RgbImage, String> {
         let mut picture = autofocus::fresh_frame(ctx, camera, window_camera, cancelled)?;
         for _ in 1..count {

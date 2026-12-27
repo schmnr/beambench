@@ -156,6 +156,7 @@ export function MaterialLibrary() {
     setCollapsedGroups(next);
     try {
       localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...next]));
+      window.dispatchEvent(new Event('beambench:editor-choices'));
     } catch {
       // The choice simply does not outlive this session.
     }

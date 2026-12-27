@@ -98,6 +98,7 @@ export function loadBslWorkLightState(profileId?: string): StoredWorkLight {
 export function saveBslWorkLightState(state: StoredWorkLight, profileId?: string): void {
   try {
     window.localStorage.setItem(storageKey(profileId), JSON.stringify(state));
+    window.dispatchEvent(new Event('beambench:editor-choices'));
   } catch {
     // Storage can be disabled; the setting still holds for this session.
   }
