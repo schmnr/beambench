@@ -652,12 +652,8 @@ pub(crate) fn extract_offline_parts(
                                 "Offline export failed: minimum power must be finite and within 0..=100%",
                             ));
                         }
-                        if raw_min > *power_percent + 1e-6 {
-                            return Err(ServiceError::invalid_state(format!(
-                                "{format_name} offline export refused: minimum power ({raw_min:.1}%) exceeds maximum power ({:.1}%).",
-                                *power_percent
-                            )));
-                        }
+                        // The minimum belongs to the layer. A shape turned down
+                        // below it burns at its own power.
                         (raw_min / 100.0).clamp(0.0, max_power)
                     }
                     None => max_power,
@@ -2121,7 +2117,7 @@ mod tests {
     }
 
     #[test]
-    fn offline_dsp_exporters_forward_min_power_and_reject_min_above_max() {
+    fn offline_dsp_exporters_forward_min_power_up_to_the_power_of_the_shape() {
         let profile = MachineProfile {
             bed_width_mm: 400.0,
             bed_height_mm: 400.0,
@@ -2189,19 +2185,38 @@ mod tests {
                 .any(|w| w == tr_seq.as_slice())
         );
 
-        // Min power > max power fails closed.
-        let mut bad_meta = OfflineExportMetadata::default();
-        bad_meta
-            .min_power_cut_entry_ids
-            .insert("e1".to_string(), 90.0);
-        let err = compile_offline_machine_file_with_metadata(
-            &plan,
-            &profile,
-            OfflineMachineFileFormat::TrocenUd5,
-            &bad_meta,
-        )
-        .unwrap_err();
-        assert!(err.message.contains("minimum power"), "{}", err.message);
+        // A shape turned down below its layer's minimum burns at its own power.
+        meta.min_power_cut_entry_ids.insert("e1".to_string(), 90.0);
+        for (format, key, command) in [
+            (OfflineMachineFileFormat::TopwisdomOut, TOPWISDOM_KEY, 0xC0),
+            (OfflineMachineFileFormat::TrocenUd5, TROCEN_KEY, 0xC9),
+        ] {
+            let file = compile_offline_machine_file_with_metadata(&plan, &profile, format, &meta)
+                .unwrap()
+                .bytes;
+            let plain: Vec<u8> = file.iter().map(|&b| b ^ key).collect();
+            let expected = [
+                &[command, 1][..],
+                &expected_max,
+                &[command, 2],
+                &expected_max,
+            ]
+            .concat();
+            assert!(plain.windows(expected.len()).any(|w| w == expected));
+        }
+
+        for minimum in [-1.0, 101.0, f64::NAN] {
+            meta.min_power_cut_entry_ids
+                .insert("e1".to_string(), minimum);
+            let err = compile_offline_machine_file_with_metadata(
+                &plan,
+                &profile,
+                OfflineMachineFileFormat::TrocenUd5,
+                &meta,
+            )
+            .unwrap_err();
+            assert!(err.message.contains("minimum power"), "{}", err.message);
+        }
     }
 
     #[test]

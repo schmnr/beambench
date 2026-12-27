@@ -106,7 +106,8 @@
   for. A layer for tube 2 alone used to come in with the power of tube 1. If the
   laser is set up with one tube, Beam Bench now says so before the job.
 - A shape turned down with Power Scale below its layer's Min Power no longer stops
-  a whole Ruida job. It burns at its own lower power.
+  a whole Ruida job, or saving a TopWisdom or Trocen file. It burns at its own
+  lower power.
 - Fixed the Jog Laser Up and Down shortcuts (Ctrl+Shift+] and Ctrl+Shift+[),
   which did nothing on Windows and Linux.
 - Fixed the live camera on Linux. The system refused it before anything could be
