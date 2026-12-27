@@ -16986,7 +16986,16 @@ pub(crate) mod tests {
 
         let mut events = ctx.events.subscribe();
         fixture.mute.store(false, Ordering::Release);
-        assert_eq!(tick_job(&ctx).unwrap().unwrap().state, JobState::Cancelled);
+        // The stop goes out again after a second when an answer comes too late.
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let ended = loop {
+            let state = tick_job(&ctx).unwrap().unwrap().state;
+            if state != JobState::Running || std::time::Instant::now() >= deadline {
+                break state;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!(ended, JobState::Cancelled);
         let seen: Vec<String> = std::iter::from_fn(|| events.try_recv().ok())
             .map(|event| format!("{event:?}"))
             .collect();
