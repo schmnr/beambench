@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { ExperimentalDriverLink } from '../machine/FirstUsePanel';
 import { useUiStore } from '../../stores/uiStore';
 import { ToolButton } from '../shared/ToolButton';
@@ -291,6 +292,15 @@ export function DeviceSettingsDialog({
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        ...draftControls({ tab: activeTab, closePromptVisible, pendingTab },
+          closePromptVisible ? {} : { tab: changeTab }, undefined,
+          { tab: tabs.map(tab => tab.id).filter(id => (showGrbl || id !== 'grbl') && (showRuidaSettings || id !== 'ruida_settings')) }),
+        actions: closePromptVisible && closeGuard ? {
+          keep_editing: () => setClosePromptVisible(false),
+          save: handleSaveAndClose, discard_draft: handleDiscardAndClose,
+        } : {},
+      }}
       title={t('dialog.device_settings.title')}
       titleId="dialog-title"
       testId="device-settings-dialog"

@@ -1,3 +1,4 @@
+import { draftControls, inRange } from '../../commands/dialogControl';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type PdfPageRequest, usePdfPagePickerStore } from '../../stores/pdfPagePickerStore';
@@ -25,6 +26,11 @@ function PdfPageForm({ request }: { request: PdfPageRequest }) {
 
   return (
     <MovableResizableDialogFrame
+      agentControls={draftControls(
+        { page, pageCount: request.pageCount, filename: request.filename },
+        { page: value => setPage(inRange(value, 1, request.pageCount, true)) },
+        validPage ? () => request.finish(page) : undefined,
+      )}
       title={t('import.pdf_page.title')}
       titleId="pdf-page-title"
       initialWidth={420}
@@ -55,6 +61,7 @@ function PdfPageForm({ request }: { request: PdfPageRequest }) {
         <Field label={t('import.pdf_page.number')} hint={t('import.pdf_page.range', { count: request.pageCount })}>
           {/* Starts empty and required, which the controlled NumberInput cannot express. */}
           <input ref={input} type="number" min={1} max={request.pageCount} step={1} required
+            value={Number.isNaN(page) ? '' : page}
             className={`${dialogControlClassName} w-24 text-right tabular-nums`}
             onChange={(event) => setPage(event.currentTarget.valueAsNumber)}
           />

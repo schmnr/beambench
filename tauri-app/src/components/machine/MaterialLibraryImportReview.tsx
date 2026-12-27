@@ -24,6 +24,10 @@ export function MaterialLibraryImportReview({ report, importing, error, onCancel
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        state: { importing, error, presets: report.presets, skipped: report.skipped },
+        apply: !importing && report.presets.length ? onImport : undefined,
+      }}
       title={t('panels.machine.material_library.clb_review')}
       titleId="clb-review-title"
       testId="clb-import-review"

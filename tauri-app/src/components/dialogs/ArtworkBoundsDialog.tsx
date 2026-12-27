@@ -46,7 +46,7 @@ export function ArtworkBoundsDialog() {
     `${number.format(mmToDisplay(w, unit))} × ${number.format(mmToDisplay(h, unit))} ${lengthUnitLabel(unit)}`;
   const size = (b: Bounds) => dimensions(b.max.x - b.min.x, b.max.y - b.min.y);
 
-  function reveal(apply: boolean) {
+  async function reveal(apply: boolean) {
     const store = useProjectStore.getState();
     if (store.project !== project || usePreviewStore.getState().artworkRecovery !== plan) return;
     dismiss();
@@ -57,7 +57,7 @@ export function ArtworkBoundsDialog() {
       store.selectObjects([rootId]);
     }
     if (apply && entries && canEdit) {
-      void store.updateObjectBoundsBatch(entries);
+      await store.updateObjectBoundsBatch(entries);
       focusArtwork(target);
     } else {
       focusArtwork(bounds);
@@ -66,6 +66,11 @@ export function ArtworkBoundsDialog() {
 
   return (
     <MovableResizableDialogFrame
+      agentControls={{
+        state: { rootId, bounds, target, scale, grouped, canEdit },
+        actions: { show: () => reveal(false) },
+        apply: canEdit ? () => reveal(true) : undefined,
+      }}
       title={t('artwork_bounds.title')}
       titleId="artwork-bounds-title"
       initialWidth={500}

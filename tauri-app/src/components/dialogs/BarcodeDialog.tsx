@@ -1,4 +1,4 @@
-import { draftControls } from '../../commands/dialogControl';
+import { draftControls, inRange, serialStep } from '../../commands/dialogControl';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -224,7 +224,36 @@ export function BarcodeDialog({ layerId, objectId, onClose }: BarcodeDialogProps
 
   return createPortal(
     <MovableResizableDialogFrame
-      agentControls={draftControls({ data, width, height, showText, dataMatrixForceSquare }, { data: setData, width: setWidth, height: setHeight, showText: setShowText, dataMatrixForceSquare: setDataMatrixForceSquare }, payload.trim() && !serialProblem ? handleSubmit : undefined)}
+      agentControls={{
+        ...draftControls(
+          {
+            editing: !!editing, data, barcodeType, width, height, showText, dataMatrixForceSquare, qrErrorCorrection, qrPayloadMode,
+            wifiSsid, wifiSecurity, wifiPassword: '', contactName, contactOrg, contactPhone, contactEmail,
+            serial: !!serialSource, current: serialSource?.current ?? 1, advanceBy: serialSource?.advanceBy ?? 1,
+            padding: Number(serialSource?.fieldDefaults._serial_padding ?? 1), last: serialSource?.last ?? 0,
+            hasLast: serialSource?.last != null, serialProblem,
+          },
+          {
+            barcodeType: setBarcodeType, data: plainData ? setData : undefined,
+            width: editing ? undefined : v => setWidth(inRange(v, 5, 500)),
+            height: editing ? undefined : v => setHeight(inRange(v, 5, 500)),
+            showText: setShowText, dataMatrixForceSquare: setDataMatrixForceSquare,
+            qrErrorCorrection: setQrErrorCorrection, qrPayloadMode: editing || barcodeType !== 'qr_code' ? undefined : setQrPayloadMode,
+            ...(barcodeType === 'qr_code' && qrPayloadMode === 'wifi' && { wifiSsid: setWifiSsid, wifiPassword: setWifiPassword, wifiSecurity: setWifiSecurity }),
+            ...(barcodeType === 'qr_code' && qrPayloadMode === 'contact' && { contactName: setContactName, contactOrg: setContactOrg, contactEmail: setContactEmail, contactPhone: setContactPhone }),
+            serial: plainData ? toggleSerial : undefined,
+            ...(serialSource && {
+              current: v => patchSerial({ current: inRange(v, -1e9, 1e9, true), start: v, end: v }),
+              advanceBy: v => patchSerial({ advanceBy: serialStep(v) }),
+              padding: v => patchSerial({ fieldDefaults: { ...serialSource.fieldDefaults, _serial_padding: String(inRange(v, 1, 12, true)) } }),
+              last: v => patchSerial({ last: inRange(v, -1e9, 1e9, true) }),
+            }),
+          },
+          payload.trim() && !serialProblem ? handleSubmit : undefined,
+          { barcodeType: BARCODE_TYPES, qrPayloadMode: QR_PAYLOAD_MODES, qrErrorCorrection: qrEccOptions.map(o => o.value), wifiSecurity: securityOptions.map(o => o.value) },
+        ),
+        actions: { clear_last: serialSource?.last != null ? () => patchSerial({ last: null }) : undefined },
+      }}
       title={t('dialog.barcode.title')}
       titleId="barcode-dialog-title"
       testId="barcode-dialog"

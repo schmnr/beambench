@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -327,8 +328,28 @@ function PinPointEditor({ onClose }: PinPointPositioningDialogProps) {
   const toSvgX = (xMm: number) => bedOffX + xMm * scale;
   const toSvgY = (yMm: number) => bedOffY + yMm * scale;
 
+  const controls = {
+    ...draftControls(
+      { mode, ...manualDraft, unit, points, lockObject, busy, localError },
+      busy ? {} : {
+        mode: value => { setLocalError(null); setMode(value); },
+        x: x => setManualDraft({ ...manualDraft, x }),
+        y: y => setManualDraft({ ...manualDraft, y }),
+        lockObject: setLockObject,
+      },
+      project && geometrySummary.valid && !busy ? handlePlaceOutline : undefined,
+      { mode: ['rectangle', 'polygon'] },
+    ),
+    actions: busy ? {} : {
+      capture: canCaptureLive ? handleCaptureLive : undefined,
+      add: project && !atPointLimit ? handleAddManual : undefined,
+      clear: points.length ? handleClear : undefined,
+      ...Object.fromEntries(points.map((_, i) => ['remove_' + i, () => handleRemovePoint(i)])),
+    },
+  };
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={controls}
       title={t('dialog.pin_point.title')}
       titleId="pin-point-dialog-title"
       testId="pin-point-dialog"

@@ -201,6 +201,7 @@ export function LaserOnboardingDialog({
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{ state: { step, steps, error, busy } }}
       title={stepName(step)}
       titleId={TITLE_ID}
       testId="laser-onboarding-dialog"

@@ -195,6 +195,7 @@ export function GalvoConfigImportReview({
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{ state: { applying, rows, warnings: report.warnings }, apply: applying ? undefined : onConfirm }}
       title={t('dialog.galvo_config_import.review_title')}
       titleId="galvo-config-import-review-title"
       testId="galvo-config-import-review"

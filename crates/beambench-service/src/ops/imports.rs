@@ -1829,14 +1829,6 @@ fn import_vector_paths(
     })
 }
 
-fn parse_vector_file(
-    file_path: &str,
-    format: VectorImportFormat,
-) -> ServiceResult<ParsedVectorImport> {
-    let bytes = read_file_bytes(file_path)?;
-    parse_vector_bytes(&bytes, format)
-}
-
 fn parse_vector_bytes(
     bytes: &[u8],
     format: VectorImportFormat,
@@ -2204,6 +2196,14 @@ pub fn import_vector_file_from_path(
     ctx: &ServiceContext,
     input: ImportVectorFileInput,
 ) -> ServiceResult<Vec<ProjectObject>> {
+    import_vector_page_from_path(ctx, input, None)
+}
+
+pub fn import_vector_page_from_path(
+    ctx: &ServiceContext,
+    input: ImportVectorFileInput,
+    page: Option<u32>,
+) -> ServiceResult<Vec<ProjectObject>> {
     let path = Path::new(&input.file_path);
     let name_prefix = path
         .file_stem()
@@ -2215,7 +2215,8 @@ pub fn import_vector_file_from_path(
             VectorImportFormat::Ai => "AI Import",
             VectorImportFormat::Eps => "EPS Import",
         });
-    let parsed = parse_vector_file(&input.file_path, input.format)?;
+    let bytes = read_file_bytes(&input.file_path)?;
+    let parsed = parse_vector_bytes_for_page(&bytes, input.format, page)?;
     import_pending(
         ctx,
         input.layer_id,

@@ -32,8 +32,8 @@ export {
   type VerificationCheckStatus,
 };
 
-const MAX_FIRMWARE_MODS_CHARS = 200;
-const MAX_CHECK_NOTE_CHARS = 300;
+export const MAX_FIRMWARE_MODS_CHARS = 200;
+export const MAX_CHECK_NOTE_CHARS = 300;
 
 const STATUS_LABEL_KEY: Record<VerificationCheckStatus, string> = {
   pass: 'dialog.feedback.checklist.status_pass',

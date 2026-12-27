@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -36,6 +37,13 @@ import { MACHINE_STATE_BANNER_TONE_CLASS } from '../machine/MachineStateBanner';
 
 interface PrintAndCutDialogProps {
   onClose: () => void;
+}
+
+function coordinateSetters(prefix: string, set: React.Dispatch<React.SetStateAction<Record<1 | 2, { x: number; y: number }>>>) {
+  return Object.fromEntries(([1, 2] as const).flatMap(slot => ['x', 'y'].map(axis => [
+    prefix + slot + axis.toUpperCase(),
+    (value: number) => set(current => ({ ...current, [slot]: { ...current[slot], [axis]: value } })),
+  ])));
 }
 
 type WizardStep = 1 | 2 | 3;
@@ -490,8 +498,35 @@ export function PrintAndCutDialog({ onClose }: PrintAndCutDialogProps) {
     );
   };
 
+  const controls = {
+    ...draftControls(
+      {
+        step, mode: selectedMode, unit, state, localError, loading,
+        target1X: targetDrafts[1].x, target1Y: targetDrafts[1].y,
+        target2X: targetDrafts[2].x, target2Y: targetDrafts[2].y,
+        machine1X: machineDrafts[1].x, machine1Y: machineDrafts[1].y,
+        machine2X: machineDrafts[2].x, machine2Y: machineDrafts[2].y,
+      },
+      loading ? {} : {
+        step: setStep, mode: setSelectedMode,
+        ...coordinateSetters('target', setTargetDrafts), ...coordinateSetters('machine', setMachineDrafts),
+      },
+      allPointsSet && !activePreviewError && !loading ? handleActivate : undefined,
+      { step: [1, 2, 3], mode: [MODE_NO_SCALE, MODE_WITH_SCALE] },
+    ),
+    actions: loading || !project ? {} : {
+      reset: handleReset,
+      selection_1: selectionCenter ? () => handleUseSelectionCenter(1) : undefined,
+      selection_2: selectionCenter ? () => handleUseSelectionCenter(2) : undefined,
+      target_1: () => handleApplyManualTarget(1), target_2: () => handleApplyManualTarget(2),
+      machine_1: () => handleApplyManualMachine(1), machine_2: () => handleApplyManualMachine(2),
+      capture_1: sessionState === 'ready' || liveReported ? () => handleCaptureLive(1) : undefined,
+      capture_2: sessionState === 'ready' || liveReported ? () => handleCaptureLive(2) : undefined,
+    },
+  };
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={controls}
       title={t('dialog.print_and_cut.title')}
       titleId="print-and-cut-dialog-title"
       testId="print-and-cut-dialog"

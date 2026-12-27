@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Send, TriangleAlert } from '../../icons';
@@ -75,6 +76,11 @@ export function RuidaSendJobDialog({
 
   return (
     <MovableResizableDialogFrame
+      agentControls={draftControls(
+        { filename, overwrite, busy, duplicateName, errorMessage },
+        busy ? {} : { filename: setFilename, overwrite: setOverwrite },
+        valid && !busy ? handleSubmit : undefined,
+      )}
       title={t('panels.machine.ruida_files.send_dialog_title')}
       titleId="ruida-send-job-dialog-title"
       testId="ruida-send-job-dialog"

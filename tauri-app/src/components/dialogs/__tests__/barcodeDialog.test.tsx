@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjectStore } from '../../../stores/projectStore';
 import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
+import { dialogSnapshot, controlDialog } from '../../../commands/dialogControl';
 import { BarcodeDialog } from '../BarcodeDialog';
 
 const mockInvoke = vi.fn().mockResolvedValue(null);
@@ -17,6 +18,18 @@ afterEach(() => {
 });
 
 describe('BarcodeDialog', () => {
+  it('switches QR formats without publishing the Wi-Fi password in workspace state', async () => {
+    render(<BarcodeDialog layerId="layer-1" onClose={vi.fn()} />);
+    const id = dialogSnapshot()!.id!;
+    const set = (field: string, value: string) => controlDialog({ kind: 'dialog', id, command: 'change', field, value });
+    await expect(set('qrPayloadMode', 'bad')).rejects.toThrow();
+    await act(() => set('qrPayloadMode', 'wifi'));
+    await act(() => set('wifiSsid', 'Test network'));
+    await act(() => set('wifiPassword', 'private-value'));
+    expect(JSON.stringify(dialogSnapshot())).not.toContain('private-value');
+    expect(dialogSnapshot()?.commands).toContain('apply');
+  });
+
   it('renders type dropdown and data input', () => {
     render(<BarcodeDialog layerId="layer-1" onClose={vi.fn()} />);
     expect(screen.getByText('Type')).toBeDefined();

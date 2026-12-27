@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom';
+import { laserDialogs } from './workspaceControls';
 import { runWorkspaceTool } from './agentTools';
 import { controlDialog, dialogSnapshot, type DialogRequest } from './dialogControl';
 import { getSelectionBounds } from './arrangeActions';
@@ -7,6 +8,8 @@ import { expandArrangementSelectionMembers } from '../utils/arrangementSelection
 import { emit } from '@tauri-apps/api/event';
 import { getCanvasViewportSize } from '../canvas/canvasViewportRegistry';
 import { useNotificationStore } from '../stores/notificationStore';
+import { openFeedbackReport } from '../feedbackEvents';
+import { useMachineStore } from '../stores/machineStore';
 import { useProjectStore } from '../stores/projectStore';
 import { useWelcomeStore } from '../stores/welcomeStore';
 import { useUiStore } from '../stores/uiStore';
@@ -26,7 +29,7 @@ type Action =
   | { kind: 'action'; project_id: string | null; selected_ids: string[]; action: string };
 
 // Hardware calls go through typed native commands with server-side confirmations.
-// Opening a dialog delegates its remaining choices to the operator.
+// Only registered dialog controls can act inside the focused window.
 const globalActions = new Set<AppCommandId>([
   C.LANGUAGE_EN, C.LANGUAGE_ENGLISH, C.LANGUAGE_DE, C.LANGUAGE_ES_ES, C.LANGUAGE_ES_419, C.LANGUAGE_FR,
   C.LANGUAGE_IT, C.LANGUAGE_PT_BR, C.LANGUAGE_NL, C.LANGUAGE_PL, C.LANGUAGE_CS, C.LANGUAGE_SV,
@@ -37,7 +40,7 @@ const globalActions = new Set<AppCommandId>([
   C.HELP_REPORT_BUG, C.HELP_ABOUT, C.HELP_QUICK_HELP, C.HELP_TUTORIALS,
 ]);
 const allowed = new Set<AppCommandId>([
-  C.EDIT_UNDO, C.EDIT_REDO, C.EDIT_DUPLICATE, C.EDIT_DELETE, C.EDIT_CONVERT_TO_PATH,
+  C.ARRANGE_DOCK, C.EDIT_DELETE_DUPLICATES, C.EDIT_UNDO, C.EDIT_REDO, C.EDIT_DUPLICATE, C.EDIT_DELETE, C.EDIT_CONVERT_TO_PATH,
   C.EDIT_CONVERT_TO_BITMAP, C.EDIT_EXTRACT_NODES_TO_PATH, C.EDIT_CLOSE_PATH,
   C.EDIT_AUTO_JOIN_SELECTED_SHAPES, C.EDIT_CLOSE_AND_JOIN, C.EDIT_OPTIMIZE_SELECTED_SHAPES,
   C.EDIT_CLOSE_SELECTED_PATHS_WITH_TOLERANCE, C.EDIT_SELECT_OPEN_SHAPES_SET_TO_FILL,
@@ -81,6 +84,11 @@ const allowed = new Set<AppCommandId>([
     ...WINDOW_ARTWORK_DISPLAY_ITEMS].map(item => item.commandId),
 ]);
 
+function savedMachine() {
+  const { activeProfileId, profiles } = useMachineStore.getState();
+  return profiles.find(profile => profile.id === activeProfileId);
+}
+
 function snapshot() {
   const ps = useProjectStore.getState();
   const ui = useUiStore.getState();
@@ -96,6 +104,7 @@ function snapshot() {
     enabled: (!!ps.project || globalActions.has(id)) && !busy && menu.get(id)?.enabled !== false
       && (ui.workspaceMode === 'design' || !requiresDesignMode(id))
       && (ui.activeTool !== 'node' || ![C.EDIT_CUT, C.EDIT_COPY, C.EDIT_PASTE, C.EDIT_PASTE_IN_PLACE].some(item => item === id))
+      && (id !== C.ARRANGE_DOCK || ps.selectedObjectIds.length > 0)
       && ((id !== C.EDIT_COPY && id !== C.EDIT_CUT) || !!copyable)
       && ((id !== C.EDIT_PASTE && id !== C.EDIT_PASTE_IN_PLACE) || (ui.workspaceMode === 'design' && hasClipboardData())),
   }));
@@ -111,7 +120,13 @@ function snapshot() {
     snap_to_objects: ui.snapToObjects, side_panels: ui.sidePanelsVisible, artwork_display: ui.artworkDisplayMode,
     welcome_open: useWelcomeStore.getState().dialogOpen,
     remote_host_enabled: useRemoteHostStore.getState().enabled,
-    actions: [...actions, { id: 'machine.setup', checked: undefined, enabled: !busy }, { id: 'welcome.close', checked: undefined, enabled: useWelcomeStore.getState().dialogOpen }],
+    actions: [...actions,
+      { id: 'feedback.machine_request', checked: undefined, enabled: !busy },
+      { id: 'feedback.machine_test', checked: undefined, enabled: !busy && !!savedMachine() },
+      { id: 'app.hotkeys', checked: undefined, enabled: !busy },
+      ...['laser.preflight', 'laser.optimization'].map(id => ({ id, checked: undefined,
+        enabled: !busy && !!laserDialogs.current && !!ps.project && ui.workspaceMode === 'design' })),
+      { id: 'machine.setup', checked: undefined, enabled: !busy }, { id: 'welcome.close', checked: undefined, enabled: useWelcomeStore.getState().dialogOpen }],
   };
 }
 
@@ -121,8 +136,18 @@ export async function applyWorkspaceAction(action: Action) {
   if (action.kind === 'dialog' || action.kind === 'discard' || action.kind === 'preview') {
     const prior = useNotificationStore.getState().notifications;
     await flushSync(() => controlDialog(action));
+    // Updates after an awaited service call (e.g. capturing a point) commit
+    // outside flushSync. Give React a turn before reading the new fields.
+    if (action.kind !== 'discard') await new Promise(resolve => setTimeout(resolve, 20));
+    if (action.kind === 'dialog' && action.command === 'generate_preview') {
+      for (let i = 0; i < 25; ++i) {
+        const dialog = dialogSnapshot();
+        if (dialog?.id !== action.id || !(dialog.fields as { busy?: string } | undefined)?.busy) break;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+    }
     // Some dialogs leave the DOM after an async save or a closing transition.
-    const closing = action.kind === 'discard' || (action.kind === 'dialog' && ['close', 'apply'].includes(action.command));
+    const closing = action.kind === 'discard' || (action.kind === 'dialog' && ['close', 'apply', 'save', 'save_pattern', 'create_copies', 'left', 'right', 'up', 'down'].includes(action.command));
     for (let i = 0; closing && i < 25 && dialogSnapshot()?.id === action.id; ++i) {
       await new Promise(resolve => setTimeout(resolve, 20));
     }
@@ -167,6 +192,16 @@ export async function applyWorkspaceAction(action: Action) {
   const command = before.actions.find(a => a.id === action.action && a.enabled);
   if (!command) throw new Error('Unknown or disabled workspace action.');
   switch (command.id) {
+    case 'feedback.machine_request': case 'feedback.machine_test': {
+      const test = command.id === 'feedback.machine_test';
+      openFeedbackReport({
+        kind: 'connectivity', presentation: test ? 'machine_test' : 'machine_request',
+        title: test ? savedMachine()?.name : undefined,
+        sourceContext: { source: 'machine_preset_panel', feature: test ? 'machine_test_report' : 'machine_preset_request' },
+      });
+      break;
+    }
+    case 'laser.preflight': case 'laser.optimization': await laserDialogs.run(command.id); break;
     case C.EDIT_COPY: clipboardCopy([...before.selected_ids]); break;
     case C.EDIT_CUT: await clipboardCut([...before.selected_ids]); break;
     case C.EDIT_PASTE: await clipboardPaste(); break;

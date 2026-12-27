@@ -18,7 +18,7 @@ import {
   type QualityTestCanvasResponse,
   type QualityTestPreviewResponse,
 } from '../../services/qualityTestService';
-import type { CutEntry, OperationType } from '../../types/project';
+import type { CutEntry } from '../../types/project';
 import type { MaterialPreset } from '../../types/material';
 import {
   DEFAULT_QUALITY_TEST_SETTINGS,
@@ -131,6 +131,8 @@ export function useQualityTestSettingsPersistence<K extends QualityTestKey>(
 export type { QualityTestSettings, QualityTestSettingsValue };
 
 interface QualityTestShellProps {
+  onPresetApplied?: (entry: CutEntry) => void;
+  controls?: import('../../commands/dialogControl').DialogControls;
   title: string;
   toolKind: QualityToolKind;
   buildRequest: () => QualityTestRequest;
@@ -154,6 +156,7 @@ type QualityTestCanvasPromise = Promise<QualityTestCanvasResponse>;
  * live inside `children`.
  */
 export function QualityTestShell({
+  onPresetApplied, controls,
   title,
   toolKind,
   buildRequest,
@@ -185,6 +188,8 @@ export function QualityTestShell({
 
   const project = useProjectStore((s) => s.project);
 
+  const picker = useMaterialPresetPicker(onPresetApplied);
+  const editable = picker ? [...(controls?.editable ?? []), 'presetId'] : controls?.editable;
   const request = buildRequest();
   // A G3 test uses the selected machine field even with an empty project.
   const previewWorkspace: Workspace | null = request.kind === 'g3_focus' && activeProfile
@@ -263,13 +268,16 @@ export function QualityTestShell({
       ? { initialWidth: 780, initialHeight: 640, minWidth: 620, minHeight: 460 }
       : { initialWidth: 560, initialHeight: 520, minWidth: 480, minHeight: 360 };
 
-  const runPreview = async () => {
+  const editingBlocked = picker?.loading || busy !== null || bslFraming || closeDisabled || (request.kind === 'g3_focus' && isJobActive);
+  const runPreview = async (show = true) => {
     setErrorText(null);
     setBusy('preview');
+    setLastPreview(null);
+    setShowPreview(false);
     try {
       const response = await qualityTestService.preview(request);
       setLastPreview({ key: previewKey, response });
-      setShowPreview(true);
+      setShowPreview(show);
     } catch (e) {
       setErrorText(formatQualityTestError(e as string));
     } finally {
@@ -436,6 +444,25 @@ export function QualityTestShell({
       <MovableResizableDialogFrame
         title={title}
         titleId={`quality-test-${toolKind}-title`}
+        agentControls={{
+          ...controls,
+          state: {
+            draft: controls?.state, preset: picker?.state, request, busy, liveGate, outputGate, errorText,
+            stats: previewResp?.preview.stats, warnings: previewResp?.warnings,
+            cells: previewResp?.cellLayerIds && {
+              cellLayerIds: previewResp.cellLayerIds, cellColumns: previewResp.cellColumns, layers: previewResp.layers,
+            },
+          },
+          change: editingBlocked ? undefined : picker ? (key, value) => key === 'presetId'
+            ? picker.change(value) : controls?.change?.(key, value) : controls?.change,
+          editable: editingBlocked ? [] : editable,
+          choices: picker ? { ...controls?.choices, presetId: picker.ids } : controls?.choices,
+          actions: editingBlocked ? {} : {
+            ...controls?.actions, generate_preview: outputDisabled ? undefined : () => runPreview(false),
+            show_preview: previewResp ? () => setShowPreview(true) : undefined,
+          },
+          apply: createOnCanvas && !editingBlocked ? runCreateOnCanvas : undefined,
+        }}
         testId={request.kind === 'g3_focus' ? 'qt-g3-focus-dialog' : `qt-${toolKind}-dialog`}
         initialWidth={frameSize.initialWidth}
         initialHeight={frameSize.initialHeight}
@@ -568,6 +595,7 @@ export function QualityTestShell({
           </div>
         )}
         <div className="mb-3 space-y-2 rounded-bb-panel border border-bb-border bg-bb-panel p-3">
+          {picker?.element}
           {request.kind === 'g3_focus'
             ? <fieldset disabled={isJobActive || bslFraming || busy !== null} className="min-w-0 space-y-3">{children}</fieldset>
             : children}
@@ -636,22 +664,13 @@ export function QualityTestShell({
   );
 }
 
-type PresetSeedOperation = Exclude<OperationType, 'tool'>;
-
-interface MaterialPresetPickerProps {
-  /** Operation kind for the placeholder seed entry sent to the backend. */
-  seedOperation: PresetSeedOperation;
-  /** Callback receiving the updated entry from the transient apply path. Dialogs use it to derive
-   *  their own field defaults (speed range, power range, line interval, etc.). */
-  onApplied: (entry: CutEntry) => void;
-}
-
 /**
  * Material-preset chip rendered above each quality-test dialog's form. Routes through the
  * transient `apply_material_preset_to_seed` command so picks update dialog defaults without
  * touching the active project's layer or undo history.
  */
-export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPresetPickerProps) {
+function useMaterialPresetPicker(onApplied?: (entry: CutEntry) => void) {
+  const enabled = !!onApplied;
   const { t } = useTranslation();
   const push = useNotificationStore((s) => s.push);
   const profileId = useMachineStore(s => s.activeProfileId);
@@ -661,19 +680,21 @@ export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPrese
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (!enabled) return;
     materialService
       .getPresets()
       .then((list) => setPresets(Array.isArray(list) ? list : []))
       .catch((e) => push(t('dialog.quality_test.load_presets_failed', { detail: String(e) }), 'warning'));
-  }, [push, t]);
+  }, [enabled, push, t]);
 
+  if (!onApplied || presets.length === 0) return null;
   const handlePick = async (presetId: string) => {
     setSelected(presetId);
     setWarnings([]);
     if (!presetId) return;
     setLoading(true);
     try {
-      const seed = makeSeedCutEntry(seedOperation);
+      const seed = makeSeedCutEntry('fill');
       const { entry, warnings: ws } = await qualityTestService.applyMaterialPresetToSeed(
         presetId,
         seed,
@@ -681,29 +702,30 @@ export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPrese
       const machine = useMachineStore.getState();
       if (machine.activeProfileId !== profileId) {
         setSelected('');
-        return;
+        return 'Machine profile changed. Refresh workspace_state.';
       }
       const features = activeCapabilities(machine);
       if (!features.acceptsRecipe(entry.galvo)) {
         setSelected('');
-        push(t('dialog.quality_test.apply_preset_failed', {
+        const message = t('dialog.quality_test.apply_preset_failed', {
           detail: [entry.galvo?.source_id, t('common.machine_unsupported')].filter(Boolean).join(' · '),
-        }), 'warning');
-        return;
+        });
+        push(message, 'warning');
+        return message;
       }
       setWarnings(ws);
       onApplied(entry);
     } catch (e) {
       setSelected('');
-      push(t('dialog.quality_test.apply_preset_failed', { detail: String(e) }), 'warning');
+      const message = t('dialog.quality_test.apply_preset_failed', { detail: String(e) });
+      push(message, 'warning');
+      return message;
     } finally {
       setLoading(false);
     }
   };
 
-  if (presets.length === 0) return null;
-
-  return (
+  const element = (
     <div className="border-b border-bb-border pb-2 mb-2 space-y-1">
       <Select
         label={t('dialog.quality_test.seed_material_setting')}
@@ -728,4 +750,14 @@ export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPrese
       )}
     </div>
   );
+  const ids = ['', ...presets.map(p => p.id)];
+  return {
+    element, ids, loading,
+    state: { presetId: selected, warnings, loading, presets: presets.map(({ id, material, name }) => ({ id, material, name })) },
+    async change(value: unknown) {
+      if (typeof value !== 'string' || !ids.includes(value)) throw new Error('Unknown material preset.');
+      const error = await handlePick(value);
+      if (error) throw new Error(error);
+    },
+  };
 }

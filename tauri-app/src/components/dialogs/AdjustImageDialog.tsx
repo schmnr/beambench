@@ -1,4 +1,4 @@
-import { draftControls } from '../../commands/dialogControl';
+import { draftControls, inRange } from '../../commands/dialogControl';
 import { ToolButton } from '../shared/ToolButton';
 import { useMachineStore } from '../../stores/machineStore';
 import { activeCapabilities } from '../../utils/machineCapabilities';
@@ -649,7 +649,30 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
 
   return createPortal(
     <MovableResizableDialogFrame
-      agentControls={draftControls({ contrast, brightness, gamma, threshold, saturation, sharpen, edgeEnhance, enhanceRadius, enhanceAmount, enhanceDenoise }, { contrast: setContrast, brightness: setBrightness, gamma: setGamma, threshold: setThreshold, saturation: setSaturation, sharpen: setSharpen, edgeEnhance: setEdgeEnhance, enhanceRadius: setEnhanceRadius, enhanceAmount: setEnhanceAmount, enhanceDenoise: setEnhanceDenoise }, busy ? undefined : handleOk)}
+      agentControls={{
+        ...draftControls({
+          contrast, brightness, gamma, threshold, saturation, sharpen, edgeEnhance, enhanceRadius, enhanceAmount, enhanceDenoise,
+          invertAdjust, mode, negative, lineInterval, halftoneCpi, halftoneAngle, newsprintAngle, newsprintFreq,
+          invertDisplay, pixelSample, zoom, panX: pan.x, panY: pan.y, selectedPreset, busy, previewError,
+        }, busy ? {} : {
+          ...(!toneDisabled && {
+            contrast: v => setContrast(inRange(v, -1, 1)), brightness: v => setBrightness(inRange(v, -1, 1)),
+            gamma: v => setGamma(inRange(v, 0.1, 3)), threshold: v => setThreshold(inRange(v, 0, 255, true)),
+            saturation: v => setSaturation(inRange(v, 0, 2)), sharpen: v => setSharpen(inRange(v, 0, 2)),
+            edgeEnhance: setEdgeEnhance, enhanceRadius: v => setEnhanceRadius(inRange(v, 0, 10)),
+            enhanceAmount: v => setEnhanceAmount(inRange(v, 0, 3)), enhanceDenoise: v => setEnhanceDenoise(inRange(v, 0, 3)),
+            invertAdjust: changeImageInvert,
+          }),
+          mode: setMode, negative: v => { setNegative(v); if (v && !hasOtherImage) setInvertAdjust(false); },
+          lineInterval: v => setLineInterval(inRange(v, 0.01, 10)), halftoneCpi: v => setHalftoneCpi(inRange(v, 1, 100, true)),
+          halftoneAngle: v => setHalftoneAngle(inRange(v, 0, 360)), newsprintAngle: v => setNewsprintAngle(inRange(v, 0, 360)),
+          newsprintFreq: v => setNewsprintFreq(inRange(v, 1, 100)), invertDisplay: setInvertDisplay, pixelSample: setPixelSample,
+          zoom: adjustZoom, panX: x => setPan({ ...pan, x }), panY: y => setPan({ ...pan, y }), selectedPreset: applyPreset,
+        }, busy ? undefined : handleOk, {
+          mode: modeOptions.filter(o => !o.disabled).map(o => o.value), selectedPreset: presetOptions.map(o => o.value),
+        }),
+        actions: busy ? {} : { auto: toneDisabled ? undefined : handleAutoAdjust, reset: handleResetAll, fit: resetView },
+      }}
       title={t('dialog.adjust_image.title')}
       titleId="adjust-image-title"
       testId="adjust-image-dialog"

@@ -13164,6 +13164,7 @@ pub fn save_profile(
             galvo_rotary_run_whole_shapes: profile.galvo_rotary_run_whole_shapes,
             galvo_rotary_max_shape_size_mm: profile.galvo_rotary_max_shape_size_mm,
             galvo_z_axis: profile.galvo.as_ref().map(|g| g.z_axis),
+            mirror_distance_mm: profile.galvo.as_ref().and_then(|g| g.mirror_distance_mm),
             gcode_sources: profile.gcode_sources,
             custom_gcode_dialect: profile.custom_gcode_dialect,
         },

@@ -1,4 +1,4 @@
-import { draftControls } from '../../commands/dialogControl';
+import { draftControls, inRange } from '../../commands/dialogControl';
 import { ToolButton } from '../shared/ToolButton';
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -679,6 +679,17 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
     setPreviewRefreshToken((token) => token + 1);
   };
 
+  const changeBoundary = (patch: Partial<TraceBoundaryPx>) => {
+    const box = { ...(boundary ?? { x: 0, y: 0, width: sourceWidth, height: sourceHeight }), ...patch };
+    inRange(box.x, 0, sourceWidth - 1, true);
+    inRange(box.y, 0, sourceHeight - 1, true);
+    inRange(box.width, 1, sourceWidth, true);
+    inRange(box.height, 1, sourceHeight, true);
+    const next = normalizeBoundaryPx(box, { x: box.x + box.width, y: box.y + box.height }, sourceWidth, sourceHeight);
+    committedBoundaryRef.current = next;
+    setDraftBoundary(null);
+    setBoundary(next);
+  };
   const hasBoundary = Boolean(boundary || draftBoundary);
   const visibleError = previewError ?? sourceError;
 
@@ -687,7 +698,22 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
 
   return createPortal(
     <MovableResizableDialogFrame
-      agentControls={draftControls({ threshold, cutoff, turdsize, alphamax, opttolerance, traceAlpha, sketchTrace, deleteSource, fadeImage, showPoints }, { threshold: setThreshold, cutoff: setCutoff, turdsize: setTurdsize, alphamax: setAlphamax, opttolerance: setOpttolerance, traceAlpha: setTraceAlpha, sketchTrace: setSketchTrace, deleteSource: setDeleteSource, fadeImage: setFadeImage, showPoints: setShowPoints }, submitting ? undefined : handleSubmit)}
+      agentControls={{
+        ...draftControls({
+          threshold, cutoff, turdsize, alphamax, opttolerance, traceAlpha, sketchTrace, deleteSource, fadeImage, showPoints,
+          zoom, panX: pan.x, panY: pan.y, boundary, sourceWidth, sourceHeight, previewError, pathCount: previewData?.paths.length,
+          x: boundary?.x ?? 0, y: boundary?.y ?? 0, width: boundary?.width ?? sourceWidth, height: boundary?.height ?? sourceHeight,
+        }, submitting ? {} : {
+          threshold: v => setThreshold(inRange(v, cutoff, 255)), cutoff: v => setCutoff(inRange(v, 0, threshold)),
+          turdsize: v => setTurdsize(inRange(v, 0, 100, true)), alphamax: v => setAlphamax(inRange(v, 0, 1.334)),
+          opttolerance: v => setOpttolerance(inRange(v, 0, 2)), traceAlpha: setTraceAlpha, sketchTrace: setSketchTrace,
+          deleteSource: setDeleteSource, fadeImage: setFadeImage, showPoints: setShowPoints,
+          zoom: adjustZoom, panX: x => setPan({ ...pan, x }), panY: y => setPan({ ...pan, y }),
+          x: x => changeBoundary({ x }), y: y => changeBoundary({ y }),
+          width: width => changeBoundary({ width }), height: height => changeBoundary({ height }),
+        }, submitting ? undefined : handleSubmit),
+        actions: submitting ? {} : { clear_boundary: clearBoundary, fit: resetView, reset: resetTraceSettings, retry: retryPreview, actual_size: () => adjustZoom(oneToOneZoom) },
+      }}
       title={t('dialog.trace_image.title')}
       titleId="trace-dialog-title"
       testId="trace-dialog"

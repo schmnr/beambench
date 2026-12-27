@@ -1,3 +1,4 @@
+import { draftControls, inRange, serialStep } from '../../commands/dialogControl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -121,10 +122,10 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
     setError('');
     setConfig(defaultVariableTextConfig(mode === 'normal' ? (currentPreview?.[0] ?? (object?.data.type === 'text' ? object.data.content : '')) : mode === 'date_time' ? '{Date:YYYY-MM-DD}' : mode === 'merge_csv' ? '' : 'SN-{Serial}', { mode: mode as VariableTextMode }));
   };
-  const loadCsv = async () => {
+  const loadCsv = async (inputPath?: string) => {
     setBusy(true); setError('');
     try {
-      const path = await open({ multiple: false, filters: [{ name: t('panels.variable_text.mode_merge_csv'), extensions: ['csv'] }] });
+      const path = inputPath ?? await open({ multiple: false, filters: [{ name: t('panels.variable_text.mode_merge_csv'), extensions: ['csv'] }] });
       if (typeof path !== 'string' || !alive.current) return;
       const csv = await variableTextService.loadCsvFile(path);
       if (!alive.current) return;
@@ -154,8 +155,35 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
     } finally { if (alive.current) setBusy(false); }
   };
 
+  const controls = {
+    ...draftControls({
+      mode: config.mode ?? 'serial_number', template: config.template, spacingX, spacingY, busy, problem,
+      currentPreview, copiesError, headers, rowCount, csvPath: config.source.csvPath ?? '',
+      current: config.source.current ?? 1, advanceBy: config.source.advanceBy ?? 1,
+      last: config.source.last ?? 0, hasLast: config.source.last != null, autoAdvance: !!config.source.autoAdvance,
+      padding: Number(config.source.fieldDefaults._serial_padding ?? 1), totalCopies: config.source.totalCopies,
+    }, busy ? {} : {
+      mode: changeMode, spacingX: setSpacingX, spacingY: setSpacingY,
+      template: template => setConfig(current => normalizeSerialConfig({ ...current, template })),
+      csvPath: config.mode === 'merge_csv' ? loadCsv : undefined,
+      current: v => patchSource(config.mode === 'merge_csv'
+        ? { current: inRange(v, 0, rowCount - 1, true) }
+        : { current: inRange(v, -1e9, 1e9, true), start: v, end: v }),
+      advanceBy: v => patchSource({ advanceBy: serialStep(v) }),
+      autoAdvance: v => patchSource({ autoAdvance: v, ...(!v && { last: null }) }),
+      last: v => patchSource({ last: inRange(v, -1e9, 1e9, true) }),
+      padding: v => patchSource({ fieldDefaults: { ...config.source.fieldDefaults, _serial_padding: String(inRange(v, 1, 12, true)) } }),
+      totalCopies: v => patchSource({ totalCopies: inRange(v, 1, 1000, true) }),
+    }, ready ? () => apply(false) : undefined, { mode: MODES as VariableTextMode[] }),
+    actions: busy ? {} : {
+      create_copies: ready && !copiesError ? () => apply(true) : undefined,
+      clear_last: () => patchSource({ last: null }),
+      refresh_date: () => setDateTimestamp(new Date().toISOString()),
+    },
+  };
   return createPortal(
-    <MovableResizableDialogFrame title={t('personalization.title')} titleId="text-personalization-title" testId="text-personalization-dialog"
+    <MovableResizableDialogFrame
+      agentControls={controls} title={t('personalization.title')} titleId="text-personalization-title" testId="text-personalization-dialog"
       initialWidth={720} initialHeight={650} minWidth={420} minHeight={380} onRequestClose={busy ? undefined : onClose}
       footer={<DialogFooter leading={<span className="text-hint text-bb-text-muted">{t('personalization.original')}</span>}>
         <DialogButton onClick={onClose} disabled={busy}>{t('common.cancel')}</DialogButton>

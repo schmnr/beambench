@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '../../services/invoke';
+import { Button } from '../shared/Button';
+import { TextInput } from '../shared/TextInput';
 import { Select } from '../shared/Select';
-import { DialogButton, DialogNotice, DIALOG_TONE, dialogControlClassName } from '../shared/DialogPrimitives';
+import { DialogButton, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
 
 const preset = 'preset';
 const levels = ['read_only', 'design', 'setup', 'full'] as const;
@@ -61,16 +63,15 @@ export function AgentPermissions({ draft, change }: {
       {error && <DialogNotice tone={DIALOG_TONE.error} role="alert">{error}</DialogNotice>}
       <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('agentAccess.title')}>
         {levels.map(id => (
-          <button key={id} type="button" aria-pressed={id === level} data-testid={'access-' + id}
-            className={'flex flex-col gap-1 rounded-lg border px-3 py-2 text-left focus-visible:outline-bb-accent ' +
-              (id === level ? 'border-bb-accent bg-bb-accent/10' : 'border-bb-border hover:bg-bb-hover')}
+          <Button key={id} wrap tone={id === level ? 'tint' : 'default'} aria-pressed={id === level} data-testid={'access-' + id}
+            className="flex-col justify-start focus-visible:outline-bb-accent"
             onClick={() => { if (id !== level) { change({ level: id, overrides: {} }); setCustom(false); } }}>
             <span className="flex w-full items-center gap-2 text-label font-semibold text-bb-text">
               <span aria-hidden className={'h-3 w-3 shrink-0 rounded-full ' + (id === level ? 'border-[4px] border-bb-accent' : 'border border-bb-text-muted')} />
               {t('agentAccess.' + id)}
             </span>
-            <span className="text-hint text-bb-text-muted">{t('agentAccess.' + id + '_help')}</span>
-          </button>
+            <span className="w-full text-left text-hint text-bb-text-muted">{t('agentAccess.' + id + '_help')}</span>
+          </Button>
         ))}
       </div>
       {count > 0 && <p className="text-hint text-bb-text-muted">{t('agentAccess.reset_note')}</p>}
@@ -81,8 +82,8 @@ export function AgentPermissions({ draft, change }: {
       </div>
       <p className="text-hint text-bb-text-muted">{t('agentAccess.explain')}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <input className={dialogControlClassName + ' min-w-0 flex-1'} type="search" aria-label={t('agentAccess.search')}
-          value={search} onChange={e => setSearch(e.target.value)} placeholder={t('agentAccess.search')} />
+        <TextInput inputWidthClassName="min-w-0 flex-1" type="search" labelHidden label={t('agentAccess.search')}
+          value={search} onChange={setSearch} placeholder={t('agentAccess.search')} />
         <label className="flex items-center gap-2 text-label text-bb-text">
           <input type="checkbox" checked={custom} onChange={e => setCustom(e.target.checked)} />
           {t('agentAccess.changed')}

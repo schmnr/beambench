@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeedbackReportDialog } from '../FeedbackReportDialog';
+import { controlDialog, dialogSnapshot } from '../../../commands/dialogControl';
 import { feedbackService } from '../../../services/feedbackService';
 import { appService } from '../../../services/appService';
 import type { DiagnosticBundleV1 } from '../../../types/feedback';
@@ -92,6 +93,29 @@ afterEach(() => {
 });
 
 describe('FeedbackReportDialog', () => {
+  it('accepts operator observations through the CLI without exposing notes or sending the report', async () => {
+    render(<FeedbackReportDialog kind="connectivity" presentation="machine_test" onClose={vi.fn()} />);
+    const id = dialogSnapshot()!.id!;
+    const change = (field: string, value: string) => controlDialog({ kind: 'dialog', id, command: 'change', field, value });
+    await expect(change('hardware_stop.status', 'unknown')).rejects.toThrow();
+    await act(async () => {
+      await change('hardware_stop.status', 'na');
+      await change('hardware_stop.note', 'Private setup note');
+      await change('replyToEmail', 'private@example.com');
+    });
+    expect(dialogSnapshot()?.fields).toMatchObject({ 'hardware_stop.status': 'na', 'hardware_stop.note': '', replyToEmail: '' });
+    expect(JSON.stringify(dialogSnapshot())).not.toMatch(/Private setup note|private@example/);
+    await act(async () => { await controlDialog({ kind: 'dialog', id, command: 'review' }); });
+    expect(feedbackService.previewReport).toHaveBeenCalledWith(expect.objectContaining({
+      notes: expect.stringContaining('Private setup note'),
+    }));
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+    expect(dialogSnapshot()?.fields).toMatchObject({ previewReady: true });
+    vi.mocked(feedbackService.previewReport).mockRejectedValueOnce('Preview failed');
+    await act(async () => { await controlDialog({ kind: 'dialog', id, command: 'review' }); });
+    expect(dialogSnapshot()?.fields).toMatchObject({ previewReady: false, previewOpen: false });
+  });
+
   it('keeps keyboard focus in the report instead of the underlying machine settings', async () => {
     await act(async () => {
       render(<><button>Underlying profile settings</button><FeedbackReportDialog

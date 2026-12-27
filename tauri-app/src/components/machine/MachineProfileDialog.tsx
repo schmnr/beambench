@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import type { ControllerSetup } from '../../types/onboarding';
 import {
   createNewProfileDraft,
@@ -309,6 +310,22 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        ...draftControls({
+          profiles: profiles.map(({ id, name }) => ({ id, name })), isDirty, closePromptVisible,
+          activeProfileId, id: editingProfile?.id ?? '', name: editingProfile?.name ?? '',
+        }, pendingDiscardAction || closePromptVisible ? {} : {
+          id: id => { const p = profiles.find(option => option.id === id); if (p) handleSelectProfile(p); },
+          name: editingProfile ? value => updateField('name', value) : undefined,
+        }, editingProfile && !pendingDiscardAction && !closePromptVisible ? async () => { await handleSave(); } : undefined,
+        { id: profiles.map(p => p.id) }),
+        actions: closePromptVisible ? {
+          keep_editing: () => { setConnectAfterClose(null); setClosePromptVisible(false); },
+          save: handleSaveAndClose, discard_draft: handleDiscardAndClose,
+        } : pendingDiscardAction ? {
+          keep_editing: () => setPendingDiscardAction(null), discard_draft: handleConfirmDiscard,
+        } : { new_profile: handleNewProfile, activate: editingProfile && editingProfile.id !== activeProfileId ? handleSetActive : undefined },
+      }}
       title={t('dialog.machine_profile.title')}
       titleId="machine-profiles-dialog-title"
       testId="machine-profile-dialog"

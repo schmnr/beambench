@@ -85,6 +85,17 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         ))
 }
 
+/// Only these two dialog fields carry paths. Other strings, including text
+/// templates and passwords, must pass through unchanged.
+pub fn dialog_file_field(operation: &str, input: &serde_json::Map<String, Value>) -> bool {
+    operation == "workspace_dialog"
+        && input.get("command").and_then(Value::as_str) == Some("change")
+        && matches!(
+            input.get("field").and_then(Value::as_str),
+            Some("csvPath" | "photoPath")
+        )
+}
+
 /// File inputs inside structured arguments. The client resolves these in the
 /// caller's directory before the host checks the resulting path.
 pub fn nested_paths(operation: &str) -> &'static [&'static str] {
@@ -179,7 +190,7 @@ async fn run(
         if field.required && value.is_null() {
             return Err(invalid(format!("Missing input field '{}'", field.name)));
         }
-        if field.file {
+        if field.file || (field.name == "value" && dialog_file_field(op.name, &req.input)) {
             for path in value
                 .as_array()
                 .map(Vec::as_slice)
@@ -205,6 +216,26 @@ async fn run(
     // The height command is a tagged union. Status reads and resets do
     // not take pictures. ResetTest centers the mirrors before deleting its file.
     let (confirmation, needs_camera): (&[&str], bool) = match op.name {
+        "workspace_dialog"
+            if req.input.get("command").and_then(Value::as_str) == Some("submit")
+                && req
+                    .input
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.starts_with("feedback-report-dialog-")) =>
+        {
+            (&["confirm_submit"], false)
+        }
+        "workspace_dialog"
+            if req.input.get("command").and_then(Value::as_str) == Some("apply")
+                && req
+                    .input
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| s.starts_with("ruida-send-job-dialog-")) =>
+        {
+            (&["confirm_device_write"], false)
+        }
         "workspace_dialog"
             if req.input.get("command").and_then(Value::as_str) == Some("apply")
                 && req

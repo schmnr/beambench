@@ -423,6 +423,7 @@ impl Policy {
             | "get_update_environment_blocker"
             | "get_recent_files"
             | "get_plan_stats"
+            | "capture_pin_point_position"
             | "get_print_and_cut_state"
             | "get_asset_data"
             | "check_recovery_files"
@@ -433,6 +434,7 @@ impl Policy {
             | "cylinder_status"
             | "generate_plan"
             | "render_print_document"
+            | "workspace_assist"
             | "workspace_measure"
             | "measure_artwork"
             | "workspace_backups"
@@ -452,11 +454,13 @@ impl Policy {
                 s if s.starts_with("window.artwork_display.") => "settings",
                 "window.smooth_edges"
                 | "window.toggle_wireframe_filled"
+                | "app.hotkeys"
                 | "app.preferences"
                 | "edit.settings" => "settings",
                 "app.check_for_updates" => "updates",
                 "help.quick_help" | "help.tutorials" => "links",
                 "machine.setup" => "profiles",
+                "laser.optimization" => "edit",
                 "window.panel.camera" => "camera",
                 s if s.starts_with("edit.")
                     || s.starts_with("arrange.")
@@ -468,9 +472,33 @@ impl Policy {
                 s if s.starts_with("language.") => "settings",
                 _ => "workspace",
             },
-            "workspace_dialog" if matches!(field("command"), "apply" | "change") => {
+            "workspace_dialog" if !matches!(field("command"), "close" | "resize") => {
                 match field("id").rsplit_once('-').map(|a| a.0) {
-                    Some("settings-dialog") => "settings",
+                    Some("settings-dialog" | "hotkey-editor-dialog") => "settings",
+                    Some(
+                        "device-settings-dialog"
+                        | "device-file-import-review"
+                        | "galvo-config-import-review"
+                        | "galvo-field-cal-dialog"
+                        | "machine-profile-dialog",
+                    ) => "profiles",
+                    Some("art-library-dialog") => "library",
+                    Some("feedback-report-dialog") => match field("command") {
+                        "save" => "export",
+                        "submit" => "submit",
+                        _ => "workspace",
+                    },
+                    Some("clb-import-review") => "materials",
+                    Some("ruida-send-job-dialog") => "upload",
+                    Some(
+                        "camera-calibration-dialog" | "camera-alignment-dialog" | "camera-window",
+                    ) => "camera",
+                    Some("preview-window" | "qt-g3-focus-dialog") => "workspace",
+                    Some(dialog) if dialog.starts_with("qt-") => match field("command") {
+                        "generate_preview" | "show_preview" => "workspace",
+                        "apply" => "edit",
+                        _ => "profiles",
+                    },
                     Some("print-dialog") => "print",
                     Some("unsaved-changes-dialog") => "files",
                     _ => "edit",
@@ -540,6 +568,7 @@ impl Policy {
             | "virtual_machine_matrix"
             | "virtual_machine_trace" => return vec![],
             "set_grbl_setting"
+            | "write_grbl_settings"
             | "write_ruida_settings"
             | "pair_xtool_v2"
             | "ruida_apply_rotary_settings" => "controller",
@@ -589,6 +618,12 @@ impl Policy {
                 keys.push(key)
             }
         };
+        if name == "workspace_dialog"
+            && main == "camera"
+            && matches!(field("command"), "place_pattern" | "save_pattern")
+        {
+            add("edit");
+        }
         if op.group == "remote_host" {
             add("remote")
         }
@@ -634,6 +669,9 @@ impl Policy {
         if flags.contains(&"confirm_laser_on") || name == "remote_resume" {
             add("laser")
         }
+        if flags.contains(&"confirm_submit") {
+            add("submit")
+        }
         if flags.contains(&"confirm_device_write") && !matches!(main, "upload" | "erase") {
             add("controller")
         }
@@ -675,6 +713,43 @@ mod tests {
             status,
             serde_json::from_slice(&data).unwrap_or_else(|_| json!(String::from_utf8_lossy(&data))),
         )
+    }
+
+    #[test]
+    fn dialog_commands_obey_the_corresponding_effect_permissions() {
+        let op = crate::routes::desktop::Operation {
+            name: "workspace_dialog",
+            group: "agent",
+            description: "",
+            fields: &[],
+            result: "",
+            confirmation: &[],
+            edits_project: false,
+        };
+        for (id, command, key) in [
+            ("ruida-send-job-dialog-1", "apply", "upload"),
+            ("qt-material-dialog-1", "save_recipe", "profiles"),
+            ("qt-material-dialog-1", "apply", "edit"),
+            ("qt-material-dialog-1", "generate_preview", "workspace"),
+            ("qt-g3-focus-dialog-1", "change", "workspace"),
+            ("preview-window-5", "fit", "workspace"),
+            ("device-file-import-review-3", "toggle_0", "profiles"),
+            ("clb-import-review-4", "apply", "materials"),
+            ("hotkey-editor-dialog-5", "change", "settings"),
+            ("camera-alignment-dialog-4", "apply", "camera"),
+            ("preflight-dialog-42", "reduce_speed", "edit"),
+            ("print-dialog-3", "close", "workspace"),
+            ("feedback-report-dialog-3", "submit", "submit"),
+            ("feedback-report-dialog-3", "save", "export"),
+            ("art-library-dialog-1", "apply", "library"),
+        ] {
+            let body = json!({"id": id, "command": command});
+            assert_eq!(
+                Policy::default().requirements(&op, body.as_object().unwrap(), &[]),
+                [key],
+                "{id}"
+            );
+        }
     }
 
     #[test]

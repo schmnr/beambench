@@ -27,6 +27,7 @@ import { TextPersonalizationDialog } from './components/dialogs/TextPersonalizat
 import { CopyAlongPathDialog } from './components/dialogs/CopyAlongPathDialog';
 import { BarcodeDialog } from './components/dialogs/BarcodeDialog';
 import { CloseSelectedPathsWithToleranceDialog } from './components/dialogs/CloseSelectedPathsWithToleranceDialog';
+import { DockDialog } from './components/dialogs/DockDialog';
 import { DeleteDuplicatesDialog } from './components/dialogs/DeleteDuplicatesDialog';
 import { UnsavedChangesDialog } from './components/dialogs/UnsavedChangesDialog';
 import { PdfPagePickerDialog } from './components/import/PdfPagePickerDialog';
@@ -634,6 +635,8 @@ function App() {
   // dismiss flag lets recoveries stay in state so they can re-surface (e.g.
   // on re-mount or next startup) without being purged like Discard All.
   const [recoveryDismissed, setRecoveryDismissed] = useState(false);
+  const [duplicateReview, setDuplicateReview] = useState<{ count: number; apply: () => Promise<void> } | null>(null);
+  const [agentDock, setAgentDock] = useState<string[] | null>(null);
   const [agentSetup, setAgentSetup] = useState(false);
   const [noticeSetup, setNoticeSetup] = useState<ControllerSetup>();
   const [showAboutDialog, setShowAboutDialog] = useState(false);
@@ -700,6 +703,16 @@ function App() {
   }, []);
 
   const nativeMenuDialogActions = useMemo<AppCommandDialogActions>(() => ({
+    // Let the first CLI call return while the user or agent reviews the count.
+    openDuplicateReview: async ids => {
+      const store = useProjectStore.getState();
+      const count = await store.countDuplicates(ids);
+      setDuplicateReview({ count, apply: async () => {
+        setDuplicateReview(null);
+        if (useProjectStore.getState().project === store.project) await store.deleteDuplicates(ids);
+      } });
+    },
+    openDock: setAgentDock,
     openDeviceSettings: () => setAgentSetup(true),
     openAbout: () => setShowAboutDialog(true),
     openSettings: () => setShowSettingsDialog(true),
@@ -2208,6 +2221,9 @@ function App() {
           {layoutReady && <AppShell />}
         </FeedbackErrorBoundary>
         {layoutReady && <OnboardingNewsNotice onSetupKnownController={setNoticeSetup} />}
+        {duplicateReview && <DeleteDuplicatesDialog duplicateCount={duplicateReview.count}
+          onCancel={() => setDuplicateReview(null)} onConfirm={duplicateReview.apply} />}
+        {agentDock && <DockDialog objectIds={agentDock} onClose={() => setAgentDock(null)} />}
         {agentSetup && <DeviceSettingsDialog onClose={() => setAgentSetup(false)} />}
         {noticeSetup && <DeviceSettingsDialog initialSetup={noticeSetup} onClose={() => setNoticeSetup(undefined)} />}
       </OnboardingHost>

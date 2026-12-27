@@ -102,6 +102,8 @@ impl DesktopCmd {
         let fields = input
             .as_object_mut()
             .ok_or_else(|| cli_exit(3, "Expected an input object"))?;
+        let operation = call.operation.replace('-', "_");
+        let dialog_file = beambench_api::routes::desktop::dialog_file_field(&operation, fields);
         for (key, value) in fields {
             if key.starts_with("confirm_") || key == "confirmations" {
                 return Err(cli_exit(
@@ -109,7 +111,9 @@ impl DesktopCmd {
                     "Supply confirmations as command-line flags only",
                 ));
             }
-            if matches!(key.as_str(), "path" | "file_path" | "recovery_path") {
+            if matches!(key.as_str(), "path" | "file_path" | "recovery_path")
+                || (dialog_file && key == "value")
+            {
                 if let Value::String(path) = value {
                     *path = api_file_path(path)?;
                 }
@@ -123,7 +127,6 @@ impl DesktopCmd {
                 }
             }
         }
-        let operation = call.operation.replace('-', "_");
         for pointer in beambench_api::routes::desktop::nested_paths(&operation) {
             if let Some(Value::String(path)) = input.pointer_mut(pointer) {
                 *path = api_file_path(path)?;

@@ -181,6 +181,7 @@ machine::set_galvo_pointer run
 machine::set_galvo_source_limits run
 machine::set_galvo_timing run
 machine::set_grbl_setting run device_write
+machine::write_grbl_settings custom device_write
 machine::set_jcz_hardware_params run
 machine::start_job_continue run motion laser_on
 machine::start_machine_discovery run

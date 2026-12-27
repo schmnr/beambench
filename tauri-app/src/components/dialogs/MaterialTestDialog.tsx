@@ -1,8 +1,11 @@
+import { testPenControls } from '../../commands/testPenControls';
+import { draftControls, inRange } from '../../commands/dialogControl';
 import { ToolButton } from '../shared/ToolButton';
 import { Download, FolderOpen, Save, Trash2, Upload } from '../../icons';
 import { maxPulseWidthNs, numericMopaWidth } from '../../utils/galvoSource';
 import { pinSource } from '../../utils/marking';
 import { machineCapabilities } from '../../utils/machineCapabilities';
+import { fillAngles } from '../../utils/fillAngles';
 import { FillAngles } from '../properties/FillAngles';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +22,6 @@ import { TextInput } from '../shared/TextInput';
 import { Tooltip } from '../shared/Tooltip';
 import { DIALOG_TONE, DialogNotice, DialogSection } from '../shared/DialogPrimitives';
 import {
-  MaterialPresetPicker,
   QUALITY_TEST_FIELD_GRID,
   QualityTestShell,
   useQualityTestSettingsPersistence,
@@ -518,6 +520,14 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     }));
   };
 
+  const axisChoices = (other: MaterialTestAxis) => [...axisOptions, ...(galvo ? galvoAxisOptions : [])]
+    .map(o => o.value).filter(param => param !== other.param && (param !== 'interval' || usesRaster(settings.sample_entry.operation))
+      && axisParamAvailable(param, source));
+  const changeAxis = (key: 'x_axis' | 'y_axis', param: MaterialTestAxisParam) => {
+    setAxisMessage(null);
+    updateAxis(key, { param, ...axisRangeFor(param, !!galvo, source) });
+  };
+
   const renderAxisEditor = (axisKey: 'x_axis' | 'y_axis', label: string) => {
     const axis = settings[axisKey];
     const intervalDisabled = !usesRaster(settings.sample_entry.operation);
@@ -555,9 +565,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
             testId={`qt-material-${axisKey}-param`}
             value={axis.param}
             onChange={(value) => {
-              setAxisMessage(null);
-              const param = value as MaterialTestAxisParam;
-              updateAxis(axisKey, { param, ...axisRangeFor(param, !!galvo, source) });
+              changeAxis(axisKey, value as MaterialTestAxisParam);
             }}
             selectClassName="min-w-0 flex-1"
             options={[...axisOptions, ...(galvo ? galvoAxisOptions : [])].map((option) => ({
@@ -620,8 +628,85 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     settings.sample_entry.vector_settings?.passes ??
     1;
 
+  const axisValue = (axis: MaterialTestAxis, v: number) => {
+    switch (axis.param) {
+      case 'power': return inRange(v, 0, 100);
+      case 'frequency': return inRange(v, source?.frequency_khz_min ?? 20, source?.frequency_khz_max ?? 100);
+      case 'pulse_width':
+        if (!numericWidth && !pulseWidths(source).includes(v)) throw new Error('Unsupported pulse width.');
+        return inRange(v, 1, numericWidth ? widthLimit : Infinity, true);
+      case 'passes': return inRange(v, 1, Infinity, true);
+      case 'interval': return inRange(v, minInterval, Infinity);
+      case 'speed': return inRange(v, 1, Infinity);
+    }
+  };
+  const angles = raster && settings.sample_entry.operation === 'fill' ? fillAngles(raster) : null;
+  const setAngles = (count: number, increment: number) => {
+    if (!raster) return;
+    updateSampleEntry({ raster_settings: { ...raster, angle_passes: count, angle_increment_deg: increment,
+      crosshatch: count === 2 && increment === 90 } });
+  };
+  const materialControls = {
+    ...draftControls({
+      ...settings, selectedRecipeId, recipeName, recipes: recipes.map(({ id, name }) => ({ id, name })),
+      xParam: settings.x_axis.param, xCount: settings.x_axis.count, xMin: settings.x_axis.min, xMax: settings.x_axis.max,
+      yParam: settings.y_axis.param, yCount: settings.y_axis.count, yMin: settings.y_axis.min, yMax: settings.y_axis.max,
+      operation: settings.sample_entry.operation, speed: settings.sample_entry.speed_mm_min, power: settings.sample_entry.power_percent,
+      angleCount: angles?.count ?? 1, angleIncrement: angles?.increment ?? 90,
+      passes: samplePasses, interval: raster?.line_interval_mm ?? 0, angle: raster?.scan_angle ?? 0,
+      textSpeed: settings.text_entry.speed_mm_min, textPower: settings.text_entry.power_percent,
+      borderSpeed: settings.border_entry.speed_mm_min, borderPower: settings.border_entry.power_percent,
+    }, {
+      recipeName: setRecipeName, selectedRecipeId: id => {
+        setSelectedRecipeId(id);
+        setRecipeName(recipes.find(r => r.id === id)?.name ?? '');
+      },
+      xParam: v => changeAxis('x_axis', v), yParam: v => changeAxis('y_axis', v),
+      xCount: v => updateAxis('x_axis', { count: inRange(v, 1, 10, true) }),
+      yCount: v => updateAxis('y_axis', { count: inRange(v, 1, 10, true) }),
+      xMin: v => updateAxis('x_axis', { min: axisValue(settings.x_axis, v) }), xMax: v => updateAxis('x_axis', { max: axisValue(settings.x_axis, v) }),
+      yMin: v => updateAxis('y_axis', { min: axisValue(settings.y_axis, v) }), yMax: v => updateAxis('y_axis', { max: axisValue(settings.y_axis, v) }),
+      operation: setOperation, speed: v => updateSampleEntry({ speed_mm_min: Math.max(1, v) }),
+      power: v => updateSampleEntry({ power_percent: inRange(v, 0, 100) }),
+      passes: v => {
+        const passes = Math.max(1, Math.round(v));
+        updateSampleEntry({
+          raster_settings: raster ? { ...raster, passes } : null,
+          vector_settings: settings.sample_entry.vector_settings ? { ...settings.sample_entry.vector_settings, passes } : null,
+        });
+      },
+      interval: raster ? v => {
+        const mm = Math.max(minInterval, v);
+        updateSampleEntry({ raster_settings: { ...raster, line_interval_mm: mm, dpi: Math.max(1, Math.round(25.4 / mm)) } });
+      } : undefined,
+      angleCount: angles ? v => {
+        const count = inRange(v, 1, 36, true);
+        const even = Math.abs(angles.increment - 180 / angles.count) <= 0.0005;
+        setAngles(count, count > 1 && (angles.count === 1 || even) ? Number((180 / count).toFixed(3)) : angles.increment);
+      } : undefined,
+      angleIncrement: angles && angles.count > 1 ? v => setAngles(angles.count, inRange(v, 0.001, 359.999)) : undefined,
+      angle: raster && settings.sample_entry.operation === 'fill' ? v => updateSampleEntry({ raster_settings: { ...raster, scan_angle: inRange(v, 0, 360) } }) : undefined,
+      cell_w_mm: v => update('cell_w_mm', Math.max(1, v)), cell_h_mm: v => update('cell_h_mm', Math.max(1, v)),
+      cell_spacing_mm: v => update('cell_spacing_mm', Math.max(0, v)),
+      enable_text: v => update('enable_text', v), enable_border: v => update('enable_border', v),
+      textSpeed: v => updateTextEntry({ speed_mm_min: Math.max(1, v) }), textPower: v => updateTextEntry({ power_percent: inRange(v, 0, 100) }),
+      borderSpeed: v => updateBorderEntry({ speed_mm_min: Math.max(1, v) }), borderPower: v => updateBorderEntry({ power_percent: inRange(v, 0, 100) }),
+      absolute_center_enabled: v => update('absolute_center_enabled', v),
+      x_center_mm: v => update('x_center_mm', v), y_center_mm: v => update('y_center_mm', v),
+    }, undefined, {
+      selectedRecipeId: ['', ...recipes.map(r => r.id)], xParam: axisChoices(settings.y_axis), yParam: axisChoices(settings.x_axis),
+      operation: operationOptions.map(o => o.value),
+    }),
+    actions: {
+      save_recipe: activeProfile ? saveRecipe : undefined, load_recipe: selectedRecipeId ? loadRecipe : undefined,
+      delete_recipe: selectedRecipeId ? deleteRecipe : undefined,
+    },
+  };
+
   return (
     <QualityTestShell
+      onPresetApplied={onPresetApplied}
+      controls={testPenControls(materialControls, galvo, settings.sample_entry.galvo, setSampleGalvo)}
       title={t('dialog.material_test.title')}
       toolKind="material"
       outputActionsGateReason={() => {
@@ -641,7 +726,6 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
       buildRequest={buildRequest}
       onClose={onClose}
     >
-      <MaterialPresetPicker seedOperation="fill" onApplied={onPresetApplied} />
 
       <div className="rounded-bb-control border border-bb-border p-2 space-y-2">
         <div className="flex items-center gap-2">

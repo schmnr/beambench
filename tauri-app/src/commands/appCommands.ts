@@ -76,6 +76,7 @@ export interface AppCommandDialogActions {
   openSettings?: () => void;
   openNotes?: () => void;
   openPrint?: () => void;
+  openDuplicateReview?: (ids: string[]) => Promise<void>;
   openHotkeyEditor?: () => void;
   openTraceImage?: (objectId: string) => void;
   openAdjustImage?: (objectId: string) => void;
@@ -473,6 +474,11 @@ export async function executeAppCommand(
   const runCommand = context.source === 'agent'
     ? async (action: () => Promise<unknown> | unknown) => { await action(); }
     : notifyOnCommandError;
+  if (commandId === 'app.hotkeys') {
+    if (!dialogActions.openHotkeyEditor) throw new Error('Hotkey editor is unavailable.');
+    dialogActions.openHotkeyEditor();
+    return;
+  }
   if (commandId === 'machine.setup') {
     if (!dialogActions.openDeviceSettings) throw new Error('Device settings are unavailable.');
     dialogActions.openDeviceSettings();
@@ -782,6 +788,10 @@ export async function executeAppCommand(
       if (unlockedSelection && vectorSelection) await runCommand(() => ps.optimizeShapes(selectedIds));
       return;
     case APP_COMMANDS.EDIT_DELETE_DUPLICATES:
+      if (context.source === 'agent') {
+        if (!dialogActions.openDuplicateReview) throw new Error('Duplicate review is unavailable.');
+        return dialogActions.openDuplicateReview(selectedIds);
+      }
       if (await confirmDeleteDuplicates(dialogActions, selectedIds)) {
         await runCommand(() => ps.deleteDuplicates(selectedIds));
       }

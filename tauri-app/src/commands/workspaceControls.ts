@@ -16,4 +16,5 @@ export const canvasControl = new Control<{
   command: string; tool: string; points: [number, number][]; shift: boolean; ctrl: boolean; alt: boolean;
 }>();
 
+export const laserDialogs = new Control<'laser.preflight' | 'laser.optimization'>();
 export const productionPanel = new Control<void>();

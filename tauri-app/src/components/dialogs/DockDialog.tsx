@@ -1,3 +1,4 @@
+import { optionsControls } from '../../commands/dialogControl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -79,6 +80,10 @@ export function DockDialog({ objectIds, onClose }: DockDialogProps) {
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        ...optionsControls(settings, setSettings),
+        actions: Object.fromEntries(directions.map(({ value }) => [value, () => applyUpdatedObjects(value)])),
+      }}
       title={t('dialog.dock.title')}
       titleId="dock-dialog-title"
       testId="dock-dialog"

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { wrapBackendError } from '../../i18n/errors';
+import { bindHotkey, editableCommands } from '../../commands/dialogHotkeys';
 import type { CustomHotkeys } from '../../commands/commandRegistry';
 import { useAppStore } from '../../stores/appStore';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -39,6 +40,12 @@ export function HotkeyEditorDialog({ onClose }: HotkeyEditorDialogProps) {
 
   return (
     <MovableResizableDialogFrame
+      agentControls={{
+        state: { draft, busy }, editable: busy ? [] : editableCommands.map(c => c.id),
+        change: busy ? undefined : (key, value) => setDraft(bindHotkey(draft, key, value)),
+        actions: { reset_all: busy ? undefined : () => setDraft({}) },
+        apply: busy ? undefined : save,
+      }}
       title={t('dialog.hotkey_editor.title')}
       titleId="hotkey-editor-title"
       testId="hotkey-editor-dialog"

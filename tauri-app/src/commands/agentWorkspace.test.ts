@@ -83,8 +83,7 @@ describe('agent menu policy', () => {
     const covered = new Set(actions.map(a => a.id));
     // Direct file and window commands, native workflows and absolute view settings.
     const direct = new Set([
-      C.APP_QUIT, C.FILE_LASER_WINDOW, C.FILE_NEW, C.FILE_OPEN_RECENT, C.ARRANGE_DOCK,
-      C.EDIT_DELETE_DUPLICATES, C.VIEW_CAPTURE_CAMERA, C.VIEW_TOGGLE_GRID,
+      C.APP_QUIT, C.FILE_LASER_WINDOW, C.FILE_NEW, C.FILE_OPEN_RECENT, C.VIEW_CAPTURE_CAMERA, C.VIEW_TOGGLE_GRID,
       C.VIEW_TOGGLE_SNAP_TO_GRID, C.VIEW_TOGGLE_SNAP_TO_OBJECTS,
       // Positioning uses move_laser_to_project_point and machine jog with confirmation.
       C.TOOLS_POSITION_LASER, C.ARRANGE_JOG_LASER_LEFT, C.ARRANGE_JOG_LASER_RIGHT,

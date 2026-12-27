@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -52,6 +53,15 @@ export function CutSettingsEditor({ layerId, onClose, onSwitchLayer }: CutSettin
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        ...draftControls({ layerId, name: displayLayerName(layer) }, {
+          name: async name => { await updateLayer(layer.id, { name }); },
+        }),
+        actions: {
+          previous: previousLayer && onSwitchLayer ? () => onSwitchLayer(previousLayer.id) : undefined,
+          next: nextLayer && onSwitchLayer ? () => onSwitchLayer(nextLayer.id) : undefined,
+        },
+      }}
       title={t('panels.cut_settings.title')}
       titleId={titleId}
       testId="cut-settings-dialog"

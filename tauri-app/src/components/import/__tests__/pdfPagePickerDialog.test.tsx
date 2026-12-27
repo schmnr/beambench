@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../../i18n';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { useProjectStore } from '../../../stores/projectStore';
-import { usePdfPagePickerStore } from '../../../stores/pdfPagePickerStore';
+import { controlDialog, dialogSnapshot } from '../../../commands/dialogControl';
+import { requestPdfPage, usePdfPagePickerStore } from '../../../stores/pdfPagePickerStore';
 import { makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import { PdfPagePickerDialog } from '../PdfPagePickerDialog';
 
@@ -30,6 +31,21 @@ afterEach(() => {
 });
 
 describe('desktop PDF page selection', () => {
+  it('lets an agent finish the visible prompt and rejects out-of-range or stale choices', async () => {
+    const pending = requestPdfPage('front.pdf', 3);
+    render(<PdfPagePickerDialog />);
+    const id = dialogSnapshot()!.id!;
+    expect(dialogSnapshot()?.commands).not.toContain('apply');
+    const select = (value: number) => controlDialog({ kind: 'dialog', id, command: 'change', field: 'page', value });
+    await expect(select(4)).rejects.toThrow();
+    await expect(select(1.5)).rejects.toThrow();
+    await act(() => select(2));
+    expect(screen.getByRole('spinbutton')).toHaveValue(2);
+    await act(() => controlDialog({ kind: 'dialog', id, command: 'apply' }));
+    await expect(pending).resolves.toBe(2);
+    await expect(select(1)).rejects.toThrow('Dialog changed');
+  });
+
   it('imports the chosen pages after each PDF in the batch gets a choice', async () => {
     const filePaths = ['C:\\artwork\\front.pdf', 'C:\\artwork\\back.pdf'];
     vi.mocked(open).mockResolvedValue(filePaths);

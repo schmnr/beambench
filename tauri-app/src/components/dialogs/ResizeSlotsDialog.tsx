@@ -77,7 +77,10 @@ export function ResizeSlotsDialog({ objectIds, onClose }: ResizeSlotsDialogProps
 
   return createPortal(
     <MovableResizableDialogFrame
-      agentControls={optionsControls(options, setOptions, isValid ? () => apply(true) : undefined)}
+      agentControls={{
+        ...optionsControls(options, setOptions, isValid ? () => apply(true) : undefined),
+        actions: { apply_and_stay: isValid ? () => apply(false) : undefined },
+      }}
       title={t('dialog.resize_slots.title')}
       titleId="resize-slots-dialog-title"
       testId="resize-slots-dialog"

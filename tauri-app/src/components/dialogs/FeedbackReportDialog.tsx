@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { PresetMatches } from '../machine/PresetMatches';
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ import { Button } from '../shared/Button';
 import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
 import {
-  HardwareVerificationChecklist,
+  HardwareVerificationChecklist, VERIFICATION_CHECKS, VERIFICATION_STATUS_ORDER, MAX_CHECK_NOTE_CHARS, MAX_FIRMWARE_MODS_CHARS,
   createInitialVerificationChecklistState,
   formatVerificationChecklistReport,
   hasVerificationChecklistInput,
@@ -188,6 +189,8 @@ export function FeedbackReportDialog({
     setError(null);
     // Users may inspect the privacy preview before they have written the
     // controller details required to save or submit the report.
+    setPreview(null);
+    setPreviewOpen(false);
     if (!ensureValid(false)) return;
     setBusyAction('preview');
     const requestVersion = previewRequestVersion.current;
@@ -470,6 +473,28 @@ export function FeedbackReportDialog({
     </div>
   );
 
+  const checkFields: Record<string, string> = {};
+  const checkChanges: Record<string, (v: string) => void> = {};
+  const checkChoices: Record<string, readonly string[]> = {};
+  if (isMachineTest) {
+    checkFields.firmwareAndMods = '';
+    checkChanges.firmwareAndMods = value => setChecklist(prev => ({ ...prev, firmwareAndMods: value.slice(0, MAX_FIRMWARE_MODS_CHARS) }));
+    for (const { id } of VERIFICATION_CHECKS) {
+      const statusKey = id + '.status';
+      const noteKey = id + '.note';
+      checkFields[statusKey] = checklist.checks[id].status;
+      checkFields[noteKey] = '';
+      checkChoices[statusKey] = VERIFICATION_STATUS_ORDER;
+      checkChanges[statusKey] = value => {
+        const status = VERIFICATION_STATUS_ORDER.find(s => s === value);
+        if (!status) throw new Error('Unknown check status.');
+        setChecklist(prev => ({ ...prev, checks: { ...prev.checks, [id]: { ...prev.checks[id], status } } }));
+      };
+      checkChanges[noteKey] = value => setChecklist(prev => ({ ...prev, checks: {
+        ...prev.checks, [id]: { ...prev.checks[id], note: value.slice(0, MAX_CHECK_NOTE_CHARS) },
+      } }));
+    }
+  }
   const compact = success !== null;
   // The saved and sent windows open on Done. The form has always opened on the
   // machine model field for a machine report and on its first control (Close)
@@ -482,6 +507,21 @@ export function FeedbackReportDialog({
         : dialog.querySelector<HTMLElement>(FOCUSABLE);
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        ...draftControls(
+          { ...checkFields, kind, presentation, busy, error, success: success?.type, report: success?.report,
+            titleLength: title.length, descriptionLength: description.length, notesLength: notes.length,
+            hasReplyAddress: !!replyToEmail, previewReady: !!preview, title: '', description: '', notes: '', replyToEmail: '',
+            includeProjectFile, projectTooLarge, previewOpen },
+          busy || success ? {} : {
+            ...checkChanges, title: setTitle, description: setDescription, notes: setNotes, replyToEmail: setReplyToEmail,
+            includeProjectFile: isJobCompatibility || isMachineReport || projectTooLarge ? undefined : setIncludeProjectFile,
+          }, undefined, checkChoices),
+        actions: busy || success ? {} : {
+          review: loadPreview, hide_review: previewOpen ? () => setPreviewOpen(false) : undefined,
+          save: saveReport, submit: submitReport,
+        },
+      }}
       // The saved and sent screens open as their own smaller window, as they did before.
       key={success?.type ?? 'form'}
       title={frameTitle}

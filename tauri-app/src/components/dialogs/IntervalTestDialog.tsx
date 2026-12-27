@@ -1,3 +1,5 @@
+import { testPenControls } from '../../commands/testPenControls';
+import { draftControls, inRange } from '../../commands/dialogControl';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +9,6 @@ import { useAppStore } from '../../stores/appStore';
 import { NumberInput } from '../shared/NumberInput';
 import { NumberStepper } from '../shared/NumberStepper';
 import {
-  MaterialPresetPicker,
   QUALITY_TEST_FIELD_GRID,
   QualityTestShell,
   useQualityTestSettingsPersistence,
@@ -151,13 +152,22 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
 
   return (
     <QualityTestShell
+      onPresetApplied={onPresetApplied}
+      controls={testPenControls(draftControls(settings, {
+        interval_min_mm: v => update('interval_min_mm', Math.max(minInterval, v)),
+        interval_max_mm: v => update('interval_max_mm', Math.max(minInterval, v)),
+        speed_mm_min: v => update('speed_mm_min', Math.max(1, v)),
+        power_percent: v => update('power_percent', inRange(v, 0, 100)),
+        steps: v => update('steps', inRange(v, 2, 20, true)),
+        cell_w_mm: v => update('cell_w_mm', Math.max(1, v)), cell_h_mm: v => update('cell_h_mm', Math.max(1, v)),
+        cell_spacing_mm: v => update('cell_spacing_mm', Math.max(0, v)),
+      }), galvo, settings.galvo, next => update('galvo', next))}
       title={t('dialog.interval_test.title')}
       toolKind="interval"
       outputActionsGateReason={() => widthError}
       buildRequest={buildRequest}
       onClose={onClose}
     >
-      <MaterialPresetPicker seedOperation="fill" onApplied={onPresetApplied} />
       {galvo && (
         <div className="mb-2 rounded-bb-control border border-bb-border p-2" data-testid="qt-interval-galvo">
           <GalvoEntryControls

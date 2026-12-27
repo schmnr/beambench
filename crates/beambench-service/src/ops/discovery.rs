@@ -469,6 +469,7 @@ pub fn bootstrap_profile(
             galvo_rotary_run_whole_shapes: false,
             galvo_rotary_max_shape_size_mm: 0.0,
             galvo_z_axis: None,
+            mirror_distance_mm: None,
             gcode_sources: Vec::new(),
             custom_gcode_dialect: None,
         },

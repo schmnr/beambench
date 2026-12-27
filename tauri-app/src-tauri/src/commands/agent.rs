@@ -39,8 +39,18 @@ pub(crate) fn workspace(
     });
     let request =
         serde_json::json!({"type":"workspace.request","payload":{"id":id,"action":action}});
-    let interactive = action["command"] == "apply"
-        || matches!(action["action"].as_str(),Some(id) if id.starts_with("file.") || id.starts_with("edit.image."));
+    let interactive = matches!(
+        action["command"].as_str(),
+        Some(
+            "apply"
+                | "save"
+                | "submit"
+                | "generate_preview"
+                | "create_copies"
+                | "line_up"
+                | "place_pattern"
+        )
+    ) || matches!(action["action"].as_str(),Some(id) if id.starts_with("file.") || id.starts_with("edit.image."));
     let sent = app.emit("agent-workspace", request);
     let result = sent.map_err(|e| e.to_string()).and_then(|_| {
         receive
@@ -130,7 +140,19 @@ pub fn focus_camera(app: tauri::AppHandle) -> beambench_service::ServiceResult<B
     Ok(Box::new(session))
 }
 
-/// Use the current dialog id to close, apply, change a field or resize its frame. Read workspace_state first.
+/// Calculate a dialog result without writing to a controller or project. Use task "list" for inputs.
+pub fn workspace_assist(
+    app: tauri::AppHandle,
+    task: String,
+    input: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    workspace(
+        app,
+        serde_json::json!({"kind":"assist","task":task,"input":input}),
+    )
+}
+
+/// Use the current dialog id and an available command from workspace_state. Supply field and value for change.
 pub fn workspace_dialog(
     app: tauri::AppHandle,
     id: String,

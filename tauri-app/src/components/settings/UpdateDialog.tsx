@@ -36,6 +36,7 @@ export function UpdateDialog() {
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{ state: { status, progress, error, canInstall, version: update?.version } }}
       title={t('dialog.update.title_template', { version: update.version })}
       titleId="update-dialog-title"
       testId="update-dialog"

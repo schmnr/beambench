@@ -22,6 +22,8 @@ type XY = [number, number];
 type Ui = ReturnType<typeof useUiStore.getState>;
 interface Request {
   kind: string;
+  task?: string;
+  input?: unknown;
   enabled?: boolean;
   delay?: number;
   pedal?: boolean;
@@ -185,6 +187,7 @@ async function update(command?: string) {
 
 export async function runWorkspaceTool(r: Request) {
   switch (r.kind) {
+    case 'assist': return (await import('./dialogAssist')).dialogAssist(r.task, r.input);
     case 'production': {
       const auto = useAutoStartStore.getState();
       const pedal = useFootPedalStore.getState();

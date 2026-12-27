@@ -1,4 +1,5 @@
-import { productionPanel } from '../../commands/workspaceControls';
+import { draftControls, optionsControls } from '../../commands/dialogControl';
+import { laserDialogs, productionPanel } from '../../commands/workspaceControls';
 import { BslSourcePass } from './BslSourcePass';
 import { GcodeSourceSummary, GcodeVisibleFrameNotice } from './GcodeSourceSummary';
 import { isMultiSourceGcodeProfile, visibleFramingGcodeSource } from '../../utils/gcodeSource';
@@ -728,11 +729,11 @@ function LocalLaserPanel() {
   };
 
   const handleApplyRecommendedOverscan = (value: number) => {
-    void applyRasterRecommendation('overscan', value);
+    return applyRasterRecommendation('overscan', value);
   };
 
   const handleApplyRecommendedSpeed = (value: number) => {
-    void applyRasterRecommendation('speed', value);
+    return applyRasterRecommendation('speed', value);
   };
 
   const updateOptimizationDraft = (patch: Partial<ProjectOptimization>) => {
@@ -757,9 +758,39 @@ function LocalLaserPanel() {
     setShowOptDialog(true);
   };
 
+  useEffect(() => laserDialogs.register(action => {
+    if (action === 'laser.preflight') return checkBslJob();
+    openOptimizationDialog();
+  }));
+
   const handleOptimizationOk = async () => {
     await setOptimization(optimizationDraft);
     setShowOptDialog(false);
+  };
+
+  const orderControls = draftControls({
+    orderLayer: optimizationDraft.ordering.includes(ORDER_KEY_LAYER),
+    orderGroup: optimizationDraft.ordering.includes(ORDER_KEY_GROUP),
+    orderPriority: optimizationDraft.ordering.includes(ORDER_KEY_PRIORITY),
+    customStart: optimizationDraft.start_point_x != null && optimizationDraft.start_point_y != null,
+  }, {
+    orderLayer: v => setDraftOrderKey(ORDER_KEY_LAYER, v), orderGroup: v => setDraftOrderKey(ORDER_KEY_GROUP, v),
+    orderPriority: v => setDraftOrderKey(ORDER_KEY_PRIORITY, v),
+    customStart: v => updateOptimizationDraft({ start_point_x: v ? 0 : null, start_point_y: v ? 0 : null }),
+  });
+  const basicControls = optionsControls(optimizationDraft, next => {
+    if (next.finish_position !== optimizationDraft.finish_position) {
+      next.finish_x = next.finish_y = next.finish_position === 'custom_xy' ? 0 : null;
+    }
+    setOptimizationDraft(next);
+  }, handleOptimizationOk, {
+    direction_order: DIRECTION_ORDER_OPTIONS.map(o => o.value), finish_position: FINISH_POSITION_OPTIONS.map(o => o.value),
+  });
+  const optimizationControls = {
+    ...basicControls, state: { ...optimizationDraft, ...Object(orderControls.state) },
+    editable: [...(basicControls.editable ?? []), ...(orderControls.editable ?? [])],
+    change: (key: string, value: unknown) => orderControls.editable?.includes(key)
+      ? orderControls.change?.(key, value) : basicControls.change?.(key, value),
   };
 
   const handleOptimizationCancel = () => {
@@ -1483,6 +1514,7 @@ function LocalLaserPanel() {
           <MovableResizableDialogFrame
             title={t('panels.machine.laser.optimization_settings')}
             titleId="optimization-dialog-title"
+            agentControls={optimizationControls}
             testId="optimization-modal"
             initialWidth={560}
             initialHeight={720}

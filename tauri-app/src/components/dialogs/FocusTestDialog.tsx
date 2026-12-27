@@ -1,3 +1,4 @@
+import { draftControls, inRange } from '../../commands/dialogControl';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { focusCapabilities } from '../machine/focusCapabilities';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -136,6 +137,15 @@ function GantryFocusTest({ onClose }: FocusTestDialogProps) {
 
   return (
     <QualityTestShell
+      controls={draftControls(settings, {
+        z_min_mm: v => update('z_min_mm', v), z_max_mm: v => update('z_max_mm', v),
+        speed_mm_min: v => update('speed_mm_min', Math.max(1, v)),
+        power_percent: v => update('power_percent', inRange(v, 0, 100)),
+        intervals: v => update('intervals', inRange(v, 1, 50, true)),
+        mode: v => update('mode', v), line_length_mm: v => update('line_length_mm', Math.max(1, v)),
+        step_spacing_mm: v => update('step_spacing_mm', Math.max(1, v)),
+        perforated_labels: v => update('perforated_labels', v),
+      }, undefined, { mode: zModeOptions.map(o => o.value) })}
       title={t('dialog.focus_test.title')}
       toolKind="focus"
       buildRequest={buildRequest}

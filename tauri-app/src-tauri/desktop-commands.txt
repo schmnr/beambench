@@ -118,6 +118,7 @@ agent::workspace_state custom
 agent::workspace_select custom
 agent::workspace_view custom
 agent::workspace_action custom
+agent::workspace_assist custom
 
 machine::set_work_origin existing
 machine::reset_work_origin existing

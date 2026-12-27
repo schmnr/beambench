@@ -18,6 +18,7 @@ export function DeleteDuplicatesDialog({
 
   return (
     <MovableResizableDialogFrame
+      agentControls={{ state: { duplicateCount }, apply: hasDuplicates ? onConfirm : undefined }}
       title={t('dialog.delete_duplicates.title')}
       titleId="delete-duplicates-title"
       testId="delete-duplicates-dialog"

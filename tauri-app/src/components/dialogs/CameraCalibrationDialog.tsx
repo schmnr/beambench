@@ -1,3 +1,4 @@
+import { pointControls } from '../../commands/dialogControl';
 import { CameraResetButton } from './CameraResetButton';
 import { ToolButton } from '../shared/ToolButton';
 import { Plus, Save, Trash2 } from '../../icons';
@@ -96,9 +97,15 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
     setSolvedCalibration(null);
   };
 
+  const table = pointControls(points, updatePoint, addPoint, removePoint);
   // Escape never closed this dialog, so the frame keeps it that way.
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        ...table, state: { points, imageWidth, imageHeight, solvedCalibration },
+        actions: { ...table.actions, solve: canSolve ? handleSolve : undefined },
+        apply: solvedCalibration ? handleSave : undefined,
+      }}
       title={t('dialog.camera_calibration.title')}
       titleId="camera-calibration-dialog-title"
       testId="camera-calibration-dialog"

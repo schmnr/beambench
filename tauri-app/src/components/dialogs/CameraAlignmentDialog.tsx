@@ -1,3 +1,4 @@
+import { draftControls, inRange, pointControls } from '../../commands/dialogControl';
 import { CameraResetButton } from './CameraResetButton';
 import { ToolButton } from '../shared/ToolButton';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -631,6 +632,54 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const bedWidth = workspace?.bed_width_mm ?? 100;
   const bedHeight = workspace?.bed_height_mm ?? 100;
   const canSolve = points.length >= 4 && validationIssues.length === 0;
+  const table = pointControls(points, updatePoint, addPoint, removePoint);
+  const marking = mode === 'pattern' && canMark && marks !== null;
+  const [markX, setMarkX] = useState(0);
+  const [markY, setMarkY] = useState(0);
+  const blocked = autoAligning || patternSavingNow || patternBusy;
+  const general = draftControls(
+    { mode, ...patternSize, boardMm, constantDistance, markX, markY },
+    blocked ? {} : {
+      mode: chooseMode,
+      ...(marking && {
+        markX: x => setMarkX(inRange(x, 0, (review?.frame.width_px ?? frameWidth) - 1)),
+        markY: y => setMarkY(inRange(y, 0, (review?.frame.height_px ?? frameHeight) - 1)),
+      }),
+      ...(mode === 'pattern' && {
+        width: width => setPatternSize({ ...patternSize, width }),
+        height: height => setPatternSize({ ...patternSize, height }),
+        boardMm: v => setBoardMm(Math.max(0, v)), constantDistance: setMountOverride,
+      }),
+    }, undefined, { mode: lineUpModes(canAutoAlign).map(([option]) => option) },
+  );
+  const manual = mode === 'points' && !blocked;
+  const alignmentControls = {
+    ...general,
+    state: { mode, ...patternSize, boardMm, constantDistance, points, validationIssues, solvedAlignment,
+      patternResult, patternError, patternNotice, lineUpReady, frameWidth, frameHeight, autoError, blocked,
+      beforeFrameId, reviewFrameId: review?.frame.handle_id, recovery, marks, markX, markY,
+      activePointIndex, pickedPointIndexes: [...pickedPointIndexes] },
+    editable: [...(general.editable ?? []), ...(manual ? table.editable ?? [] : [])],
+    change: (key: string, value: unknown) => manual && table.editable?.includes(key)
+      ? table.change?.(key, value) : general.change?.(key, value),
+    actions: blocked ? {} : {
+      ...(manual && table.actions),
+      layout_4: manual ? () => applyPointLayout(4) : undefined,
+      layout_9: manual ? () => applyPointLayout(9) : undefined,
+      mark_rings: mode === 'pattern' && canMark ? () => { setMarks([]); setPatternError(null); } : undefined,
+      add_mark: marking && marks && marks.length < 3 ? () => {
+        setMarks([...marks, [markX, markY]]);
+        setPatternError(null);
+      } : undefined,
+      undo_mark: marking && marks?.length ? () => setMarks(marks.slice(0, -1)) : undefined,
+      solve_marks: marking && marks?.length === 3 ? () => handlePatternLineUp([marks[0], marks[1], marks[2]]) : undefined,
+      solve: manual && canSolve ? handleSolve : undefined,
+      line_up: mode === 'pattern' && lineUpReady ? () => handlePatternLineUp() : undefined,
+      place_pattern: mode === 'pattern' ? handlePlacePattern : undefined,
+      save_pattern: mode === 'pattern' && patternResult && validThickness ? handleSavePattern : undefined,
+    },
+    apply: manual && solvedAlignment ? handleSave : undefined,
+  };
 
   const qualityTone = solvedAlignment && solvedAlignment.quality_score >= 0.9
     ? DIALOG_TONE.success
@@ -652,6 +701,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   // itself or a pattern result saves.
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={alignmentControls}
       title={t('dialog.camera_alignment.title')}
       titleId="camera-alignment-dialog-title"
       testId="camera-alignment-dialog"

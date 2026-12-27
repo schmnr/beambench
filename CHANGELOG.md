@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Agents can [work through desktop dialogs](docs/cli-dialogs.md), from choosing
+  PDF pages and imported devices to preparing barcodes, test recipes, camera
+  alignment and job corrections. The CLI also accepts page numbers directly.
+- Added desktop calculations for controller settings, calibration, artwork
+  fitting, material presets and diagnostic files. GRBL settings can be written
+  in a batch with one backup.
+- Fixed saving the mirror distance for an existing galvo profile. The profile
+  editor and CLI now keep changes without requiring a lens slot.
+
 - Added [Agent access](docs/agent-permissions.md) to Settings. CLI and API
   clients now start in Read Only. Choose Design, Setup or Full Control and
   customize individual actions. Export the choices for a background host.

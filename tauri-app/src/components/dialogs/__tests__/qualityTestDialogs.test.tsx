@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { controlDialog, dialogSnapshot } from '../../../commands/dialogControl';
 import { makeLayer, makeRasterSettings } from '../../../test-utils/projectFixtures';
 import { FocusTestDialog } from '../FocusTestDialog';
 import { IntervalTestDialog } from '../IntervalTestDialog';
@@ -870,6 +871,39 @@ describe('Tests on a galvo laser', () => {
     });
     return request as QualityTestRequest & Record<string, never>;
   }
+
+  it('offers material picks, fill angles and preview data to an agent without opening a second window', async () => {
+    seedActiveProfile(galvoProfile('bsl'));
+    const layer = makeLayer({ id: 'sample', operation: 'fill', raster_settings: makeRasterSettings() });
+    setupInvokeRouter({
+      get_material_presets: [{ id: 'saved', name: 'Sample', material: 'Brass' }],
+      apply_material_preset_to_seed: [layer.entries[0], []],
+      quality_test_preview: { ...makePreviewResponse(), cellColumns: 1, cellLayerIds: ['sample'], layers: [layer] },
+    });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    await waitFor(() => expect(dialogSnapshot()?.editable).toContain('presetId'));
+    const id = dialogSnapshot()!.id!;
+    const change = (field: string, value: unknown) => act(async () => {
+      await controlDialog({ kind: 'dialog', id, command: 'change', field, value });
+    });
+    await change('presetId', 'saved');
+    expect(dialogSnapshot()?.fields).toMatchObject({ preset: { presetId: 'saved' } });
+    await change('angleCount', 3);
+    await change('angleIncrement', 45);
+    const preview = () => act(async () => { await controlDialog({ kind: 'dialog', id, command: 'generate_preview' }); });
+    await preview();
+    expect(dialogSnapshot()).toMatchObject({ id, fields: {
+      draft: { angleCount: 3, angleIncrement: 45 }, cells: { cellLayerIds: ['sample'] },
+    } });
+    mockInvoke.mockRejectedValueOnce('Preview unavailable');
+    await preview();
+    expect(dialogSnapshot()?.fields).toMatchObject({ cells: undefined, errorText: expect.any(String) });
+    mockInvoke.mockRejectedValueOnce('Preset unavailable');
+    await act(async () => {
+      await expect(controlDialog({ kind: 'dialog', id, command: 'change', field: 'presetId', value: 'saved' })).rejects.toThrow('Preset unavailable');
+    });
+    expect(dialogSnapshot()?.fields).toMatchObject({ preset: { presetId: '' } });
+  });
 
   it('previews a multi-angle grid in profile units and invalidates it after an edit', async () => {
     seedActiveProfile({ ...galvoProfile('bsl'), speed_time_unit: 'seconds' });

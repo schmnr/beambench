@@ -298,6 +298,9 @@ enum ProjectCmd {
     ImportFiles {
         #[arg(long)]
         layer: String,
+        /// One-based page numbers in file order. Use zero for files with no selection.
+        #[arg(long, value_delimiter = ',')]
+        pdf_pages: Vec<u32>,
         files: Vec<String>,
     },
 }
@@ -1512,6 +1515,9 @@ enum ImportCmd {
     Pdf {
         /// Path to PDF file
         file: String,
+        /// One-based page number for a multi-page PDF
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        page: Option<u32>,
         /// Layer ID to import into
         #[arg(long)]
         layer: String,
@@ -2283,11 +2289,16 @@ fn handle_project(
                 );
             }
         }
-        ProjectCmd::ImportFiles { layer, files } => {
+        ProjectCmd::ImportFiles {
+            layer,
+            files,
+            pdf_pages,
+        } => {
             let response = local_api_json_request(
                 Method::POST,
                 "/api/v1/projects/import/files",
                 Some(serde_json::json!({
+                    "pdf_pages": pdf_pages.into_iter().map(|page| (page > 0).then_some(page)).collect::<Vec<_>>(),
                     "file_paths": files.iter().map(|file| api_file_path(file)).collect::<Result<Vec<_>, _>>()?,
                     "layer_id": layer,
                 })),
@@ -6259,11 +6270,12 @@ fn handle_import(cmd: ImportCmd, json: bool) -> Result<(), Box<dyn std::error::E
                 println!("DXF import requested");
             }
         }
-        ImportCmd::Pdf { file, layer } => {
+        ImportCmd::Pdf { file, layer, page } => {
             let response = local_api_json_request(
                 Method::POST,
                 "/api/v1/projects/import/pdf",
                 Some(serde_json::json!({
+                    "page": page,
                     "file_path": api_file_path(&file)?,
                     "layer_id": layer,
                 })),
@@ -6490,7 +6502,7 @@ mod tests {
         .unwrap();
         match cli.command {
             Commands::Project {
-                command: ProjectCmd::ImportFiles { layer, files },
+                command: ProjectCmd::ImportFiles { layer, files, .. },
             } => {
                 assert_eq!(layer, "layer-id");
                 assert_eq!(files, vec!["a.svg".to_string(), "b.png".to_string()]);
@@ -8571,13 +8583,51 @@ mod tests {
         .unwrap();
         match cli.command {
             Commands::Import {
-                command: ImportCmd::Pdf { file, layer },
+                command: ImportCmd::Pdf { file, layer, .. },
             } => {
                 assert_eq!(file, "design.pdf");
                 assert_eq!(layer, "layer-id");
             }
             _ => panic!("Expected Import Pdf command"),
         }
+    }
+
+    #[test]
+    fn pdf_page_selection_is_one_based_and_aligned_with_input_files() {
+        let args = [
+            "beambench",
+            "import",
+            "pdf",
+            "design.pdf",
+            "--layer",
+            "layer-id",
+            "--page",
+        ];
+        assert!(Cli::try_parse_from(args.into_iter().chain(["0"])).is_err());
+        assert!(matches!(
+            Cli::try_parse_from(args.into_iter().chain(["2"]))
+                .unwrap()
+                .command,
+            Commands::Import {
+                command: ImportCmd::Pdf { page: Some(2), .. }
+            }
+        ));
+        let batch = Cli::try_parse_from([
+            "beambench",
+            "project",
+            "import-files",
+            "--layer",
+            "layer-id",
+            "--pdf-pages",
+            "2,0,1",
+            "front.pdf",
+            "logo.svg",
+            "back.pdf",
+        ])
+        .unwrap();
+        assert!(matches!(batch.command, Commands::Project {
+            command: ProjectCmd::ImportFiles { pdf_pages, .. }
+        } if pdf_pages == [2, 0, 1]));
     }
 
     #[test]

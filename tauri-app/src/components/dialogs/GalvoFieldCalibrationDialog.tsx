@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { useCalibrationFrame } from '../../hooks/useCalibrationFrame';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useEffect, useMemo, useState } from 'react';
@@ -434,10 +435,10 @@ export function GalvoFieldCalibrationDialog({
     }
   };
 
-  const handleChoosePhoto = async () => {
+  const handleChoosePhoto = async (path?: string) => {
     setError('');
     setStatusMessage('');
-    const selected = await open({
+    const selected = path ?? await open({
       multiple: false,
       filters: [
         {
@@ -591,6 +592,26 @@ export function GalvoFieldCalibrationDialog({
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        ...draftControls(
+          { step, paper, fieldWidthMm, fieldHeightMm, measureMode, scanMode, scanDpi, topMm, leftMm,
+            ...ruler, photoPath: '', busy, error, statusMessage, solved, framing, burning },
+          busy || framing || framingBusy || burning ? {} : {
+            step: handleTabChange, paper: handlePaperChange, fieldWidthMm: handleFieldWidthChange,
+            fieldHeightMm: handleFieldHeightChange, measureMode: handleMeasureModeChange,
+            scanMode: handleScanModeChange, scanDpi: handleScanDpiChange,
+            topMm: handleTopMmChange, leftMm: handleLeftMmChange, photoPath: handleChoosePhoto,
+            top: top => updateRuler({ top }), right: right => updateRuler({ right }),
+            bottom: bottom => updateRuler({ bottom }), left: left => updateRuler({ left }),
+            down: down => updateRuler({ down }), up: up => updateRuler({ up }),
+          }, undefined, {
+            step: [STEP_SHEET, STEP_MEASURE, STEP_EXPORT], paper: [PAPER_A4, PAPER_LETTER, PAPER_A3, PAPER_TABLOID],
+            measureMode: [MODE_PHOTO, MODE_RULER],
+          }),
+        actions: busy || framing || framingBusy || burning || !plan ? {} : {
+          solve: measureMode === MODE_RULER ? handleSolveRuler : photoAnalysis ? handleSolvePhoto : undefined,
+        },
+      }}
       title={t('dialog.galvo_field_cal.title')}
       titleId="galvo-field-cal-dialog-title"
       testId="galvo-field-cal-dialog"

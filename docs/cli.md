@@ -75,10 +75,10 @@ to set zoom, offset, grid, snapping, panels or workspace mode. A desktop
 refresh can arrive just after a command returns. Check the new document ID
 and busy state before sending a selection.
 
-Use `workspace_state` to inspect the open dialogs and available controls.
-Use `workspace_dialog` for supported field changes and dialog actions. Native
-pickers and unsupported fields may require a person. The owner alone can
-change Agent access. Other operations include the following.
+Use `workspace_state` to inspect the current dialog. Use `workspace_dialog`
+to change fields and run available actions. See [Working with dialogs](cli-dialogs.md)
+for the supported tasks, direct alternatives and `workspace_assist` calculations.
+The owner alone can change Agent access.
 
 | Task | Operations to look up in `actions schema` |
 | --- | --- |

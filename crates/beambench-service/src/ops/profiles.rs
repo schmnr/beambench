@@ -121,6 +121,7 @@ pub struct SaveProfileInput {
     pub galvo_rotary_run_whole_shapes: bool,
     pub galvo_rotary_max_shape_size_mm: f64,
     pub galvo_z_axis: Option<beambench_core::galvo::GalvoZAxisConfig>,
+    pub mirror_distance_mm: Option<f64>,
     pub gcode_sources: Vec<GcodeLaserSource>,
     pub custom_gcode_dialect: Option<CustomGcodeDialect>,
 }
@@ -5964,6 +5965,14 @@ pub fn save_profile(
         gcode_sources: input.gcode_sources,
         custom_gcode_dialect: input.custom_gcode_dialect,
     };
+    if input
+        .mirror_distance_mm
+        .is_some_and(|mm| !beambench_core::galvo::MIRROR_DISTANCE_RANGE_MM.contains(&mm))
+    {
+        return Err(ServiceError::invalid_input(
+            "Mirror distance must be between 50 and 2000 mm.",
+        ));
+    }
     if let Some(z_axis) = input.galvo_z_axis {
         z_axis
             .validate()
@@ -6034,6 +6043,9 @@ pub fn save_profile(
             }
         }
         profile.galvo = existing.galvo.take();
+        if let (Some(mm), Some(galvo)) = (input.mirror_distance_mm, profile.galvo.as_mut()) {
+            galvo.mirror_distance_mm = Some(mm);
+        }
         if let Some(z_axis) = input.galvo_z_axis
             && profile.is_generic_galvo_z_profile()
             && let Some(galvo) = profile.galvo.as_mut()
@@ -7927,6 +7939,7 @@ mod tests {
             galvo_rotary_run_whole_shapes: false,
             galvo_rotary_max_shape_size_mm: 0.0,
             galvo_z_axis: None,
+            mirror_distance_mm: None,
             gcode_sources: Vec::new(),
             custom_gcode_dialect: None,
         }
@@ -8500,6 +8513,20 @@ mod tests {
             .find(|profile| profile.id == created.id)
             .unwrap();
         assert_eq!(stored.galvo, Some(galvo));
+        drop(settings);
+        let mut mirror = sample_input();
+        mirror.profile_id = Some(created.id);
+        mirror.mirror_distance_mm = Some(315.0);
+        assert_eq!(
+            save_profile(&ctx, mirror.clone())
+                .unwrap()
+                .galvo
+                .unwrap()
+                .mirror_distance_mm,
+            Some(315.0)
+        );
+        mirror.mirror_distance_mm = Some(-5.0);
+        assert!(save_profile(&ctx, mirror).is_err());
     }
 
     fn galvo_profile(

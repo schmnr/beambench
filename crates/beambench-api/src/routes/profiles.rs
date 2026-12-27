@@ -173,6 +173,7 @@ struct SaveProfileRequest {
     galvo_rotary_max_shape_size_mm: Option<f64>,
     #[serde(default)]
     galvo_z_axis: Option<beambench_core::galvo::GalvoZAxisConfig>,
+    mirror_distance_mm: Option<f64>,
     #[serde(default)]
     gcode_sources: Option<Vec<beambench_core::GcodeLaserSource>>,
     #[serde(default, deserialize_with = "present_custom_gcode_dialect")]
@@ -365,6 +366,7 @@ fn create_save_input(
             .galvo_rotary_max_shape_size_mm
             .unwrap_or(defaults.galvo_rotary_max_shape_size_mm),
         galvo_z_axis: body.galvo_z_axis,
+        mirror_distance_mm: body.mirror_distance_mm,
         gcode_sources: body.gcode_sources.unwrap_or(defaults.gcode_sources),
         custom_gcode_dialect: body.custom_gcode_dialect.flatten(),
     })
@@ -513,6 +515,7 @@ fn merge_save_input(
             .galvo_rotary_max_shape_size_mm
             .unwrap_or(existing.galvo_rotary_max_shape_size_mm),
         galvo_z_axis: body.galvo_z_axis,
+        mirror_distance_mm: body.mirror_distance_mm,
         gcode_sources: body.gcode_sources.unwrap_or(existing.gcode_sources),
         custom_gcode_dialect: body
             .custom_gcode_dialect

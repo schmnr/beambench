@@ -24,12 +24,15 @@ pub fn router() -> Router<Arc<ServiceContext>> {
 #[derive(Debug, Deserialize)]
 struct ImportSingleBody {
     file_path: String,
+    page: Option<u32>,
     layer_id: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct ImportFilesBody {
     file_paths: Vec<String>,
+    #[serde(default)]
+    pdf_pages: Vec<Option<u32>>,
     layer_id: String,
 }
 
@@ -86,13 +89,21 @@ async fn import_files(
     axum::extract::State(ctx): axum::extract::State<Arc<ServiceContext>>,
     Json(body): Json<ImportFilesBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let objects = imports::import_files_from_paths(
+    if !body.pdf_pages.is_empty() && body.pdf_pages.len() != body.file_paths.len() {
+        return Err((
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error":"Supply one page per input file."})),
+        ));
+    }
+    let objects = imports::import_files_from_paths_selecting_pdf_pages(
         &ctx,
         imports::ImportFilesInput {
             create_layer: None,
             file_paths: body.file_paths,
             layer_id: parse_layer_id(&body.layer_id)?,
         },
+        &body.pdf_pages,
+        None,
     )
     .map_err(|e| {
         use crate::response::map_service_error;
@@ -127,13 +138,14 @@ async fn import_pdf(
     axum::extract::State(ctx): axum::extract::State<Arc<ServiceContext>>,
     Json(body): Json<ImportSingleBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let objects = imports::import_vector_file_from_path(
+    let objects = imports::import_vector_page_from_path(
         &ctx,
         imports::ImportVectorFileInput {
             file_path: body.file_path,
             layer_id: parse_layer_id(&body.layer_id)?,
             format: imports::VectorImportFormat::Pdf,
         },
+        body.page,
     )
     .map_err(crate::response::map_service_error)?;
     Ok(Json(serde_json::json!({
@@ -330,7 +342,7 @@ mod tests {
                     .uri("/api/v1/projects/import/pdf")
                     .header("content-type", "application/json")
                     .body(axum::body::Body::from(
-                        serde_json::json!({"file_path": pdf_path, "layer_id": layer_id})
+                        serde_json::json!({"file_path": pdf_path, "layer_id": layer_id, "page": 1})
                             .to_string(),
                     ))
                     .unwrap(),

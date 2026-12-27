@@ -33,6 +33,7 @@ export function RecoveryDialog({
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{ state: { recoveries } }}
       title={t('dialog.recovery.title')}
       titleId="recovery-dialog-title"
       testId="recovery-dialog"

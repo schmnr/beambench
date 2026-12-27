@@ -106,7 +106,8 @@ function HeightDialog({ profileId, ready, close }: Props & { close(): void }) {
   const askRestore = () => setPhase('restore');
 
   return createPortal(
-    <MovableResizableDialogFrame title={title} titleId="height-title" testId="height-wizard"
+    <MovableResizableDialogFrame
+      agentControls={{ state: { phase, busy, progress, step, error, summary } }} title={title} titleId="height-title" testId="height-wizard"
       initialWidth={468} initialHeight={384} minHeight={236} minWidth={340} fitContent
       onRequestClose={() => { if (!running.current) close(); }} closeDisabled={!!busy}
       footer={<div className="flex flex-wrap items-center justify-end gap-2 p-3">

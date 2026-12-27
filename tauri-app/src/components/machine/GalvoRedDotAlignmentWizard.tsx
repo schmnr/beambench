@@ -349,6 +349,7 @@ export function GalvoRedDotAlignmentWizard({
 
   const dialog = (
     <MovableResizableDialogFrame
+      agentControls={{ state: { step, sizeMm, sourceId, speedMmS, powerPct, frequencyKhz, pulseWidthNs, offsetX, offsetY, scaleX, scaleY, burning, burned, saving, error } }}
       title={t('dialog.galvo_red_dot_wizard.title')}
       titleId="galvo-red-dot-wizard-title"
       testId="galvo-red-dot-wizard"

@@ -1,3 +1,5 @@
+import { testPenControls } from '../../commands/testPenControls';
+import { draftControls, inRange } from '../../commands/dialogControl';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sourceDisplayName } from '../../canvas/previewSources';
@@ -134,16 +136,21 @@ export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
     }
   }
 
-  return <QualityTestShell title={t('dialog.focus_test.title')} toolKind="focus"
+  const updatePen = (next: GalvoEntrySettings) => {
+    if (next.source_id !== sourceId) { setStatus(null); setSelected(null); setResult(''); }
+    setPen(next);
+  };
+  return <QualityTestShell
+      controls={testPenControls(draftControls({ speed, power, step, pen, status, result, statusError }, saving || confirm ? {} : {
+        speed: v => setSpeed(Math.max(1, v)), power: v => setPower(inRange(v, 0, limit)),
+        step: v => { setStep(v); setSelected(null); },
+      }, undefined, { step: steps }), saving || confirm ? null : galvo, pen, updatePen)} title={t('dialog.focus_test.title')} toolKind="focus"
     buildRequest={() => request} onClose={() => { if (!saving) onClose(); }} closeDisabled={saving}
     outputActionsGateReason={() => widthError ?? (invalid ? t('dialog.focus_test.check') : null)}
     liveActionsGateReason={() => (saving || confirm) ? (saving ? t('common.loading') : t('dialog.focus_test.pending')) : null}>
     <fieldset className="min-w-0 space-y-2" disabled={saving || !!confirm}>
       <GalvoEntryControls bsl profile={galvo} settings={pen} onWidthError={setWidthError}
-        onChange={next => {
-          if (next.source_id !== sourceId) { setStatus(null); setSelected(null); setResult(''); }
-          setPen(next);
-        }} />
+        onChange={updatePen} />
       <div className={QUALITY_TEST_FIELD_GRID}>
         <NumberInput label={labelWithUnit(t('dialog.focus_test.speed'), speedUnitLabel(units, speedUnit))}
           value={speedInputValue(speed, units, speedUnit)}

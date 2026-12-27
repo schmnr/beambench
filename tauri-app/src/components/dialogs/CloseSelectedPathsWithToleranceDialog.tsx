@@ -1,5 +1,5 @@
 import { agentClosingOptions } from '../../commands/dialogControl';
-import { draftControls } from '../../commands/dialogControl';
+import { draftControls, inRange } from '../../commands/dialogControl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -101,7 +101,7 @@ export function CloseSelectedPathsWithToleranceDialog({
 
   return createPortal(
     <MovableResizableDialogFrame
-      agentControls={draftControls({ distanceThreshold, mode }, { distanceThreshold: setDistanceThreshold, mode: setMode }, busy ? undefined : handleApply, { mode: agentClosingOptions })}
+      agentControls={draftControls({ distanceThreshold, mode, status }, busy ? {} : { distanceThreshold: value => setDistanceThreshold(inRange(value, SLIDER_MIN_MM, SLIDER_MAX_MM)), mode: setMode }, busy ? undefined : handleApply, { mode: agentClosingOptions })}
       title={t('dialog.close_paths.title')}
       titleId="close-selected-paths-title"
       testId="close-selected-paths-dialog"

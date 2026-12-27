@@ -1,3 +1,4 @@
+import { draftControls } from '../../commands/dialogControl';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -75,6 +76,7 @@ function keepKeysInField(event: KeyboardEvent<HTMLElement>) {
  * itself otherwise, so no button is focused by default).
  */
 function ArtLibraryDialog({
+  controls,
   title,
   children,
   footer,
@@ -85,6 +87,7 @@ function ArtLibraryDialog({
   children: ReactNode;
   footer: ReactNode;
   onClose: () => void;
+  controls: import('../../commands/dialogControl').DialogControls;
   initialFocus?: React.RefObject<HTMLElement | null>;
 }) {
   const titleId = useId();
@@ -96,6 +99,7 @@ function ArtLibraryDialog({
     <MovableResizableDialogFrame
       title={title}
       titleId={titleId}
+      agentControls={controls}
       testId="art-library-dialog"
       rememberFrame={false}
       initialWidth={384}
@@ -648,6 +652,9 @@ export function ArtLibraryPanel() {
 
       {renameDialog ? (
         <ArtLibraryDialog
+          controls={draftControls(renameDialog, {
+            value: value => setRenameDialog({ ...renameDialog, value }),
+          }, renameDialog.value.trim() ? handleRenameSubmit : undefined)}
           title={renameDialog.target === 'library' ? t('context_menu.rename_library') : t('panels.art_library.rename_item')}
           onClose={() => setRenameDialog(null)}
           initialFocus={renameInputRef}
@@ -680,6 +687,7 @@ export function ArtLibraryPanel() {
 
       {deleteDialog ? (
         <ArtLibraryDialog
+          controls={{ state: deleteDialog, apply: deleteDialog.target === 'item' ? handleDeleteConfirm : undefined }}
           title={deleteDialog.target === 'library' ? t('panels.art_library.delete_library') : t('panels.art_library.delete_item')}
           onClose={() => setDeleteDialog(null)}
           footer={(

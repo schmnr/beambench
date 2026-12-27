@@ -111,6 +111,13 @@ export function PreflightDialog({
 
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={{
+        state: { report, recommendedOverscan, recommendedSpeed, busy, canContinue },
+        actions: busy ? {} : {
+          apply_overscan: recommendedOverscan != null ? () => onApplyOverscan?.(recommendedOverscan) : undefined,
+          reduce_speed: canReduceSpeed ? () => onReduceSpeed?.(recommendedSpeed) : undefined,
+        },
+      }}
       title={t('dialog.preflight.title')}
       titleId="preflight-dialog-title"
       testId="preflight-dialog"

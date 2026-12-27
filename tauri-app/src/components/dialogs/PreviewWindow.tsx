@@ -1,4 +1,4 @@
-import { agentTransport, agentTransportError, agentPreviewError, agentSpeedError, agentTimeError } from '../../commands/dialogControl';
+import { draftControls, inRange, agentTransport, agentTransportError, agentPreviewError, agentSpeedError, agentTimeError } from '../../commands/dialogControl';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -556,8 +556,21 @@ export function PreviewWindow({
       title={title ?? t('dialog.preview.title')}
       titleId="preview-window-title"
       agentControls={{
-        state: { playing, seconds: currentTime, duration: playbackDuration, speed: playbackSpeed,
-          speeds: SPEED_OPTIONS, travel: showTravel, ready: !!timeline, plan: data?.plan_id },
+        ...draftControls({
+          playing, seconds: currentTime, duration: playbackDuration, speed: playbackSpeed,
+          speeds: SPEED_OPTIONS, travel: showTravel, ready: !!timeline, plan: data?.plan_id,
+          showBurnProgress, showOverscan, shadeByPower, invertView, colorBySource: colorBySourceActive,
+          soloSource: focusedSource ?? '', zoom: (vpOverride ?? defaultVp).zoom,
+          panX: (vpOverride ?? defaultVp).offset.x, panY: (vpOverride ?? defaultVp).offset.y,
+        }, {
+          showBurnProgress: setShowBurnProgress, showOverscan: setShowOverscan, shadeByPower: setShadeByPower,
+          invertView: setInvertView, colorBySource: sourceViewAvailable ? v => { setColorBySource(v); setSoloSource(null); } : undefined,
+          soloSource: colorBySourceActive ? v => setSoloSource(visibleSources.find(s => s === v) ?? null) : undefined,
+          zoom: v => setVpOverride({ ...(vpOverride ?? defaultVp), zoom: inRange(v, 5, 2000) }),
+          panX: x => setVpOverride({ ...(vpOverride ?? defaultVp), offset: { ...(vpOverride ?? defaultVp).offset, x } }),
+          panY: y => setVpOverride({ ...(vpOverride ?? defaultVp), offset: { ...(vpOverride ?? defaultVp).offset, y } }),
+        }, undefined, { soloSource: ['', ...visibleSources] }),
+        actions: { fit: () => setVpOverride(null) },
         preview: ({ transport, seconds, speed, travel }) => {
           if (transport && !agentTransport.includes(transport)) {
             throw agentTransportError();

@@ -1,4 +1,4 @@
-import { agentPreferenceError, agentPreferenceTypeError } from '../../commands/dialogControl';
+import { inRange, agentPreferenceError, agentPreferenceTypeError } from '../../commands/dialogControl';
 import { useAutoStartStore } from '../../stores/autoStartStore';
 import { useFootPedalStore } from '../../stores/footPedalStore';
 import { AgentPermissions, type AgentPolicy } from './AgentPermissions';
@@ -427,6 +427,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     { value: 'zoom', label: t('dialog.settings.scroll_zoom') },
     { value: 'pan', label: t('dialog.settings.scroll_pan') },
   ];
+  const editablePreferences = draft && !isSaving ? ['tab', ...Object.keys(draft).filter(k => k !== 'customHotkeys')] : [];
+  const agentTabs = tabs.map(tab => tab.id).filter(id => id !== 'agents' && id !== 'accounts');
+  const preferenceChoices: Partial<Record<SettingsDraftKey, readonly string[]>> = {
+    displayUnit: displayUnits, speedTimeUnit: speedUnits.map(([unit]) => unit),
+    uiTheme: themeOptions.map(item => item.value), artworkDisplayMode: artworkDisplayOptions.map(item => item.value),
+  };
   const activeTabInfo = tabs.find((tab) => tab.id === activeTab);
   // The hotkey list scrolls inside itself; every other page scrolls as a whole.
   const fillHeight = activeTab === 'shortcuts' ? 'min-h-0 flex-1' : '';
@@ -437,19 +443,33 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         title={t('dialog.settings.title')}
         titleId="dialog-title"
         agentControls={permissions || activeTab === 'agents' || accountsOnly ? undefined : {
-          state: { ...draft, conflicts: conflictFields, error: saveError },
+          editable: editablePreferences,
+          actions: !isSaving && conflictFields.length ? {
+            use_latest: () => resolveConflicts('latest'), keep_mine: () => resolveConflicts('mine'),
+          } : {},
+          choices: { ...preferenceChoices, tab: agentTabs },
+          state: { ...draft, tab: activeTab, conflicts: conflictFields, error: saveError },
           apply: ready && !isSaving && !conflictFields.length ? handleSave : undefined,
           change: (key, value) => {
+            if (key === 'tab' && !isSaving && agentTabs.some(tab => tab === value)) {
+              setActiveTab(value as TabId);
+              return;
+            }
             if (!draft || isSaving || !Object.prototype.hasOwnProperty.call(draft, key)) throw agentPreferenceError();
             const field = key as SettingsDraftKey;
             const current = draft[field];
-            const allowed: Partial<Record<SettingsDraftKey, readonly string[]>> = {
-              displayUnit: displayUnits, speedTimeUnit: speedUnits.map(([unit]) => unit),
-              uiTheme: themeOptions.map(item => item.value), artworkDisplayMode: artworkDisplayOptions.map(item => item.value),
-            };
-            if (typeof value === 'string' && !allowed[field]?.includes(value)) throw agentPreferenceTypeError();
+            if (typeof value === 'string' && !preferenceChoices[field]?.includes(value)) throw agentPreferenceTypeError();
             if (typeof current !== typeof value || typeof current === 'object' || value === null || (typeof value === 'number' && !Number.isFinite(value))) {
               throw agentPreferenceTypeError();
+            }
+            if (typeof value === 'number') {
+              switch (field) {
+                case 'autosaveInterval': inRange(value, 30, 3600, true); break;
+                case 'apiPort': inRange(value, 1, 65535, true); break;
+                case 'clickTolerance': case 'snapThreshold': inRange(value, 1, 20); break;
+                case 'gridSpacing': inRange(value, displayToMm(minGridSpacing(draft.displayUnit), draft.displayUnit), Infinity); break;
+                case 'nudgeStep': case 'nudgeStepFine': case 'nudgeStepCoarse': inRange(value, 0, Infinity); break;
+              }
             }
             updateDraft(field, value as SettingsDraft[SettingsDraftKey]);
           },

@@ -84,8 +84,19 @@ export function DeviceFileImportReview({
     }
   };
 
+  const controls = {
+    state: {
+      importing, devices: report.devices.map((d, i) => ({
+        name: d.display_name, supported: d.support_status, selected: selectedIndices.has(i), warnings: d.warnings,
+      })),
+    },
+    actions: Object.fromEntries(report.devices.flatMap((d, i) =>
+      !importing && d.importable && d.profile ? [['toggle_' + i, () => toggleIndex(i)]] : [])),
+    apply: !importing && selectedProfiles.length ? () => onImport(selectedProfiles) : undefined,
+  };
   return createPortal(
     <MovableResizableDialogFrame
+      agentControls={controls}
       title={t('dialog.machine_profile.device_file_review_title')}
       titleId="device-file-import-review-title"
       testId="device-file-import-review"
