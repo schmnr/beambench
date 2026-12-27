@@ -51,46 +51,7 @@ pub fn generate(
     let profile = profile(svc)?;
     let revision = planning::revision_hash(&project::require_project(svc)?)?;
     let plan = planning::generate_preview_with_options(svc, &args)?;
-    let mut ordered = vec![];
-    for l in plan.layers {
-        for p in l.vector_paths {
-            let distance = p
-                .points
-                .windows(2)
-                .map(|w| w[0].distance_to(&w[1]))
-                .sum::<f64>();
-            let secs = p
-                .dot_time_ms
-                .map_or(distance * 60. / p.speed_mm_min.max(1.), |ms| {
-                    ms * p.points.len() as f64 / 1000.
-                });
-            ordered.push((p.sequence,secs,json!({"kind":"vector","sequence":p.sequence,"layer_id":l.layer_id,"start":p.points.first(),"end":p.points.last(),"points":p.points.len(),"power_percent":p.power_percent,"speed_mm_min":p.speed_mm_min})));
-        }
-        for p in l.raster_regions {
-            let secs = p.line_count as f64 * (p.bounds.width() + 2. * p.overscan_mm) * 60.
-                / p.speed_mm_min.max(1.);
-            ordered.push((p.sequence,secs,json!({"kind":"raster","sequence":p.sequence,"layer_id":l.layer_id,"bounds":p.bounds,"lines":p.line_count,"speed_mm_min":p.speed_mm_min})));
-        }
-    }
-    for p in plan.travel_moves {
-        ordered.push((
-            p.sequence,
-            p.from.distance_to(&p.to) / 100.,
-            json!({"kind":"travel","sequence":p.sequence,"from":p.from,"to":p.to}),
-        ));
-    }
-    ordered.sort_by_key(|e| e.0);
-    let total = ordered.iter().map(|(_, s, _)| s.max(0.000001)).sum::<f64>();
-    let duration = plan.stats.estimated_duration_secs.max(0.);
-    let mut elapsed = 0.;
-    let entries = ordered
-        .into_iter()
-        .map(|(_, secs, item)| {
-            let at = elapsed;
-            elapsed += secs.max(0.000001) * duration / total;
-            (at, item)
-        })
-        .collect();
+    let (entries, duration) = segments(&plan);
     let mut t = Timeline {
         id: Uuid::new_v4(),
         revision,
@@ -99,7 +60,7 @@ pub fn generate(
         stats: json!(plan.stats),
         entries,
         duration,
-        time: 0.,
+        time: duration,
         speed: 1.,
         travel: true,
         playing: None,
@@ -107,6 +68,103 @@ pub fn generate(
     let result = t.seek(&Value::Null)?;
     *services.session.preview.lock().map_err(|e| e.to_string())? = Some(t);
     Ok(result)
+}
+// Mirror canvas/previewTimeline.ts. Scale the complete nominal timeline
+// once, including framing and all travel even when its display is hidden.
+fn segments(plan: &beambench_preview::PreviewData) -> (Vec<(f64, Value)>, f64) {
+    use beambench_common::Point2D;
+    const RAPID: f64 = 10_000.;
+    fn length(points: &[Point2D]) -> f64 {
+        points
+            .windows(2)
+            .map(|w| {
+                let x = w[1].x - w[0].x;
+                let y = w[1].y - w[0].y;
+                (x * x + y * y).sqrt()
+            })
+            .sum()
+    }
+    fn seconds(distance: f64, speed: f64) -> f64 {
+        if speed > 0. {
+            distance / speed * 60.
+        } else {
+            0.
+        }
+    }
+    let mut ordered = Vec::new();
+    for p in &plan.travel_moves {
+        ordered.push((
+            Some(p.sequence),
+            seconds(length(&[p.from, p.to]), RAPID),
+            json!({"kind":"travel","sequence":p.sequence,"from":p.from,"to":p.to}),
+        ));
+    }
+    if let Some(f) = &plan.frame
+        && f.path.len() >= 2
+    {
+        let speed = if f.speed_mm_min > 0. {
+            f.speed_mm_min
+        } else {
+            RAPID
+        };
+        ordered.push((
+            None,
+            seconds(length(&f.path), speed),
+            json!({"kind":"frame","speed_mm_min":speed,"start":f.path.first(),"end":f.path.last()}),
+        ));
+    }
+    for l in &plan.layers {
+        for p in &l.vector_paths {
+            let distance = p
+                .wobble
+                .as_ref()
+                .map_or_else(|| length(&p.points), |w| w.distance);
+            let secs = p.dot_time_ms.map_or_else(
+                || seconds(distance, p.speed_mm_min),
+                |ms| seconds(distance, RAPID) + p.points.len() as f64 * (ms / 1000.),
+            );
+            for sequence in std::iter::once(&p.sequence).chain(&p.repeats) {
+                ordered.push((Some(*sequence),secs,json!({"kind":"vector","sequence":sequence,"layer_id":l.layer_id,"start":p.points.first(),"end":p.points.last(),"points":p.points.len(),"power_percent":p.power_percent,"speed_mm_min":p.speed_mm_min})));
+            }
+        }
+        for p in &l.raster_regions {
+            let span = if matches!(p.scan_axis, beambench_planner::ScanAxis::Vertical) {
+                p.bounds.height()
+            } else {
+                p.bounds.width()
+            };
+            let overscan = 2. * p.overscan_mm;
+            let secs = if p.duration_secs > 0. {
+                p.duration_secs
+            } else {
+                seconds(
+                    p.line_count as f64 * ((span - overscan).max(0.) + overscan),
+                    p.speed_mm_min,
+                )
+            };
+            ordered.push((Some(p.sequence),secs,json!({"kind":"raster","sequence":p.sequence,"layer_id":l.layer_id,"bounds":p.bounds,"lines":p.line_count,"speed_mm_min":p.speed_mm_min})));
+        }
+    }
+    ordered.sort_by_key(|e| e.0);
+    let total = ordered.iter().fold(0., |acc, e| acc + e.1);
+    let estimate = plan.stats.estimated_duration_secs;
+    let scale = if total > 0. && estimate > 0. {
+        estimate / total
+    } else {
+        1.
+    };
+    let mut elapsed = 0.;
+    let entries = ordered
+        .into_iter()
+        .map(|(_, secs, mut item)| {
+            let at = elapsed * scale;
+            elapsed += secs;
+            item["start_seconds"] = json!(at);
+            item["end_seconds"] = json!(elapsed * scale);
+            (at, item)
+        })
+        .collect();
+    (entries, elapsed * scale)
 }
 impl Timeline {
     fn seek(&mut self, r: &Value) -> Result<Value, String> {
@@ -125,9 +183,15 @@ impl Timeline {
             self.travel = travel
         }
         if let Some(secs) = r["seconds"].as_f64() {
+            self.playing = None;
             self.time = secs.clamp(0., self.duration)
         }
-        let show = |entry: &&(f64, Value)| self.travel || entry.1["kind"] != "travel";
+        if matches!(
+            r["transport"].as_str(),
+            Some("previous" | "next" | "start" | "end")
+        ) {
+            self.playing = None;
+        }
         match r["transport"].as_str() {
             None => (),
             Some("play") => {
@@ -146,8 +210,7 @@ impl Timeline {
                 self.time = self
                     .entries
                     .iter()
-                    .filter(show)
-                    .find(|(s, _)| *s > self.time)
+                    .find(|(s, _)| *s > self.time + 0.001)
                     .map_or(self.duration, |e| e.0)
             }
             Some("previous") => {
@@ -155,8 +218,7 @@ impl Timeline {
                     .entries
                     .iter()
                     .rev()
-                    .filter(show)
-                    .find(|(s, _)| *s < self.time)
+                    .find(|(s, _)| *s < self.time - 0.001)
                     .map_or(0., |e| e.0)
             }
             _ => return Err("Use play, pause, next, previous, start or end".into()),
@@ -165,11 +227,10 @@ impl Timeline {
             .entries
             .iter()
             .rev()
-            .filter(show)
             .find(|(s, _)| *s <= self.time)
             .map(|e| &e.1);
         Ok(
-            json!({"id":self.id,"seconds":self.time,"duration":self.duration,"playing":self.playing.is_some(),"travel":self.travel,"speed":self.speed,"stats":self.stats,"current":item,"estimated_timing":true,"job_options":self.options}),
+            json!({"id":self.id,"seconds":self.time,"duration":self.duration,"playing":self.playing.is_some(),"travel":self.travel,"speed":self.speed,"stats":self.stats,"current":item,"timing_model":"desktop","estimated_timing":true,"job_options":self.options}),
         )
     }
 }
@@ -192,4 +253,55 @@ pub fn run(svc: Arc<ServiceContext>, services: &Integrations, r: Value) -> Resul
         return Err("Preview changed. Use id new to regenerate it.".into());
     }
     t.seek(&r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn calibrated_boundaries_match_the_desktop_timeline() {
+        let a = json!({"x":0,"y":0});
+        let b = json!({"x":3,"y":4});
+        let bounds = json!({"min":a,"max":b});
+        let plan:beambench_preview::PreviewData=serde_json::from_value(json!({
+            "plan_id":Uuid::new_v4(),"revision_hash":"test","bounds":bounds,
+            "frame":{"path":[a,b],"speed_mm_min":500,"power_percent":0},
+            "travel_moves":[{"from":a,"to":b,"sequence":2}],
+            "stats":{"total_distance_mm":50,"travel_distance_mm":5,"burn_distance_mm":45,
+                "estimated_duration_secs":42,"segment_count":6,"raster_line_count":3},
+            "layers":[{"layer_id":"cut","vector_paths":[
+                {"sequence":1,"repeats":[4],"points":[b,a],"closed":false,"speed_mm_min":60,"power_percent":5,
+                 "wobble":{"radius":1,"per_loop":4,"count":12,"distance":12.75,"reflected":false}},
+                {"sequence":3,"points":[a,b],"closed":false,"speed_mm_min":600,"power_percent":5,"dot_time_ms":40}
+            ],"raster_regions":[
+                {"sequence":0,"line_count":2,"line_interval_mm":0.1,"bounds":bounds,"direction_mode":"bidirectional",
+                 "power_mode":"binary","speed_mm_min":600,"fill_density":1,"duration_secs":3.2},
+                {"sequence":5,"line_count":1,"line_interval_mm":0.1,"bounds":bounds,"direction_mode":"bidirectional",
+                 "power_mode":"binary","speed_mm_min":60,"fill_density":1,"scan_axis":"vertical","overscan_mm":0.5}
+            ]}],"warnings":[],"failed_entries":[]
+        })).unwrap();
+        let rt = rquickjs::Runtime::new().unwrap();
+        let vm = rquickjs::Context::full(&rt).unwrap();
+        let reference = vm.with(|ctx| {
+            ctx.eval::<(), _>(include_str!(concat!(env!("OUT_DIR"), "/timeline.js")))
+                .unwrap();
+            let calc: rquickjs::Function = ctx.globals().get("previewSegments").unwrap();
+            let out: String = calc.call((serde_json::to_string(&plan).unwrap(),)).unwrap();
+            serde_json::from_str::<Vec<Value>>(&out).unwrap()
+        });
+        let (entries, duration) = segments(&plan);
+        assert_eq!(entries.len(), 7);
+        assert_eq!(entries.len(), reference.len());
+        assert!((duration - 42.).abs() < 1e-10);
+        for ((start, entry), expected) in entries.into_iter().zip(reference) {
+            assert_eq!(entry["kind"], expected["type"]);
+            assert_eq!(entry["sequence"], expected["sequence"]);
+            assert!((start - expected["startTime"].as_f64().unwrap()).abs() < 1e-10);
+            assert!(
+                (entry["end_seconds"].as_f64().unwrap() - expected["endTime"].as_f64().unwrap())
+                    .abs()
+                    < 1e-10
+            );
+        }
+    }
 }

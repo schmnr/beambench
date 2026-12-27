@@ -154,7 +154,7 @@ export function usbFile(buffer: ArrayBuffer): Trace {
   return fromFrames(frames);
 }
 
-export async function readRecording(file: File) {
+export async function readRecording(file: import('./laserEvidenceArchive').EvidenceFile) {
   if (file.size > maxBytes) throw new Error('size');
   return /\.(pcap|pcapng|cap)$/i.test(file.name) ? usbFile(await file.arrayBuffer()) : hexLog(await file.text());
 }

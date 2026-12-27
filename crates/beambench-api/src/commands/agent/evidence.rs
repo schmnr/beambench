@@ -1,125 +1,102 @@
-//! Use the same offline calculations as the desktop without a WebView.
-//! Only these four tasks need Node. The host owns the executable and all
-//! module sources. No script, module name or command argument comes from API input.
+//! Run the desktop's offline evidence calculations in a fresh embedded VM.
+//! No script loader, filesystem, environment, network or host commands are
+//! exposed. Input is always a function argument, never JavaScript source.
+use base64::{Engine, engine::general_purpose::STANDARD};
+use flate2::{Compression, write::GzEncoder};
+use rquickjs::{
+    CatchResultExt, Context, Ctx, Exception, Function, Object, Promise, Runtime, TypedArray,
+};
 use serde_json::Value;
-use std::{env, path::PathBuf, process::Stdio, time::Duration};
-use tokio::{io::AsyncWriteExt, process::Command, sync::Semaphore, time::timeout};
+use sha2::{Digest, Sha256};
+use std::{
+    io::Write,
+    time::{Duration, Instant},
+};
+use tokio::sync::Semaphore;
 
-const NEED_NODE: &str = "This calculation needs Node.js 22.15 or newer on the lightweight host. Put node on the host PATH, set BEAMBENCH_NODE to its absolute path, or use host serve --workspace.";
 static WORKERS: Semaphore = Semaphore::const_new(2);
 
-fn executable() -> Option<PathBuf> {
-    if let Some(path) = env::var_os("BEAMBENCH_NODE") {
-        let path = PathBuf::from(path);
-        return (path.is_absolute() && path.is_file()).then_some(path);
+fn decode_base64(ctx: Ctx<'_>, mut data: String) -> rquickjs::Result<TypedArray<'_, u8>> {
+    data.retain(|c| !c.is_ascii_whitespace());
+    while !data.len().is_multiple_of(4) {
+        data.push('=');
     }
-    let name = if cfg!(windows) { "node.exe" } else { "node" };
-    env::split_paths(&env::var_os("PATH")?)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(name))
-        .find(|p| p.is_file())
+    let bytes = STANDARD
+        .decode(data)
+        .map_err(|_| Exception::throw_message(&ctx, "Invalid base64"))?;
+    TypedArray::new(ctx, bytes)
 }
 
-// Include only the closed set of calculation modules. Adding a dependency to
-// one of these modules requires adding its name here too.
-fn sources() -> std::collections::BTreeMap<&'static str, &'static str> {
-    macro_rules! modules {
-        ($($name:ident),+ $(,)?) => {
-            std::collections::BTreeMap::from([
-                $((
-                    concat!("./", stringify!($name)),
-                    include_str!(concat!(
-                        env!("CARGO_MANIFEST_DIR"), "/../../tauri-app/src/services/",
-                        stringify!($name), ".ts"
-                    )),
-                )),+
-            ])
-        };
+fn decode_text(data: TypedArray<'_, u8>, label: String, fatal: bool) -> rquickjs::Result<String> {
+    let encoding = encoding_rs::Encoding::for_label(label.as_bytes()).unwrap_or(encoding_rs::UTF_8);
+    // SAFETY: decoding is synchronous with no calls into JS while borrowing.
+    let (text, errors) = {
+        let bytes = unsafe { data.as_bytes() }.ok_or(rquickjs::Error::UnrelatedRuntime)?;
+        let (text, errors) = encoding.decode_with_bom_removal(bytes);
+        (text.into_owned(), errors)
+    };
+    if fatal && errors {
+        return Err(Exception::throw_message(
+            data.ctx(),
+            "Invalid text encoding",
+        ));
     }
-    modules!(
-        laserEvidence,
-        laserEvidenceAnalysis,
-        laserEvidenceArchive,
-        laserEvidenceCorrelation,
-        laserEvidenceDashboard,
-        laserEvidenceDiscovery,
-        laserEvidenceEmission,
-        laserEvidenceFormats,
-        laserEvidenceFrames,
-        laserEvidenceGuide,
-        laserEvidenceMetrics,
-        laserEvidenceOffline,
-        laserEvidenceProtocol,
-        laserEvidenceReview,
-        laserEvidenceSessions,
-        laserEvidenceState,
-        laserEvidenceSweep,
-        laserEvidenceTools,
-        laserEvidenceTrials,
-    )
+    Ok(text)
+}
+
+fn pack<'js>(data: TypedArray<'js, u8>) -> rquickjs::Result<Object<'js>> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    let (digest, written) = {
+        // SAFETY: hashing and compression only borrow bytes synchronously.
+        // The JS context is not re-entered until the borrow ends.
+        let bytes = unsafe { data.as_bytes() }.ok_or(rquickjs::Error::UnrelatedRuntime)?;
+        (Sha256::digest(bytes), encoder.write_all(bytes))
+    };
+    let packed = written
+        .and_then(|_| encoder.finish())
+        .map_err(|_| Exception::throw_message(data.ctx(), "Could not compress archive"))?;
+    let result = Object::new(data.ctx().clone())?;
+    result.set("sha256", format!("{digest:x}"))?;
+    result.set("packedBytes", packed.len())?;
+    result.set("gzipBase64", STANDARD.encode(packed))?;
+    Ok(result)
+}
+
+fn offline(task: &str, input: Value) -> Result<Value, String> {
+    let runtime = Runtime::new().map_err(|e| e.to_string())?;
+    runtime.set_memory_limit(384 * 1024 * 1024);
+    let started = Instant::now();
+    runtime.set_interrupt_handler(Some(Box::new(move || {
+        started.elapsed() >= Duration::from_secs(30)
+    })));
+    let context = Context::full(&runtime).map_err(|e| e.to_string())?;
+    let json = context.with(|ctx| {
+        let run = || -> rquickjs::Result<String> {
+            let globals = ctx.globals();
+            globals.set("decodeTextBytes", Function::new(ctx.clone(), decode_text)?)?;
+            globals.set("decodeBase64", Function::new(ctx.clone(), decode_base64)?)?;
+            globals.set("packBytes", Function::new(ctx.clone(), pack)?)?;
+            ctx.eval::<(), _>(include_str!(concat!(env!("OUT_DIR"), "/evidence.js")))?;
+            let calc: Function = globals.get("calculate")?;
+            let result: Promise = calc.call((task, input.to_string()))?;
+            result.finish()
+        };
+        run()
+            .catch(&ctx)
+            .map_err(|e| format!("Diagnostic calculation failed. {e}"))
+    })?;
+    serde_json::from_str(&json).map_err(|e| e.to_string())
 }
 
 pub(super) async fn calculate(task: &str, input: Value) -> Result<Value, String> {
-    #[derive(serde::Serialize)]
-    struct Request<'a> {
-        task: &'a str,
-        input: Value,
-        sources: std::collections::BTreeMap<&'static str, &'static str>,
-    }
-    let _permit = WORKERS.acquire().await.map_err(|e| e.to_string())?;
-    let request = serde_json::to_vec(&Request {
-        task,
-        input,
-        sources: sources(),
-    })
-    .map_err(|e| e.to_string())?;
-    let mut cmd = Command::new(executable().ok_or(NEED_NODE)?);
-    // No NODE_OPTIONS, API token, credentials, user files or inherited
-    // environment. All data travels through private pipes.
-    cmd.env_clear()
-        .args([
-            "--permission",
-            "--no-warnings",
-            "--disable-proto=throw",
-            "--disallow-code-generation-from-strings",
-            "--max-old-space-size=384",
-            "--input-type=module",
-            "--eval",
-            include_str!("evidence.mjs"),
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    {
-        cmd.creation_flags(0x08000000);
-        if let Some(root) = env::var_os("SystemRoot") {
-            cmd.env("SystemRoot", root);
-        }
-    }
-    let mut worker = cmd.spawn().map_err(|_| NEED_NODE)?;
-    let mut stdin = worker.stdin.take().ok_or("No evidence worker input.")?;
-    let output = timeout(Duration::from_secs(30), async move {
-        stdin.write_all(&request).await?;
-        drop(stdin);
-        worker.wait_with_output().await
+    let permit = WORKERS.acquire().await.map_err(|e| e.to_string())?;
+    let task = task.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        offline(&task, input)
     })
     .await
-    .map_err(|_| "Evidence calculation timed out.")?
-    .map_err(|_| NEED_NODE)?;
-    if !output.status.success() {
-        return Err(format!("Evidence worker failed. {NEED_NODE}"));
-    }
-    let mut reply: Value = serde_json::from_slice(&output.stdout)
-        .map_err(|_| "Invalid response from evidence worker.")?;
-    if let Some(error) = reply["error"].as_str() {
-        return Err(format!("Invalid diagnostic input ({error})."));
-    }
-    reply
-        .get_mut("result")
-        .map(Value::take)
-        .ok_or_else(|| "Missing evidence result.".into())
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -129,21 +106,6 @@ mod tests {
 
     #[tokio::test]
     async fn offline_calculations_share_the_desktop_implementation() {
-        // Rust-only builders can have no Node or an older system Node.
-        let Some(node) = executable() else { return };
-        if !Command::new(node)
-            .env_clear()
-            .args([
-                "--permission",
-                "--eval",
-                "process.exit(typeof require('node:module').registerHooks === 'function' ? 0 : 1)",
-            ])
-            .status()
-            .await
-            .is_ok_and(|s| s.success())
-        {
-            return;
-        }
         let trace = calculate(
             "recording",
             json!({"filename":"log.csv","base64":"MSBUWCAwMAoyIFJYIGZm"}),

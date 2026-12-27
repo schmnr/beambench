@@ -43,7 +43,7 @@ impl Drop for Stream {
     }
 }
 impl Stream {
-    fn open(
+    pub(super) fn open(
         camera: &CameraDeviceInfo,
         preferred: Option<(u32, u32)>,
         focus: bool,
@@ -85,9 +85,15 @@ impl Stream {
         Self::open(camera, Some(BSL_FOCUS_SIZE), true)
     }
     pub fn read(&mut self) -> Result<image::RgbImage, String> {
-        let (mut width, mut height) = (0, 0);
         // Wait for the same six fresh exposures as the window focus bridge.
-        for n in (0..if self.focus { 6 } else { 2 }).rev() {
+        self.read_frames(if self.focus { 6 } else { 2 })
+    }
+    pub(super) fn read_live(&mut self) -> Result<image::RgbImage, String> {
+        self.read_frames(1)
+    }
+    fn read_frames(&mut self, count: usize) -> Result<image::RgbImage, String> {
+        let (mut width, mut height) = (0, 0);
+        for n in (0..count).rev() {
             // SAFETY: We own the stream and provide two valid output pointers.
             let pixels = unsafe { bb_camera_read(self.handle.as_ptr(), &mut width, &mut height) };
             if pixels.is_null() {

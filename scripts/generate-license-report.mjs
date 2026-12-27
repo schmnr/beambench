@@ -49,7 +49,11 @@ function collectCargo() {
       version: pkg.version,
       license: pkg.license ?? 'Not declared in package metadata',
       homepage: pkg.repository ?? pkg.homepage ?? '',
-      files: textLicenseFiles(dirname(pkg.manifest_path)),
+      files: [
+        ...textLicenseFiles(dirname(pkg.manifest_path)),
+        // The engine is vendored inside the binding crate.
+        ...(pkg.name === 'rquickjs-sys' ? textLicenseFiles(join(dirname(pkg.manifest_path), 'quickjs')) : []),
+      ],
     }));
 }
 

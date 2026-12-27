@@ -73,7 +73,21 @@ function isAllowedSettingsRole(role: string) {
 }
 export type FileKind = 'pcap' | 'project' | 'settings';
 export type ArchiveItem = Awaited<ReturnType<typeof packFile>>;
-export async function packFile(file: File, kind: FileKind) {
+export type EvidenceFile = Pick<File, 'name' | 'size' | 'arrayBuffer' | 'text'>;
+
+export async function packBytes(buffer: ArrayBuffer) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
+  const sha256 = Array.from(hash, x => x.toString(16).padStart(2, '0')).join('');
+  const stream = new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let encoded = '';
+  // Chunks are a multiple of three so padding occurs only on the last one.
+  for (let i = 0; i < bytes.length; i += 12288)
+    encoded += btoa(String.fromCharCode(...bytes.subarray(i, i + 12288)));
+  return { sha256, packedBytes: bytes.length, gzipBase64: encoded };
+}
+
+export async function packFile(file: EvidenceFile, kind: FileKind, pack = packBytes) {
   if (!file.size || file.size > (kind !== 'pcap' ? 2 * 1024 * 1024 : maxRecording)) throw Error('size');
   const buffer = await file.arrayBuffer();
   if (buffer.byteLength !== file.size) throw Error('changed');
@@ -84,25 +98,18 @@ export async function packFile(file: File, kind: FileKind) {
       (buffer.byteLength >= 4 && [0xa1b2c3d4, 0x0a0d0d0a].includes(new DataView(buffer).getUint32(0, true)))))
     throw Error('capture');
   const stats = kind === 'pcap' ? inspectCapture(buffer) : undefined;
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
-  const sha256 = Array.from(hash, x => x.toString(16).padStart(2, '0')).join('');
-  const stream = new Blob([buffer]).stream().pipeThrough(new CompressionStream('gzip'));
-  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-  let encoded = '';
-  // Chunks are a multiple of three so padding occurs only on the last one.
-  for (let i = 0; i < bytes.length; i += 12288)
-    encoded += btoa(String.fromCharCode(...bytes.subarray(i, i + 12288)));
-  return { sha256, stats, bytes: file.size, packedBytes: bytes.length, gzipBase64: encoded,
+  const { sha256, packedBytes, gzipBase64 } = await pack(buffer);
+  return { sha256, stats, bytes: file.size, packedBytes, gzipBase64,
     kind, role, event: kind === 'pcap' ? 'unspecified' : kind, notes: '', projectHash: '' };
 }
 
-export async function addFiles(existing: ArchiveItem[], files: File[], kind: FileKind, localName?: (hash: string, name: string) => void) {
+export async function addFiles(existing: ArchiveItem[], files: EvidenceFile[], kind: FileKind, localName?: (hash: string, name: string) => void, pack = packBytes) {
   const size = existing.reduce((n, x) => n + x.bytes, 0) + files.reduce((n, x) => n + x.size, 0);
   if (existing.length + files.length > archiveCount || size > archiveBytes) throw Error('size');
   const next = [...existing];
   let packed = existing.reduce((n, x) => n + x.packedBytes, 0);
   for (const file of files) {
-    const item = await packFile(file, kind);
+    const item = await packFile(file, kind, pack);
     if (next.some(x => x.sha256 === item.sha256 && x.role === item.role)) continue;
     if (item.role && next.some(x => x.role === item.role)) throw Error('conflicting settings');
     packed += item.packedBytes;

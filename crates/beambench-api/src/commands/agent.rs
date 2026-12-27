@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use std::{collections::HashSet, sync::Arc};
 use uuid::Uuid;
 
+pub(crate) mod canvas;
 mod controller;
 mod design;
 mod setup;
@@ -18,7 +19,7 @@ pub use settings::{sync_editor_choices, sync_light};
 mod editing;
 mod evidence;
 pub(crate) mod first;
-mod live;
+pub(crate) mod live;
 mod preview;
 mod updates;
 
@@ -294,7 +295,7 @@ pub fn workspace_update(
     updates::run(&svc, services, request)
 }
 
-/// Watch the selected camera and adjust exposure or shadows. Without a window each poll returns a fresh JPEG while watch is enabled.
+/// Watch the selected camera and adjust exposure or shadows. Each lightweight poll returns a JPEG when watching. Use camera stream for continuous video.
 pub fn workspace_live_camera(
     svc: Arc<ServiceContext>,
     services: &super::Integrations,
@@ -487,10 +488,10 @@ pub async fn workspace_assist(
             "ruida_import":"text, settings array from read_ruida_settings",
             "ruida_export":"settings array from read_ruida_settings, optional profile_name",
             "events":"text from an event CSV",
-            "recording":"filename and base64 for a capture or hex log (requires Node.js 22.15+ on this host)",
-            "correlate":"trace with frames and markers, optional background frames (requires Node.js 22.15+ on this host)",
-            "bundle":"evidence, dossier, optional triage, network, include (idle and/or connect). Requires Node.js 22.15+ on this host",
-            "archive":"files with filename, base64 and kind (pcap, settings or project). Requires Node.js 22.15+ on this host",
+            "recording":"filename and base64 for a capture or hex log",
+            "correlate":"trace with frames and markers, optional background frames",
+            "bundle":"evidence, dossier, optional triage, network, include (idle and/or connect).",
+            "archive":"files with filename, base64 and kind (pcap, settings or project).",
             "bsl_merge":"report from import_galvo_config_file, optional draft from inspect_bsl_import",
             "bsl_alignment":"text with nine target X Y and measured X Y rows in mm, lens and center",
             "artwork_fit":"object_id from the open project",

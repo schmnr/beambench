@@ -775,7 +775,7 @@ pub fn capabilities() -> Vec<AgentCapability> {
             "observe",
             "supported",
             Some(
-                "beambench-cli camera doctor --json; beambench-cli camera list --json; beambench-cli camera state --json; beambench-cli camera capture --camera <camera-id> --json; beambench-cli camera overlay render --view fit --json; beambench-cli camera overlay show --json; beambench-cli camera overlay hide --json; beambench-cli camera overlay opacity 0.45 --json; beambench-cli camera overlay fit-to-bed --json; beambench-cli camera overlay discard --json; beambench-cli camera overlay save-alignment --json; beambench-cli camera overlay set-transform --x 0 --y 0 --scale 1 --rotation-deg 0 --json; beambench-cli camera overlay nudge --dx 1 --dy 0 --json; beambench-cli camera overlay scale --factor 1.1 --json; beambench-cli camera overlay rotate --deg 90 --json",
+                "beambench-cli camera doctor --json; beambench-cli camera list --json; beambench-cli camera state --json; beambench-cli camera capture --camera <camera-id> --json; beambench-cli camera stream --frames 10 --json; beambench-cli camera overlay render --view fit --json; beambench-cli camera overlay show --json; beambench-cli camera overlay hide --json; beambench-cli camera overlay opacity 0.45 --json; beambench-cli camera overlay fit-to-bed --json; beambench-cli camera overlay discard --json; beambench-cli camera overlay save-alignment --json; beambench-cli camera overlay set-transform --x 0 --y 0 --scale 1 --rotation-deg 0 --json; beambench-cli camera overlay nudge --dx 1 --dy 0 --json; beambench-cli camera overlay scale --factor 1.1 --json; beambench-cli camera overlay rotate --deg 90 --json",
             ),
             Some(("GET", "/api/v1/camera/state")),
             None,
@@ -783,7 +783,7 @@ pub fn capabilities() -> Vec<AgentCapability> {
             vec![],
             vec![],
             vec![
-                "Use the desktop or host serve --workspace for the exact canvas view.",
+                "Canvas images use the desktop renderer in a workspace or a headless browser. Use camera stream for live video.",
                 "Run camera doctor first when capture or render fails; it reports API reachability, frontend bridge state, and camera devices.",
             ],
         ),

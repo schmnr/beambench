@@ -161,12 +161,12 @@ async fn schema(
     let mut requirements = json!({
         "clipboard": "Uses the host login's system clipboard.",
         "browser": "Sign-in requires a browser on the host and the account owner's consent.",
-        "camera": "Exact canvas rendering requires a workspace. Use camera doctor to check capture support.",
+        "camera": "Use camera stream for live video. Canvas images use the workspace or a headless browser. Check camera doctor.",
         "calculations": "Run workspace_assist with task list to find supported calculations.",
     });
     if !desktop {
         requirements["workspace"] = json!(
-            "For dialogs and the rendered canvas, start beambench-cli host serve --workspace in a graphical login."
+            "For interactive dialogs, start beambench-cli host serve --workspace in a graphical login."
         );
     }
     Json(json!({

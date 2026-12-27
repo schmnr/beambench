@@ -13,8 +13,13 @@
 - Added camera polling with exposure and shadow adjustments, native macOS
   camera access for the lightweight host, and saved G3 work light restoration.
 - Background agents can check for updates and skip or snooze a version.
-- With Node.js 22.15 or newer, the lightweight host can read saved recordings,
-  match events and prepare diagnostic bundles and archives offline.
+- The lightweight host can read recordings, match events and prepare diagnostic
+  bundles and archives offline without installing Node.js.
+- `camera overlay render` can now paint the workspace and selection using
+  Chrome, Chromium or Edge without a graphical login.
+- `camera stream` delivers continuous video as JPEGs or JSON lines.
+- Lightweight preview playback now follows the desktop timeline, including
+  framing, repeats, wobble, dot dwell, travel and raster scan timing.
 
 - Run the [full workspace in the background](docs/cli-background.md) with
   `beambench-cli host serve --workspace`. Agents can work through dialogs,

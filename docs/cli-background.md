@@ -7,7 +7,7 @@ existing desktop's Local API instead.
 
 | Start in a terminal | What it provides | What it needs |
 | --- | --- | --- |
-| `beambench-cli host serve` | Project editing, file rendering, machine control, direct tools and calculations | CLI only. Works without a graphical login. |
+| `beambench-cli host serve` | Project editing, file rendering, machine control, direct tools and calculations | No graphical login or Node.js needed. Canvas screenshots use an installed Chromium-based browser. |
 | `beambench-cli host serve --workspace` | The same commands as the desktop, with the main window hidden | A graphical login and the matching Beam Bench app. Keep the login active. |
 
 Both use the owner's [Agent access](agent-permissions.md) choices, starting
@@ -115,17 +115,71 @@ a path on the computer running the lightweight host.
 - `workspace_measure` measures points or objects. Omit the mode to get the last
   result in this session. The direct `measure_artwork` command also works.
 - `workspace_view` tracks the mode, zoom, pan, grid and snapping choices.
-  Coordinates supplied directly in mm stay exact. The lightweight host has
-  no painted viewport. Use `design render` to get an image of the artwork.
+  Coordinates supplied directly in mm stay exact. Use `camera overlay render`
+  for a canvas screenshot or `design render` for the artwork alone.
 - `workspace_preview` with `id` set to `new` generates a plan. Use the returned
   ID to play, pause, seek or step through paths, raster regions and travel.
-  Timing within the plan is approximate. Regenerate after editing.
-  Previewing never starts a job.
+  New previews open at the end, as on the desktop. Use `transport: "start"`
+  to rewind. Frame, travel, repeated paths, dot dwell, wobble and raster scans
+  use the desktop playback timing. Hiding travel changes visibility only.
+  The planned duration is an estimate of the physical job. Regenerate after
+  editing. Previewing never starts a job.
 
 ```sh
 printf '%s\n' '{"mode":"linear","points":[[0,0],[3,4]]}' | beambench-cli actions run workspace_measure --input - --json
-printf '%s\n' '{"id":"new","transport":"next"}' | beambench-cli actions run workspace_preview --input - --json
+printf '%s\n' '{"id":"new","transport":"start"}' | beambench-cli actions run workspace_preview --input - --json
 ```
+
+### Canvas screenshots without a graphical login
+
+```sh
+beambench-cli camera doctor --json
+beambench-cli camera overlay render --view fit --width 1280 --height 900 --output bed.png
+beambench-cli camera overlay render --view current --output selection.png
+```
+
+The lightweight host paints its own project using the desktop's canvas renderer.
+It includes the bed, grid, rulers, artwork, selection and any visible captured
+camera overlay. It does not open the camera. Use `fit` for the whole bed or
+`current` for the zoom and centre set by `workspace_view`. The default image
+is 1280 × 900 pixels. Set both dimensions to match a particular viewport.
+The maximum is 32,767 pixels per side and 40 million pixels total.
+Use the host's camera and export permissions.
+
+Install Chrome, Chromium or Edge on the host, or set `BEAMBENCH_CHROMIUM` to
+the absolute path of a compatible browser executable before starting the host.
+Only a screenshot starts a headless browser, with a temporary profile and the
+scene embedded locally. The browser closes after the image is rendered.
+A visible or hidden workspace captures its own actual canvas at its current
+size. The lightweight host has no transient pointer or drag state. Fonts,
+display scaling and browser antialiasing can change individual pixels.
+For an exact copy of a particular window's canvas, connect to that window's
+Local API and use `--view current`.
+For just the artwork, `design render` works without a browser.
+
+### Continuous camera video
+
+```sh
+beambench-cli camera list --json
+beambench-cli camera select --camera-id CAMERA_ID
+beambench-cli camera stream --fps 10 --frames 20 --json
+```
+
+The stream uses the selected camera and current tone settings. Omit
+`--frames` to continue until you stop the command or disconnect. Viewers
+share one capture session. Stop all viewers with Ctrl+C to release the device
+before another operation needs it, such as autofocus.
+The frame rate is a target. The source, network and processing speed can
+reduce it. Slower viewers skip to the latest frame. Streaming leaves the
+last captured still and saved alignment unchanged.
+
+By default the CLI writes consecutive JPEGs to standard output for a video
+consumer. With `--json`, each line contains `sequence` and `jpeg_base64`.
+The API accepts `POST /api/v1/camera/stream` with an object containing optional
+`fps`, `frames` and `format`. The default is multipart MJPEG. Choose `jpeg`
+for concatenated images or `ndjson` for JSON lines. The owner must grant
+camera access. Network clients also need the network automation opt-in.
+Streaming does not replace supervision at the laser.
 
 ### Preferences, equipment and maintenance
 
@@ -177,11 +231,11 @@ opening a picker.
 | Switch the desktop's local or remote controls | `workspace_remote_mode` | Address the remote host directly with `remote_*`. |
 | Show a save picker, print the current web page or show a report in the file manager | `pick_artwork_export_path`, `print_current_webview`, `reveal_feedback_report` | Supply export paths directly, print artwork with `print_to_printer` or use `save_feedback_report` with a path. |
 
-Within shared commands the full workspace also provides an exact canvas
-screenshot, live video panel, interactive menu tools and the desktop update
-installer.
+The full workspace can capture its own painted window canvas, including
+transient interactions, and provides the live video panel, interactive menu
+tools and the desktop update installer.
 
-### Optional diagnostic calculations
+### Offline diagnostic calculations
 
 Four more tasks inside `workspace_assist` use the desktop's diagnostic code
 without opening a window. These tasks are separate from the 35 command names.
@@ -193,13 +247,8 @@ without opening a window. These tasks are separate from the 35 command names.
 | `bundle` | Prepare a local summary for driver support. |
 | `archive` | Check and compress selected files for a report. |
 
-For these four tasks only, the lightweight host uses Node.js 22.15 or newer.
-Use a trusted Node installation on the host's PATH or set `BEAMBENCH_NODE`
-to the absolute path of the actual Node executable before starting the host.
-If you use a version manager, `node -p "process.execPath"` shows that path.
-The worker starts with a clean environment, so a version manager's launcher
-may fail. No packages or source checkout are needed. A full workspace runs the same calculations
-without a separate Node installation. The tasks accept the data inline,
+Both hosts include the diagnostic code. No Node.js installation, separate
+packages or source checkout are required. The tasks accept the data inline,
 never start a recording and never send the report. The results can include
 raw machine traffic and project data. Review them before sharing.
 

@@ -818,6 +818,15 @@ enum CameraCmd {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Stream consecutive JPEGs to stdout. Use --json for one JSON record per frame.
+    Stream {
+        /// Target frames per second. Actual rate depends on the camera.
+        #[arg(long,default_value_t=10,value_parser=clap::value_parser!(u16).range(1..))]
+        fps: u16,
+        /// Stop after this many frames. Otherwise stream until disconnected.
+        #[arg(long,value_parser=clap::value_parser!(u64).range(1..))]
+        frames: Option<u64>,
+    },
     /// Inspect the agent-facing camera overlay state
     State,
     /// Control and render the camera overlay
@@ -866,6 +875,12 @@ enum CameraOverlayCmd {
     Render {
         #[arg(long)]
         output: Option<String>,
+        /// Width in pixels for a lightweight host (default 1280).
+        #[arg(long)]
+        width: Option<u32>,
+        /// Height in pixels for a lightweight host (default 900).
+        #[arg(long)]
+        height: Option<u32>,
         #[arg(long, value_enum, default_value_t = CameraOverlayViewArg::Fit)]
         view: CameraOverlayViewArg,
         #[arg(long, default_value_t = false)]
@@ -3385,10 +3400,7 @@ fn camera_doctor_report() -> Value {
             "fail",
             format!("Local API is not reachable at {api_base_url}: {error}"),
         ));
-        next_steps.push(
-            "Start a Beam Bench host. Use host serve --workspace for desktop camera capture and canvas rendering."
-                .to_string(),
-        );
+        next_steps.push("Start a Beam Bench host with beambench-cli host serve.".to_string());
     }
 
     let camera_state = if api_reachable {
@@ -3417,12 +3429,21 @@ fn camera_doctor_report() -> Value {
             "Frontend camera bridge is connected",
         ));
     } else if api_reachable {
+        let browser = camera_state
+            .as_ref()
+            .is_some_and(|s| s["canvas_renderer"] == "chromium");
         checks.push(camera_doctor_check(
-            "frontend.bridge",
-            "warn",
-            "Desktop camera bridge is not connected. Native host capture depends on the device and platform.",
+            "canvas.renderer",
+            if browser { "ok" } else { "warn" },
+            if browser {
+                "Found a headless browser for canvas images."
+            } else {
+                "No headless browser detected. Camera capture and streaming run independently."
+            },
         ));
-        next_steps.push("For a desktop canvas screenshot or Mac webcam, use host serve --workspace. Network cameras and image files work without it.".to_string());
+        if !browser {
+            next_steps.push("For canvas images, install Chrome, Chromium or Edge on the host or set BEAMBENCH_CHROMIUM to its executable.".to_string());
+        }
     }
 
     let reported_devices = camera_devices
@@ -3486,6 +3507,7 @@ fn camera_doctor_report() -> Value {
         },
         "frontend": {
             "camera_bridge_connected": frontend_bridge_connected,
+            "canvas_renderer": camera_state.as_ref().and_then(|s|s.get("canvas_renderer")),
         },
         "camera": {
             "device_count": reported_devices.len(),
@@ -3682,6 +3704,35 @@ fn handle_camera(
                 println!("Captured frame {handle} to {file_path}",);
             }
         }
+        CameraCmd::Stream { fps, frames } => {
+            let path = "/api/v1/camera/stream";
+            let url = format!("{}{path}", local_api_base_url()?);
+            let mut response = api_request(Method::POST, &url, None)?
+                .json(&serde_json::json!({
+                    "fps":fps,"frames":frames,"format":if json{"ndjson"}else{"jpeg"}
+                }))
+                .send()?;
+            if !response.status().is_success() {
+                let status = response.status();
+                let details = response.json::<Value>().unwrap_or_default();
+                return Err(local_api_status_error(status, path, details));
+            }
+            use std::io::{Read, Write};
+            let mut out = std::io::stdout().lock();
+            let mut buf = [0u8; 65536];
+            loop {
+                let n = response.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                if let Err(error) = out.write_all(&buf[..n]).and_then(|_| out.flush()) {
+                    if error.kind() == std::io::ErrorKind::BrokenPipe {
+                        break;
+                    }
+                    return Err(error.into());
+                }
+            }
+        }
         CameraCmd::State => {
             let response = local_api_json_request(Method::GET, "/api/v1/camera/state", None)?;
             if json {
@@ -3820,7 +3871,13 @@ fn handle_camera_overlay(
     json: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
-        CameraOverlayCmd::Render { output, view, keep } => {
+        CameraOverlayCmd::Render {
+            output,
+            view,
+            keep,
+            width,
+            height,
+        } => {
             let (path, temporary, cleaned) = if let Some(output) = output {
                 (api_file_path(&output)?, false, 0)
             } else {
@@ -3834,6 +3891,7 @@ fn handle_camera_overlay(
                 "/api/v1/camera/overlay/render",
                 Some(serde_json::json!({
                     "output_path": path,
+                    "width":width, "height":height,
                     "view": view.as_api_str(),
                     "keep": keep || !temporary,
                 })),
@@ -5576,6 +5634,26 @@ fn local_api_status_error(
     }
 }
 
+fn api_request(
+    method: Method,
+    url: &str,
+    timeout: Option<Duration>,
+) -> Result<reqwest::blocking::RequestBuilder, Box<dyn std::error::Error>> {
+    let client = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(timeout)
+        .build()
+        .map_err(|e| cli_exit(2, format!("Failed to build HTTP client: {e}")))?;
+    let request = client.request(method, url);
+    let request = match std::env::var("BEAMBENCH_API_TOKEN") {
+        Ok(token) => request.bearer_auth(token),
+        Err(_) => request,
+    };
+    Ok(request)
+}
+
 fn local_api_json_request_with_status(
     method: Method,
     path: &str,
@@ -5601,18 +5679,7 @@ fn local_api_json_request_with_status(
     } else {
         Some(Duration::from_secs(30))
     };
-    let client = reqwest::blocking::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(timeout)
-        .build()
-        .map_err(|e| cli_exit(2, format!("Failed to build HTTP client: {e}")))?;
-    let request = client.request(method, &url);
-    let request = match std::env::var("BEAMBENCH_API_TOKEN") {
-        Ok(token) => request.bearer_auth(token),
-        Err(_) => request,
-    };
+    let request = api_request(method, &url, timeout)?;
     let response = if let Some(body) = body {
         request
             .json(&body)
@@ -7056,7 +7123,10 @@ mod tests {
             Commands::Camera {
                 command:
                     CameraCmd::Overlay {
-                        command: CameraOverlayCmd::Render { output, view, keep },
+                        command:
+                            CameraOverlayCmd::Render {
+                                output, view, keep, ..
+                            },
                     },
             } => {
                 assert_eq!(output, None);

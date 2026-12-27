@@ -217,7 +217,9 @@ async fn guard_request(
             .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
             .is_some_and(|peer| peer.ip().is_loopback())
     {
-        if request.uri().path().starts_with("/api/v1/desktop/") {
+        if request.uri().path().starts_with("/api/v1/desktop/")
+            || request.uri().path() == "/api/v1/camera/stream"
+        {
             return Err(StatusCode::FORBIDDEN);
         }
         request

@@ -297,6 +297,7 @@ pub(crate) async fn guard(
             policy.require(key)?;
         }
     }
+    request.extensions_mut().insert(owner);
     request.extensions_mut().insert(policy);
     Ok(next.run(request).await)
 }

@@ -405,7 +405,11 @@ fn strip_part_trailing_framing(slice: &[u8]) -> &[u8] {
     &slice[..end]
 }
 
-fn extract_multipart_part(buf: &[u8], marker: &[u8], eof: bool) -> Result<Option<Vec<u8>>, String> {
+fn extract_multipart_part(
+    buf: &[u8],
+    marker: &[u8],
+    eof: bool,
+) -> Result<Option<(Vec<u8>, usize)>, String> {
     let Some(first_boundary) = find_subslice(buf, marker) else {
         if eof {
             return Err("Multipart camera stream ended without a boundary marker".to_string());
@@ -428,7 +432,7 @@ fn extract_multipart_part(buf: &[u8], marker: &[u8], eof: bool) -> Result<Option
         if part.is_empty() {
             return Err("Multipart camera stream contained an empty frame".to_string());
         }
-        return Ok(Some(part.to_vec()));
+        return Ok(Some((part.to_vec(), payload_start + next_boundary_rel)));
     }
 
     if eof {
@@ -436,7 +440,7 @@ fn extract_multipart_part(buf: &[u8], marker: &[u8], eof: bool) -> Result<Option
         if part.is_empty() {
             return Err("Multipart camera stream ended without a complete frame".to_string());
         }
-        return Ok(Some(part.to_vec()));
+        return Ok(Some((part.to_vec(), buf.len())));
     }
 
     Ok(None)
@@ -469,7 +473,7 @@ fn same_origin_redirect_policy() -> Policy {
 fn validate_and_measure_image(
     bytes: Vec<u8>,
     redacted_url: &str,
-) -> Result<NetworkFrameBytes, String> {
+) -> Result<(NetworkFrameBytes, image::DynamicImage), String> {
     let Some((media_type, extension, format)) = detect_image_format(&bytes) else {
         return Err(format!(
             "Network camera at '{redacted_url}' did not return a valid JPEG or PNG image"
@@ -500,29 +504,57 @@ fn validate_and_measure_image(
     limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
     limits.max_alloc = Some(MAX_DECODE_BYTES);
     decoder.limits(limits);
-    decoder
+    let decoded = decoder
         .decode()
         .map_err(|_| format!("Network camera at '{redacted_url}' returned an undecodable image"))?;
 
-    Ok(NetworkFrameBytes {
-        bytes,
-        media_type,
-        extension,
-        width_px,
-        height_px,
-    })
+    Ok((
+        NetworkFrameBytes {
+            bytes,
+            media_type,
+            extension,
+            width_px,
+            height_px,
+        },
+        decoded,
+    ))
 }
 
 fn fetch_network_frame_with_limits(
     raw_url: &str,
     limits: FetchLimits,
 ) -> Result<NetworkFrameBytes, String> {
+    let mut result = None;
+    visit_frames(raw_url, limits, |frame, _, _| {
+        result = Some(frame);
+        Ok(false)
+    })?;
+    result.ok_or_else(|| "Network camera returned no frame".to_owned())
+}
+
+/// Keep one connection for multipart sources and reuse the same client
+/// for still-image URLs. Limits apply to each frame, not the whole feed.
+pub(super) fn stream(
+    url: &str,
+    mut consume: impl FnMut(image::RgbImage, bool) -> Result<bool, String>,
+) -> Result<(), String> {
+    visit_frames(url, FetchLimits::default(), |_, image, multipart| {
+        consume(image.into_rgb8(), multipart)
+    })
+}
+
+fn visit_frames(
+    raw_url: &str,
+    limits: FetchLimits,
+    mut consume: impl FnMut(NetworkFrameBytes, image::DynamicImage, bool) -> Result<bool, String>,
+) -> Result<(), String> {
     let validated = validate_network_camera_url(raw_url)?;
     let safe_url = redact_url(&validated);
-    let started = Instant::now();
 
     let client = Client::builder()
         .connect_timeout(limits.connect_timeout)
+        // reqwest::blocking::Response applies this to each Read call.
+        // The fresh-frame deadline below also bounds trickle responses.
         .timeout(limits.read_timeout)
         .no_proxy()
         .redirect(same_origin_redirect_policy())
@@ -530,102 +562,119 @@ fn fetch_network_frame_with_limits(
         .build()
         .map_err(|err| format!("Failed to initialize HTTP client: {}", err.without_url()))?;
 
-    let mut response = client.get(&validated).send().map_err(|err| {
-        format!(
-            "Failed to connect to network camera '{safe_url}': {}",
-            err.without_url()
-        )
-    })?;
+    loop {
+        let mut started = Instant::now();
+        let mut response = client.get(&validated).send().map_err(|err| {
+            format!(
+                "Failed to connect to network camera '{safe_url}': {}",
+                err.without_url()
+            )
+        })?;
 
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!(
-            "Network camera '{safe_url}' returned HTTP {status}"
-        ));
-    }
+        let status = response.status();
+        if !status.is_success() {
+            return Err(format!(
+                "Network camera '{safe_url}' returned HTTP {status}"
+            ));
+        }
 
-    let content_type = response
-        .headers()
-        .get(CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("")
-        .to_string();
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string();
 
-    let frame_bytes = if is_multipart_content_type(&content_type) {
-        let boundary = parse_multipart_boundary(&content_type).ok_or_else(|| {
+        if is_multipart_content_type(&content_type) {
+            let boundary = parse_multipart_boundary(&content_type).ok_or_else(|| {
             format!(
                 "Network camera '{safe_url}' sent a multipart stream without a boundary parameter"
             )
         })?;
-        let marker = format!("--{boundary}").into_bytes();
-        let mut buffer = Vec::new();
-        let mut chunk = [0u8; READ_CHUNK_BYTES];
-        loop {
-            if started.elapsed() > limits.max_stream_duration {
-                return Err(format!(
-                    "Timed out waiting for a frame from network camera '{safe_url}'"
-                ));
-            }
-            let read_len = response.read(&mut chunk).map_err(|err| {
-                format!("Failed reading network camera stream '{safe_url}': {err}")
-            })?;
-            if read_len == 0 {
-                let Some(part) = extract_multipart_part(&buffer, &marker, true)? else {
+            let marker = format!("--{boundary}").into_bytes();
+            let mut buffer = Vec::new();
+            let mut chunk = [0u8; READ_CHUNK_BYTES];
+            loop {
+                if started.elapsed() > limits.max_stream_duration {
                     return Err(format!(
-                        "Network camera stream '{safe_url}' ended without a frame"
+                        "Timed out waiting for a frame from network camera '{safe_url}'"
                     ));
-                };
-                break part;
+                }
+                let read_len = response.read(&mut chunk).map_err(|err| {
+                    format!("Failed reading network camera stream '{safe_url}': {err}")
+                })?;
+                if buffer.len().saturating_add(read_len) > limits.max_image_bytes {
+                    return Err(format!(
+                        "Network camera frame from '{safe_url}' exceeds the {} MiB size limit",
+                        (limits.max_image_bytes / (1024 * 1024)).max(1)
+                    ));
+                }
+                buffer.extend_from_slice(&chunk[..read_len]);
+                while let Some((part, used)) =
+                    extract_multipart_part(&buffer, &marker, read_len == 0)?
+                {
+                    let (frame, image) = validate_and_measure_image(part, &safe_url)?;
+                    if !consume(frame, image, true)? {
+                        return Ok(());
+                    }
+                    buffer.drain(..used);
+                    started = Instant::now();
+                    if read_len == 0
+                        || buffer
+                            .strip_prefix(marker.as_slice())
+                            .is_some_and(|b| b.starts_with(b"--"))
+                    {
+                        break;
+                    }
+                }
+                if read_len == 0
+                    || buffer
+                        .strip_prefix(marker.as_slice())
+                        .is_some_and(|b| b.starts_with(b"--"))
+                {
+                    break;
+                }
             }
-            if buffer.len().saturating_add(read_len) > limits.max_image_bytes {
-                return Err(format!(
-                    "Network camera frame from '{safe_url}' exceeds the {} MiB size limit",
-                    (limits.max_image_bytes / (1024 * 1024)).max(1)
-                ));
-            }
-            buffer.extend_from_slice(&chunk[..read_len]);
-            if let Some(part) = extract_multipart_part(&buffer, &marker, false)? {
-                break part;
-            }
-        }
-    } else {
-        if let Some(content_length) = response
-            .headers()
-            .get(CONTENT_LENGTH)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.trim().parse::<u64>().ok())
-            && content_length > limits.max_image_bytes as u64
-        {
-            return Err(format!(
-                "Network camera response from '{safe_url}' exceeds the maximum allowed size"
-            ));
-        }
-
-        let mut buffer = Vec::new();
-        let mut chunk = [0u8; READ_CHUNK_BYTES];
-        loop {
-            if started.elapsed() > limits.max_stream_duration {
-                return Err(format!(
-                    "Timed out reading image from network camera '{safe_url}'"
-                ));
-            }
-            let read_len = response.read(&mut chunk).map_err(|err| {
-                format!("Failed reading network camera response '{safe_url}': {err}")
-            })?;
-            if read_len == 0 {
-                break;
-            }
-            if buffer.len().saturating_add(read_len) > limits.max_image_bytes {
+        } else {
+            if let Some(content_length) = response
+                .headers()
+                .get(CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                && content_length > limits.max_image_bytes as u64
+            {
                 return Err(format!(
                     "Network camera response from '{safe_url}' exceeds the maximum allowed size"
                 ));
             }
-            buffer.extend_from_slice(&chunk[..read_len]);
-        }
-        buffer
-    };
 
-    validate_and_measure_image(frame_bytes, &safe_url)
+            let mut buffer = Vec::new();
+            let mut chunk = [0u8; READ_CHUNK_BYTES];
+            loop {
+                if started.elapsed() > limits.max_stream_duration {
+                    return Err(format!(
+                        "Timed out reading image from network camera '{safe_url}'"
+                    ));
+                }
+                let read_len = response.read(&mut chunk).map_err(|err| {
+                    format!("Failed reading network camera response '{safe_url}': {err}")
+                })?;
+                if read_len == 0 {
+                    break;
+                }
+                if buffer.len().saturating_add(read_len) > limits.max_image_bytes {
+                    return Err(format!(
+                        "Network camera response from '{safe_url}' exceeds the maximum allowed size"
+                    ));
+                }
+                buffer.extend_from_slice(&chunk[..read_len]);
+            }
+            let (frame, image) = validate_and_measure_image(buffer, &safe_url)?;
+            if !consume(frame, image, false)? {
+                return Ok(());
+            }
+        }
+    }
 }
 
 /// Fetches and validates a single JPEG or PNG frame from an HTTP/HTTPS snapshot
@@ -741,6 +790,61 @@ mod tests {
         assert_eq!((frame.width_px, frame.height_px), (32, 24));
         assert_eq!(frame.bytes, expected);
         handle.join().unwrap();
+    }
+
+    #[test]
+    fn blocking_camera_timeout_is_per_read_not_total_lifetime() {
+        let (base_url, handle) = spawn_one_shot_server(|mut socket| {
+            let jpeg = sample_image_bytes(ImageFormat::Jpeg);
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\n\r\n--frame\r\n").unwrap();
+            for _ in 0..7 {
+                thread::sleep(Duration::from_millis(250));
+                socket
+                    .write_all(b"Content-Type: image/jpeg\r\n\r\n")
+                    .unwrap();
+                socket.write_all(&jpeg).unwrap();
+                socket.write_all(b"\r\n--frame\r\n").unwrap();
+                socket.flush().unwrap();
+            }
+        });
+        let limits = FetchLimits {
+            read_timeout: Duration::from_millis(1200),
+            ..Default::default()
+        };
+        let mut count = 0;
+        visit_frames(&base_url, limits, |_, _, multipart| {
+            assert!(multipart);
+            count += 1;
+            Ok(count < 7)
+        })
+        .unwrap();
+        handle.join().unwrap();
+        assert_eq!(count, 7);
+    }
+
+    #[test]
+    fn live_mjpeg_keeps_one_connection_for_consecutive_frames() {
+        let (base_url, handle) = spawn_one_shot_server(|mut socket| {
+            let jpeg = sample_image_bytes(ImageFormat::Jpeg);
+            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\n\r\n").unwrap();
+            for _ in 0..3 {
+                socket
+                    .write_all(b"--frame\r\nContent-Type: image/jpeg\r\n\r\n")
+                    .unwrap();
+                socket.write_all(&jpeg).unwrap();
+                socket.write_all(b"\r\n").unwrap();
+            }
+            socket.write_all(b"--frame--\r\n").unwrap();
+        });
+        let mut seen = 0;
+        stream(&base_url, |frame, _| {
+            assert!(frame.width() > 0);
+            seen += 1;
+            Ok(seen < 3)
+        })
+        .unwrap();
+        handle.join().unwrap();
+        assert_eq!(seen, 3);
     }
 
     #[test]

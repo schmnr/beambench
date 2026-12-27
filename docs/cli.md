@@ -67,7 +67,7 @@ sample. For a sequence of edits that must succeed together, use
 ### Working with a host
 
 The [lightweight host](cli-background.md) supports direct drawing, arrangement,
-measurement, job preview and camera polling. Its action list contains the
+measurement, job preview, offscreen canvas rendering and continuous video. Its action list contains the
 operations it can perform without a window. Dialogs and interactive menu
 tools use a visible desktop or a hidden workspace.
 
@@ -180,7 +180,7 @@ For desktop control, enable Local API in Beam Bench's General settings and leave
 | `feedback save`, `feedback diagnostics` | Local diagnostic context and optional project file |
 | `feedback submit --confirm-submit` | Sends a report to the configured feedback endpoint |
 | Other `project` commands, `profile`, `import`, vector-format `export`, `machine`, `vector`, `design`, `job`, `console`, `material`, `macro`, other `agent` commands | Running app's local API and current project/session |
-| `camera` | App API; capture and overlay rendering also need the app's frontend bridge |
+| `camera` | Host API. The lightweight host uses a headless browser for canvas screenshots. |
 
 API project commands change the app's current project. `job preflight <file>` also opens that file in the app. Save your work before switching projects. Profile commands read and update the running app, so its in-memory profiles and saved settings stay in sync. Local feedback preparation does not update recent files or rewrite settings.
 
@@ -249,7 +249,7 @@ API error payloads retain their original fields. Service codes use snake_case, s
 
 Coordinates accept negative numbers. Floating-point arguments must be finite; `NaN` and infinity are rejected before they can become null JSON fields. For a boolean that defaults to true, use an explicit value when disabling it, for example `--use-g0-for-overscan false` on profile creation.
 
-`camera doctor --json` checks the saved settings, live API, frontend bridge, and reported devices. Inspect its `ok` field and checks; the command itself can finish successfully while reporting a setup problem. Camera renders use unique filenames. `--keep` files survive automatic cleanup, and ordinary temporary renders are eligible for cleanup after 24 hours.
+`camera doctor --json` checks the saved settings, live API, canvas renderer, frontend bridge and reported devices. See [streaming and screenshots](cli-background.md#continuous-camera-video). Inspect its `ok` field and checks; the command itself can finish successfully while reporting a setup problem. Camera renders use unique filenames. `--keep` files survive automatic cleanup, and ordinary temporary renders are eligible for cleanup after 24 hours.
 
 `camera inspect-bsl-height <hcalib.cfg> --json` reads a saved height calibration offline. Add `--row-px <y>` to interpolate the factory reference X coordinate and table height at a native camera pixel row. Interpolation is limited to the recorded range. A workpiece height measurement requires a matching reference spot and a physical height check.
 

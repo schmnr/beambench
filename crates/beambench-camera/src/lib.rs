@@ -1,4 +1,6 @@
 pub mod camera_fit;
+mod live;
+pub use live::stream_frames;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod network_source;
@@ -1131,6 +1133,19 @@ fn capture_native_frame(
 
 #[cfg(target_os = "linux")]
 fn capture_linux_frame(camera: Camera) -> Result<nokhwa::Buffer, String> {
+    let mut capture = None;
+    linux_stream(camera, |buffer| {
+        capture = Some(buffer);
+        Ok(false)
+    })?;
+    capture.ok_or_else(|| "Camera returned no frame".into())
+}
+
+#[cfg(target_os = "linux")]
+fn linux_stream(
+    camera: Camera,
+    mut consume: impl FnMut(nokhwa::Buffer) -> Result<bool, String>,
+) -> Result<(), String> {
     use nokhwa::utils::{CameraIndex, FrameFormat};
     use v4l::io::traits::CaptureStream;
     use v4l::video::Capture;
@@ -1172,14 +1187,18 @@ fn capture_linux_frame(camera: Camera) -> Result<nokhwa::Buffer, String> {
             .next()
             .map_err(|error| format!("Failed to warm up native camera: {error}"))?;
     }
-    let (bytes, _) = stream
-        .next()
-        .map_err(|error| format!("Failed to capture native camera frame: {error}"))?;
-    Ok(nokhwa::Buffer::new(
-        format.resolution(),
-        bytes,
-        format.format(),
-    ))
+    loop {
+        let (bytes, _) = stream
+            .next()
+            .map_err(|error| format!("Failed to capture native camera frame: {error}"))?;
+        if !consume(nokhwa::Buffer::new(
+            format.resolution(),
+            bytes,
+            format.format(),
+        ))? {
+            return Ok(());
+        }
+    }
 }
 
 pub fn capture_frame_for_device(camera: &CameraDeviceInfo) -> Result<CameraFrameHandle, String> {

@@ -8,7 +8,15 @@ repository.workspace = true
 [features]
 test-center = ["beambench-service/test-center"]
 
+[build-dependencies]
+rolldown = "1.6"
+tokio = { workspace = true }
+
 [dependencies]
+rquickjs = { version = "0.15", features = ["array-buffer"] }
+encoding_rs = "0.8"
+tempfile = { workspace = true }
+futures-util = "0.3"
 semver = { workspace = true }
 open = "5.3"
 arboard = "3.4"
@@ -40,7 +48,6 @@ zeroize = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 http-body-util = "0.1"
-tempfile = { workspace = true }
 
 [build-dependencies.syn]
 version = "2"

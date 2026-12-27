@@ -1220,7 +1220,7 @@ fn remember_capture_artifact(
     Ok(())
 }
 
-fn remember_render_artifact(
+pub fn remember_render_artifact(
     ctx: &ServiceContext,
     artifact: CameraArtifactInfo,
 ) -> ServiceResult<()> {
@@ -1814,6 +1814,42 @@ pub fn reset_camera_alignment(
         }),
     );
     Ok(())
+}
+
+/// Bind a live feed to the selected camera. Never follow a selection change
+/// into another profile, or replace the saved alignment/last captured still.
+pub fn stream_camera(
+    ctx: &ServiceContext,
+    mut consume: impl FnMut(image::RgbImage, bool) -> Result<bool, String>,
+) -> ServiceResult<()> {
+    let (profile, camera_id) = current_profile_and_camera_id(ctx, None)?;
+    let device = ensure_device(ctx, &camera_id)?;
+    let resolution = saved_mapping_expected_dimensions(
+        profile.camera_alignment.as_ref(),
+        profile.camera_calibration.as_ref(),
+    )
+    .filter(|&(w, h)| w > 0 && h > 0);
+    camera_backend::stream_frames(
+        &device,
+        profile.network_camera_url.as_deref(),
+        resolution,
+        |image, push| {
+            let same = {
+                let settings = ctx.settings.lock().map_err(|e| e.to_string())?;
+                settings.active_profile_id == Some(profile.id)
+                    && settings.machine_profiles.iter().any(|p| {
+                        p.id == profile.id
+                            && p.selected_camera_id == profile.selected_camera_id
+                            && p.network_camera_url == profile.network_camera_url
+                    })
+            };
+            if !same {
+                return Err("Camera or profile changed. Start a new stream.".into());
+            }
+            consume(image, push)
+        },
+    )
+    .map_err(ServiceError::machine)
 }
 
 pub fn capture_camera_frame(

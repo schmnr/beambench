@@ -20,6 +20,7 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/overlay", get(get_overlay_state))
         .route("/state", get(get_camera_state))
         .route("/capture", post(capture_frame))
+        .route("/stream", post(crate::commands::agent::live::stream))
         .route("/overlay/display", patch(update_overlay_display))
         .route("/overlay/fit-to-bed", post(fit_overlay_to_bed))
         .route("/overlay/transform", post(update_overlay_transform))
@@ -100,6 +101,8 @@ struct OverlayTransformBody {
 
 #[derive(Debug, Deserialize)]
 struct OverlayRenderBody {
+    width: Option<u32>,
+    height: Option<u32>,
     output_path: String,
     #[serde(default)]
     view: CameraOverlayRenderView,
@@ -167,7 +170,15 @@ async fn get_camera_state(
     State(ctx): State<Arc<ServiceContext>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let state = camera::get_camera_state(&ctx).map_err(map_service_error)?;
-    Ok(Json(serde_json::to_value(state).unwrap_or_default()))
+    let mut result = serde_json::to_value(&state).unwrap_or_default();
+    result["canvas_renderer"] = serde_json::json!(if state.frontend_bridge_connected {
+        "workspace"
+    } else if crate::commands::agent::canvas::browser().is_some() {
+        "chromium"
+    } else {
+        "unavailable"
+    });
+    Ok(Json(result))
 }
 
 async fn capture_frame(
@@ -250,8 +261,22 @@ async fn save_overlay_alignment(
 
 async fn render_overlay(
     State(ctx): State<Arc<ServiceContext>>,
+    axum::Extension(services): axum::Extension<Arc<crate::commands::Integrations>>,
     Json(body): Json<OverlayRenderBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if !ctx
+        .camera_agent_bridge_connected
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
+        let path = crate::response::validate_output_path(&body.output_path)?;
+        let size = (body.width.unwrap_or(1280), body.height.unwrap_or(900));
+        return crate::commands::agent::canvas::render(
+            ctx, services, path, body.view, body.keep, size,
+        )
+        .await
+        .map(Json)
+        .map_err(map_service_error);
+    }
     let result = camera::request_overlay_render(
         ctx,
         camera::CameraOverlayRenderRequest {
@@ -417,6 +442,44 @@ mod tests {
         let body = collect_body(response).await;
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["count"], 1);
+    }
+
+    #[tokio::test]
+    async fn video_requires_camera_permission_and_does_not_replace_stills() {
+        use crate::permissions::{Owner, Policy, guard};
+        let ctx = ctx_with_profile();
+        ctx.settings.lock().unwrap().machine_profiles[0].selected_camera_id = Some("cam-a".into());
+        let request = || {
+            axum::http::Request::builder()
+                .method("POST")
+                .uri("/api/v1/camera/stream")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(r#"{"frames":3,"fps":25}"#))
+                .unwrap()
+        };
+        for allowed in [false, true] {
+            let policy = if allowed {
+                Policy::interactive()
+            } else {
+                Policy::default()
+            };
+            let app = crate::routes::build_routes(ctx.clone()).layer(
+                axum::middleware::from_fn_with_state(Owner::new(policy), guard),
+            );
+            let response = app.oneshot(request()).await.unwrap();
+            if !allowed {
+                assert_eq!(response.status(), StatusCode::FORBIDDEN);
+                continue;
+            }
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = collect_body(response).await;
+            assert_eq!(
+                bytes.windows(3).filter(|s| *s == [255, 216, 255]).count(),
+                3
+            );
+            assert!(bytes.ends_with(b"--frame--\r\n"));
+            assert!(ctx.camera_frames.lock().unwrap().is_empty());
+        }
     }
 
     #[tokio::test]
