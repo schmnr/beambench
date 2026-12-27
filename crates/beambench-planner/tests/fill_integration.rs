@@ -664,11 +664,7 @@ fn interviewer_offset_fill_regression() {
 }
 
 #[test]
-#[ignore = "manual production-spacing gate for offset_fill fidelity"]
 fn interviewer_offset_fill_regression_production_spacing() {
-    // Manual ship-gate command:
-    // cargo test -p beambench-planner --test fill_integration interviewer_offset_fill_regression_production_spacing -- --ignored --nocapture
-    //
     // Compare against the saved raster reference using these ROIs:
     // - left eye / brow: x 0.22..0.47, y 0.18..0.44
     // - right eye / brow: x 0.53..0.80, y 0.18..0.44

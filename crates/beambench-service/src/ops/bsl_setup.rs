@@ -2945,6 +2945,11 @@ fn g3_ultra_offline_setup() {
         draft.height_table.is_some(),
         draft.area.is_some()
     );
+    assert_g3_setup(&draft);
+}
+
+#[cfg(test)]
+fn assert_g3_setup(draft: &BslSetupDraft) {
     assert_eq!(draft.galvo.sources.len(), 2);
     assert!(draft.area.is_some());
     assert!(draft.height_table.is_some());

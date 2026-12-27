@@ -851,7 +851,8 @@ mod tests {
             "point0=1,2,3\npoint1=4,5,6\npoint2=7,8,9\nprivate=SECRET",
         )
         .unwrap();
-        let v = inspect_unknown(r).unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let v = export_fields(r, out.path());
         let f = &v[0]["fields"];
         assert_eq!(f["pointTables"][0][1][0], 4.0);
         assert_eq!(f["cameraMatrices"][0]["imgSize"][0], 10);
@@ -859,17 +860,22 @@ mod tests {
         assert!(!v.to_string().contains("SECRET"));
         assert!(v[0]["fields"]["sourceProfiles"].is_null());
     }
+
+    fn export_fields(root: &Path, out: &Path) -> Value {
+        let fields = inspect_unknown(root).unwrap();
+        let file = out.join("fields.json");
+        fs::write(&file, serde_json::to_vec(&fields).unwrap()).unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+        assert_eq!(saved, fields);
+        saved
+    }
+
     #[test]
     #[ignore = "local folder selected for an unknown device"]
     fn fresh_folder() {
         let root = std::env::var("BB_SELECTED").unwrap();
         let out = std::env::var("BB_OUT").unwrap();
-        let a = inspect_unknown(Path::new(&root)).unwrap();
-        fs::write(
-            Path::new(&out).join("fields.json"),
-            serde_json::to_vec(&a).unwrap(),
-        )
-        .unwrap();
+        export_fields(Path::new(&root), Path::new(&out));
     }
     #[test]
     fn historical_counts_exclude_raw_log_values() {

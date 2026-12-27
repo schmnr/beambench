@@ -19,6 +19,16 @@ profiles, live transports, downloaded catalogs or local API.
 - `target/virtual-machines/report.json` lists the status, motion counts, duration, trace source, warnings and fault results.
 - `target/virtual-machines/paths.html` groups unsupported cases by driver and job and compares the controller and exporter XY paths. Use the developer window to inspect individual commands, accessories and timing.
 
+For each unsupported combination in the bundled catalog, the runner also
+checks the driver’s rotary capability or exercises the output code. The
+checks distinguish a rejected operation, pauses without power in replay,
+a complete on/off raster with a conversion warning, and focus changes
+that require a simulated lift. See each row’s
+`limitation_check` and the totals in `summary.limitation_checks`. Unexpected
+success or a different failure needs investigation. A simulated lift does
+not establish that a stock machine can change focus between passes. The Z
+control in the simulator covers manual jogging separately.
+
 The command exits unsuccessfully for failed or untested rows, incomplete
 output or an empty run. Review unsupported rows separately. The Rust
 workspace tests also check the expected catalog coverage.

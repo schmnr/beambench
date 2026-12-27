@@ -176,16 +176,24 @@ fn listing(path: &str, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
+fn verify_selection<T: PartialEq>(
+    expected: &T,
+    mut current: impl Iterator<Item = T>,
+) -> Result<(), String> {
+    if current.next().as_ref() != Some(expected) || current.next().is_some() {
+        return Err("Device changed. Scan again.".into());
+    }
+    Ok(())
+}
+
 fn resolve(expected: &UsbInstance) -> Result<(u16, u16), String> {
     let devices = nusb::list_devices()
         .wait()
         .map_err(|_| "USB enumeration failed")?;
-    let mut current = devices
+    let current = devices
         .filter(|i| i.vendor_id() == expected.vendor && i.product_id() == expected.product)
         .map(|i| UsbInstance::from_info(&i));
-    if current.next().as_ref() != Some(expected) || current.next().is_some() {
-        return Err("Device changed. Scan again.".into());
-    }
+    verify_selection(expected, current)?;
     let script = format!(
         r#"$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
@@ -203,10 +211,17 @@ $name"#,
         r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
         &["-NoProfile", "-NonInteractive", "-Command", &script],
     )?;
+    capture_target(&name, |args| listing(CAP, args))
+}
+
+fn capture_target(
+    name: &str,
+    mut list: impl FnMut(&[&str]) -> Result<String, String>,
+) -> Result<(u16, u16), String> {
     if name.is_empty() || name.contains(['{', '}', '\n', '\r', '�']) {
         return Err("Device name unavailable.".into());
     }
-    let hubs = listing(CAP, &["--extcap-interfaces"])?;
+    let hubs = list(&["--extcap-interfaces"])?;
     let mut matches = vec![];
     for line in hubs.lines() {
         let Some((value, _)) = line
@@ -219,7 +234,7 @@ $name"#,
             continue;
         };
         let iface = format!(r"\\.\USBPcap{bus}");
-        let config = listing(CAP, &["--extcap-interface", &iface, "--extcap-config"])?;
+        let config = list(&["--extcap-interface", &iface, "--extcap-config"])?;
         for row in config.lines() {
             let Some((val, _)) = row
                 .strip_prefix("value {arg=99}{value=")
@@ -575,6 +590,45 @@ mod tests {
         let live = finish_live_capture(bytes, end).unwrap();
         assert_eq!(decode(&live, 4, 7, false).unwrap()["count"], 29);
         assert!(finish_live_capture(fixture(), 24).is_err());
+    }
+
+    fn virtual_target(name: &str, entries: &str) -> Result<(u16, u16), String> {
+        capture_target(name, |args| match args {
+            ["--extcap-interfaces"] => Ok(r"interface {value=\\.\USBPcap4}".into()),
+            ["--extcap-interface", r"\\.\USBPcap4", "--extcap-config"] => Ok(entries.into()),
+            _ => panic!("Unexpected enumeration request {args:?}"),
+        })
+    }
+
+    #[test]
+    fn resolve_a_generated_listing_and_decode_only_the_selected_device() {
+        let entries = "value {arg=99}{value=7}{display=[7] Machine}{enabled=true}\nvalue {arg=99}{value=8}{display=[8] Other}{enabled=true}";
+        let (bus, addr) = virtual_target("Machine", entries).unwrap();
+        assert_eq!((bus, addr), (4, 7));
+        let sample = parse_usb(&fixture(), bus, addr, true, true).unwrap();
+        assert_eq!(sample["frames"].as_array().unwrap().len(), 30);
+        assert!(sample.get("offlineCheck").is_none());
+        let (bus, addr) = virtual_target("Other", entries).unwrap();
+        assert!(parse_usb(&fixture(), bus, addr, true, true).is_err());
+    }
+
+    #[test]
+    fn require_a_stable_unique_device_and_an_enabled_capture_address() {
+        let selected = (4, 7);
+        verify_selection(&selected, [selected].into_iter()).unwrap();
+        for current in [vec![], vec![(4, 8)], vec![selected, (4, 8)]] {
+            assert!(verify_selection(&selected, current.into_iter()).is_err());
+        }
+        let entry = "value {arg=99}{value=7}{display=[7] Machine}{enabled=true}";
+        assert!(virtual_target("Machine", &entry.replace("true", "false")).is_err());
+        for address in ["0", "128"] {
+            assert!(virtual_target("Machine", &entry.replace('7', address)).is_err());
+        }
+        let duplicate = format!("{entry}\n{}", entry.replace('7', "8"));
+        assert!(virtual_target("Machine", &duplicate).is_err());
+        for name in ["", "Machine\n", "{Machine}"] {
+            assert!(capture_target(name, |_| panic!("Invalid name reached listing")).is_err());
+        }
     }
 
     #[test]

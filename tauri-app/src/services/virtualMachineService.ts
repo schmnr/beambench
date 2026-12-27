@@ -51,6 +51,7 @@ export interface MatrixRow {
   fixture_id: string;
   status: 'passed' | 'failed' | 'unsupported' | 'untested';
   scope: 'standard' | 'synthetic_accessory';
+  limitation_check?: 'rejected' | 'no_rotary_support' | 'unpowered_dwell' | 'binary_only' | 'simulated_lift_only';
   reason?: UnsupportedReason;
   detail: string;
   motions: number;

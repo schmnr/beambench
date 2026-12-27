@@ -89,16 +89,25 @@ fn running() -> Vec<PathBuf> {
 
 #[cfg(windows)]
 pub fn suggest() -> Option<PathBuf> {
-    let mut dirs = running();
-    if dirs.is_empty() {
-        for key in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
-            let Some(base) = std::env::var_os(key) else {
-                continue;
-            };
-            let mut base = PathBuf::from(base);
+    let bases = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+        .into_iter()
+        .filter_map(|key| {
+            let mut base = PathBuf::from(std::env::var_os(key)?);
             if key == "LOCALAPPDATA" {
                 base.push("Programs");
             }
+            Some(base)
+        });
+    suggested_directory(running(), bases)
+}
+
+#[cfg(any(windows, test))]
+fn suggested_directory(
+    mut dirs: Vec<PathBuf>,
+    bases: impl IntoIterator<Item = PathBuf>,
+) -> Option<PathBuf> {
+    if dirs.is_empty() {
+        for base in bases {
             if base.to_string_lossy().starts_with('\\')
                 || !super::configuration::eligible(&base, true)
             {
@@ -209,8 +218,31 @@ mod tests {
         assert!(!super::recognized("unrelated.exe"));
         assert!(!super::recognized("GLaserCopy.exe"));
     }
+
     #[test]
-    #[ignore = "local manufacturer software detection"]
+    fn suggest_only_one_installation_and_prefer_a_running_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let first = root.join("GLaser");
+        let second = root.join("EZCad2");
+        let suggest =
+            |running| super::suggested_directory(running, [root.to_owned(), root.to_owned()]);
+        std::fs::write(root.join("GLaser.exe"), "").unwrap();
+        std::fs::create_dir(root.join("GLaserCopy")).unwrap();
+        assert_eq!(suggest(vec![]), None);
+        std::fs::create_dir(&first).unwrap();
+        assert_eq!(suggest(vec![]), Some(first.clone()));
+        std::fs::create_dir(&second).unwrap();
+        assert_eq!(suggest(vec![]), None);
+        assert_eq!(
+            suggest(vec![first.clone(), first.clone()]),
+            Some(first.clone())
+        );
+        assert_eq!(suggest(vec![first, second]), None);
+    }
+
+    #[test]
+    #[ignore = "requires a local manufacturer installation on Windows"]
     fn local_suggestion() {
         let folder = super::suggest().unwrap();
         assert_eq!(

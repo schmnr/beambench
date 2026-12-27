@@ -1,11 +1,8 @@
-//! Generates benchmark .lzrproj fixture files for planner testing.
+//! Exercise all six benchmark projects in a temporary folder. Regenerating
+//! creates new IDs and timestamps. To deliberately replace the committed
+//! fixtures, run from the repository root with an explicit destination:
 //!
-//! Run with:
-//!   cargo nextest run -p beambench-planner --test generate_fixtures --run-ignored all
-//! These fixtures are committed to the repo and loaded by other test modules.
-//! The generator test is #[ignore]d because its output is nondeterministic
-//! (fresh UUIDs/timestamps/version stamp); regenerate only when fixture
-//! content should actually change, and commit the result deliberately.
+//! BEAMBENCH_BENCHMARK_OUT_DIR="$PWD/crates/beambench-planner/tests/fixtures/benchmarks" cargo test -p beambench-planner --test generate_fixtures
 
 use beambench_common::geometry::{Bounds, Point2D};
 use beambench_common::{ColorTag, RasterAdjustments, RasterMode};
@@ -16,10 +13,6 @@ use beambench_core::project::Project;
 use beambench_project::save_project;
 use image::{GrayImage, ImageEncoder, Luma};
 use std::path::PathBuf;
-
-fn fixtures_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/benchmarks")
-}
 
 fn encode_png(img: &GrayImage) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -313,14 +306,13 @@ fn create_fixture_origin_placement() -> Project {
     project
 }
 
-// Ignored so routine suite runs do not rewrite the committed fixtures:
-// generation is nondeterministic (fresh UUIDs, timestamps, and the current
-// app version stamp), so every implicit run dirtied six .lzrproj files in
-// the working tree with no semantic change.
 #[test]
-#[ignore = "regenerates committed fixtures; run deliberately via --run-ignored all"]
 fn generate_benchmark_fixtures() {
-    let dir = fixtures_dir();
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = std::env::var_os("BEAMBENCH_BENCHMARK_OUT_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| scratch.path().to_owned());
     std::fs::create_dir_all(&dir).unwrap();
 
     let fixtures: Vec<(&str, Project)> = vec![

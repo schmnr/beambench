@@ -87,6 +87,32 @@ mod tests {
     }
 
     #[test]
+    fn generated_g3_setup_includes_camera_lift_and_both_sources() {
+        let root = folder();
+        for (name, kind) in [("lcsparam.cfg", 0), ("lcsparam_red.cfg", 3)] {
+            let mut doc = source(kind);
+            doc["extMarkerPar"]["axisZParExt"]["setting"] = json!({
+                "axisEnable": true, "axisId": 1, "pitchPulse": 12800.0,
+                "screwPitch": 2.0, "bRevRot": false, "bRotAxis": false
+            });
+            write(root.path(), name, &doc);
+        }
+        let camera = root.path().join(CAMERA_FOLDERS).join("virtual-camera");
+        fs::create_dir_all(&camera).unwrap();
+        fs::write(
+            camera.join(CAMERA_CALIBRATION_FILE),
+            crate::ops::camera::bsl_lens::made_up_calibration(true),
+        )
+        .unwrap();
+        fs::write(
+            camera.join(HEIGHT_TABLE_FILE),
+            "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0\n",
+        )
+        .unwrap();
+        assert_g3_setup(&evidence_draft(root.path()).unwrap());
+    }
+
+    #[test]
     fn reads_a_generated_folder_into_a_draft() {
         let root = folder();
         write(root.path(), "lcsparam.cfg", &source(0));

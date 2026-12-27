@@ -33,10 +33,15 @@ pub(super) fn compile(
 ) -> Result<Trace, String> {
     output::require_planar_output(plan, &project.layers, driver)
         .map_err(|s| format!("unsupported: {s}"))?;
-    if profile.rotary_enabled {
-        return Err("unsupported: No rotary archive encoding.".into());
-    }
     if driver == "aliencell_wifi" {
+        if profile.rotary_enabled {
+            if beambench_common::machine::DeviceCapabilities::aliencell_wifi().supports_rotary {
+                return Err(
+                    "Aliencell rotary capabilities changed. Review archive encoding.".into(),
+                );
+            }
+            return Err("unsupported: No rotary archive encoding.".into());
+        }
         // Native .al compilation renders two 2.84 px/mm RGBA bed previews.
         if profile.bed_width_mm.ceil() * profile.bed_height_mm.ceil() > 2_000_000. {
             return Err("untested: Aliencell preview exceeds virtual bed limit.".into());
@@ -89,7 +94,13 @@ pub(super) fn compile(
             }
         }
     })
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| match e {
+        beambench_xtool::XToolV2CompileError::RotaryUnsupported => format!("unsupported: {e}"),
+        _ => e.to_string(),
+    })?;
+    if profile.rotary_enabled {
+        return Err("Unexpected rotary output from the xTool V2 compiler.".into());
+    }
     result?;
     if job.format == beambench_xtool::XToolV2JobFormat::PSeriesBgcode {
         return packed::p_series(&job.bytes, &config, &expected, profile.max_speed_mm_min);

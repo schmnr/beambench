@@ -58,27 +58,35 @@ pub(super) fn compile(
         ControllerModel::Smoothieware => Flavor::Smoothieware,
         _ => Flavor::Grbl,
     };
-    if model == ControllerModel::LaserPecker && profile.rotary_enabled {
-        return Err("unsupported: LaserPecker requires its own rotary mode. Generic axis substitution is unavailable.".into());
+    if profile.rotary_enabled {
+        let caps = match model {
+            ControllerModel::LaserPecker => Some(crate::runtime::laserpecker_capabilities()),
+            ControllerModel::XToolD1 => Some(crate::xtool_d1_runtime::d1_capabilities()),
+            ControllerModel::XToolM1 => Some(crate::xtool_runtime::m1_capabilities()),
+            _ => None,
+        };
+        if let Some(caps) = caps {
+            if caps.supports_rotary {
+                return Err("Rotary capabilities changed. Review virtual axis mapping.".into());
+            }
+            return Err("unsupported: This controller requires its own rotary mode. Generic axis substitution is unavailable.".into());
+        }
     }
     let is_xtool = matches!(model, ControllerModel::XToolD1 | ControllerModel::XToolM1);
     if is_xtool {
         output::require_planar_output(plan, &project.layers, "xTool")
             .map_err(|e| format!("unsupported: {e}"))?;
         if plan.requires_z_or_depth_passes()
-            || beambench_grbl::gcode::has_stationary_pulses(plan)
-            || profile.rotary_enabled
             || profile
                 .custom_gcode_dialect
                 .as_ref()
                 .is_some_and(|d| d.enabled)
         {
-            return Err("unsupported: Native xTool files require a flat job without stationary pulses or custom dialects.".into());
+            return Err(
+                "unsupported: Native xTool files require a flat job without custom dialects."
+                    .into(),
+            );
         }
-    }
-    if model == ControllerModel::Smoothieware && beambench_grbl::gcode::has_stationary_pulses(plan)
-    {
-        return Err("unsupported: Smoothieware cannot produce stationary pulses.".into());
     }
     let mut config = output::build_gcode_config(&project.optimization, profile);
     config.dwell_milliseconds = flavor == Flavor::Marlin;
@@ -199,7 +207,14 @@ pub(super) fn compile(
         }
         ControllerModel::Smoothieware => {
             for line in
-                machine::smoothieware_gcode_commands_for_scale(Some(smoothie_max), plan, config)?
+                machine::smoothieware_gcode_commands_for_scale(Some(smoothie_max), plan, config)
+                    .map_err(|e| {
+                        if beambench_grbl::gcode::has_stationary_pulses(plan) {
+                            format!("unsupported: {e}")
+                        } else {
+                            e
+                        }
+                    })?
             {
                 replay.line(&line, &mut trace)?;
             }

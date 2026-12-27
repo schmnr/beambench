@@ -14,6 +14,8 @@ mod boards;
 mod catalog;
 mod fixtures;
 mod gcode;
+mod limitations;
+pub use limitations::LimitationCheck;
 #[cfg(test)]
 mod tests;
 
@@ -113,6 +115,27 @@ pub fn trace(ctx: &ServiceContext, target_id: &str, fixture_id: &str) -> Result<
 }
 
 fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace, String> {
+    if current.is_none()
+        && let Some((_, reason)) = fixtures::unsupported(target, id)
+    {
+        return Err(format!("unsupported: {reason}"));
+    }
+    let trace = generate(target, id, current)?;
+    validate(target, id, &trace)?;
+    Ok(trace)
+}
+
+const D1_START_MODE: &str = "xTool D1 needs Current Position and a top-left workspace.";
+
+// Generate offline output separately so the matrix can also test a known
+// refusal or conversion without exposing that output as a supported job.
+fn generate(target: &Target, id: &str, current: Option<Project>) -> Result<Trace, String> {
+    if target.status_only {
+        return Err(format!(
+            "unsupported: {}",
+            crate::bsl_runtime::NEEDS_OWN_SETTINGS
+        ));
+    }
     let mut profile = target.profile.clone();
     if target.driver == "unknown" {
         return Err("untested: No adapter for this firmware.".into());
@@ -132,12 +155,6 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
         return Err("Invalid virtual workspace.".into());
     }
     let project = if let Some(mut job) = current {
-        if target.status_only {
-            return Err(format!(
-                "unsupported: {}",
-                crate::bsl_runtime::NEEDS_OWN_SETTINGS
-            ));
-        }
         job.workspace = super::project::new_project_workspace_from_machine_profile(&profile);
         job.workspace.bed_width_mm = width;
         job.workspace.bed_height_mm = height;
@@ -176,9 +193,7 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
             || project.workspace.origin != beambench_core::WorkspaceOrigin::TopLeft
             || profile.origin != beambench_core::WorkspaceOrigin::TopLeft)
     {
-        return Err(
-            "unsupported: xTool D1 needs Current Position and a top-left workspace.".into(),
-        );
+        return Err(format!("unsupported: {D1_START_MODE}"));
     }
     let input = PlannerInput::new(
         project.optimization.clone(),
@@ -192,6 +207,14 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
     }
     limit_plan(&plan)?;
     let d = target.driver;
+    // Probe native dot output only for the bundled test tile. Keep the
+    // current-project guard in place even if a compiler accepts dwell words.
+    if matches!(d, "xtool_d1" | "xtool_m1")
+        && id != "dots"
+        && beambench_grbl::gcode::has_stationary_pulses(&plan)
+    {
+        return Err("unsupported: Native xTool pulse output is unverified.".into());
+    }
     let mut trace = match d {
         "aliencell_wifi" | "xtool_v2" => archive::compile(d, &profile, &project, &plan),
         "jcz" | "bsl" | "ruida" | "lihuiyu" | "trocen" | "topwisdom" | "hpgl" => {
@@ -216,7 +239,6 @@ fn compile(target: &Target, id: &str, current: Option<Project>) -> Result<Trace,
     trace.width = Some(width);
     trace.height = Some(height);
     normalize_edges(target, &mut trace);
-    validate(target, id, &trace)?;
     Ok(trace)
 }
 
@@ -442,6 +464,8 @@ pub struct Row {
     pub scope: Scope,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<UnsupportedReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limitation_check: Option<LimitationCheck>,
     pub detail: String,
     pub motions: usize,
     pub ms: f64,
@@ -461,11 +485,30 @@ pub fn check_with_trace(target: &Target, fixture: &Fixture) -> (Row, Option<Trac
         status: Status::Failed,
         scope: Scope::for_fixture(fixture.id),
         reason: None,
+        limitation_check: None,
         detail: String::new(),
         motions: 0,
         ms: 0.,
         fidelity: String::new(),
     };
+    if target.kind != "profile" && target.status_only {
+        row.detail = "Bundled target is missing the settings required for marking.".into();
+        return (row, None);
+    }
+    if target.kind != "profile"
+        && let Some((reason, detail)) = fixtures::unsupported(target, fixture.id)
+    {
+        match limitations::check(target, fixture.id, generate(target, fixture.id, None)) {
+            Ok(verified) => {
+                row.status = Status::Unsupported;
+                row.reason = Some(reason);
+                row.detail = detail.to_owned();
+                row.limitation_check = Some(verified);
+            }
+            Err(problem) => row.detail = problem,
+        }
+        return (row, None);
+    }
     match compile(target, fixture.id, None) {
         Ok(trace) => {
             row.status = Status::Passed;
@@ -485,6 +528,8 @@ pub fn check_with_trace(target: &Target, fixture: &Fixture) -> (Row, Option<Trac
                         (target.kind == "profile").then(|| {
                             if reason.starts_with(gcode::REPLAY_GAP) {
                                 UnsupportedReason::SimulatorGap
+                            } else if reason == D1_START_MODE {
+                                UnsupportedReason::ModeRestriction
                             } else {
                                 UnsupportedReason::Unverified
                             }

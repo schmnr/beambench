@@ -237,6 +237,15 @@ fn a_saved_bsl_preset_with_stale_grbl_and_fiber_settings_stays_status_only() {
     let t = catalog::targets(vec![], vec![profile]).pop().unwrap();
     assert_eq!(t.driver, "bsl");
     rejected(&t, "vector", DriverUnsupported);
+    assert!(
+        generate(&t, "vector", None)
+            .unwrap_err()
+            .contains(crate::bsl_runtime::NEEDS_OWN_SETTINGS)
+    );
+    assert_eq!(
+        check(&t, &FIXTURES[0]).detail,
+        crate::bsl_runtime::NEEDS_OWN_SETTINGS
+    );
     let job = fixtures::build(
         target(&data, "controller:bsl"),
         &mut t.profile.clone(),
@@ -248,6 +257,17 @@ fn a_saved_bsl_preset_with_stale_grbl_and_fiber_settings_stays_status_only() {
         err.contains(crate::bsl_runtime::NEEDS_OWN_SETTINGS),
         "{err}"
     );
+}
+
+#[test]
+fn saved_d1_wrong_origin_is_a_mode_restriction() {
+    let data = release_catalog();
+    let mut profile = target(&data, "controller:xtool_d1").profile.clone();
+    profile.firmware_type = "xtool_d1".into();
+    profile.origin = beambench_core::WorkspaceOrigin::BottomLeft;
+    let t = catalog::targets(vec![], vec![profile]).pop().unwrap();
+    assert_eq!(t.driver, "xtool_d1");
+    rejected(&t, "vector", ModeRestriction);
 }
 
 #[test]
@@ -264,4 +284,38 @@ fn unknown_user_macro_is_a_replay_gap_but_a_bundled_regression_fails() {
     let (row, trace) = check_with_trace(&t, &FIXTURES[0]);
     assert_eq!(row.status, Status::Failed, "{row:?}");
     assert!(row.reason.is_none() && trace.is_none());
+}
+
+#[test]
+fn an_unrelated_failure_or_silent_omission_cannot_verify_a_limitation() {
+    let data = release_catalog();
+    let ruida = data.targets.iter().find(|t| t.driver == "ruida").unwrap();
+    assert!(ruida.z);
+    assert!(limitations::check(ruida, "focus", Err("Invalid workspace.".into())).is_err());
+    assert!(limitations::check(ruida, "focus", generate(ruida, "passes", None)).is_err());
+
+    let lp = target(&data, "preset:laserpecker_lx2");
+    assert!(!lp.z);
+    assert!(limitations::check(lp, "focus", generate(lp, "passes", None)).is_err());
+    let m1 = target(&data, "controller:xtool_m1");
+    let job = fixtures::build(m1, &mut m1.profile.clone(), "dots").unwrap();
+    assert!(
+        compile(m1, "current", Some(job))
+            .unwrap_err()
+            .starts_with("unsupported: ")
+    );
+    let mut trace = generate(m1, "dots", None).unwrap();
+    trace.motions.retain(|m| !m.command.starts_with("G4 "));
+    assert!(limitations::check(m1, "dots", Ok(trace)).is_err());
+    let hpgl = target(&data, "export:hpgl");
+    let mut trace = generate(hpgl, "grayscale", None).unwrap();
+    trace.warnings.clear();
+    assert!(limitations::check(hpgl, "grayscale", Ok(trace)).is_err());
+    let mut missing = data
+        .targets
+        .into_iter()
+        .find(|t| t.id == "controller:bsl")
+        .unwrap();
+    missing.status_only = true;
+    assert_eq!(check(&missing, &FIXTURES[0]).status, Status::Failed);
 }

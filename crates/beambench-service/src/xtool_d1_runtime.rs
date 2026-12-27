@@ -371,6 +371,15 @@ pub struct XToolD1RuntimeSession {
     machine_status: MachineStatus,
 }
 
+pub(crate) fn d1_capabilities() -> DeviceCapabilities {
+    DeviceCapabilities {
+        can_pause_resume: true,
+        can_run_job: true,
+        can_frame: true,
+        ..DeviceCapabilities::disabled()
+    }
+}
+
 impl XToolD1RuntimeSession {
     pub fn connect(host: &str, port: u16) -> Result<Self, String> {
         Self::from_io(host, port, ReqwestD1NetworkIo::new(host, port)?)
@@ -451,12 +460,7 @@ impl XToolD1RuntimeSession {
     }
 
     pub fn capabilities(&self) -> DeviceCapabilities {
-        DeviceCapabilities {
-            can_pause_resume: true,
-            can_run_job: true,
-            can_frame: true,
-            ..DeviceCapabilities::disabled()
-        }
+        d1_capabilities()
     }
 
     pub fn selection(&self) -> ExplicitControllerSelection {

@@ -40,6 +40,13 @@ use crate::{
     xtool_v2_runtime::{XToolV2RuntimeJob, XToolV2RuntimeSession},
 };
 
+pub(crate) fn laserpecker_capabilities() -> DeviceCapabilities {
+    let mut capabilities = DeviceCapabilities::experimental_named_grbl_family();
+    // LaserPecker accessory modes require vendor-specific mode commands.
+    capabilities.supports_rotary = false;
+    capabilities
+}
+
 fn grbl_capabilities() -> DeviceCapabilities {
     DeviceCapabilities::legacy_grbl()
 }
@@ -164,13 +171,7 @@ impl GrblRuntimeSession {
             {
                 DeviceCapabilities::experimental_grbl_compatible()
             }
-            ControllerDriverId::LaserPecker => {
-                let mut capabilities = DeviceCapabilities::experimental_named_grbl_family();
-                // LaserPecker accessory modes require vendor-specific mode
-                // commands and are not the generic axis-substitution workflow.
-                capabilities.supports_rotary = false;
-                capabilities
-            }
+            ControllerDriverId::LaserPecker => laserpecker_capabilities(),
             ControllerDriverId::Grbl => grbl_capabilities(),
             ControllerDriverId::Marlin
             | ControllerDriverId::Snapmaker

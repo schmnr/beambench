@@ -85,6 +85,7 @@ fn every_bundled_target_runs_every_applicable_fixture() {
                     );
                 }
                 Status::Unsupported => {
+                    assert!(row.limitation_check.is_some(), "{row:?}");
                     assert!(!row.detail.is_empty());
                     assert!(!matches!(job.id, "vector" | "passes" | "raster"), "{row:?}");
                 }

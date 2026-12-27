@@ -141,6 +141,14 @@ pub struct XToolM1RuntimeSession {
     machine_status: MachineStatus,
 }
 
+pub(crate) fn m1_capabilities() -> DeviceCapabilities {
+    DeviceCapabilities {
+        can_pause_resume: true,
+        can_run_job: true,
+        ..DeviceCapabilities::disabled()
+    }
+}
+
 impl XToolM1RuntimeSession {
     pub fn connect(host: &str, port: u16) -> Result<Self, String> {
         let io = ReqwestM1HttpIo::new(host, port)?;
@@ -188,11 +196,7 @@ impl XToolM1RuntimeSession {
     }
 
     pub fn capabilities(&self) -> DeviceCapabilities {
-        DeviceCapabilities {
-            can_pause_resume: true,
-            can_run_job: true,
-            ..DeviceCapabilities::disabled()
-        }
+        m1_capabilities()
     }
 
     pub fn selection(&self) -> ExplicitControllerSelection {

@@ -55,13 +55,14 @@ pub(super) fn unsupported(
     use super::UnsupportedReason::*;
     let d = target.driver;
     if target.status_only {
-        return Some((
-            DriverUnsupported,
-            "BSL marking pulses require a fiber or diode source. UV and CO₂ signaling is unavailable.",
-        ));
+        return Some((DriverUnsupported, crate::bsl_runtime::NEEDS_OWN_SETTINGS));
     }
     let preset = target.profile.preset_id.as_deref().unwrap_or_default();
     match (d, id) {
+        ("hpgl", "grayscale") => Some((
+            ModeRestriction,
+            "HPGL exports constant pen strokes. It cannot vary power to reproduce shades.",
+        )),
         ("trocen" | "topwisdom" | "hpgl", "rotary" | "focus" | "dots" | "grayscale") => Some((
             ModeRestriction,
             "This offline exporter does not encode this operation.",
@@ -92,7 +93,7 @@ pub(super) fn unsupported(
         }
         ("lihuiyu", "rotary") => Some((
             Unverified,
-            "No verified Nano rotary retrofit or calibration.",
+            "Rotary needs Current Position. The Nano cannot report it and has no verified rotary calibration.",
         )),
         ("ruida", "focus") => Some((
             Unverified,
@@ -123,9 +124,6 @@ pub(super) fn build(
         .iter()
         .find(|f| f.id == id)
         .ok_or("Unknown test job")?;
-    if let Some((_, reason)) = unsupported(target, id) {
-        return Err(format!("unsupported: {reason}"));
-    }
     let d = target.driver;
     let galvo = matches!(d, "jcz" | "bsl");
     // All fixtures are independent of the owner's installed attachments.

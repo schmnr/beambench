@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires a native desktop power manager"]
+    #[cfg_attr(target_os = "linux", ignore = "requires a desktop or logind on Linux")]
     fn native_idle_sleep_assertion_can_be_acquired_and_released() {
         #[cfg(target_os = "macos")]
         fn assertions() -> usize {
@@ -369,8 +369,10 @@ mod tests {
                 .output()
                 .unwrap();
             assert!(output.status.success());
+            let owner = format!("pid {}(", std::process::id());
             String::from_utf8_lossy(&output.stdout)
-                .matches("Beam Bench laser job")
+                .lines()
+                .filter(|line| line.contains(&owner) && line.contains("Beam Bench laser job"))
                 .count()
         }
         #[cfg(target_os = "macos")]

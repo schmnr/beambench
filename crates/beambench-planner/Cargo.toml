@@ -21,6 +21,7 @@ rayon = "1.10"
 clipper2 = { workspace = true }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 beambench-ruida = { path = "../beambench-ruida" }
 beambench-lihuiyu = { path = "../beambench-lihuiyu" }
 beambench-project = { path = "../beambench-project" }

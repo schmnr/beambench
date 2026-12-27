@@ -64,22 +64,31 @@ function checkControls(ready) {
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const synthetic = id => id === 'focus' || id === 'rotary';
 const reasons = summarizeMatrix([]).by_reason;
+const checks = {
+  rejected: 'Requested operation refused',
+  no_rotary_support: 'Driver reports no generic rotary support',
+  unpowered_dwell: 'Timed pauses without power in replay',
+  binary_only: 'On/off output with a warning',
+  simulated_lift_only: 'Focus motion with a simulated lift only',
+};
+const verified = Object.fromEntries(Object.keys(checks).map(key => [key, 0]));
 
 // A single adapter limitation can affect many stock configurations.
-// Group identical cases while retaining each affected preset in JSON.
+// Keep every affected target accessible inside its group.
 function exclusions(targets, rows) {
-  const drivers = new Map(targets.map(t => [t.id, t.driver]));
+  const byId = new Map(targets.map(t => [t.id, t]));
   const groups = new Map();
   for (const row of rows) {
     if (row.status !== 'unsupported') continue;
-    const cells = [row.reason.replaceAll('_', ' '), drivers.get(row.target_id), row.fixture_id, row.detail];
+    const target = byId.get(row.target_id);
+    const cells = [row.reason.replaceAll('_', ' '), target.driver, row.fixture_id, checks[row.limitation_check], row.detail];
     const key = JSON.stringify(cells);
-    if (!groups.has(key)) groups.set(key, { cells, count: 0 });
-    groups.get(key).count++;
+    if (!groups.has(key)) groups.set(key, { cells, names: [] });
+    groups.get(key).names.push(target.name + ' (' + target.id + ')');
   }
   const sorted = [...groups.values()].sort((a, b) => a.cells.join().localeCompare(b.cells.join(), 'en'));
-  return sorted.map(({ cells, count }) =>
-    `<tr>${cells.map(v => '<td>' + escape(v) + '</td>').join('')}<td>${count}</td></tr>`).join('');
+  return sorted.map(({ cells, names }) =>
+    `<tr>${cells.map(v => '<td>' + escape(v) + '</td>').join('')}<td><details><summary>${names.length}</summary>${names.map(escape).join('<br>')}</details></td></tr>`).join('');
 }
 
 function tile(target, moves) {
@@ -126,8 +135,11 @@ for (const target of targets) {
     assert.equal(!!trace, row.status === 'passed');
     if (row.status === 'unsupported') {
       assert.ok(Object.hasOwn(reasons, row.reason) && row.detail.trim(), 'Missing reason');
+      assert.ok(Object.hasOwn(checks, row.limitation_check), `Unchecked exclusion for ${target.id} / ${job.id}`);
+      verified[row.limitation_check]++;
     } else {
       assert.equal(row.reason, undefined);
+      assert.equal(row.limitation_check, undefined);
     }
     rows.push(row);
     if (row.status === 'passed') {
@@ -158,7 +170,7 @@ for (const target of targets) {
 assert.ok((await lines.next()).done, 'Unexpected matrix records');
 assert.equal((await exited)[0], 0);
 const summary = {
-  ...summarizeMatrix(rows), replays, controls,
+  ...summarizeMatrix(rows), replays, controls, limitation_checks: verified,
   faults: fault_suites.reduce((n, suite) => n + suite.scenarios.length, 0),
 };
 const report = { version, simulation_only: true, generated_at: new Date().toISOString(),
@@ -171,8 +183,9 @@ writeFileSync(directory + '/paths.html', `<!doctype html><meta charset="utf-8">
 <h1>Virtual controller paths · ${escape(version)}</h1>
 <p>Across ${targets.length} distinct targets covering ${presets.length} presets, <strong>${summary.standard_passed}</strong> standard checks and <strong>${summary.synthetic_passed}</strong> simulated accessory checks passed. ${summary.failed} failed and ${summary.untested} were untested.</p>
 <p>${summary.unsupported} unsupported · ${Object.entries(summary.by_reason).map(([key, n]) => n+' '+key.replaceAll('_',' ')).join(' · ')}</p>
+<p>Offline checks for those limitations found ${verified.rejected} refusals, ${verified.no_rotary_support} targets without generic rotary support, ${verified.unpowered_dwell} with unpowered pauses in replay, ${verified.binary_only} conversions to on/off output and ${verified.simulated_lift_only} focus changes with a simulated lift. These checks do not establish hardware support.</p>
 <details><summary>Unsupported checks by driver and job</summary>
-<table><thead><tr><th>Reason</th><th>Driver</th><th>Job</th><th>Explanation</th><th>Targets</th></tr></thead>
+<table><thead><tr><th>Reason</th><th>Driver</th><th>Job</th><th>Observed behavior</th><th>Explanation</th><th>Targets</th></tr></thead>
 <tbody>${exclusions(targets, rows)}</tbody></table></details>
 <p>Simulated XY moves, cropped around the marks. Orange shows power and dots. Blue shows travel. See the <a href="report.json">full report</a> for preset checks and faults.</p>
 <table><thead><tr><th>Controller</th>${fixtures.map(f => '<th>'+escape(f.name)+(synthetic(f.id) ? '<br><small>Simulated accessory</small>' : '')+'</th>').join('')}</tr></thead>

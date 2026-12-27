@@ -16,6 +16,7 @@ pub struct Target {
     pub height: f64,
     pub origin: beambench_core::WorkspaceOrigin,
     pub rotary: bool,
+    /// Manual Z jogging in the simulator. Per-pass focus is tested separately.
     pub z: bool,
     pub galvo: bool,
     pub status_only: bool,
