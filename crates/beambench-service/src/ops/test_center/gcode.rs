@@ -155,6 +155,12 @@ pub(super) fn compile(
             .push("This custom dialect is configured for export only.".into());
     }
     let mut replay = Replay::new(profile, model, flavor, max_s, fan, config.rotary);
+    if config.nano_duo_job_boundaries && model != ControllerModel::Grbl {
+        return Err("Nano Duo jobs require the serial GRBL driver.".into());
+    }
+    if config.is_nano_duo_job(plan) {
+        replay.nano_duo = Some(NanoDuoState::Setup);
+    }
     replay.chuck = chuck.map(chuck::Decoder::new);
     if let Some(mode) = chuck {
         trace.fidelity = mode.description().to_owned();
@@ -279,6 +285,15 @@ enum Gate {
     Dynamic,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum NanoDuoState {
+    Setup,
+    AwaitingStart,
+    AwaitingSource,
+    Running,
+    Finished,
+}
+
 fn rotary_index(axis: RotaryAxis) -> usize {
     match axis {
         RotaryAxis::X => 0,
@@ -304,6 +319,7 @@ struct Replay<'a> {
     rapid: bool,
     feed: f64,
     gate: Gate,
+    nano_duo: Option<NanoDuoState>,
     power_word: f64,
     barrier: bool,
     chuck: Option<chuck::Decoder>,
@@ -341,6 +357,7 @@ impl<'a> Replay<'a> {
             rapid: true,
             feed: 0.,
             gate: Gate::Off,
+            nano_duo: None,
             power_word: 0.,
             barrier: false,
             chuck: None,
@@ -349,6 +366,12 @@ impl<'a> Replay<'a> {
     }
 
     fn finish(&self) -> Result<(), String> {
+        if self
+            .nano_duo
+            .is_some_and(|state| state != NanoDuoState::Finished)
+        {
+            return Err("Incomplete Nano Duo job.".into());
+        }
         if let Some(decoder) = &self.chuck {
             decoder.finish()?;
         }
@@ -409,6 +432,29 @@ impl<'a> Replay<'a> {
 
     fn line(&mut self, line: &str, trace: &mut Trace) -> Result<(), String> {
         let line = line.trim();
+        if let Some(state) = &mut self.nano_duo {
+            use NanoDuoState::*;
+            match (*state, line) {
+                (Setup, "G90" | "G21" | "M5") => {}
+                (Setup, "$nano/work/mode=1") => *state = AwaitingStart,
+                (AwaitingStart, "M98") if self.gate == Gate::Off => {
+                    *state = AwaitingSource;
+                    return Ok(());
+                }
+                (AwaitingSource, "T0M6" | "T1M6") => *state = Running,
+                (Running, "M99") if self.gate == Gate::Off => {
+                    *state = Finished;
+                    return Ok(());
+                }
+                (Running, "M98" | "M99" | "T0M6" | "T1M6" | "$nano/work/mode=1") => {
+                    return Err(format!(
+                        "Unexpected Nano Duo command during engraving: {line}"
+                    ));
+                }
+                (Running, _) => {}
+                _ => return Err(format!("Invalid Nano Duo job sequence at {line}")),
+            }
+        }
         if let Some(decoder) = &mut self.chuck
             && decoder.consume(
                 line,

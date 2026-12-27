@@ -63,11 +63,11 @@ fn is_air_assist_command(block: &str) -> bool {
     false
 }
 
-/// A rejected Nano mode or source change must stop the stream before any
-/// motion or power command can reach the controller with the previous source.
+/// Drain earlier commands before a Nano job boundary or setup change.
+/// Wait for acceptance before allowing subsequent motion or power.
 fn requires_separate_ack(command: &str) -> bool {
     let block = normalized_block(command);
-    matches!(block.as_str(), "T0M6" | "T1M6")
+    matches!(block.as_str(), "T0M6" | "T1M6" | "M98" | "M99")
         || block.starts_with("$NANO/WORK/MODE=")
         || block.starts_with("$NANO/LASER/TYPE=")
         || is_air_assist_command(&block)
@@ -686,6 +686,60 @@ mod tests {
         assert_eq!(progress.snapshot().sent_lines, 6);
         assert_eq!(engine.unacknowledged().count(), 5);
         assert_eq!(engine.first_pending_line_number(), 2);
+    }
+
+    #[test]
+    fn nano_duo_job_boundaries_wait_for_ack_and_cancel_never_sends_the_footer() {
+        let commands = [
+            "$nano/work/mode=1",
+            "M98",
+            "T0M6",
+            "M3 S10",
+            "G1 X1",
+            "M5",
+            "G0 X0",
+            "M99",
+        ]
+        .map(String::from)
+        .to_vec();
+        for (stop_at, cancel) in [
+            (Some(1), false),
+            (Some(6), true),
+            (Some(6), false),
+            (Some(7), false),
+            (None, false),
+        ] {
+            let (mut session, handle, mut engine, mut progress) =
+                make_session_engine_and_handle(commands.clone());
+            for (first, count) in [(0, 1), (1, 1), (2, 1), (3, 4), (7, 1)] {
+                let sent = engine.send_tick(&mut session, &mut progress).unwrap();
+                assert_eq!(sent, count);
+                assert_eq!(handle.sent_lines(), commands[..first + count]);
+                ack(&mut engine, &mut progress, count - 1);
+                assert_eq!(engine.send_tick(&mut session, &mut progress).unwrap(), 0);
+                assert!(!engine.all_acknowledged());
+                if stop_at == Some(first + count - 1) {
+                    if cancel {
+                        engine.cancel();
+                        ack(&mut engine, &mut progress, 1);
+                    } else {
+                        assert!(
+                            engine
+                                .handle_response(&GrblResponse::Error(20), &mut progress)
+                                .is_err()
+                        );
+                        assert!(engine.is_failed());
+                    }
+                    assert_eq!(engine.send_tick(&mut session, &mut progress).unwrap(), 0);
+                    assert_eq!(handle.sent_lines(), commands[..first + count]);
+                    break;
+                }
+                ack(&mut engine, &mut progress, 1);
+            }
+            if stop_at.is_none() {
+                assert!(engine.all_acknowledged());
+            }
+        }
     }
 
     #[test]

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Stock LONGER Nano Duo USB jobs now send `M98` before laser selection
+  and `M99` after the last move. Framing and custom start or end commands
+  stay unchanged. Beam Bench leaves the laser switch delay at the
+  controller's setting.
+
 - The Virtual Machine Test Center now replays rotary chuck motion and
   focus changes between vector passes on the Aliencell X1. It also checks
   timed dots and grayscale engraving for Trocen. These simulations leave
@@ -9,7 +14,7 @@
 
 - LONGER Nano Duo presets now select 450 nm blue with `T0M6` and 1064 nm
   infrared with `T1M6` after entering engraving mode. Streaming waits for
-  the controller to accept both setup steps before sending motion or power.
+  the controller to accept each setup step before sending motion or power.
   Saved and imported stock profiles update automatically. Custom job commands are preserved.
   Both presets remain Experimental pending physical testing.
 - The xTool F1 and F1 Ultra guide now explains how to connect current

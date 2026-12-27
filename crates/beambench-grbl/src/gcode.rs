@@ -16,6 +16,10 @@ use std::collections::{HashMap, HashSet};
 /// Configuration for G-code generation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GcodeConfig {
+    /// Only set by the stock Nano Duo profile. These M codes have other
+    /// meanings on unrelated controllers.
+    #[serde(skip)]
+    pub nano_duo_job_boundaries: bool,
     /// Only the Marlin adapter requests millisecond P words. Keep raw
     /// user commands and templates in their own dialect.
     #[serde(skip)]
@@ -148,9 +152,39 @@ fn default_optimize_z_moves() -> bool {
     true
 }
 
+impl GcodeConfig {
+    /// Framing and positioning can reuse the engraving profile. Only wrap
+    /// marking jobs whose source and start/end commands are still stock.
+    pub fn is_nano_duo_job(&self, plan: &ExecutionPlan) -> bool {
+        self.nano_duo_job_boundaries
+            && self.rotary.is_none()
+            && self.custom_dialect.is_none()
+            && self.gcode_suffix.is_empty()
+            && self.gcode_sources.is_empty()
+            && matches!(
+                self.gcode_prefix.as_str(),
+                beambench_core::machine_profile::LONGER_NANO_DUO_BLUE_HEADER
+                    | beambench_core::machine_profile::LONGER_NANO_DUO_INFRARED_HEADER
+            )
+            && !plan
+                .segments
+                .iter()
+                .any(|s| matches!(s, PlanSegment::Frame { .. }))
+            && plan.segments.iter().any(|s| {
+                matches!(
+                    s,
+                    PlanSegment::Vector { .. }
+                        | PlanSegment::Raster { .. }
+                        | PlanSegment::Dot { .. }
+                )
+            })
+    }
+}
+
 impl Default for GcodeConfig {
     fn default() -> Self {
         Self {
+            nano_duo_job_boundaries: false,
             dwell_milliseconds: false,
             laser_mode: true,
             use_relative_coords: false,
@@ -607,6 +641,7 @@ pub fn generate_gcode_indexed_to(
                 PlanSegment::Travel { .. } | PlanSegment::Frame { .. }
             )
         });
+    let nano_duo_job = config.is_nano_duo_job(plan);
     let mut lines = LineSink {
         write,
         count: 0,
@@ -636,6 +671,11 @@ pub fn generate_gcode_indexed_to(
             .filter(|line| !line.is_empty())
             .skip(usize::from(opening))
         {
+            // Enter engraving mode before initializing the job. Select the
+            // source after initialization, with the beam still off.
+            if nano_duo_job && matches!(line, "T0M6" | "T1M6") {
+                lines.push("M98".into());
+            }
             lines.push(line.to_string());
         }
         restore_generated_modes_after(&mut lines, &config.gcode_prefix);
@@ -793,6 +833,10 @@ pub fn generate_gcode_indexed_to(
         }
     }
 
+    // The controller drains queued moves on M99, including finish travel.
+    if nano_duo_job {
+        lines.push("M99".into());
+    }
     lines.check()?;
     Ok(GcodeIndex {
         segment_first_line,

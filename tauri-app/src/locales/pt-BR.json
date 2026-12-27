@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
-            "advisory": "160 x 140 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1 e T0M6 para selecionar o modo de gravação e o laser azul de 450 nm. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1064 nm. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+            "advisory": "160 x 140 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1, M98 e T0M6 para selecionar o modo de gravação e o laser azul de 450 nm. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1064 nm. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
-            "advisory": "160 x 140 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1 e T1M6 para selecionar o modo de gravação e o laser infravermelho de 1064 nm. O feixe infravermelho é invisível. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1064 nm. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+            "advisory": "160 x 140 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1, M98 e T1M6 para selecionar o modo de gravação e o laser infravermelho de 1064 nm. O feixe infravermelho é invisível. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1064 nm. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
           },
           "creality_falcon_t1c_450nm": {
             "description": "Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",

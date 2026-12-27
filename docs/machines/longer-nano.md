@@ -14,11 +14,11 @@ For the Nano Duo, choose the preset for the intended wavelength and
 | --- | --- | --- | --- | --- | --- |
 | Nano 6W | `longer_nano_6w` | 100 × 100 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` |
 | Nano Pro 12W | `longer_nano_pro_12w` | 100 × 100 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` |
-| Nano Duo, 450 nm blue | `longer_nano_duo_450nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `T0M6` |
-| Nano Duo, 1064 nm infrared | `longer_nano_duo_1064nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `T1M6` |
+| Nano Duo, 450 nm blue | `longer_nano_duo_450nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `M98` then `T0M6` |
+| Nano Duo, 1064 nm infrared | `longer_nano_duo_1064nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `M98` then `T1M6` |
 
 All four use the existing GRBL adapter, front-left/bottom-left origin, buffered
-transfer, no homing, no air commands, no footer, no per-move S requirement and
+transfer, no homing, no air commands, no custom footer, no per-move S requirement and
 no G0 overscan. A valid connected controller `$30` takes precedence over the
 preset power scale. The profile speeds are the manufacturer's rated maximums:
 300000 mm/min (5000 mm/s) for the Nano and Nano Pro, 600000 mm/min
@@ -69,10 +69,10 @@ other GRBL rates if the configured one gets no answer.
 
 - Each job starts with `$nano/work/mode=1`, sent after the standard `G90`,
   `G21`, `M5` preamble and before any laser output. A Nano Duo job then
-  selects the laser. Normal framing uses the same selection. An explicit
-  laser-off frame can omit the profile commands. A galvo has no visible
-  head motion and the 1064 nm beam is invisible. A blank frame does not
-  establish that the laser is off.
+  sends `M98` and selects the laser. Normal framing selects the same laser
+  without `M98` or `M99`. An explicit laser-off frame can omit the profile
+  commands. A galvo has no visible head motion and the 1064 nm beam is
+  invisible. A blank frame does not establish that the laser is off.
 - Jobs use `M3`. Homing commands are never sent.
 - Connection uses a status query and does not depend on the controller's
   startup text.
@@ -85,8 +85,8 @@ other GRBL rates if the configured one gets no answer.
 - Slide extension and rotary accessory. Their mode commands are listed above
   for reference. Beam Bench does not send them, and the generic rotary
   workflow has not been matched to this firmware.
-- The Nano Duo's dual-axis extension, conveyor and rotary accessory, and its
-  laser delay setting.
+- The Nano Duo's dual-axis extension, conveyor and rotary accessory, and manual
+  adjustment of the laser switch delay.
 - Wi-Fi connection, offline SD card jobs, the touch screen, the focus aid and
   the bounds preview built into the machine.
 - Other firmware revisions and replacement laser modules.
@@ -118,8 +118,8 @@ Use eye protection rated for both 450 nm and 1064 nm.
 
 Version 2 of each Duo preset sends the selected command on every job.
 When streaming, Beam Bench waits for the controller to acknowledge
-engraving mode and then the source selection before sending motion or
-power commands. An acknowledgement does not verify the physical wavelength.
+each step in order before sending motion or power commands. An
+acknowledgement does not verify the physical wavelength.
 
 Beam Bench updates the matching stock version 1 header in saved settings
 and imported Beam Bench profiles. Custom start or end commands, additional
@@ -127,12 +127,32 @@ sources and custom dialects are preserved. Review any custom profile
 separately. Previously exported G-code files keep their original commands.
 The Nano 6W and Nano Pro 12W presets remain at version 1.
 
-### Other commands
+### Job start, finish and timing
 
-Page 24 of the manual describes `M98` and `M99` as job boundaries in a
-separate sender setup. Their behavior during framing, cancellation and
-restart is unverified. The stock presets omit these commands and the
-separate switch-delay macro. They do not switch sources between layers.
+For stock Nano Duo USB presets, Beam Bench adds job commands when it
+generates the engraving file or stream. Leave the saved header and footer
+as supplied. Adding custom start or end commands disables automatic job
+markers.
+
+1. With the beam off, Beam Bench sends `$nano/work/mode=1`, then `M98` to
+   start the job, then `T0M6` for blue or `T1M6` for infrared.
+2. All layers and passes use the selected source.
+3. After the final `M5` and any finish travel, Beam Bench sends `M99` once.
+   The controller waits for queued moves to finish before acknowledging it.
+
+Page 24 of the [Nano Duo manual](https://drive.google.com/file/d/1RFhSbKAnwEcbwhmD1GR3vvvTJYInItqa/view)
+lists the USB start and end commands. [LONGER's job exporter](https://www.longer.net/pages/download-software)
+also places `M98` before source selection and `M99` at the end.
+
+Cancellation uses the normal stop procedure. Beam Bench does not send
+`M99` as a stop command or offer a partial restart. After an interruption,
+verify the machine state and source before starting a new job.
+
+The separate `G4D125` command sets laser switch timing for the next `M98`.
+On [controller firmware V0.1.22](https://www.longer.net/pages/nano-duo-download),
+125 selects the default timing. It does not pause motion for 125 ms.
+Beam Bench leaves this setting alone, so any pending adjustment made
+outside Beam Bench can affect the next job.
 
 ## Validation
 
@@ -142,10 +162,12 @@ the workspace size, the engraving-mode line before any laser output, `M3`
 with S250 at 25 %, no `M4`, and no homing or air commands. For the Nano Duo
 they also check that the laser selection follows the engraving-mode line,
 comes before any laser output, and that the other source's command never
-appears. A connected-controller test preserves `$30=255` through preview and
-apply. Catalog checks validate unique IDs and settings. UI tests preview and
-apply every entry with confirmation. Guidance is localized in all 23 supported languages, with the Experimental label
-kept on the Nano Duo entries.
+appears. Streaming tests check acknowledgement order, rejection and
+cancellation. Virtual jobs check the start and end sequence. A simulated
+controller test preserves `$30=255` through preview and apply. Catalog checks
+validate unique IDs and settings. UI tests preview and apply every entry
+with confirmation. Guidance is localized in all 23 supported languages,
+with the Experimental label kept on the Nano Duo entries.
 
 No physical machine was connected or operated. Connect and reconnect,
 framing, vector and raster output, pause and resume, and cancel all need

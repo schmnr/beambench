@@ -3431,13 +3431,13 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         longer_nano_duo_preset(
             "longer_nano_duo_450nm",
             "Longer Nano Duo - 450 nm",
-            "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and T0M6 to select engraving mode and the 450 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup.",
+            "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1, M98 and T0M6 to select engraving mode and the 450 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup.",
             beambench_core::machine_profile::LONGER_NANO_DUO_BLUE_HEADER,
         ),
         longer_nano_duo_preset(
             "longer_nano_duo_1064nm",
             "Longer Nano Duo - 1064 nm",
-            "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and T1M6 to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup.",
+            "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1, M98 and T1M6 to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup.",
             beambench_core::machine_profile::LONGER_NANO_DUO_INFRARED_HEADER,
         ),
         // Unified dual-source preset (keeps legacy single-source presets untouched).
@@ -11363,12 +11363,21 @@ mod tests {
 
             let frame = beambench_planner::build_frame_plan(&plan.bounds, 0.0, 1200.0);
             let frame_lines = generate_gcode(&frame, &config).unwrap();
+            assert_eq!(
+                &gcode[..6],
+                ["G90", "G21", "M5", "$nano/work/mode=1", "M98", selected]
+            );
+            assert!(gcode.ends_with(&["M5".to_owned(), "M99".to_owned()]));
+            assert_eq!(
+                &frame_lines[..5],
+                ["G90", "G21", "M5", "$nano/work/mode=1", selected]
+            );
+            for command in ["M98", "M99"] {
+                assert_eq!(gcode.iter().filter(|l| *l == command).count(), 1);
+                assert!(!frame_lines.iter().any(|l| l == command));
+            }
             for lines in [&gcode, &frame_lines] {
-                assert_eq!(
-                    &lines[..5],
-                    ["G90", "G21", "M5", "$nano/work/mode=1", selected],
-                    "{preset_id}: {lines:?}"
-                );
+                assert!(!lines.iter().any(|l| l.starts_with("G4D")));
                 assert!(
                     lines
                         .iter()
@@ -11387,7 +11396,9 @@ mod tests {
             assert!(gcode.iter().any(|line| line == "M5"), "{preset_id}");
             for forbidden in ["M7", "M8", "M9", "$H"] {
                 assert!(
-                    gcode.iter().all(|line| !line.starts_with(forbidden)),
+                    gcode
+                        .iter()
+                        .all(|line| line.split_whitespace().next() != Some(forbidden)),
                     "{preset_id}: {forbidden} in {gcode:?}"
                 );
             }

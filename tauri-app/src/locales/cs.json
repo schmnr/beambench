@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
-            "advisory": "160 x 140 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a T0M6 a zvolí tím režim gravírování a modrý laser 450 nm. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1064 nm. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+            "advisory": "160 x 140 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1, M98 a T0M6 a zvolí tím režim gravírování a modrý laser 450 nm. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1064 nm. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
-            "advisory": "160 x 140 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a T1M6 a zvolí tím režim gravírování a infračervený laser 1064 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1064 nm. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+            "advisory": "160 x 140 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1, M98 a T1M6 a zvolí tím režim gravírování a infračervený laser 1064 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1064 nm. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
           },
           "creality_falcon_t1c_450nm": {
             "description": "Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",

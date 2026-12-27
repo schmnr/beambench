@@ -29,7 +29,7 @@ describe('Longer Nano preset guidance', () => {
       expect(entry, presetId).toBeDefined();
       expect(entry.description, presetId).toMatch(/^Experimental\. \S/);
       expect(entry.description, presetId).toBe(`Experimental. ${catalog.longer_nano_6w.description}`);
-      for (const setting of ['160 x 140', 'S1000', '921600', 'M3', '$nano/work/mode=1', selector, '450', '1064']) {
+      for (const setting of ['160 x 140', 'S1000', '921600', 'M3', '$nano/work/mode=1', 'M98', selector, '450', '1064']) {
         expect(entry.advisory, presetId).toContain(setting);
       }
       expect(entry.advisory, presetId).not.toContain(otherSelector);

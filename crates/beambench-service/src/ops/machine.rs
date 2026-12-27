@@ -376,6 +376,14 @@ pub(super) fn bind_live_gcode(
     session: &MachineSessionHandle,
 ) -> ServiceResult<()> {
     use beambench_core::CustomGcodeBaseFlavor;
+    if config.nano_duo_job_boundaries
+        && (session.controller_driver() != Some(ControllerDriverId::Grbl)
+            || session.transport_kind() != TransportKind::Serial)
+    {
+        return Err(ServiceError::invalid_state(
+            "The Nano Duo USB preset requires a serial GRBL connection.",
+        ));
+    }
     if profile.uses_snapmaker_2_preset()
         && session.controller_driver() != Some(ControllerDriverId::Snapmaker)
     {
@@ -21209,6 +21217,45 @@ pub(crate) mod tests {
             requires_experimental_compatibility_handshake: false,
         };
         (MarlinRuntimeSession::from_choice(serial, &choice), handle)
+    }
+
+    #[test]
+    fn nano_duo_boundaries_require_a_serial_grbl_session() {
+        use beambench_common::controller_choice::{
+            ControllerChoiceSource, ExplicitControllerSelection, ResolvedControllerChoice,
+        };
+        let profile = MachineProfile::default();
+        let mut config = GcodeConfig {
+            nano_duo_job_boundaries: true,
+            ..Default::default()
+        };
+        let choice = ResolvedControllerChoice {
+            selection: ExplicitControllerSelection::KnownDriver {
+                driver: ControllerDriverId::Grbl,
+            },
+            driver: ControllerDriverId::Grbl,
+            source: ControllerChoiceSource::KnownDriverSelection,
+            detected_identity: None,
+            requires_experimental_mode: false,
+            mismatch: false,
+            override_scope: None,
+            requires_experimental_compatibility_handshake: false,
+        };
+        for kind in [TransportKind::Serial, TransportKind::Tcp] {
+            let session =
+                GrblSession::new(Box::new(beambench_serial::MockSerialTransport::new("duo")));
+            let handle = MachineSessionHandle::Grbl(
+                GrblRuntimeSession::from_choice_with_transport(session, &choice, kind),
+            );
+            assert_eq!(
+                bind_live_gcode(&mut config, &profile, &handle).is_ok(),
+                kind == TransportKind::Serial
+            );
+        }
+        let (marlin, _) = ready_marlin_session();
+        assert!(
+            bind_live_gcode(&mut config, &profile, &MachineSessionHandle::Marlin(marlin)).is_err()
+        );
     }
 
     #[test]

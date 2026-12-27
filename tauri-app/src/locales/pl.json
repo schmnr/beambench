@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
-            "advisory": "160 x 140 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1 i T0M6, aby wybrać tryb grawerowania i niebieski laser 450 nm. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1064 nm. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+            "advisory": "160 x 140 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1, M98 i T0M6, aby wybrać tryb grawerowania i niebieski laser 450 nm. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1064 nm. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
-            "advisory": "160 x 140 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1 i T1M6, aby wybrać tryb grawerowania i laser podczerwony 1064 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1064 nm. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+            "advisory": "160 x 140 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1, M98 i T1M6, aby wybrać tryb grawerowania i laser podczerwony 1064 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1064 nm. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
           },
           "creality_falcon_t1c_450nm": {
             "description": "Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",

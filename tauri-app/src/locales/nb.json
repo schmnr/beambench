@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. USB-forhåndsinnstilling basert på produsentens publiserte innstillinger. Testing på maskinen gjenstår.",
-            "advisory": "160 x 140 mm, origo foran til venstre, S1000, 921600 baud, Konstant strøm (M3). Hver jobb sender først $nano/work/mode=1 og T0M6 for å velge graveringsmodus og den blå 450 nm-laseren. Laservalget er ennå ikke bekreftet på en maskin: bruk øyevern som er godkjent for både 450 nm og 1064 nm. Referansekjøring og automatisk luftassistanse er slått av. Tilbehør krever eget oppsett."
+            "advisory": "160 x 140 mm, origo foran til venstre, S1000, 921600 baud, Konstant strøm (M3). Hver jobb sender først $nano/work/mode=1, M98 og T0M6 for å velge graveringsmodus og den blå 450 nm-laseren. Laservalget er ennå ikke bekreftet på en maskin: bruk øyevern som er godkjent for både 450 nm og 1064 nm. Referansekjøring og automatisk luftassistanse er slått av. Tilbehør krever eget oppsett."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. USB-forhåndsinnstilling basert på produsentens publiserte innstillinger. Testing på maskinen gjenstår.",
-            "advisory": "160 x 140 mm, origo foran til venstre, S1000, 921600 baud, Konstant strøm (M3). Hver jobb sender først $nano/work/mode=1 og T1M6 for å velge graveringsmodus og den infrarøde 1064 nm-laseren. Den infrarøde strålen er usynlig. Laservalget er ennå ikke bekreftet på en maskin: bruk øyevern som er godkjent for både 450 nm og 1064 nm. Referansekjøring og automatisk luftassistanse er slått av. Tilbehør krever eget oppsett."
+            "advisory": "160 x 140 mm, origo foran til venstre, S1000, 921600 baud, Konstant strøm (M3). Hver jobb sender først $nano/work/mode=1, M98 og T1M6 for å velge graveringsmodus og den infrarøde 1064 nm-laseren. Den infrarøde strålen er usynlig. Laservalget er ennå ikke bekreftet på en maskin: bruk øyevern som er godkjent for både 450 nm og 1064 nm. Referansekjøring og automatisk luftassistanse er slått av. Tilbehør krever eget oppsett."
           },
           "creality_falcon_t1c_450nm": {
             "description": "USB-forhåndsinnstilling basert på produsentens publiserte innstillinger. Testing på maskinen gjenstår.",

@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
-            "advisory": "160 x 140 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennot $nano/work/mode=1 ja T0M6, jotka valitsevat kaiverrustilan ja sinisen 450 nm:n laserin. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1064 nm:n aallonpituudelle. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
+            "advisory": "160 x 140 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennot $nano/work/mode=1, M98 ja T0M6, jotka valitsevat kaiverrustilan ja sinisen 450 nm:n laserin. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1064 nm:n aallonpituudelle. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
-            "advisory": "160 x 140 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennot $nano/work/mode=1 ja T1M6, jotka valitsevat kaiverrustilan ja 1064 nm:n infrapunalaserin. Infrapunasäde on näkymätön. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1064 nm:n aallonpituudelle. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
+            "advisory": "160 x 140 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennot $nano/work/mode=1, M98 ja T1M6, jotka valitsevat kaiverrustilan ja 1064 nm:n infrapunalaserin. Infrapunasäde on näkymätön. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1064 nm:n aallonpituudelle. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
           },
           "creality_falcon_t1c_450nm": {
             "description": "Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",

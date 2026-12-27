@@ -74,7 +74,8 @@ pub fn job_recovery_eligibility(
     if config.use_relative_coords {
         return Err(ContinueBlocker::RelativeCoordinates);
     }
-    if config.gcode_sources.len() > 1 {
+    // A partial restart cannot safely recreate the Nano Duo job state.
+    if config.nano_duo_job_boundaries || config.gcode_sources.len() > 1 {
         return Err(ContinueBlocker::JobContent);
     }
     if config.custom_dialect.as_ref().is_some_and(|d| d.enabled) {
@@ -192,6 +193,18 @@ mod tests {
     #[test]
     fn eligible_baseline_passes() {
         assert_eq!(check(&profile(), &GcodeConfig::default(), &facts()), Ok(()));
+    }
+
+    #[test]
+    fn partial_restart_cannot_skip_nano_duo_initialization() {
+        let config = GcodeConfig {
+            nano_duo_job_boundaries: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            check(&profile(), &config, &facts()),
+            Err(ContinueBlocker::JobContent)
+        );
     }
 
     #[test]

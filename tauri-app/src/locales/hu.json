@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
-            "advisory": "160 x 140 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 és a T0M6 parancsot a gravírozási mód és a 450 nm-es kék lézer kiválasztásához. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1064 nm-re is alkalmas szemvédőt. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+            "advisory": "160 x 140 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1, M98 és a T0M6 parancsot a gravírozási mód és a 450 nm-es kék lézer kiválasztásához. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1064 nm-re is alkalmas szemvédőt. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
-            "advisory": "160 x 140 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 és a T1M6 parancsot a gravírozási mód és az 1064 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1064 nm-re is alkalmas szemvédőt. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+            "advisory": "160 x 140 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1, M98 és a T1M6 parancsot a gravírozási mód és az 1064 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1064 nm-re is alkalmas szemvédőt. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
           },
           "creality_falcon_t1c_450nm": {
             "description": "A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",

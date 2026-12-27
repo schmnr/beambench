@@ -4096,11 +4096,11 @@
           },
           "longer_nano_duo_450nm": {
             "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
-            "advisory": "160 x 140 mm, origine à l'avant gauche, S1000, 921600 bauds, Puissance constante (M3). Chaque travail envoie d'abord $nano/work/mode=1 et T0M6 pour sélectionner le mode gravure et le laser bleu 450 nm. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1064 nm. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
+            "advisory": "160 x 140 mm, origine à l'avant gauche, S1000, 921600 bauds, Puissance constante (M3). Chaque travail envoie d'abord $nano/work/mode=1, M98 et T0M6 pour sélectionner le mode gravure et le laser bleu 450 nm. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1064 nm. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
           },
           "longer_nano_duo_1064nm": {
             "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
-            "advisory": "160 x 140 mm, origine à l'avant gauche, S1000, 921600 bauds, Puissance constante (M3). Chaque travail envoie d'abord $nano/work/mode=1 et T1M6 pour sélectionner le mode gravure et le laser infrarouge 1064 nm. Le faisceau infrarouge est invisible. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1064 nm. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
+            "advisory": "160 x 140 mm, origine à l'avant gauche, S1000, 921600 bauds, Puissance constante (M3). Chaque travail envoie d'abord $nano/work/mode=1, M98 et T1M6 pour sélectionner le mode gravure et le laser infrarouge 1064 nm. Le faisceau infrarouge est invisible. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1064 nm. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
           },
           "creality_falcon_t1c_450nm": {
             "description": "Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",

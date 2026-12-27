@@ -42,6 +42,43 @@ pub(crate) fn require_planar_output(
     Ok(())
 }
 
+/// Keep automatic job boundaries out of custom setups and other controllers.
+fn stock_nano_duo(profile: &MachineProfile) -> bool {
+    use beambench_common::{ControllerDriverId, ControllerSelection};
+    use beambench_core::MachineConnectionPreference;
+    use beambench_core::machine_profile::{
+        LONGER_NANO_DUO_BLUE_HEADER, LONGER_NANO_DUO_INFRARED_HEADER,
+    };
+    profile.firmware_type == "grbl"
+        && profile.preset_version == Some(2)
+        && matches!(
+            profile.connection_preference,
+            None | Some(MachineConnectionPreference::Serial {
+                controller_selection: ControllerSelection::AutoDetect
+                    | ControllerSelection::GenericGrblCompatible
+                    | ControllerSelection::KnownDriver {
+                        driver: ControllerDriverId::Grbl
+                    },
+                ..
+            })
+        )
+        && !profile.rotary_enabled
+        && profile.custom_gcode_dialect.is_none()
+        && profile.gcode_sources.is_empty()
+        && profile.job_footer_gcode.is_empty()
+        && matches!(
+            (
+                profile.preset_id.as_deref(),
+                profile.job_header_gcode.as_str()
+            ),
+            (Some("longer_nano_duo_450nm"), LONGER_NANO_DUO_BLUE_HEADER)
+                | (
+                    Some("longer_nano_duo_1064nm"),
+                    LONGER_NANO_DUO_INFRARED_HEADER
+                )
+        )
+}
+
 /// Build a `GcodeConfig` from the persisted project optimization and the
 /// active machine profile. This is the single source of truth for
 /// constructing G-code emitter configuration.
@@ -68,6 +105,7 @@ pub fn build_gcode_config(_opt: &ProjectOptimization, profile: &MachineProfile) 
     };
 
     GcodeConfig {
+        nano_duo_job_boundaries: stock_nano_duo(profile),
         // The planner already materializes finish-position travel into the
         // execution plan so preview, bounds, and streaming all see the same
         // path. The G-code serializer should only serialize that plan, not add

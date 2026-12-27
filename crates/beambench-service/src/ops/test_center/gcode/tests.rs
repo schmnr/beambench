@@ -346,6 +346,162 @@ fn laser_selection_rescales_power_and_dots_burn_in_place() {
 }
 
 #[test]
+fn nano_duo_job_markers_surround_all_passes_and_finish_travel_only_on_stock_profiles() {
+    use crate::ops::profiles::{apply_preset_fields, release_presets};
+    use beambench_common::ControllerSelection;
+    use beambench_core::{
+        FinishPosition, GcodeLaserSource, GcodeSourceKind, MachineConnectionPreference,
+    };
+    use beambench_grbl::generate_gcode;
+    let presets = release_presets();
+    let (project, mut plan) = line_job();
+    plan.segments.extend_from_within(..);
+    let mut profile = MachineProfile::default();
+    apply_preset_fields(
+        &mut profile,
+        presets
+            .iter()
+            .find(|p| p.id == "longer_nano_duo_450nm")
+            .unwrap(),
+    );
+    let emit = |p: &MachineProfile| {
+        let mut cfg = output::build_gcode_config(&project.optimization, p);
+        cfg.finish_position = FinishPosition::Origin;
+        generate_gcode(&plan, &cfg).unwrap()
+    };
+    let lines = emit(&profile);
+    assert_eq!(&lines[3..6], ["$nano/work/mode=1", "M98", "T0M6"]);
+    assert_eq!(&lines[lines.len() - 3..], ["M5", "G0 X0 Y0", "M99"]);
+    assert_eq!(
+        lines.iter().filter(|l| *l == "M98" || *l == "M99").count(),
+        2
+    );
+    compile("grbl", &profile, &project, &plan, None).unwrap();
+    let frame = build_frame_plan(&plan.bounds, 1., 600.);
+    compile("grbl", &profile, &project, &frame, None).unwrap();
+    for motion in [&frame, &plan] {
+        assert!(compile("marlin", &profile, &project, motion, None).is_err());
+    }
+    let mut empty = plan.clone();
+    empty.segments.clear();
+    let config = output::build_gcode_config(&project.optimization, &profile);
+    assert!(!config.is_nano_duo_job(&empty));
+    empty.segments.extend_from_slice(&frame.segments);
+    empty.segments.extend_from_slice(&plan.segments);
+    assert!(!config.is_nano_duo_job(&empty));
+    for changed in [
+        MachineProfile {
+            preset_version: Some(1),
+            ..profile.clone()
+        },
+        MachineProfile {
+            connection_preference: Some(MachineConnectionPreference::Network {
+                host: "localhost".into(),
+                port: 23,
+                controller_selection: ControllerSelection::AutoDetect,
+            }),
+            ..profile.clone()
+        },
+        MachineProfile {
+            connection_preference: Some(MachineConnectionPreference::Serial {
+                port_name: "mock".into(),
+                baud_rate: 921600,
+                controller_selection: ControllerSelection::KnownDriver {
+                    driver: ControllerDriverId::Marlin,
+                },
+            }),
+            ..profile.clone()
+        },
+        MachineProfile {
+            custom_gcode_dialect: Some(CustomGcodeDialect::default()),
+            ..profile.clone()
+        },
+        MachineProfile {
+            gcode_sources: vec![GcodeLaserSource {
+                id: "blue".into(),
+                name: "Blue".into(),
+                wavelength_nm: 450,
+                kind: GcodeSourceKind::Diode,
+                select_gcode: "T0M6".into(),
+                visible_for_framing: true,
+                power_scale_max: None,
+            }],
+            ..profile.clone()
+        },
+        MachineProfile {
+            preset_id: None,
+            ..profile.clone()
+        },
+        MachineProfile {
+            preset_id: Some("longer_nano_duo_1064nm".into()),
+            ..profile.clone()
+        },
+        MachineProfile {
+            firmware_type: "marlin".into(),
+            ..profile.clone()
+        },
+        MachineProfile {
+            rotary_enabled: true,
+            ..profile.clone()
+        },
+        MachineProfile {
+            job_header_gcode: "T0M6".into(),
+            ..profile.clone()
+        },
+        MachineProfile {
+            job_footer_gcode: "M5".into(),
+            ..profile.clone()
+        },
+    ] {
+        assert!(
+            !output::build_gcode_config(&project.optimization, &changed).nano_duo_job_boundaries
+        );
+    }
+    profile.job_header_gcode.push_str("\nM98");
+    profile.job_footer_gcode = "M99".into();
+    let custom = emit(&profile);
+    assert_eq!(
+        custom.iter().filter(|l| *l == "M98" || *l == "M99").count(),
+        2
+    );
+}
+
+#[test]
+fn nano_duo_replay_requires_one_complete_job_with_the_beam_off_at_the_end() {
+    let profile = MachineProfile {
+        preset_id: Some("longer_nano_duo_450nm".into()),
+        job_header_gcode: beambench_core::machine_profile::LONGER_NANO_DUO_BLUE_HEADER.into(),
+        ..Default::default()
+    };
+    for bad_tail in [
+        &["T0M6"][..],
+        &["M98", "M98"],
+        &["M98", "T0M6"],
+        &["M98", "T0M6", "M3 S50", "M99"],
+        &["M98", "T0M6", "M5", "M99", "M99"],
+    ] {
+        let mut replay = Replay::new(
+            &profile,
+            ControllerModel::Grbl,
+            Flavor::Grbl,
+            1000.,
+            false,
+            None,
+        );
+        let mut trace = Trace::new("Nano Duo");
+        replay.nano_duo = Some(NanoDuoState::Setup);
+        replay.line("$nano/work/mode=1", &mut trace).unwrap();
+        let result = bad_tail
+            .iter()
+            .try_for_each(|line| replay.line(line, &mut trace));
+        assert!(
+            result.and_then(|_| replay.finish()).is_err(),
+            "{bad_tail:?}"
+        );
+    }
+}
+
+#[test]
 fn nano_duo_replay_rejects_the_other_source_and_unrelated_tool_changes() {
     use crate::ops::profiles::{apply_preset_fields, release_presets};
     let presets = release_presets();
