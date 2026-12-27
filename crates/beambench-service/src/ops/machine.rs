@@ -13098,7 +13098,7 @@ pub fn set_work_origin_confirmed(
             match session {
                 session @ MachineSessionHandle::Grbl(_) => {
                     let position = session
-                        .fresh_work_position(Duration::from_secs(1))
+                        .fresh_work_position(Duration::from_secs(1), &ctx.emergency_stop_generation)
                         .map_err(|error| {
                             ServiceError::machine(format!("Could not set the user origin: {error}"))
                         })?
@@ -15172,6 +15172,104 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn current_position_waits_for_periodic_offset_and_uses_the_latest_sample() {
+        for last in [
+            "<Idle|WCO:7,4,0>",
+            "<Idle|MPos:31,22,0|WCO:7,4,0>",
+            "<Idle|WPos:24,18,0>",
+        ] {
+            let (ctx, transport) =
+                ready_grbl_context_with_status(MachineProfile::default(), "<Idle|MPos:3,2,0>");
+            let mut project = Project::new("Periodic work offset");
+            project.start_from = StartFromMode::CurrentPosition;
+            *ctx.project.lock().unwrap() = Some(project);
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .extend(["<Idle|MPos:30,20,0>", "<Idle|MPos:31,22,0>", last].map(str::to_owned));
+            planning::sync_current_position(&ctx).unwrap();
+            assert_eq!(
+                ctx.optimization_runtime.lock().unwrap().current_position,
+                Some((24., 18.))
+            );
+            assert!(sent_lines(&transport).is_empty());
+        }
+    }
+
+    #[test]
+    fn position_capture_rejects_restart_alarm_and_emergency_stop() {
+        for reply in [
+            "Grbl 1.1h",
+            "ALARM:2",
+            "ALARM: Hard limit",
+            "<Alarm|MPos:5,3,0|WCO:0,0,0>",
+        ] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .push_back(reply.into());
+            assert!(set_work_origin(&ctx).is_err(), "{reply}");
+            assert!(sent_lines(&transport).is_empty());
+        }
+        let (ctx, transport) =
+            ready_grbl_context_with_status(MachineProfile::default(), "<Idle|MPos:3,2,0>");
+        std::thread::scope(|scope| {
+            let capture = scope.spawn(|| {
+                let mut guard = ctx.session.lock().unwrap();
+                guard
+                    .as_mut()
+                    .unwrap()
+                    .fresh_work_position(Duration::from_secs(2), &ctx.emergency_stop_generation)
+            });
+            let start = Instant::now();
+            while transport.lock().unwrap().bytes.is_empty() {
+                assert!(start.elapsed() < Duration::from_secs(2));
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
+            assert!(
+                capture
+                    .join()
+                    .unwrap()
+                    .unwrap_err()
+                    .contains("Emergency Stop")
+            );
+        });
+    }
+
+    #[test]
+    fn position_capture_never_assumes_a_zero_offset_or_reuses_a_stale_sample() {
+        for reply in [
+            "<Idle|MPos:30,20,0>",
+            "<Idle|WCO:5,6,0>",
+            "<Idle|MPos:30,20,0|WCO:bad>",
+        ] {
+            let (ctx, transport) =
+                ready_grbl_context_with_status(MachineProfile::default(), "<Idle|MPos:3,2,0>");
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .push_back(reply.into());
+            let mut guard = ctx.session.lock().unwrap();
+            let error = guard
+                .as_mut()
+                .unwrap()
+                .fresh_work_position(Duration::from_millis(50), &ctx.emergency_stop_generation)
+                .unwrap_err();
+            assert!(error.contains(if reply.contains("MPos") {
+                "work-coordinate offset"
+            } else {
+                "fresh position"
+            }));
+            assert!(sent_lines(&transport).is_empty());
+        }
+    }
+
+    #[test]
     fn set_origin_and_current_position_use_fresh_post_jog_coordinates() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
         let mut project = Project::new("Fresh position placement");
@@ -15468,6 +15566,7 @@ pub(crate) mod tests {
             "transport error: [serial_device_not_functioning] Could not start COM1: SetCommState (CH340 initialization at 9600 baud) failed: Device failure (Windows error 31). Windows reported that the USB serial adapter is not functioning.",
             "CreateFileW failed: Access denied (Windows error 5)",
             "CreateFileW failed: File not found (Windows error 2)",
+            "transport error: [serial_open_timeout] Could not open COM1: CreateFileW failed: Timeout (Windows error 121)",
             "CreateFileW failed: Invalid parameter (Windows error 87)",
             "GetCommState failed: Invalid parameter (Windows error 87)",
             "ReadFile failed: Invalid parameter (Windows error 87)",

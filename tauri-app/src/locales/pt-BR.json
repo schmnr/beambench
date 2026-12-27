@@ -5513,6 +5513,7 @@
     "absolute_move_requires_home": "Execute primeiro o homing para mover para uma posição absoluta.",
     "absolute_move_homing_disabled": "O posicionamento absoluto exige homing, mas o homing do controlador está desativado ($22=0).",
     "no_enabled_output_to_position": "Adicione ou ative uma arte antes de posicionar em relação ao trabalho.",
+    "serial_open_timeout": "O tempo limite do Windows para abrir {port} expirou (erro 121). Desconecte o cabo USB e atualize a lista de portas. Reconecte o laser, atualize novamente e selecione a porta que reaparecer.",
     "serial_port_unavailable": "Não foi possível abrir {port}. Outro aplicativo pode estar usando essa porta, ou o controlador pode ter sido desconectado. Feche outros programas de controle de laser ou de comunicação serial, reconecte o controlador e tente novamente.",
     "mac_network_unreachable": "Seu Mac não conseguiu acessar o laser. Verifique se o laser está ligado e conectado à mesma rede. Depois, abra Ajustes do Sistema > Privacidade e Segurança > Rede Local e confirme que o Beam Bench está ativado.",
     "lihuiyu_incompatible_windows_driver": "Este controlador Lihuiyu está usando um driver USB do Windows incompatível. O Beam Bench exige WinUSB para o dispositivo 1a86:5512. Troque o driver, reconecte o controlador e depois atualize a lista USB. Trocar o driver pode impedir que o software do fabricante use o controlador até que o driver original seja restaurado.",

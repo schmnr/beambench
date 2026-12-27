@@ -2789,6 +2789,30 @@ mod tests {
     }
 
     #[test]
+    fn opening_a_different_port_times_out_after_a_silent_connection() {
+        let ctx = ServiceContext::new();
+        ctx.push_connection_event(
+            "auto_detect_failed",
+            Some("COM2".into()),
+            Some(115_200),
+            None,
+            Some("[serial_open_no_response] No data".into()),
+        );
+        let error = "transport error: [serial_open_timeout] Could not open COM8: CreateFileW failed: Timeout (Windows error 121).";
+        ctx.push_connection_event(
+            "open_failed",
+            Some("COM8".into()),
+            Some(115_200),
+            None,
+            Some(error.into()),
+        );
+        let report = preview_feedback_report(&ctx, bug_input()).unwrap();
+        assert_eq!(report.known_issues[0].code, "serial_open_timeout");
+        assert_eq!(report.machine.port_name.as_deref(), Some("COM8"));
+        assert!(report.known_issues[0].message.contains("Windows error 121"));
+    }
+
+    #[test]
     fn a_sleep_noted_after_a_failed_connection_does_not_hide_the_failure() {
         let ctx = ServiceContext::new();
         let message = "transport error: [serial_device_not_functioning] Could not start COM4: SetCommState failed: A device attached to the system is not functioning. (Windows error 31).";

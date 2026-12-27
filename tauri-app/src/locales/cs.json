@@ -5513,6 +5513,7 @@
     "absolute_move_requires_home": "Nejprve proveďte referenční jízdu pro přesun na absolutní pozici.",
     "absolute_move_homing_disabled": "Absolutní polohování vyžaduje referenční jízdu, ale referování řídicí jednotky je zakázáno ($22=0).",
     "no_enabled_output_to_position": "Před polohováním vzhledem k úloze přidejte nebo povolte grafiku.",
+    "serial_open_timeout": "Windows vypršel čas při otevírání portu {port} (chyba 121). Odpojte kabel USB a obnovte seznam portů. Připojte laser, obnovte seznam znovu a vyberte port, který se znovu objeví.",
     "serial_port_unavailable": "Port {port} nelze otevřít. Port možná používá jiná aplikace nebo byl řadič odpojen. Zavřete jiný software pro laser nebo sériovou komunikaci, znovu připojte řadič a zkuste to znovu.",
     "mac_network_unreachable": "Váš Mac se nemohl spojit s laserem. Zkontrolujte, že je laser zapnutý a připojený ke stejné síti. Potom otevřete Nastavení systému > Soukromí a zabezpečení > Místní síť a ujistěte se, že je Beam Bench zapnutý.",
     "lihuiyu_incompatible_windows_driver": "Tento řadič Lihuiyu používá nekompatibilní ovladač USB systému Windows. Beam Bench vyžaduje pro zařízení 1a86:5512 ovladač WinUSB. Změňte ovladač, znovu připojte řadič a potom obnovte seznam USB. Po změně ovladače nemusí software výrobce řadič používat, dokud nebude obnoven původní ovladač.",

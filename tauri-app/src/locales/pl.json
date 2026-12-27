@@ -5513,6 +5513,7 @@
     "absolute_move_requires_home": "Najpierw wykonaj bazowanie, aby przesunąć do pozycji bezwzględnej.",
     "absolute_move_homing_disabled": "Pozycjonowanie bezwzględne wymaga bazowania, ale bazowanie kontrolera jest wyłączone ($22=0).",
     "no_enabled_output_to_position": "Dodaj lub włącz grafikę przed pozycjonowaniem względem zadania.",
+    "serial_open_timeout": "Przekroczono limit czasu otwierania portu {port} w systemie Windows (błąd 121). Odłącz kabel USB i odśwież listę portów. Podłącz laser, ponownie odśwież listę i wybierz port, który znów się pojawi.",
     "serial_port_unavailable": "Nie można otworzyć {port}. Ten port może być używany przez inną aplikację albo kontroler mógł zostać odłączony. Zamknij inne oprogramowanie do lasera lub portu szeregowego, podłącz ponownie kontroler i spróbuj ponownie.",
     "mac_network_unreachable": "Mac nie mógł połączyć się z laserem. Sprawdź, czy laser jest włączony i podłączony do tej samej sieci. Następnie otwórz Ustawienia systemowe > Prywatność i ochrona > Sieć lokalna i upewnij się, że Beam Bench jest włączony.",
     "lihuiyu_incompatible_windows_driver": "Ten kontroler Lihuiyu używa niezgodnego sterownika USB systemu Windows. Beam Bench wymaga sterownika WinUSB dla urządzenia 1a86:5512. Zmień sterownik, podłącz ponownie kontroler, a następnie odśwież listę USB. Po zmianie sterownika oprogramowanie producenta może nie móc korzystać z kontrolera do czasu przywrócenia pierwotnego sterownika.",

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- GRBL Current Position and origin capture now wait for a periodic work
+  offset if the first position report omits it. Placement still requires
+  a fresh, usable work position.
+- Windows serial error 121 now identifies the port that timed out opening
+  and explains how to find the laser’s port after reconnecting USB.
+
 - Added USB presets for Laser Tree K1 Mini 10 W, Mini Plus 20 W and Pro
   30 W and 40 W, plus Snapmaker 2.0 250 and 350 series with 20 W or 40 W
   heads. These presets await physical testing.

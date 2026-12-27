@@ -458,6 +458,13 @@ impl GrblSession {
                         self.work_sides = JogSides::default();
                     }
                     self.last_work_coordinate_offset = Some(offset);
+                } else if report.split('|').any(|field| field.starts_with("WCO:")) {
+                    // Omission is normal. A corrupted update could describe a
+                    // different offset, so discard any previous conversion.
+                    self.last_work_coordinate_offset = None;
+                    self.work_offset_since_homing = None;
+                    self.work_position_valid = false;
+                    self.work_sides = JogSides::default();
                 }
                 // GRBL only includes `Ov:` (override fields) periodically, not in
                 // every status report.  When Ov is absent, the parser returns 0 for
@@ -1176,6 +1183,27 @@ mod tests {
         assert_eq!(session.last_status().work_position.x, 115.0);
         assert_eq!(session.last_status().work_position.y, 220.0);
         assert_eq!(session.position_report_count(), 2);
+    }
+
+    #[test]
+    fn corrupt_offset_invalidates_the_previous_conversion_until_refreshed() {
+        let transport = MockSerialTransport::new("offset-mock");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        handle.enqueue_response("<Idle|MPos:20,40,0|WCO:2,3,0>");
+        session.poll().unwrap();
+        assert!(session.work_position_valid());
+        for report in ["<Idle|MPos:24,45,0|WCO:NaN,2,0>", "<Idle|MPos:30,60,0>"] {
+            handle.enqueue_response(report);
+            session.poll().unwrap();
+            assert!(!session.work_position_valid());
+            assert!(session.last_work_coordinate_offset().is_none());
+        }
+        handle.enqueue_response("<Idle|WCO:4,5,0>");
+        session.poll().unwrap();
+        assert!(session.work_position_valid());
+        assert_eq!(session.last_status().work_position.x, 26.);
     }
 
     #[test]

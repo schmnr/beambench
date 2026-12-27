@@ -5513,6 +5513,7 @@
     "absolute_move_requires_home": "Utfør først homing for å flytte til en absolutt posisjon.",
     "absolute_move_homing_disabled": "Absolutt posisjonering krever homing, men kontrollerens homing er deaktivert ($22=0).",
     "no_enabled_output_to_position": "Legg til eller aktiver grafikk før posisjonering i forhold til jobben.",
+    "serial_open_timeout": "Tidsavbrudd i Windows ved åpning av {port} (feil 121). Koble fra USB-kabelen og oppdater portlisten. Koble til laseren igjen, oppdater listen på nytt og velg porten som dukker opp igjen.",
     "serial_port_unavailable": "Kunne ikke åpne {port}. Et annet program bruker kanskje porten, eller kontrolleren kan ha blitt koblet fra. Lukk annen laser- eller seriellprogramvare, koble til kontrolleren på nytt, og prøv igjen.",
     "mac_network_unreachable": "Mac-en fikk ikke kontakt med laseren. Kontroller at laseren er på og koblet til samme nettverk. Åpne deretter Systeminnstillinger > Personvern og sikkerhet > Lokalt nettverk, og sørg for at Beam Bench er slått på.",
     "lihuiyu_incompatible_windows_driver": "Denne Lihuiyu-kontrolleren bruker en inkompatibel Windows USB-driver. Beam Bench krever WinUSB for enheten 1a86:5512. Bytt driver, koble til kontrolleren på nytt, og oppdater deretter USB-listen. Når driveren byttes, kan det hende at produsentens programvare ikke kan bruke kontrolleren før den opprinnelige driveren er gjenopprettet.",

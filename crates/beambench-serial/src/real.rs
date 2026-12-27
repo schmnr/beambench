@@ -325,6 +325,18 @@ fn map_open_error_for_platform(
 ) -> SerialError {
     let detail = error.to_string();
     let lower_detail = detail.to_lowercase();
+    // Both native open paths preserve the operation and numeric code, even
+    // when the OS explanation is localized. A later I/O timeout is different.
+    if windows
+        && (detail.starts_with("CreateFileW failed:")
+            || detail.starts_with("CreateFileW (COM device interface) failed:"))
+        && detail.ends_with(" (Windows error 121)")
+    {
+        return SerialError::OpenTimeout {
+            port_name: port_name.to_owned(),
+            detail,
+        };
+    }
     if windows && matches!(error.kind(), serialport::ErrorKind::NoDevice) {
         // serialport maps ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, and
         // ERROR_PATH_NOT_FOUND to NoDevice on Windows, then localizes the
@@ -1064,6 +1076,41 @@ mod tests {
         assert!(message.contains("COM3: Acesso negado."));
         assert!(message.contains("another application"));
         assert!(!message.contains("dialout"));
+    }
+
+    #[test]
+    fn windows_open_timeout_matches_the_native_step_and_code_in_any_language() {
+        for (detail, windows, timeout) in [
+            (
+                "CreateFileW failed: Zeitüberschreitung. (Windows error 121)",
+                true,
+                true,
+            ),
+            (
+                "CreateFileW failed: Timeout (Windows error 1210)",
+                true,
+                false,
+            ),
+            (
+                "CreateFileW (COM device interface) failed: Timeout (Windows error 121)",
+                true,
+                true,
+            ),
+            ("ReadFile failed: Timeout (Windows error 121)", true, false),
+            (
+                "CreateFileW failed: Timeout (Windows error 121)",
+                false,
+                false,
+            ),
+        ] {
+            let error = serialport::Error::new(
+                serialport::ErrorKind::Io(std::io::ErrorKind::Other),
+                detail,
+            );
+            let mapped = map_open_error_for_platform("COM8", error, windows);
+            assert_eq!(matches!(mapped, SerialError::OpenTimeout { .. }), timeout);
+            assert!(mapped.to_string().contains(detail));
+        }
     }
 
     #[test]

@@ -15,6 +15,11 @@ pub enum SerialError {
     )]
     PortUnavailable { port_name: String, detail: String },
 
+    #[error(
+        "[serial_open_timeout] Could not open {port_name}: {detail}. Windows timed out before the port opened. Check which port disappears when you unplug the USB cable. Reconnect the laser, refresh the port list and select the port that reappears."
+    )]
+    OpenTimeout { port_name: String, detail: String },
+
     // Windows ERROR_GEN_FAILURE while opening or configuring the port: the
     // USB serial driver rejected the device. The native detail names the
     // failing call and stays in the message for diagnostic reports.

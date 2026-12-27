@@ -627,7 +627,7 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
                 | MachineSessionHandle::Smoothieware(_)),
             ) => {
                 let position = session
-                    .fresh_work_position(Duration::from_secs(1))
+                    .fresh_work_position(Duration::from_secs(1), &ctx.emergency_stop_generation)
                     .map_err(|error| {
                         ServiceError::machine(format!(
                             "Could not capture Current Position: {error}"

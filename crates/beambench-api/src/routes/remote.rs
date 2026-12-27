@@ -324,7 +324,7 @@ async fn capture_origin(
             map_service_error(ServiceError::invalid_state("Connect the host laser first"))
         })?;
         let position = session
-            .fresh_work_position(Duration::from_secs(1))
+            .fresh_work_position(Duration::from_secs(1), &ctx.emergency_stop_generation)
             .map_err(|e| map_service_error(ServiceError::machine(e)))?
             .ok_or_else(|| {
                 map_service_error(ServiceError::invalid_state(

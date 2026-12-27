@@ -232,6 +232,15 @@ describe('wrapBackendError', () => {
     );
   });
 
+  it('distinguishes a Windows open timeout from a port that opened without a reply', () => {
+    const shown = wrapBackendError(
+      'transport error: [serial_open_timeout] Could not open COM8: CreateFileW failed: Zeitüberschreitung. (Windows error 121).',
+    );
+    expect(shown).toContain('Windows timed out opening COM8 (error 121)');
+    expect(shown).toContain('select the port that reappears');
+    expect(shown).not.toMatch(/driver|another application/i);
+  });
+
   it('explains a Windows serial device failure without blaming another application', () => {
     const shown = wrapBackendError(
       "transport error: [serial_device_not_functioning] Could not start COM4: SetCommState failed: Um dispositivo conectado ao sistema não está funcionando. (Windows error 31). Windows reported that the USB serial adapter is not functioning. Unplug the laser's USB cable and plug it back in, try a different USB port or cable, then try again. If it keeps failing, reinstall the laser's USB serial driver.",

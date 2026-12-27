@@ -4,6 +4,7 @@ import { useAppStore } from '../stores/appStore';
 import { useProjectStore } from '../stores/projectStore';
 import { rasterMotionText } from './preflightText';
 
+const SERIAL_OPEN_TIMEOUT = /\[serial_open_timeout\]\s+Could not open ([^:]+):/u;
 const SERIAL_PORT_UNAVAILABLE = /\[serial_port_unavailable\]\s+Could not open ([^:]+):/u;
 const SERIAL_DEVICE_NOT_FUNCTIONING =
   /\[serial_device_not_functioning\]\s+Could not start ([^:]+):/u;
@@ -299,6 +300,10 @@ export function wrapBackendError(detail: string): string {
       unit,
       useProjectStore.getState().project?.start_from ?? 'absolute_coords',
     ));
+  }
+  const openTimeout = normalized.match(SERIAL_OPEN_TIMEOUT);
+  if (openTimeout) {
+    return i18n.t('errors.serial_open_timeout', { port: openTimeout[1].trim() });
   }
   const unavailablePort = normalized.match(SERIAL_PORT_UNAVAILABLE);
   if (unavailablePort) {

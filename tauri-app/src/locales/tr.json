@@ -5513,6 +5513,7 @@
     "absolute_move_requires_home": "Mutlak bir konuma gitmek için önce referanslama yapın.",
     "absolute_move_homing_disabled": "Mutlak konumlandırma referanslama gerektirir, ancak denetleyici referanslaması devre dışı ($22=0).",
     "no_enabled_output_to_position": "İşe göre konumlandırmadan önce tasarım ekleyin veya bir katmanı etkinleştirin.",
+    "serial_open_timeout": "Windows, {port} bağlantı noktasını açarken zaman aşımına uğradı (hata 121). USB kablosunu çıkarıp bağlantı noktası listesini yenileyin. Lazeri yeniden bağlayın, listeyi yenileyin ve yeniden görünen bağlantı noktasını seçin.",
     "serial_port_unavailable": "{port} açılamadı. Bu bağlantı noktasını başka bir uygulama kullanıyor olabilir veya denetleyicinin bağlantısı kesilmiş olabilir. Diğer lazer veya seri port yazılımlarını kapatın, denetleyiciyi yeniden bağlayın ve tekrar deneyin.",
     "mac_network_unreachable": "Mac’iniz lazere ulaşamadı. Lazerin açık ve aynı ağa bağlı olduğunu kontrol edin. Ardından Sistem Ayarları > Gizlilik ve Güvenlik > Yerel Ağ bölümünü açın ve Beam Bench’in açık olduğundan emin olun.",
     "lihuiyu_incompatible_windows_driver": "Bu Lihuiyu denetleyicisi uyumsuz bir Windows USB sürücüsü kullanıyor. Beam Bench, 1a86:5512 aygıtı için WinUSB gerektirir. Sürücüyü değiştirin, denetleyiciyi yeniden bağlayın ve ardından USB listesini yenileyin. Sürücüyü değiştirmek, özgün sürücü geri yüklenene kadar üretici yazılımının denetleyiciyi kullanmasını engelleyebilir.",

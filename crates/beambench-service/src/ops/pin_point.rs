@@ -217,7 +217,7 @@ fn read_live_machine_position(ctx: &ServiceContext) -> ServiceResult<(f64, f64)>
         | MachineSessionHandle::Ruida(_)
         | MachineSessionHandle::Smoothieware(_) => {
             let work = session
-                .fresh_work_position(Duration::from_secs(1))
+                .fresh_work_position(Duration::from_secs(1), &ctx.emergency_stop_generation)
                 .map_err(ServiceError::machine)?
                 .ok_or_else(|| {
                     ServiceError::invalid_state(

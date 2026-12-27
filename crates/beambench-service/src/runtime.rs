@@ -1603,6 +1603,7 @@ impl MachineSessionHandle {
     pub fn fresh_work_position(
         &mut self,
         timeout: Duration,
+        stop_generation: &std::sync::atomic::AtomicU64,
     ) -> Result<Option<MachinePosition>, String> {
         match self {
             Self::Grbl(session) => {
@@ -1612,31 +1613,58 @@ impl MachineSessionHandle {
                             .to_string(),
                     );
                 }
-                // Drain anything that predates this request, then accept only a
-                // position-bearing report received after the explicit query.
-                session.poll().map_err(|error| error.to_string())?;
-                let baseline = session.position_report_count();
-                session.poll_status().map_err(|error| error.to_string())?;
+                use beambench_grbl::GrblResponse;
+                use std::sync::atomic::Ordering;
+                let generation = stop_generation.load(Ordering::Acquire);
                 let deadline = Instant::now() + timeout;
-                while session.position_report_count() == baseline && Instant::now() < deadline {
-                    session.poll().map_err(|error| error.to_string())?;
-                    if session.position_report_count() == baseline {
-                        std::thread::sleep(Duration::from_millis(20));
+                let mut next_query = Instant::now();
+                let mut baseline = None;
+                loop {
+                    if stop_generation.load(Ordering::Acquire) != generation {
+                        return Err("Position capture interrupted by Emergency Stop.".into());
+                    }
+                    let reply = session.poll_response().map_err(|error| error.to_string())?;
+                    if matches!(
+                        reply,
+                        Some(
+                            GrblResponse::Banner(_)
+                                | GrblResponse::Alarm(_)
+                                | GrblResponse::AlarmText(_)
+                        )
+                    ) || session.is_homing()
+                        || session.last_status().run_state == MachineRunState::Alarm
+                    {
+                        return Err("Controller restarted, is homing or entered alarm during position capture.".into());
+                    }
+                    let fresh =
+                        baseline.is_some_and(|count| session.position_report_count() != count);
+                    if reply.is_none() && fresh && session.work_position_valid() {
+                        return Ok(Some(session.last_status().work_position));
+                    }
+                    let now = Instant::now();
+                    if now >= deadline {
+                        return Err(if fresh && !session.work_position_valid() {
+                            "The controller reported machine position without a usable work-coordinate offset. Recheck the connection and try again."
+                        } else {
+                            "The controller did not report a fresh position. Recheck the connection and try again."
+                        }.to_owned());
+                    }
+                    if reply.is_some() {
+                        continue;
+                    }
+                    // Drain the input before recording a baseline. A WCO-only
+                    // report may complete a new sample, never a cached one.
+                    // GRBL may send WCO only every tenth idle status.
+                    if now >= next_query
+                        && (baseline.is_none() || session.status_response_wait_age().is_none())
+                    {
+                        baseline.get_or_insert(session.position_report_count());
+                        session.poll_status().map_err(|error| error.to_string())?;
+                        next_query = now + Duration::from_millis(100);
+                    } else {
+                        std::thread::sleep(Duration::from_millis(10));
                     }
                 }
-                if session.position_report_count() == baseline {
-                    return Err(
-                        "The controller did not report a fresh position. Recheck the connection and try again."
-                            .to_string(),
-                    );
-                }
-                if !session.work_position_valid() {
-                    return Err(
-                        "The controller reported machine position without a usable work-coordinate offset. Recheck the connection and try again."
-                            .to_string(),
-                    );
-                }
-                Ok(Some(session.last_status().work_position))
             }
             Self::Marlin(session) => session.refresh_position_with_timeout(timeout).map(Some),
             Self::Smoothieware(session) => session.refresh_position_with_timeout(timeout).map(Some),

@@ -5513,6 +5513,7 @@
     "absolute_move_requires_home": "Kör först referenskörning för att flytta till en absolut position.",
     "absolute_move_homing_disabled": "Absolut positionering kräver referenskörning, men styrenhetens referenskörning är inaktiverad ($22=0).",
     "no_enabled_output_to_position": "Lägg till eller aktivera grafik innan du positionerar i förhållande till jobbet.",
+    "serial_open_timeout": "Tidsgränsen överskreds när Windows öppnade {port} (fel 121). Koppla ur USB-kabeln och uppdatera portlistan. Anslut lasern igen, uppdatera listan på nytt och välj porten som visas igen.",
     "serial_port_unavailable": "Det gick inte att öppna {port}. Ett annat program kanske använder porten, eller så har styrenheten kopplats bort. Stäng andra laser- eller serieprogram, anslut styrenheten igen och försök på nytt.",
     "mac_network_unreachable": "Din Mac kunde inte nå lasern. Kontrollera att lasern är på och ansluten till samma nätverk. Öppna sedan Systeminställningar > Integritet och säkerhet > Lokalt nätverk och se till att Beam Bench är på.",
     "lihuiyu_incompatible_windows_driver": "Den här Lihuiyu-styrenheten använder en inkompatibel Windows USB-drivrutin. Beam Bench kräver WinUSB för enheten 1a86:5512. Byt drivrutin, anslut styrenheten igen och uppdatera sedan USB-listan. Om du byter drivrutin kan tillverkarens programvara sluta kunna använda styrenheten tills den ursprungliga drivrutinen återställs.",
