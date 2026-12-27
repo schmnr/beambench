@@ -23,12 +23,54 @@ pub fn compile_d1_job(
     base: &GcodeConfig,
     config: D1CompileConfig,
 ) -> Result<D1CompiledJob, String> {
+    compile(plan, base, config, None)
+}
+
+#[cfg(any(test, feature = "test-center"))]
+/// Offline RA2 chuck output. D1 native files use surface coordinates for
+/// both models. The controller applies the signed motor travel per surface
+/// millimetre once, in M102, including during beam-off outlining.
+pub fn compile_d1_chuck_job(
+    plan: &ExecutionPlan,
+    base: &GcodeConfig,
+    config: D1CompileConfig,
+    diameter_mm: f64,
+    reverse: bool,
+    anchor: (f64, f64),
+) -> Result<D1CompiledJob, String> {
+    let ratio = 128. / (diameter_mm * std::f64::consts::PI);
+    if !ratio.is_finite() || ratio <= 0. {
+        return Err("Invalid D1 chuck diameter.".into());
+    }
+    // The planner uses workspace coordinates. G92 is at the laser spot,
+    // so a nonzero starting position must not produce a lead-in rotation.
+    if !anchor.0.is_finite() || !anchor.1.is_finite() {
+        return Err("Invalid chuck origin.".into());
+    }
+    let mut local = plan.clone();
+    translate_segments(&mut local.segments, -anchor.0, -anchor.1);
+    local.bounds = calculate_plan_bounds(&local.segments);
+    compile(
+        &local,
+        base,
+        config,
+        Some(if reverse { ratio } else { -ratio }),
+    )
+}
+
+fn compile(
+    plan: &ExecutionPlan,
+    base: &GcodeConfig,
+    config: D1CompileConfig,
+    chuck_scale: Option<f64>,
+) -> Result<D1CompiledJob, String> {
     if !config.width_mm.is_finite()
         || !config.height_mm.is_finite()
         || config.width_mm <= 0.0
         || config.height_mm <= 0.0
         || config.width_mm > 432.0
-        || config.height_mm > 406.0
+        // With M102 the virtual Y extent is a circumference, not rail travel.
+        || (chuck_scale.is_none() && config.height_mm > 406.0)
     {
         return Err("xTool D1 requires a valid stock-frame workspace".into());
     }
@@ -80,8 +122,9 @@ pub fn compile_d1_job(
     config_gcode.emit_s_every_g1 = true;
     config_gcode.use_g0_for_overscan = false;
     config_gcode.finish_position = beambench_core::FinishPosition::DontMove;
+    let mode = chuck_scale.map_or_else(|| "M101".to_owned(), |scale| format!("M102 S{scale}"));
     let mut gcode = format!(
-        "M17 S1\nM106 S0\nM205 X{:.3} Y{:.3}\nM101\nG92 X{dx:.3} Y{dy:.3}\nG90\nG0 F3000\nG1 F1000\nG1 S0\n",
+        "M17 S1\nM106 S0\nM205 X{:.3} Y{:.3}\n{mode}\nG92 X{dx:.3} Y{dy:.3}\nG90\nG0 F3000\nG1 F1000\nG1 S0\n",
         config.width_mm, config.height_mm
     );
     let mut count = 9;
@@ -199,6 +242,34 @@ mod tests {
         assert!(!out.gcode.contains("G0 X0 Y0"));
         assert_eq!(out.line_count, out.gcode.lines().count());
     }
+    #[test]
+    fn chuck_mode_carries_scale_only_once_and_keeps_frame_dark() {
+        let plan = vector_plan();
+        let cfg = GcodeConfig::default();
+        let diameter = 100. / std::f64::consts::PI;
+        let job =
+            compile_d1_chuck_job(&plan, &cfg, config(false), diameter, false, (0., 0.)).unwrap();
+        assert!(job.gcode.contains("\nM102 S-1.28\n"));
+        assert!(!job.gcode.contains("\nM101\n"));
+        assert!(job.gcode.contains("G1 X30.000 Y20.000"));
+        let frame =
+            compile_d1_chuck_job(&plan, &cfg, config(true), 2. * diameter, true, (0., 0.)).unwrap();
+        assert!(frame.gcode.contains("\nM102 S0.64\n"));
+        for line in frame.gcode.lines().filter(|s| s.starts_with("G1 ")) {
+            assert!(
+                line.split_whitespace()
+                    .filter(|w| w.starts_with('S'))
+                    .all(|w| w == "S0")
+            );
+        }
+        assert!(frame.gcode.ends_with("G0 X0.000 Y0.000\nM18\n"));
+        for bad in [0., -1., f64::NAN, f64::INFINITY] {
+            assert!(
+                compile_d1_chuck_job(&plan, &cfg, config(false), bad, false, (0., 0.)).is_err()
+            );
+        }
+    }
+
     #[test]
     fn centered_job_origin_stays_at_the_same_physical_laser_spot() {
         let mut plan = vector_plan();

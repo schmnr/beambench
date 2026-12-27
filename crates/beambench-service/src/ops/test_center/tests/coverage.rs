@@ -75,6 +75,18 @@ fn laserpecker_presets_never_inherit_generic_accessory_passes() {
         assert_eq!(t.driver, "laserpecker", "{id}");
         assert!(!t.z && !t.rotary);
         rejected(t, "focus", Unverified);
+        if matches!(
+            id,
+            "laserpecker_lx1"
+                | "laserpecker_lp2_plus"
+                | "laserpecker_lp4"
+                | "laserpecker_lp4_450nm"
+                | "laserpecker_lp4_1064nm"
+        ) {
+            let trace = compile(t, "rotary", None).unwrap();
+            assert!(trace.fidelity.contains("chuck"));
+            continue;
+        }
         rejected(
             t,
             "rotary",
@@ -323,4 +335,163 @@ fn an_unrelated_failure_or_silent_omission_cannot_verify_a_limitation() {
         .unwrap();
     missing.status_only = true;
     assert_eq!(check(&missing, &FIXTURES[0]).status, Status::Failed);
+}
+
+#[test]
+fn native_chucks_rotate_the_marked_surface_and_leave_flat_profiles_intact() {
+    let data = release_catalog();
+    let mut d1 = 0;
+    let mut lp = 0;
+    for t in &data.targets {
+        let pitch = match (t.driver, t.preset_id.as_deref()) {
+            ("xtool_d1", _) => {
+                d1 += 1;
+                128.
+            }
+            ("laserpecker", Some("laserpecker_lx1")) => {
+                lp += 1;
+                32.
+            }
+            (
+                "laserpecker",
+                Some(
+                    "laserpecker_lp2_plus"
+                    | "laserpecker_lp4"
+                    | "laserpecker_lp4_450nm"
+                    | "laserpecker_lp4_1064nm",
+                ),
+            ) => {
+                lp += 1;
+                256.
+            }
+            _ => continue,
+        };
+        let trace = compile(t, "rotary", None).unwrap();
+        let side = (t.width.min(t.height) * 0.12).min(16.);
+        let sign = if t.driver == "xtool_d1" { -1. } else { 1. };
+        let angle = side * 3.6 * sign;
+        let start = trace.motions.first().unwrap();
+        assert_eq!(start.a, 0.);
+        let marks: Vec<_> = trace.motions.iter().filter(|m| m.power > 0.).collect();
+        assert_eq!(marks.len(), 4, "{}", t.id);
+        assert!(
+            marks
+                .iter()
+                .all(|m| (m.power - 45.).abs() < 0.3 && m.z == 0.)
+        );
+        for (m, a) in marks.iter().zip([0., angle, angle, 0.]) {
+            assert!((m.a - a).abs() < 0.001, "{} {m:?}", t.id);
+        }
+        assert!(trace.motions.last().unwrap().a.abs() < 1e-6);
+        let mut profile = t.profile.clone();
+        let mut job = fixtures::build(t, &mut profile, "rotary").unwrap();
+        assert_eq!(profile.rotary_mm_per_rotation, pitch);
+        profile.rotary_reverse_direction = true;
+        profile.rotary_object_diameter_mm *= 2.;
+        let mut altered = t.clone();
+        altered.profile = profile;
+        job.start_from = beambench_common::StartFromMode::CurrentPosition;
+        let altered_trace = compile(&altered, "current", Some(job.clone())).unwrap();
+        assert_eq!(altered_trace.motions[0].a, 0.);
+        assert!(altered_trace.motions.last().unwrap().a.abs() < 0.001);
+        if t.driver == "xtool_d1" {
+            altered.profile.rotary_object_diameter_mm = 135.;
+            job.job_origin = beambench_common::AnchorPoint::Center;
+            let centered = compile(&altered, "current", Some(job)).unwrap();
+            let head = &centered.motions[0];
+            assert_eq!(head.a, 0.);
+            assert!((head.y - 67.5 * std::f64::consts::PI).abs() < 1e-6);
+            for m in centered.motions.iter().filter(|m| m.power > 0.) {
+                assert!(((m.y - head.y).abs() - side / 2.).abs() < 0.001);
+                assert!(((m.x - head.x).abs() - side / 2.).abs() < 0.001);
+                assert!((m.a - (m.y - head.y) * 360. / (135. * std::f64::consts::PI)).abs() < 1e-6);
+            }
+        } else {
+            let settings = job.layers[0]
+                .primary_entry_mut()
+                .vector_settings
+                .as_mut()
+                .unwrap();
+            settings.dot_mode_enabled = true;
+            settings.dot_time_ms = 20.;
+            settings.dot_spacing_mm = 2.;
+            let dots = compile(&altered, "current", Some(job)).unwrap();
+            assert!(dots.motions.iter().any(|m| m.power > 0. && m.ms == 20.));
+        }
+        assert!(
+            altered_trace
+                .motions
+                .iter()
+                .any(|m| m.power > 0. && (m.a + angle / 2.).abs() < 0.01),
+            "{}",
+            t.id
+        );
+        assert!(
+            compile(t, "vector", None)
+                .unwrap()
+                .motions
+                .iter()
+                .all(|m| m.a == 0.)
+        );
+    }
+    assert_eq!((d1, lp), (10, 5));
+}
+
+#[test]
+fn native_focus_marks_both_complete_squares_then_restores_height_without_power() {
+    let data = release_catalog();
+    for model in ["f2_ultra", "f2_ultra_uv", "p3"] {
+        let t = target(&data, &format!("controller:xtool_v2_{model}"));
+        let tr = compile(t, "focus", None).unwrap();
+        let heights: Vec<_> = tr
+            .motions
+            .iter()
+            .filter(|m| m.power > 0.)
+            .map(|m| m.z)
+            .collect();
+        assert_eq!(heights, [0., 0., 0., 0., -0.5, -0.5, -0.5, -0.5], "{model}");
+        let lifts: Vec<_> = tr.motions.windows(2).filter(|p| p[0].z != p[1].z).collect();
+        assert_eq!(lifts.len(), 2);
+        for p in lifts {
+            assert_eq!((p[1].x, p[1].y, p[1].power), (p[0].x, p[0].y, 0.));
+            assert_eq!(p[1].ms, if model == "p3" { 12.5 } else { 50. });
+        }
+        assert_eq!(tr.motions.last().unwrap().z, 0.);
+        let mut profile = t.profile.clone();
+        let mut job = fixtures::build(t, &mut profile, "focus").unwrap();
+        let mut edited = t.clone();
+        edited.profile = profile;
+        job.layers[0].primary_entry_mut().z_step_per_pass_mm = -0.25;
+        let current = compile(&edited, "current", Some(job.clone())).unwrap();
+        assert!(
+            current
+                .motions
+                .iter()
+                .any(|m| m.power > 0. && (m.z + 0.25).abs() < 1e-6)
+        );
+        let entry = job.layers[0].primary_entry_mut();
+        entry.z_step_per_pass_mm = -0.1234;
+        entry.vector_settings.as_mut().unwrap().passes = 3;
+        let tr = compile(&edited, "current", Some(job.clone())).unwrap();
+        let z: Vec<_> = tr
+            .motions
+            .iter()
+            .filter(|m| m.power > 0.)
+            .map(|m| (1000. * m.z).round() as i32)
+            .collect();
+        assert_eq!(
+            z,
+            [0, 0, 0, 0, -123, -123, -123, -123, -247, -247, -247, -247]
+        );
+        assert_eq!(tr.motions.last().unwrap().z, 0.);
+        job.layers[0].primary_entry_mut().z_step_per_pass_mm = -4.;
+        assert!(compile(&edited, "current", Some(job)).is_err());
+    }
+    for model in ["p2", "p2s", "f1", "f1_ultra", "x1"] {
+        rejected(
+            target(&data, &format!("controller:xtool_v2_{model}")),
+            "focus",
+            Unverified,
+        );
+    }
 }

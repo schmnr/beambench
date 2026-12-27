@@ -14,6 +14,8 @@ mod runtime;
 pub mod v2;
 pub mod v2_bgcode;
 pub mod v2_compiler;
+#[cfg(any(test, feature = "test-center"))]
+pub mod v2_focus;
 pub mod v2_galvo_xf;
 pub mod v2_pseries;
 #[cfg(any(test, feature = "test-center"))]
@@ -23,6 +25,8 @@ pub mod v2_x1_zip;
 pub use compiler::{
     M1CompileConfig, M1CompileError, M1CompiledJob, compile_m1_job, package_m1_gcode,
 };
+#[cfg(any(test, feature = "test-center"))]
+pub use d1_compiler::compile_d1_chuck_job;
 pub use d1_compiler::{D1_MAX_JOB_BYTES, D1CompileConfig, D1CompiledJob, compile_d1_job};
 pub use d1_protocol::{
     D1_FRAME_UPLOAD_PATH, D1_HTTP_PORT, D1_JOB_UPLOAD_PATH, D1_STATUS_PORT, D1Model, D1Progress,

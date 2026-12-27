@@ -168,9 +168,21 @@ fn validate_galvo_z(
     Ok(Some(focus_z))
 }
 
-pub(crate) fn galvo_motion_gcode(
+// Studio uses a synchronized relative lift between F2 vector passes.
+// Keep the framing program planar, and restore both absolute mode and the
+// jump feed after the lift. The preview decoder verifies the packed words.
+fn relative_step(g: &mut String, delta: f64) {
+    let _ = writeln!(
+        g,
+        "G0 S0\nG102\nG91\nG0Z{}F600\nG90\nG103\nG0F180000",
+        num(delta)
+    );
+}
+
+fn galvo_motion_gcode(
     job: &LoweredJob,
     config: &XToolV2CompileConfig,
+    relative: bool,
 ) -> Result<String, XToolV2CompileError> {
     let focus_z = validate_galvo_z(job, config)?;
     let mark = config.model.galvo_marker();
@@ -212,7 +224,9 @@ pub(crate) fn galvo_motion_gcode(
     let mut real = (0.0_f64, 0.0_f64);
     let mut planned = job.start;
     let mut depth = 0.0_f64;
-    if let Some(fz) = focus_z {
+    if let Some(fz) = focus_z
+        && !relative
+    {
         z_line(&mut g, fz, depth);
     }
 
@@ -224,11 +238,22 @@ pub(crate) fn galvo_motion_gcode(
             }
             continue;
         }
+        // Aim each relative move at the rounded absolute target so the
+        // three-decimal file precision cannot accumulate drift.
+        let target = if relative {
+            (s.settings.z_depth_mm * 1000.).round() / 1000.
+        } else {
+            s.settings.z_depth_mm
+        };
         if let Some(fz) = focus_z
-            && (s.settings.z_depth_mm - depth).abs() > 1e-9
+            && (target - depth).abs() > 1e-9
         {
-            depth = s.settings.z_depth_mm;
-            z_line(&mut g, fz, depth);
+            if relative {
+                relative_step(&mut g, depth - target);
+            } else {
+                z_line(&mut g, fz, s.settings.z_depth_mm);
+            }
+            depth = target;
         }
         let _ = write!(g, "# {mark} VECTOR HEAD\n# motion_start\nG4P1\n");
         if is_uv || s.settings.laser_source == XToolV2LaserSource::Uv {
@@ -274,7 +299,11 @@ pub(crate) fn galvo_motion_gcode(
     if let Some(fz) = focus_z
         && depth.abs() > 1e-9
     {
-        z_line(&mut g, fz, 0.0);
+        if relative {
+            relative_step(&mut g, depth);
+        } else {
+            z_line(&mut g, fz, 0.0);
+        }
     }
     let _ = write!(
         g,
@@ -410,13 +439,14 @@ pub(crate) fn compile_galvo_xf(
     job: &LoweredJob,
     config: &XToolV2CompileConfig,
     bounds_mm: (f64, f64, f64, f64),
+    relative: bool,
 ) -> Result<XToolV2CompiledJob, XToolV2CompileError> {
     let outline = job.bounding_outline();
     if outline.is_empty() {
         return Err(XToolV2CompileError::EmptyPlan);
     }
 
-    let motion_text = galvo_motion_gcode(job, config)?;
+    let motion_text = galvo_motion_gcode(job, config, relative)?;
     let motion_bgcode = encode_bgcode(&motion_text);
     let border_gcode = galvo_frame_gcode(&outline, config);
     let desc_json = galvo_description_json(job, config);

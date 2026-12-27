@@ -94,6 +94,21 @@ for live output. See [controller compatibility](../controller-compatibility.md).
 | BSL | Logical marking lists before lens correction. No factory files or native staging. BSL marking requires fiber or diode output. |
 | TopWisdom, Trocen and HPGL | Offline file command replay. HPGL pen-down does not measure optical power. |
 
+The rotary fixture uses a chuck with a 100 mm circumference. D1 and D1 Pro
+apply the signed multiplier in the native M102 command. LaserPecker LX1,
+LP2 Plus and the three LP4 profiles use scaled Y moves and their own rotary
+start and exit commands. The simulator checks the mode changes with power
+off and reports the angle from the starting position. Slide models and
+LX1 Max use different profiles.
+
+For vector passes on F2 Ultra and F2 Ultra UV the simulator checks relative
+focus moves in the XF file. The fixture assumes 12 mm of clearance. For P3
+it reads the lifting platform position in the packed job, with a stationary
+lens during marking. The displayed Z is the change in focus relative to
+the work surface. Both checks require the original height to be restored.
+These are offline simulations. The connected drivers still reject these
+rotary and per-pass focus jobs.
+
 Ruida rotary jobs use Current Position. The rotary fixture uses a virtual
 Y-axis chuck. A saved profile can also exercise the U port or a roller.
 A estimates shaft angle from decoded Y travel, steps per turn and the

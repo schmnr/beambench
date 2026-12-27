@@ -17,7 +17,9 @@ use beambench_xtool::{
     D1CompileConfig, M1_POWER_MAXIMUM, M1CompileConfig, compile_d1_job, compile_m1_job,
 };
 
+mod chuck;
 mod preset;
+pub(super) use chuck::chuck_pitch;
 #[cfg(test)]
 mod tests;
 
@@ -58,7 +60,8 @@ pub(super) fn compile(
         ControllerModel::Smoothieware => Flavor::Smoothieware,
         _ => Flavor::Grbl,
     };
-    if profile.rotary_enabled {
+    let chuck = chuck::Chuck::for_profile(model, profile)?;
+    if profile.rotary_enabled && chuck.is_none() {
         let caps = match model {
             ControllerModel::LaserPecker => Some(crate::runtime::laserpecker_capabilities()),
             ControllerModel::XToolD1 => Some(crate::xtool_d1_runtime::d1_capabilities()),
@@ -109,6 +112,9 @@ pub(super) fn compile(
         status.work_position.y = y;
     }
     output::apply_rotary_runtime(&mut config, project, profile, &status)?;
+    if let Some(mode) = chuck {
+        mode.prepare(&mut config)?;
+    }
     if plan
         .segments
         .iter()
@@ -149,7 +155,30 @@ pub(super) fn compile(
             .push("This custom dialect is configured for export only.".into());
     }
     let mut replay = Replay::new(profile, model, flavor, max_s, fan, config.rotary);
-    if virtual_head.is_some() && config.rotary.is_some() {
+    replay.chuck = chuck.map(chuck::Decoder::new);
+    if let Some(mode) = chuck {
+        trace.fidelity = mode.description().to_owned();
+        let max_rotary_feed = match mode {
+            chuck::Chuck::Lx1 => Some(2400.),
+            chuck::Chuck::Lp if profile.preset_id.as_deref() == Some("laserpecker_lp2_plus") => {
+                Some(4200.)
+            }
+            chuck::Chuck::Lp => Some(4500.),
+            chuck::Chuck::D1 => None,
+        };
+        if let Some(limit) = max_rotary_feed
+            && output::maximum_rotary_command_feed(plan, profile).is_some_and(|feed| feed > limit)
+        {
+            trace.warnings.push(format!("Commanded feed exceeds the rotary profile recommendation of {limit:.0} mm/min. Timing assumes the commanded speed."));
+        }
+    }
+    if chuck == Some(chuck::Chuck::D1) {
+        let (x, y) = virtual_head.unwrap_or_default();
+        replay.pos[0] = x;
+        replay.pos[1] = y;
+        replay.d1_start_y = y;
+    }
+    if virtual_head.is_some() && (config.rotary.is_some() || chuck == Some(chuck::Chuck::D1)) {
         // Keep the starting point even if the first rapid has zero length.
         // Every burn is measured from the preceding decoded endpoint.
         replay.push(&mut trace, "Current Position", 0., false)?;
@@ -161,15 +190,23 @@ pub(super) fn compile(
                 .segments
                 .iter()
                 .any(|s| matches!(s, PlanSegment::Frame { .. }));
-            let file = compile_d1_job(
-                plan,
-                &config,
-                D1CompileConfig {
-                    width_mm,
-                    height_mm,
-                    frame,
-                },
-            )?;
+            let native = D1CompileConfig {
+                width_mm,
+                height_mm,
+                frame,
+            };
+            let file = if chuck.is_some() {
+                beambench_xtool::compile_d1_chuck_job(
+                    plan,
+                    &config,
+                    native,
+                    profile.rotary_object_diameter_mm,
+                    profile.rotary_reverse_direction,
+                    virtual_head.unwrap_or_default(),
+                )?
+            } else {
+                compile_d1_job(plan, &config, native)?
+            };
             trace
                 .warnings
                 .push("D1 coordinates are relative to the starting laser spot.".into());
@@ -269,6 +306,8 @@ struct Replay<'a> {
     gate: Gate,
     power_word: f64,
     barrier: bool,
+    chuck: Option<chuck::Decoder>,
+    d1_start_y: f64,
 }
 
 impl<'a> Replay<'a> {
@@ -304,10 +343,15 @@ impl<'a> Replay<'a> {
             gate: Gate::Off,
             power_word: 0.,
             barrier: false,
+            chuck: None,
+            d1_start_y: 0.,
         }
     }
 
     fn finish(&self) -> Result<(), String> {
+        if let Some(decoder) = &self.chuck {
+            decoder.finish()?;
+        }
         if self.gate != Gate::Off
             || matches!(
                 self.model,
@@ -338,6 +382,9 @@ impl<'a> Replay<'a> {
             }
             a = travel * 360. / self.profile.rotary_mm_per_rotation;
         }
+        if let Some(scale) = self.chuck.as_ref().and_then(|d| d.d1_scale()) {
+            a = (y - self.d1_start_y) * scale * 360. / 128.;
+        }
         if !ms.is_finite() || ms < 0. || self.pos.iter().any(|x| !x.is_finite()) {
             return Err("Invalid position or duration in emitted G-code.".into());
         }
@@ -362,6 +409,15 @@ impl<'a> Replay<'a> {
 
     fn line(&mut self, line: &str, trace: &mut Trace) -> Result<(), String> {
         let line = line.trim();
+        if let Some(decoder) = &mut self.chuck
+            && decoder.consume(
+                line,
+                self.gate == Gate::Off
+                    && (self.model != ControllerModel::XToolD1 || self.power_word == 0.),
+            )?
+        {
+            return Ok(());
+        }
         if self.preset_command(line, trace)? {
             return Ok(());
         }

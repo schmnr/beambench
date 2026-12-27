@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Virtual Machine Test Center now replays rotary chuck jobs on 10 xTool
+  D1 and D1 Pro profiles and 5 LaserPecker profiles. It also checks focus
+  changes between vector passes on xTool F2 Ultra, F2 Ultra UV and P3.
+  These checks run offline. Connected machine controls are unchanged.
 - GRBL Current Position and origin capture now wait for a periodic work
   offset if the first position report omits it. Placement still requires
   a fresh, usable work position.

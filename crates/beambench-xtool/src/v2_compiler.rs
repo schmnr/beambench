@@ -387,7 +387,9 @@ pub fn compile_v2_job_with_motion(
         observe(&section.moves, section.settings.repeat.max(1));
     }
     match config.model.job_format() {
-        XToolV2JobFormat::XfTar => v2_galvo_xf::compile_galvo_xf(&lowered, config, bounds_mm),
+        XToolV2JobFormat::XfTar => {
+            v2_galvo_xf::compile_galvo_xf(&lowered, config, bounds_mm, false)
+        }
         XToolV2JobFormat::PSeriesBgcode => {
             v2_pseries::compile_pseries_bgcode(&lowered, config, bounds_mm)
         }
@@ -952,12 +954,35 @@ pub(crate) fn lower_plan(
     plan: &ExecutionPlan,
     config: &XToolV2CompileConfig,
 ) -> Result<LoweredJob, XToolV2CompileError> {
+    lower_with_steps(plan, config, None)
+}
+
+pub(crate) fn lower_with_steps(
+    plan: &ExecutionPlan,
+    config: &XToolV2CompileConfig,
+    focus_steps: Option<&BTreeMap<String, f64>>,
+) -> Result<LoweredJob, XToolV2CompileError> {
     if !plan.failed_entries.is_empty() {
         return Err(XToolV2CompileError::UnsupportedFeature(
             "one or more operations failed planning".into(),
         ));
     }
-    if plan.requires_z_or_depth_passes() {
+    if focus_steps.is_some()
+        && plan.segments.iter().any(|s| {
+            s.depth_pass().is_some()
+                || !matches!(
+                    s,
+                    PlanSegment::Travel { .. }
+                        | PlanSegment::Vector { .. }
+                        | PlanSegment::GalvoPath { .. }
+                )
+        })
+    {
+        return Err(XToolV2CompileError::UnsupportedFeature(
+            "relative focus needs ordinary vector passes".into(),
+        ));
+    }
+    if focus_steps.is_none() && plan.requires_z_or_depth_passes() {
         return Err(XToolV2CompileError::UnsupportedFeature(
             "Z stepping or 3D Sliced".into(),
         ));
@@ -975,6 +1000,31 @@ pub(crate) fn lower_plan(
     let mut sections: Vec<V2Section> = Vec::new();
     let mut bounds: Option<(f64, f64, f64, f64)> = None;
 
+    let resolve =
+        |cut_entry_id: &str, layer_id: &str, pass: u32| -> Result<_, XToolV2CompileError> {
+            let mut settings = config.resolve_layer(cut_entry_id, layer_id);
+            if let Some(steps) = focus_steps {
+                let step = *steps.get(cut_entry_id).ok_or_else(|| {
+                    XToolV2CompileError::UnsupportedFeature("missing focus entry".into())
+                })?;
+                let min = if config.model == XToolV2Model::P3 {
+                    0.1
+                } else {
+                    0.01
+                };
+                if !step.is_finite()
+                    || (step != 0. && !(min..=3.).contains(&-step))
+                    || settings.repeat != 1
+                    || settings.z_depth_mm != 0.
+                {
+                    return Err(XToolV2CompileError::UnsupportedFeature(
+                        "invalid relative focus step or repeat".into(),
+                    ));
+                }
+                settings.z_depth_mm = -step * f64::from(pass);
+            }
+            Ok(settings)
+        };
     for segment in &plan.segments {
         match segment {
             PlanSegment::Travel { .. } | PlanSegment::Frame { .. } => {}
@@ -1008,7 +1058,7 @@ pub(crate) fn lower_plan(
                 if *closed && !same_point(pts[0], *pts.last().unwrap()) {
                     pts.push(pts[0]);
                 }
-                let settings = config.resolve_layer(cut_entry_id, layer_id);
+                let settings = resolve(cut_entry_id, layer_id, segment.wait().pass)?;
                 let can_merge = sections.last().is_some_and(|last| {
                     !last.is_fill
                         && last.layer_id == *layer_id
@@ -1067,7 +1117,7 @@ pub(crate) fn lower_plan(
                     continue;
                 }
                 let pts: Vec<(f64, f64)> = path.points().map(|p| (p.x, p.y)).collect();
-                let settings = config.resolve_layer(cut_entry_id, layer_id);
+                let settings = resolve(cut_entry_id, layer_id, segment.wait().pass)?;
                 let can_merge = sections.last().is_some_and(|last| {
                     !last.is_fill
                         && last.layer_id == *layer_id
@@ -1147,6 +1197,15 @@ pub(crate) fn lower_plan(
     sections.retain(V2Section::burns);
     if sections.is_empty() || bounds.is_none() {
         return Err(XToolV2CompileError::EmptyPlan);
+    }
+
+    if focus_steps.is_some()
+        && (sections[0].settings.z_depth_mm != 0.
+            || !sections.iter().any(|s| s.settings.z_depth_mm > 0.))
+    {
+        return Err(XToolV2CompileError::UnsupportedFeature(
+            "expected a surface pass followed by a focus change".into(),
+        ));
     }
 
     Ok(LoweredJob {

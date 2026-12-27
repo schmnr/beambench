@@ -6,7 +6,7 @@ use beambench_core::{
     galvo::{GalvoProfileSettings, GalvoSource},
 };
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Target {
     pub id: String,
     pub name: String,

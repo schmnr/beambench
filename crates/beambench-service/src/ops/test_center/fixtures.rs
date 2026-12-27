@@ -81,6 +81,11 @@ pub(super) fn unsupported(
             ModeRestriction,
             "Standard Smoothieware laser output requires movement.",
         )),
+        ("xtool_d1" | "laserpecker", "rotary")
+            if super::gcode::chuck_pitch(d, preset).is_some() =>
+        {
+            None
+        }
         ("laserpecker", "rotary") if preset.contains("_slide") => Some((
             ModeRestriction,
             "Slide and rotary require different LaserPecker modes.",
@@ -95,6 +100,7 @@ pub(super) fn unsupported(
             Unverified,
             "Rotary needs Current Position. The Nano cannot report it and has no verified rotary calibration.",
         )),
+        ("xtool_v2", "focus") if super::archive::focus_supported(&target.profile) => None,
         ("xtool_m1" | "xtool_v2" | "aliencell_wifi" | "laserpecker", "focus") => Some((
             Unverified,
             "Per-pass Z stepping is unverified, including on machines with autofocus.",
@@ -130,7 +136,9 @@ pub(super) fn build(
             profile.rotary_type = beambench_core::RotaryType::Chuck;
             profile.rotary_reverse_direction = false;
             profile.rotary_object_diameter_mm = 100. / std::f64::consts::PI;
-            profile.rotary_mm_per_rotation = 100.;
+            profile.rotary_mm_per_rotation =
+                super::gcode::chuck_pitch(d, profile.preset_id.as_deref().unwrap_or_default())
+                    .unwrap_or(100.);
             profile.rotary_enabled = true;
             profile.rotary_axis = beambench_core::RotaryAxis::Y;
             if d == "ruida" {
@@ -140,6 +148,10 @@ pub(super) fn build(
         }
         "focus" if !galvo => {
             profile.supports_z_moves = true;
+            if d == "xtool_v2" && super::archive::relative_focus(profile) {
+                // Virtual clearance only. Never replace a saved measurement.
+                profile.xtool_v2_focus_v_mm = Some(12.);
+            }
             if d == "ruida" {
                 profile.ruida_table_axis = beambench_core::RuidaTableAxis::Z;
                 profile.z_move_feed_mm_min = 300.;

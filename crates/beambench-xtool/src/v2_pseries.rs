@@ -94,7 +94,7 @@ fn air_s_value(s: &V2Section) -> i64 {
     }
 }
 
-fn resolve_p3_lift(config: &XToolV2CompileConfig) -> Result<f64, XToolV2CompileError> {
+pub(crate) fn resolve_p3_lift(config: &XToolV2CompileConfig) -> Result<f64, XToolV2CompileError> {
     let bed_v = config.focus_v_mm.unwrap_or(BED_FOCUS_V);
     if !bed_v.is_finite() || bed_v < 0.0 || bed_v > BED_FOCUS_V + MOST_BELOW {
         return Err(XToolV2CompileError::FocusOutOfRange(format!(
@@ -240,6 +240,8 @@ pub(crate) fn p3_gcode(job: &LoweredJob, config: &XToolV2CompileConfig, lift: f6
         g.push('\n');
     }
 
+    // Compare the actual absolute positions in the file.
+    let mut current_lift = num(lift);
     for s in &job.sections {
         let layer_max = s.max_power();
         let air = air_s_value(s);
@@ -259,10 +261,17 @@ pub(crate) fn p3_gcode(job: &LoweredJob, config: &XToolV2CompileConfig, lift: f6
             g.push_str(l);
             g.push('\n');
         }
+        // In lifting-platform mode the lens stays at Z40. Raising the
+        // bed by the requested depth lowers focus relative to the surface.
+        let target = num(lift + s.settings.z_depth_mm);
+        if target != current_lift {
+            g.push_str("G0 S0\n");
+            current_lift = target;
+        }
         let _ = write!(
             g,
             "G0 V{} F2400\nG0 F30000\nM32X1960Y1000\nM540X200000Y200000\nM15 S{air}\nM2509 B1\n",
-            num(lift)
+            current_lift
         );
         let mut z_set = false;
         let mut sf: Option<(i64, f64)> = None;
@@ -288,7 +297,11 @@ pub(crate) fn p3_gcode(job: &LoweredJob, config: &XToolV2CompileConfig, lift: f6
         g.push_str("# P100 VECTOR TAIL\n# motion_end\n");
     }
 
-    g.push_str("# END\n# P100 TAIL\nG4 P0.1\nG90\nG0 S0\nM3 S0\nG0 Z0\nG0 X0 Y0 F30000\nG0 U0 F12000\nG0 F10000\nG1 F10000\nM109 S0\nM6 P1");
+    g.push_str("# END\n# P100 TAIL\nG4 P0.1\nG90\nG0 S0\nM3 S0\n");
+    if current_lift != num(lift) {
+        let _ = writeln!(g, "G0 V{} F2400\nG0 F30000", num(lift));
+    }
+    g.push_str("G0 Z0\nG0 X0 Y0 F30000\nG0 U0 F12000\nG0 F10000\nG1 F10000\nM109 S0\nM6 P1");
     g
 }
 

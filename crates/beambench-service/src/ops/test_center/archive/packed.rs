@@ -1,6 +1,7 @@
 //! Compare the native file's decoded XY, power, feed and dwell sequence with
 //! the compiler input. The renderer receives the decoded moves, including
 //! coordinate correction, modal words and the file's numeric quantization.
+mod p3;
 use super::super::gcode::Block;
 use super::{AlInstruction, Motion, Trace, line};
 use beambench_xtool::{XToolV2CompileConfig, decode_bgcode, encode_bgcode, v2_compiler::V2Move};
@@ -129,6 +130,49 @@ pub(super) fn p_series(
     expected: &[Vec<V2Move>],
     travel: f64,
 ) -> Result<Trace, String> {
+    replay_series(bytes, config, expected, travel, None)
+}
+
+pub(super) fn p3_focus(
+    program: &beambench_xtool::v2_focus::P3Preview,
+    config: &XToolV2CompileConfig,
+    travel: f64,
+) -> Result<Trace, String> {
+    replay_series(
+        &program.bytes,
+        config,
+        &program.moves,
+        travel,
+        Some((program.start_v, &program.depths)),
+    )
+}
+
+fn lift_trace(trace: &mut Trace, z: f64, absolute: f64) -> Result<(), String> {
+    let (x, y, prior) = trace
+        .motions
+        .last()
+        .map(|m| (m.x, m.y, m.z))
+        .unwrap_or_default();
+    if !near(z, prior) {
+        trace.push(Motion {
+            x,
+            y,
+            z,
+            ms: (z - prior).abs() * 60000. / 2400.,
+            command: format!("P3 G0 V{absolute:.3} F2400"),
+            ..Default::default()
+        })?;
+    }
+    Ok(())
+}
+
+fn replay_series(
+    bytes: &[u8],
+    config: &XToolV2CompileConfig,
+    expected: &[Vec<V2Move>],
+    travel: f64,
+    focus: Option<(f64, &[f64])>,
+) -> Result<Trace, String> {
     let text = decode_bgcode(bytes);
     if encode_bgcode(&text) != bytes {
         return Err("Invalid packed G-code.".into());
@@ -139,12 +183,31 @@ pub(super) fn p_series(
     }
     let mut trace = Trace::new("xTool P-series · decoded BGCode");
     let mut blocks = body.split("# motion_start\n");
-    blocks.next();
-    for section in expected {
-        let (code, _) = blocks
+    let header = blocks.next().ok_or("Missing BGCode header.")?;
+    let mut base = 0.;
+    if let Some((v, depths)) = focus {
+        if depths.len() != expected.len() || !header.contains("# P100 VECTOR HEAD") {
+            return Err("Invalid P3 focus sections.".into());
+        }
+        base = p3::header(header, v)?;
+    }
+    let mut z = 0.;
+    for (idx, section) in expected.iter().enumerate() {
+        let (code, gap) = blocks
             .next()
             .and_then(|b| b.split_once("# motion_end\n"))
             .ok_or("Missing BGCode motion section")?;
+        if let Some((v, depths)) = focus {
+            let pos = p3::pass(
+                code,
+                gap,
+                v + depths[idx],
+                base - z,
+                idx + 1 == expected.len(),
+            )?;
+            z = base - pos;
+            lift_trace(&mut trace, z, pos)?;
+        }
         let steps = section.iter().map(|m| {
             let (x, y) = config.corrected(m.x, m.y);
             // Decimal formatting rounds the original f64. Multiplying
@@ -168,9 +231,16 @@ pub(super) fn p_series(
     if blocks.next().is_some() {
         return Err("Extra BGCode section.".into());
     }
-    trace
-        .warnings
-        .push("Showing decoded XY moves. Lift, focus, air and parking are excluded.".into());
+    if focus.is_some() {
+        p3::shutdown(tail, base, !near(z, 0.))?;
+        lift_trace(&mut trace, 0., base)?;
+        trace.fidelity = "xTool P3 · decoded lifting platform and vector passes".into();
+        trace.warnings.push("Z shows focus relative to the work surface. Initial positioning, settling and parking times are excluded.".into());
+    } else {
+        trace
+            .warnings
+            .push("Showing decoded XY moves. Lift, focus, air and parking are excluded.".into());
+    }
     Ok(trace)
 }
 
@@ -243,6 +313,52 @@ pub(super) fn aliencell(
 mod tests {
     use super::*;
     use beambench_aliencell::{AlJobMeta, AlMove, build_al};
+
+    #[test]
+    fn p3_decodes_native_focus_and_rejects_damaged_motion_or_shutdown() {
+        use crate::ops::test_center::{fixtures, release_catalog};
+        use beambench_xtool::{XToolV2Model, v2_focus::p3_preview};
+        let data = release_catalog();
+        let target = data
+            .targets
+            .iter()
+            .find(|t| t.id == "controller:xtool_v2_p3")
+            .unwrap();
+        let mut profile = target.profile.clone();
+        let project = fixtures::build(target, &mut profile, "focus").unwrap();
+        let plan = beambench_planner::build_plan(&project).unwrap();
+        let mut config = XToolV2CompileConfig::for_model(XToolV2Model::P3);
+        config.material_thickness_mm = 3.;
+        let entry = &project.layers[0].entries[0];
+        let mut program =
+            p3_preview(&plan, &config, &[(entry.id.to_string(), -0.5)].into()).unwrap();
+        let text = decode_bgcode(&program.bytes);
+        p3_focus(&program, &config, 30000.).unwrap();
+        for (good, bad) in [
+            ("G00 F3000\n", "G00 F3000\nG01 X01 Y01 S10\n"),
+            ("F2400", "F6000"),
+            ("G00 S00\nG00 V", "G00 S10\nG00 V"),
+            ("G00 S00\nG00 V", "G00 S00\nG00 V01"),
+            ("G00 F030000\nM32", "G00 F0300\nM32"),
+            ("M2509 B01\n", "M2509 B01\nG01X01Y01S10\n"),
+            ("G00Z40", "G00Z41"),
+            ("G00Z40", "G00Z40\nG00Z40"),
+            ("# motion_end\n", "# motion_end\nG01X02Y02S10\n"),
+            ("# motion_end\n", "# motion_end\nG91\n"),
+            ("M03 S00", "M03 S10"),
+            ("M03 S00\nG00 V", "M03 S00\nG01 V"),
+            ("G00 Z00\n", ""),
+            ("G00 X00 Y00 F030000", "G00 X10 Y00 F030000"),
+            ("M06 P01", "G01X01Y01S10\nM06 P01"),
+        ] {
+            assert!(text.contains(good), "{good}");
+            program.bytes = encode_bgcode(&text.replacen(good, bad, 1));
+            assert!(
+                p3_focus(&program, &config, 30000.).is_err(),
+                "accepted {bad}"
+            );
+        }
+    }
 
     #[test]
     fn p_series_deduplicates_only_after_rounding_to_file_precision() {

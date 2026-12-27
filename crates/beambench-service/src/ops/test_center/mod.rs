@@ -274,7 +274,8 @@ fn normalize_edges(target: &Target, trace: &mut Trace) {
         "lihuiyu" => beambench_lihuiyu::M2_MILLIMETRES_PER_STEP * 0.5,
         "hpgl" => 0.5 / 40.,
         "trocen" | "topwisdom" => 0.01,
-        "xtool_v2" => 0.001,
+        // A D1 file rounds both the G92 shift and its endpoints.
+        "xtool_v2" | "xtool_d1" => 0.001,
         _ => 1e-7,
     } + 1e-9;
     let width = trace.width.unwrap_or(target.width);

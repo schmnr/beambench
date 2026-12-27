@@ -29,6 +29,14 @@ pub fn verify_file(
         XToolV2JobFormat::X1Zip => read_x1(job)?,
         _ => return Err("Expected an XF or X1 job.".into()),
     };
+    verify_motion(&text, config, expected)
+}
+
+pub(crate) fn verify_motion(
+    text: &str,
+    config: &XToolV2CompileConfig,
+    expected: &[Vec<V2Move>],
+) -> Result<(), String> {
     let (body, tail) = text
         .split_once("# END\n")
         .ok_or("Missing job end marker.")?;
@@ -113,7 +121,7 @@ fn max_power(section: &[V2Move]) -> f64 {
         .fold(0., f64::max)
 }
 
-fn read_xf(
+pub(crate) fn read_xf(
     job: &XToolV2CompiledJob,
     config: &XToolV2CompileConfig,
     expected: &[Vec<V2Move>],

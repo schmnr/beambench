@@ -13,11 +13,16 @@ fn line(
     feed: f64,
     command: &str,
 ) -> Result<(), String> {
-    let last = trace.motions.last().map(|p| (p.x, p.y)).unwrap_or_default();
-    let distance = (x - last.0).hypot(y - last.1);
+    let (x0, y0, z) = trace
+        .motions
+        .last()
+        .map(|p| (p.x, p.y, p.z))
+        .unwrap_or_default();
+    let distance = (x - x0).hypot(y - y0);
     trace.push(Motion {
         x,
         y,
+        z,
         power: power * 100.,
         ms: distance * 60000. / feed,
         command: command.into(),
@@ -31,8 +36,12 @@ pub(super) fn compile(
     project: &Project,
     plan: &ExecutionPlan,
 ) -> Result<Trace, String> {
-    output::require_planar_output(plan, &project.layers, driver)
-        .map_err(|s| format!("unsupported: {s}"))?;
+    if let Err(reason) = output::require_planar_output(plan, &project.layers, driver) {
+        if driver == "xtool_v2" && focus_supported(profile) {
+            return focus_preview(profile, project, plan);
+        }
+        return Err(format!("unsupported: {reason}"));
+    }
     if driver == "aliencell_wifi" {
         if profile.rotary_enabled {
             if beambench_common::machine::DeviceCapabilities::aliencell_wifi().supports_rotary {
@@ -109,4 +118,89 @@ pub(super) fn compile(
     trace.fidelity = format!("xTool V2 {} verified · encoder coordinates", job.filename);
     trace.warnings.push("Checked the packaged motion. Showing encoder coordinates before device corrections and autofocus.".into());
     Ok(trace)
+}
+
+pub(super) fn focus_supported(profile: &MachineProfile) -> bool {
+    relative_focus(profile) || profile.xtool_v2_model.as_deref() == Some("p3")
+}
+
+pub(super) fn relative_focus(profile: &MachineProfile) -> bool {
+    matches!(
+        profile.xtool_v2_model.as_deref(),
+        Some("f2_ultra" | "f2_ultra_uv")
+    )
+}
+
+fn focus_preview(
+    profile: &MachineProfile,
+    project: &Project,
+    plan: &ExecutionPlan,
+) -> Result<Trace, String> {
+    let model = profile
+        .xtool_v2_model
+        .as_deref()
+        .and_then(v2::parse_v2_model)
+        .ok_or("Unknown focus model.")?;
+    let thickness = v2::resolve_v2_material_thickness_mm(model, project.material_height_mm)?;
+    let config = v2::build_v2_compile_config(profile, model, thickness, Some(&project.layers))?;
+    let mut steps = std::collections::BTreeMap::new();
+    for layer in &project.layers {
+        if !layer.enabled
+            || layer.is_tool_layer
+            || (layer.global_passes > 1 && layer.focus_step_mm != 0.)
+        {
+            continue;
+        }
+        for entry in &layer.entries {
+            if entry.output_enabled && entry.z_offset_mm == 0. {
+                let change = if entry.passes_for_operation() > 1 {
+                    entry.z_step_per_pass_mm
+                } else {
+                    0.
+                };
+                steps.insert(entry.id.to_string(), change);
+            }
+        }
+    }
+    if model == beambench_xtool::XToolV2Model::P3 {
+        let preview = beambench_xtool::v2_focus::p3_preview(plan, &config, &steps)?;
+        return packed::p3_focus(&preview, &config, profile.max_speed_mm_min);
+    }
+    let sections = beambench_xtool::v2_focus::preview(plan, &config, &steps)?;
+    let mut trace = Trace::new("xTool XF · verified relative focus and vector passes");
+    trace.warnings.push("Z is relative to the starting focus. Timing excludes controller synchronization and settling.".into());
+    for section in sections {
+        focus_move(&mut trace, section.relative_z_mm)?;
+        for m in section.moves {
+            line(
+                &mut trace,
+                m.x,
+                m.y,
+                m.power,
+                m.feed,
+                if m.rapid { "XF RAPID" } else { "XF MARK" },
+            )?;
+        }
+    }
+    focus_move(&mut trace, 0.)?;
+    Ok(trace)
+}
+
+fn focus_move(trace: &mut Trace, z: f64) -> Result<(), String> {
+    let Some(last) = trace.motions.last() else {
+        return Ok(());
+    };
+    let delta = z - last.z;
+    if delta.abs() < 1e-6 {
+        return Ok(());
+    }
+    trace.push(Motion {
+        x: last.x,
+        y: last.y,
+        z,
+        power: 0.,
+        ms: delta.abs() * 60000. / 600.,
+        command: format!("XF G91 G0 Z{delta:.3} F600 G90"),
+        ..Default::default()
+    })
 }
