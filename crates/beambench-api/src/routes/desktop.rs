@@ -59,6 +59,7 @@ type Dispatch = dyn Fn(&str, Map<String, Value>, bool) -> ServiceResult<Value> +
 
 #[derive(Clone)]
 pub struct Desktop {
+    pub background: bool,
     pub focus_camera: Arc<dyn Fn() -> ServiceResult<Box<dyn Send>> + Send + Sync>,
     pub services: Arc<crate::commands::Integrations>,
     pub operations: &'static [Operation],
@@ -119,10 +120,19 @@ pub fn nested_paths(operation: &str) -> &'static [&'static str] {
 #[derive(Clone, Copy)]
 pub(crate) struct LocalAutomationOnly;
 
+pub(super) fn host_mode(desktop: Option<&Desktop>) -> &'static str {
+    match desktop {
+        None => "headless",
+        Some(d) if d.background => "background_workspace",
+        Some(_) => "desktop",
+    }
+}
+
 async fn schema(
     Extension(policy): Extension<crate::permissions::Policy>,
     extension: Option<Extension<Desktop>>,
 ) -> Json<Value> {
+    let mode = host_mode(extension.as_ref().map(|ext| &ext.0));
     let desktop = extension.is_some();
     let mut ops = OPERATIONS.iter().collect::<Vec<_>>();
     let mut desktop_only = Vec::new();
@@ -131,9 +141,28 @@ async fn schema(
         ops.extend(ext.operations);
     }
     ops.sort_unstable_by_key(|op| op.name);
-    Json(
-        json!({"permissions":policy.describe(),"schema_version":1,"desktop":desktop,"desktop_only":desktop_only,"platform":std::env::consts::OS,"version":env!("CARGO_PKG_VERSION"),"operations":ops}),
-    )
+    let mut requirements = json!({
+        "clipboard": "Uses the host login's system clipboard.",
+        "browser": "Sign-in requires a browser on the host and the account owner's consent.",
+        "camera": "Exact canvas rendering requires a workspace. Use camera doctor to check capture support.",
+        "calculations": "Run workspace_assist with task list to find supported calculations.",
+    });
+    if !desktop {
+        requirements["workspace"] = json!(
+            "For dialogs and the rendered canvas, start beambench-cli host serve --workspace in a graphical login."
+        );
+        if cfg!(target_os = "macos") {
+            requirements["needs_desktop"] =
+                json!(["align_bsl_camera", "autofocus_bsl", "save_bsl_focus"]);
+            requirements["bsl_height_action"] =
+                json!("Validate the requested action. Camera measurements require a workspace.");
+        }
+    }
+    Json(json!({
+        "permissions":policy.describe(), "schema_version":1,"host_mode":mode,
+        "desktop":desktop,"desktop_only":desktop_only,"requirements":requirements,
+        "platform":std::env::consts::OS,"version":env!("CARGO_PKG_VERSION"),"operations":ops
+    }))
 }
 
 #[derive(Deserialize)]
@@ -176,8 +205,13 @@ async fn run(
         .find(|op| op.name == req.operation)
         .ok_or_else(|| {
             invalid(format!(
-                "Unknown or unavailable operation on this host '{}'",
-                req.operation
+                "Unknown or unavailable operation on this host '{}'. Check actions schema.{}",
+                req.operation,
+                if desktop.is_none() {
+                    " For workspace commands use host serve --workspace."
+                } else {
+                    ""
+                }
             ))
         })?;
     for key in req.input.keys() {
@@ -387,7 +421,7 @@ async fn run(
         };
         if needs_window && !req.validate_only {
             return Err(ServiceError::invalid_state(
-                "On macOS the BSL camera uses the Beam Bench window. Run this command against the desktop host.",
+                "On macOS the BSL camera uses the Beam Bench window. Use host serve --workspace or a running desktop.",
             ));
         }
         let _focus = if !req.validate_only && needs_camera {
@@ -467,11 +501,47 @@ mod tests {
 
     fn app() -> Router {
         crate::routes::build_router(Arc::new(ServiceContext::new())).layer(Extension(Desktop{
+            background:true,
             focus_camera:Arc::new(||Ok(Box::new(()))),services:Default::default(),operations:TEST_OPS,
             dispatch:Arc::new(|_,_,validate|Ok(json!({"valid":validate,"profiles":[{
                 "xtool_v2_credentials":{"token":"secret"},"network_camera_url":"http://user:secret@laser.local/camera?password=secret"
             }]}))),
         }))
+    }
+
+    #[tokio::test]
+    async fn schema_distinguishes_hidden_workspace_and_windowless_host() {
+        for (router, mode) in [
+            (app(), "background_workspace"),
+            (
+                crate::routes::build_router(Arc::new(ServiceContext::new())),
+                "headless",
+            ),
+        ] {
+            let response = router
+                .oneshot(
+                    HttpRequest::get("/api/v1/desktop/schema")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let schema: Value =
+                serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                    .unwrap();
+            assert_eq!(schema["host_mode"], mode);
+            let ops = schema["operations"].as_array().unwrap();
+            for op in [
+                "workspace_state",
+                "workspace_select",
+                "workspace_assist",
+                "connected_library_connect",
+                "read_clipboard_text",
+            ] {
+                assert_eq!(ops.iter().filter(|o| o["name"] == op).count(), 1);
+            }
+            assert_eq!(schema["desktop"], mode == "background_workspace");
+        }
     }
 
     async fn post(app: Router, body: Value) -> (StatusCode, Value) {
@@ -553,7 +623,7 @@ mod tests {
             json!({"operation":"load_camera_frame","input":{"camera_id":"test","path":missing}});
         assert_ne!(post(host.clone(), request).await.0, StatusCode::OK);
         for name in [
-            "workspace_state",
+            "workspace_dialog",
             "laser_fire_start",
             "laser_fire_keepalive",
         ] {

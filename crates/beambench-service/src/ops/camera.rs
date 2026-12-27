@@ -2305,6 +2305,7 @@ pub async fn capture_camera_agent(
     let device = ensure_device(&ctx, &camera_id)?;
     let frame = if device.backend_kind == beambench_common::CameraBackendKind::Native
         && !cfg!(target_os = "linux")
+        && (cfg!(target_os = "macos") || ctx.camera_agent_bridge_connected.load(Ordering::Relaxed))
     {
         request_app_assisted_capture(ctx.clone(), camera_id.clone()).await?
     } else {

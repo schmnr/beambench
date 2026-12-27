@@ -1,6 +1,6 @@
 # Native CLI workflows
 
-These commands extend the original CLI to use the same project and editing implementations as the desktop. They require the matching version of Beam Bench with its local API enabled. Run `beambench-cli agent workflows --json` for the full command and field catalog, including serialized examples for quality tests, variable text, nesting, and slot resizing.
+These commands extend the original CLI to use the same project and editing implementations as the desktop. Connect to a matching [background host](cli-background.md) or enable Local API on the desktop. Run `beambench-cli agent workflows --json` for the full command and field catalog, including serialized examples for quality tests, variable text, nesting, and slot resizing.
 
 Before making changes, check `beambench-cli agent permissions --json`.
 The host starts in Read Only. See [Agent access](agent-permissions.md) for
@@ -149,4 +149,4 @@ Quality-test hardware calls also require the corresponding confirmation booleans
 
 The command catalog describes accepted fields and Rust types; it is not a JSON Schema document. Runtime deserialization and service validation enforce the input contract. The CLI constructs native subcommands from the same definitions used to deserialize and execute API requests. A coverage test checks desktop command names and arguments against those definitions.
 
-Agents can perform the project and machine workflows listed here without reproducing GUI gestures. View layout, interactive drawing gestures, operating-system printing, and physical device/material actions are separate concerns. Camera capture and overlay rendering still require the desktop frontend bridge. Hardware checks in software do not establish that a physical controller has been tested.
+Agents can perform the project and machine workflows listed here without reproducing GUI gestures. View layout, interactive drawing gestures, operating-system printing, and physical device/material actions are separate concerns. Exact canvas rendering and native Mac camera capture require a visible or hidden workspace. Hardware checks in software do not establish that a physical controller has been tested.

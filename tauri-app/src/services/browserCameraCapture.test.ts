@@ -81,6 +81,15 @@ describe('browserCameraCapture', () => {
     vi.restoreAllMocks();
   });
 
+  it('can capture decoded pixels even without a visible video presentation', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    vi.spyOn(HTMLVideoElement.prototype, 'readyState', 'get').mockReturnValue(HTMLMediaElement.HAVE_CURRENT_DATA);
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('Camera', 'bsl')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream());
+    const result = await captureBrowserCameraFrame(cameraDevice('Camera'));
+    expect(result).toMatchObject({ widthPx: 1280, heightPx: 720 });
+  });
+
   it('releases the selected live camera when another operation needs it', async () => {
     const camera = cameraDevice('Camera');
     const stop = vi.fn();

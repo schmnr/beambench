@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-test-center = ["beambench-service/test-center"]
+test-center = ["beambench-service/test-center", "beambench-api/test-center"]
 
 [dependencies]
 beambench-common = { path = "../../crates/beambench-common" }
@@ -40,7 +40,6 @@ flate2 = "1"
 sha2 = "0.10"
 base64 = { workspace = true }
 dirs = { workspace = true }
-arboard = "3.4"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

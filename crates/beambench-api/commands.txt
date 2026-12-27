@@ -264,3 +264,18 @@ backups::restore_controller_backup custom device_write
 export::list_printers custom
 export::print_to_printer custom print
 measure::measure_artwork custom
+
+app::open_external_url run
+app::open_preferences_folder run
+connected_library::connected_library_connect run external
+connected_library::connected_library_open_website run
+import::read_clipboard_artwork run clipboard
+import::read_clipboard_text run clipboard
+import::write_clipboard_text run clipboard
+test_center::virtual_machine_catalog run
+test_center::virtual_machine_matrix run
+test_center::virtual_machine_trace run
+test_center::save_virtual_machine_report_to custom
+agent::workspace_state custom
+agent::workspace_select custom
+agent::workspace_assist custom

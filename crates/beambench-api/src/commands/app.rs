@@ -141,3 +141,18 @@ pub async fn update_display_settings(
     };
     run_settings_update(svc.clone(), move |svc| app::update_app_settings(svc, input)).await
 }
+
+/// Open a web or mail link using the host account's default application.
+pub fn open_external_url(services: &super::Integrations, url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:")) {
+        return Err("Expected a web or mail link".into());
+    }
+    services.open(&url, true)
+}
+
+/// Open the settings directory in this host's file manager.
+pub fn open_preferences_folder(services: &super::Integrations) -> Result<(), String> {
+    let dir = persist::config_dir().ok_or("Could not determine config directory")?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    services.open(&dir.to_string_lossy(), false)
+}

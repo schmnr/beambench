@@ -12,12 +12,18 @@ pub enum HostCmd {
     /// Import a desktop-exported .bbprofile into this host's settings (run before serve)
     ImportProfile {
         path: PathBuf,
-        /// Owner-exported permissions for initializing this host.
+        /// Owner export used to authorize this import only. Does not change saved access.
         #[arg(long)]
         permissions: Option<PathBuf>,
     },
     /// Serve the machine API until stopped. Laptop disconnects do not stop jobs.
     Serve {
+        /// Run the full workspace with its main window hidden. Requires a graphical login.
+        #[arg(long)]
+        workspace: bool,
+        /// Path to the matching Beam Bench executable or macOS .app for --workspace.
+        #[arg(long, requires = "workspace")]
+        app: Option<PathBuf>,
         #[arg(long, default_value_t = 5900)]
         port: u16,
         /// Listen on the LAN; requires BEAMBENCH_API_TOKEN (32+ ASCII characters)
@@ -33,14 +39,17 @@ pub enum HostCmd {
 }
 impl HostCmd {
     pub fn run(self) -> Result<(), Box<dyn std::error::Error>> {
-        let ctx = Arc::new(ServiceContext::new());
         match self {
+            // main::run has already checked this import against the supplied policy.
             Self::ImportProfile { path, .. } => {
-                let profile = profiles::import_machine_profile_from_path(&ctx, &path)?;
+                let profile =
+                    profiles::import_machine_profile_from_path(&ServiceContext::new(), &path)?;
                 println!("Imported host profile '{}' ({})", profile.name, profile.id);
                 Ok(())
             }
             Self::Serve {
+                workspace,
+                app,
                 port,
                 network,
                 network_automation,
@@ -48,17 +57,15 @@ impl HostCmd {
             } => {
                 let token = std::env::var("BEAMBENCH_API_TOKEN").ok();
                 let token_required = token.as_deref().is_some_and(|token| !token.is_empty());
-                let server = ApiServer::new(
-                    ApiConfig {
-                        port,
-                        localhost_only: !network,
-                        bearer_token: token,
-                    },
-                    ctx.clone(),
-                );
+                let config = ApiConfig {
+                    port,
+                    localhost_only: !network,
+                    bearer_token: token,
+                };
+                ApiServer::validate_listener(&config)?;
                 let network_automation = network_automation
                     || std::env::var("BEAMBENCH_NETWORK_AUTOMATION").as_deref() == Ok("1");
-                let policy = match permissions {
+                let policy = match &permissions {
                     Some(file) => beambench_api::permissions::Policy::parse(&std::fs::read(file)?)?,
                     None => beambench_api::permissions::Policy::load(),
                 };
@@ -66,10 +73,6 @@ impl HostCmd {
                     "Agent permissions: {:?}. The operator is responsible for safe operation and must monitor the laser at all times.",
                     policy.level
                 );
-                let server = server
-                    .with_network_automation(network_automation)
-                    .with_permissions(beambench_api::permissions::Owner::new(policy));
-                server.validate_config()?;
                 if network {
                     println!(
                         "Extended automation access is {}",
@@ -80,6 +83,27 @@ impl HostCmd {
                         }
                     );
                 }
+                println!(
+                    "{}",
+                    if token_required {
+                        "Every request needs the token in BEAMBENCH_API_TOKEN."
+                    } else {
+                        "No token is set: any program on this computer can use this host. Set BEAMBENCH_API_TOKEN to require one."
+                    }
+                );
+                if workspace {
+                    let launch = beambench_api::host::WorkspaceLaunch {
+                        port,
+                        network,
+                        network_automation,
+                        permissions: permissions.map(std::path::absolute).transpose()?,
+                    };
+                    return launch_workspace(app, &launch);
+                }
+                let ctx = Arc::new(ServiceContext::new());
+                let server = ApiServer::new(config, ctx.clone())
+                    .with_network_automation(network_automation)
+                    .with_permissions(beambench_api::permissions::Owner::new(policy));
                 beambench_service::watch_for_system_sleep(&ctx);
                 let runtime = tokio::runtime::Builder::new_multi_thread()
                     .enable_all()
@@ -97,11 +121,6 @@ impl HostCmd {
                         }
                     });
                     println!("Beam Bench host listening on {}. Keep this process running; no job resumes after a host restart.", server.listen_addr());
-                    println!("{}", if token_required {
-                        "Every request needs the token in BEAMBENCH_API_TOKEN."
-                    } else {
-                        "No token is set: any program on this computer can use this host. Set BEAMBENCH_API_TOKEN to require one."
-                    });
                     // Install stop handlers before the listener can accept requests.
                     let result = tokio::select! {
                         biased;
@@ -119,41 +138,76 @@ impl HostCmd {
     }
 }
 
-/// Resolves on every signal that would otherwise end the process, so the
-/// caller can stop the machine first.
-pub(crate) async fn shutdown_signal() -> std::io::Result<()> {
+pub(crate) use beambench_api::host::shutdown_signal;
+
+fn desktop_executable(app: Option<PathBuf>) -> std::io::Result<PathBuf> {
+    use std::io::{Error, ErrorKind};
+    if let Some(path) = app {
+        #[cfg(target_os = "macos")]
+        if path.is_dir() && path.extension().is_some_and(|e| e == "app") {
+            return Ok(path.join("Contents/MacOS/beambench-tauri"));
+        }
+        return Ok(path);
+    }
+    let sibling = std::env::current_exe()?
+        .with_file_name(format!("beambench-tauri{}", std::env::consts::EXE_SUFFIX));
+    if sibling.is_file() {
+        return Ok(sibling);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let installed =
+            PathBuf::from("/Applications/Beam Bench.app/Contents/MacOS/beambench-tauri");
+        if installed.is_file() {
+            return Ok(installed);
+        }
+    }
+    Err(Error::new(
+        ErrorKind::NotFound,
+        "Beam Bench desktop not found. Specify --app PATH to its executable or omit --workspace for the windowless host.",
+    ))
+}
+
+fn launch_workspace(
+    app: Option<PathBuf>,
+    launch: &beambench_api::host::WorkspaceLaunch,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let path = desktop_executable(app)?;
+    let mut cmd = std::process::Command::new(&path);
+    cmd.arg("--background-workspace")
+        .arg(serde_json::to_string(launch)?);
+    println!(
+        "Starting background workspace on port {}. Keep this process running.",
+        launch.port
+    );
     #[cfg(unix)]
     {
-        use tokio::signal::unix::{SignalKind, signal};
-        let mut terminate = signal(SignalKind::terminate())?;
-        // A closed terminal or a dropped SSH session sends a hang-up. Its
-        // default action kills the process with no stop sent to the laser.
-        let mut hangup = signal(SignalKind::hangup())?;
-        tokio::select! {
-            result = tokio::signal::ctrl_c() => result,
-            _ = terminate.recv() => Ok(()),
-            _ = hangup.recv() => Ok(()),
-        }
+        use std::os::unix::process::CommandExt;
+        // Keep the PID and let the host handle shutdown signals itself.
+        Err(format!("Could not start {}: {}", path.display(), cmd.exec()).into())
     }
-    #[cfg(windows)]
+    #[cfg(not(unix))]
     {
-        // Launchers stop an isolated Windows process group with Ctrl+Break.
-        // Handle it through the same controller shutdown path as Ctrl+C.
-        let mut interrupt = tokio::signal::windows::ctrl_c()?;
-        let mut terminate = tokio::signal::windows::ctrl_break()?;
-        // Closing the console window, logging off and shutting down end the
-        // process within seconds. Use that time to stop the laser.
-        let mut close = tokio::signal::windows::ctrl_close()?;
-        let mut logoff = tokio::signal::windows::ctrl_logoff()?;
-        let mut shutdown = tokio::signal::windows::ctrl_shutdown()?;
-        tokio::select! {
-            _ = interrupt.recv() => Ok(()),
-            _ = terminate.recv() => Ok(()),
-            _ = close.recv() => Ok(()),
-            _ = logoff.recv() => Ok(()),
-            _ = shutdown.recv() => Ok(()),
+        #[cfg(windows)]
+        let _signals = {
+            // Wait for the child to finish its controller shutdown even if the
+            // parent receives the same console interrupt.
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let (interrupt, terminate) = {
+                let _guard = runtime.enter();
+                (
+                    tokio::signal::windows::ctrl_c()?,
+                    tokio::signal::windows::ctrl_break()?,
+                )
+            };
+            (runtime, interrupt, terminate)
+        };
+        let status = cmd.status()?;
+        if !status.success() {
+            return Err(format!("Background workspace exited with {status}").into());
         }
+        Ok(())
     }
-    #[cfg(not(any(unix, windows)))]
-    tokio::signal::ctrl_c().await
 }

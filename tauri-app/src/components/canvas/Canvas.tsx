@@ -519,13 +519,6 @@ export function Canvas() {
     zoomToFit(result.offset, result.zoom);
   }, [project, viewportOffset.x, viewportOffset.y, zoom, width, height, zoomToFit]);
 
-  useEffect(() => registerCanvasScreenshotProvider(() => {
-    const baseCanvas = baseCanvasRef.current;
-    const overlayCanvas = overlayCanvasRef.current;
-    if (!baseCanvas || !overlayCanvas) return null;
-    return { baseCanvas, overlayCanvas };
-  }), []);
-
   const scheduleInteractionStop = useCallback(() => {
     if (interactionEndTimerRef.current !== null) {
       window.clearTimeout(interactionEndTimerRef.current);
@@ -916,6 +909,15 @@ export function Canvas() {
     overlayRafRef.current = 0;
     renderScene();
   }, [renderScene]);
+
+  useEffect(() => registerCanvasScreenshotProvider(() => {
+    const baseCanvas = baseCanvasRef.current;
+    const overlayCanvas = overlayCanvasRef.current;
+    if (!baseCanvas || !overlayCanvas) return null;
+    // The window may be hidden with an image or font repaint still queued.
+    renderScene();
+    return { baseCanvas, overlayCanvas };
+  }), [renderScene]);
 
   const requestRender = useCallback(() => {
     // A full scene render also paints the overlay, so cancel any pending

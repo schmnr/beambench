@@ -28,7 +28,9 @@ separately whether to allow homing and reviewable warnings. Full Control
 skips the boxes on the receiving side. Failed checks still stop the job.
 The operator is responsible for monitoring the laser at all times.
 
-You can export separate files for setup and daily use. Without `--permissions`,
+You can export separate files for setup and daily use. Passing `--permissions`
+to `host import-profile` authorizes that import only. Supply the desired
+file again to `host serve` for the running session. Without `--permissions`,
 both commands use the saved choices on that host. The `--network` switch
 does not enable the extended automation commands. Enabling those also requires
 `--network-automation` or `BEAMBENCH_NETWORK_AUTOMATION=1`. See the
@@ -147,7 +149,9 @@ startup whether it requires a token.
 
 The existing desktop application's network API also supports remote connections
 when configured with `BEAMBENCH_API_TOKEN`. The headless CLI avoids a dependency
-on that host's desktop session remaining open.
+on that host's desktop session remaining open. For interactive editing,
+dialog controls and the full canvas, use [the hidden workspace](cli-background.md)
+with a graphical login. The same network switches and token rules apply.
 
 ## Connect from the laptop
 

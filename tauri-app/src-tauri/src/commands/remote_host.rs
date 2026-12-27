@@ -15,7 +15,8 @@ pub async fn remote_host_configure(
     url: String,
     token: String,
 ) -> Result<Value, String> {
-    beambench_api::commands::remote_host::remote_host_configure(&remote.remote, url, token).await
+    beambench_api::commands::remote_host::remote_host_configure(&remote.remote, url, token, None)
+        .await
 }
 
 #[tauri::command]

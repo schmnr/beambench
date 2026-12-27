@@ -7,9 +7,10 @@ use tauri::Manager;
 
 include!(concat!(env!("OUT_DIR"), "/desktop.rs"));
 
-pub fn dispatcher(app: tauri::AppHandle) -> Desktop {
+pub fn dispatcher(app: tauri::AppHandle, background: bool) -> Desktop {
     let camera = app.clone();
     Desktop {
+        background,
         focus_camera: Arc::new(move || crate::commands::agent::focus_camera(camera.clone())),
         services: app
             .state::<Arc<beambench_api::commands::Integrations>>()

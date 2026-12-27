@@ -185,6 +185,10 @@ pub fn generate(portable: bool) {
                 quote!(crate::commands::Motion(
                     confirmations.iter().any(|v| v == "confirm_motion")
                 ))
+            } else if field == "open" && group == "connected_library" {
+                quote!(|url| services.open(url, true))
+            } else if field == "focus" && group == "connected_library" {
+                quote!(|| services.focus.as_ref().is_none_or(|f| f()))
             } else if field == "alive" && group == "connected_library" {
                 quote!({
                     let alive = services.alive.clone();

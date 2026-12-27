@@ -1,3 +1,4 @@
+import { waitForWorkspacePaint } from './utils/workspaceFrame';
 import { finish as finishDriverCheck, useFirstUse } from './services/firstUse';
 import { isUserCancel } from './utils/userCancel';
 import { useArtLibraryStore } from './stores/artLibraryStore';
@@ -230,11 +231,9 @@ function isTerminalJobProgress(progress: JobProgress | null): progress is JobPro
   return !!progress && TERMINAL_JOB_STATES.has(progress.state);
 }
 
-function waitForCanvasPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  });
-}
+// Set only by the host launcher. Permission checks always run in Rust.
+const backgroundWorkspace = (window as Window & { __BEAMBENCH_BACKGROUND__?: boolean })
+  .__BEAMBENCH_BACKGROUND__ === true;
 
 async function runShortcutAsync(action: () => Promise<unknown>) {
   try {
@@ -324,6 +323,7 @@ export function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandD
   // (old system WebKit that cannot run the bundled JS), and the Quit menu
   // falls back to a native exit until it does.
   useEffect(() => {
+    if (backgroundWorkspace) return;
     invoke('mark_frontend_ready').catch(() => {
       // Non-fatal: only the watchdog depends on it.
     });
@@ -760,7 +760,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (startupCrashPromptChecked.current) return;
+    if (backgroundWorkspace || startupCrashPromptChecked.current) return;
     startupCrashPromptChecked.current = true;
 
     const correlationTs = new Date().toISOString();
@@ -1095,7 +1095,7 @@ function App() {
         useUiStore.setState({ nextFloatingZIndex: maxZ + 1, sidePanelsVisible });
       }
       // Startup welcome promo, decided after settings resolve.
-      if (shouldShowWelcome(settings)) {
+      if (!backgroundWorkspace && shouldShowWelcome(settings)) {
         setStartupPromoRequested(true);
       }
     }).catch(() => {
@@ -1122,13 +1122,16 @@ function App() {
       });
     }
 
-    void showAdditionalLaserWindowNoticeOnce();
+    if (!backgroundWorkspace) void showAdditionalLaserWindowNoticeOnce();
     void appService.takePendingNotices().then((notices) => {
       for (const notice of notices) {
         useNotificationStore.getState().push(wrapBackendError(notice), 'warning');
       }
     }).catch(() => {});
 
+    // A host starts with a fresh document. Keep recovery files intact for
+    // explicit recovery commands and the next interactive startup.
+    if (backgroundWorkspace) return;
     // Check for recovery files on startup
     persistenceService.checkRecovery().then((files) => {
       if (files.length > 0) {
@@ -1142,6 +1145,7 @@ function App() {
   }, [fetchStatus, fetchSettings, hydrateSession, loadProject, loadProfiles]);
 
   useEffect(() => {
+    if (backgroundWorkspace) return;
     const timer = window.setTimeout(() => {
       void runStartupUpdateCheck();
     }, 12_000);
@@ -1246,7 +1250,7 @@ function App() {
           );
           useUiStore.getState().zoomToFit(fit.offset, fit.zoom);
           restoreViewport = true;
-          await waitForCanvasPaint();
+          await waitForWorkspacePaint();
         }
       }
       const path = await exportCanvasScreenshot(outputPath, 'png');
@@ -1742,7 +1746,17 @@ function App() {
       .getState()
       .push(i18n.t('notifications.backend_subscribe_failed'), 'warning');
   }, []);
-  useEventListener('agent-workspace', handleWorkspaceRequest, handleAppEventSubscriptionError);
+  const [workspaceListening, setWorkspaceListening] = useState(false);
+  const onWorkspaceReady = useCallback(() => setWorkspaceListening(true), []);
+  useEventListener('agent-workspace', handleWorkspaceRequest, handleAppEventSubscriptionError,
+    backgroundWorkspace ? onWorkspaceReady : undefined);
+  const workspaceStarted = useRef(false);
+  const hasDocument = useProjectStore((s) => s.project != null);
+  useEffect(() => {
+    if (!backgroundWorkspace || workspaceStarted.current || !workspaceListening || !layoutReady || !hasDocument) return;
+    workspaceStarted.current = true;
+    void invoke('mark_frontend_ready').catch(handleAppEventSubscriptionError);
+  }, [workspaceListening, layoutReady, hasDocument, handleAppEventSubscriptionError]);
   useEventListener('app-event', handleAppEvent, handleAppEventSubscriptionError);
 
   useEffect(() => {

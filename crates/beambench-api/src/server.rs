@@ -56,16 +56,25 @@ impl ApiServer {
         if let Some(desktop) = self.desktop.clone() {
             router = router.layer(axum::Extension(desktop));
         }
-        router.layer(middleware::from_fn_with_state(
-            (self.config.clone(), self.network_automation),
-            guard_request,
-        ))
+        router
+            .layer(axum::Extension(routes::agent::Listener(
+                self.config.port,
+                self.config.localhost_only,
+            )))
+            .layer(middleware::from_fn_with_state(
+                (self.config.clone(), self.network_automation),
+                guard_request,
+            ))
     }
 
     /// Validate authentication before binding or replacing an active listener.
     pub fn validate_config(&self) -> std::io::Result<()> {
-        let token = configured_token(&self.config);
-        if !self.config.localhost_only && !valid_token(token) {
+        Self::validate_listener(&self.config)
+    }
+
+    pub fn validate_listener(config: &ApiConfig) -> std::io::Result<()> {
+        let token = configured_token(config);
+        if !config.localhost_only && !valid_token(token) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 "Network API requires BEAMBENCH_API_TOKEN with at least 32 ASCII characters and no whitespace",

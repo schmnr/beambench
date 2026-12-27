@@ -1,3 +1,4 @@
+import { workspaceFrame } from '../../utils/workspaceFrame';
 import { draftControls, inRange, agentTransport, agentTransportError, agentPreviewError, agentSpeedError, agentTimeError } from '../../commands/dialogControl';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -123,7 +124,7 @@ export function PreviewWindow({
   const displayUnit = (appSettings?.display_unit === 'inches' ? 'inches' : 'mm') as 'mm' | 'inches';
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number>(0);
+  const cancelFrame = useRef<(() => void) | null>(null);
   const lastFrameRef = useRef<number>(0);
   const playingRef = useRef(false);
   const currentTimeRef = useRef(0);
@@ -147,9 +148,9 @@ export function PreviewWindow({
   const pausePlayback = useCallback(() => {
     playingRef.current = false;
     setPlaying(false);
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = 0;
+    if (cancelFrame.current) {
+      cancelFrame.current();
+      cancelFrame.current = null;
     }
   }, []);
 
@@ -439,7 +440,7 @@ export function PreviewWindow({
   useEffect(() => {
     return () => {
       playingRef.current = false;
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (cancelFrame.current) cancelFrame.current();
       bitmapCacheRef.current?.clear();
     };
   }, []);
@@ -462,20 +463,20 @@ export function PreviewWindow({
       if (next >= playbackDuration) {
         playingRef.current = false;
         setPlaying(false);
-        rafRef.current = 0;
+        cancelFrame.current = null;
         return;
       }
 
       if (playingRef.current) {
-        rafRef.current = requestAnimationFrame(animate);
+        cancelFrame.current = workspaceFrame(animate);
       }
     };
 
-    rafRef.current = requestAnimationFrame(animate);
+    cancelFrame.current = workspaceFrame(animate);
 
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = 0;
+      if (cancelFrame.current) cancelFrame.current();
+      cancelFrame.current = null;
     };
   }, [playing, playbackSpeed, playbackDuration, setPlaybackTime, timeline]);
 

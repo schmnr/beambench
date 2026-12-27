@@ -209,6 +209,15 @@ const waitForWarmupFrames = async (video: HTMLVideoElement, frameCount = WARMUP_
   const frameVideo = video as HTMLVideoElement & {
     requestVideoFrameCallback?: (callback: () => void) => number;
   };
+  // A hidden webview can decode without presenting a frame. Only use the
+  // timed fallback if pixels are actually available after the warmup.
+  if (document.hidden) {
+    await new Promise<void>((resolve) => window.setTimeout(resolve, FALLBACK_WARMUP_MS));
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
+      throw new Error(i18n.t('errors.camera.warmup_timeout'));
+    }
+    return;
+  }
   if (typeof frameVideo.requestVideoFrameCallback !== 'function') {
     await new Promise<void>((resolve) => window.setTimeout(resolve, FALLBACK_WARMUP_MS));
     return;

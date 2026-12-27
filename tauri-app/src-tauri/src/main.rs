@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod background;
 mod commands;
 mod desktop;
 mod events;
@@ -141,14 +142,28 @@ fn main() {
 
     // First, so a crash anywhere in startup leaves a report behind.
     panic_reports::install_panic_hook();
+    let launch = background::launch_args().unwrap_or_else(|error| {
+        eprintln!("{error}");
+        std::process::exit(2);
+    });
+    let hidden = launch.is_some();
+    // Resolve the requesting host's permissions before a second window
+    // selects its own storage directory. Normal desktops keep per-window rules.
+    let background_owner = launch.as_ref().map(|opts| {
+        beambench_api::permissions::Owner::new(background::policy(opts).unwrap_or_else(|error| {
+            eprintln!("Cannot load workspace permissions: {error}");
+            std::process::exit(2);
+        }))
+    });
     let instance = commands::desktop_instance::DesktopInstance::start();
     let instance_number = instance.number;
     let startup_diagnostics_path = logging::install_startup_diagnostics();
     let ctx = Arc::new(ServiceContext::new());
     panic_reports::load_startup_panics_into_context(&ctx);
     let mut api_runtime = ApiRuntime::default();
-    api_runtime.owner =
-        beambench_api::permissions::Owner::new(beambench_api::permissions::Policy::load());
+    api_runtime.owner = background_owner.unwrap_or_else(|| {
+        beambench_api::permissions::Owner::new(beambench_api::permissions::Policy::load())
+    });
 
     let env_filter =
         tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
@@ -182,6 +197,12 @@ fn main() {
     let mut tauri_context = tauri::generate_context!();
     for window_config in &mut tauri_context.config_mut().app.windows {
         theme::configure_window(window_config, startup_ui_theme);
+        if hidden {
+            window_config.visible = false;
+            window_config.focus = false;
+            window_config.background_throttling =
+                Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+        }
         if instance_number > 1 {
             window_config.data_directory = Some(format!("instance-{instance_number}").into());
             #[cfg(target_os = "macos")]
@@ -196,7 +217,10 @@ fn main() {
         }
     }
 
-    tauri::Builder::default()
+    let run = tauri::Builder::default()
+        .append_invoke_initialization_script(if hidden {
+            ";window.__BEAMBENCH_BACKGROUND__ = true;"
+        } else { "" })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -215,7 +239,7 @@ fn main() {
                 )
                 // Secondary windows use generated labels and should not leave
                 // an ever-growing set of one-time entries in the state file.
-                .with_filter(|label| label == "main")
+                .with_filter(move |label| !hidden && label == "main")
                 .build(),
         )
         .manage(instance)
@@ -891,20 +915,38 @@ fn main() {
         .setup(move |app| {
             let handle=app.handle().clone();
             let workspace_handle=handle.clone();
-            let services=beambench_api::commands::Integrations{workspace:Some(Arc::new(move |action|commands::agent::workspace(workspace_handle.clone(),action))),alive:Some(Arc::new(move ||handle.get_webview_window("main").is_some())),..Default::default()};
+            let opener = handle.clone();
+            let focus = handle.clone();
+            let services=beambench_api::commands::Integrations{
+                open: Some(Arc::new(move |target, url| if url {
+                    host_opener::open_url(&opener, target)
+                } else {
+                    host_opener::open_path(&opener, Path::new(target))
+                })),
+                focus: Some(Arc::new(move || focus.get_webview_window("main").is_some_and(|w| {
+                    !w.is_visible().unwrap_or(true) || w.unminimize().and_then(|()| w.set_focus()).is_ok()
+                }))),
+                workspace:Some(Arc::new(move |action|commands::agent::workspace(workspace_handle.clone(),action))),alive:Some(Arc::new(move ||handle.get_webview_window("main").is_some())),..Default::default()};
             let handle=app.handle().clone();
             services.library.bind_events(Arc::new(move |change|{let _=tauri::Emitter::emit(&handle,"connected-library-changed",change);}));
             app.manage(Arc::new(services));
             native_menu::install(app)?;
             let ctx = app.state::<Arc<ServiceContext>>();
             let mut api_runtime = app.state::<ApiRuntime>().inner().clone();
-            api_runtime.desktop = Some(desktop::dispatcher(app.handle().clone()));
+            api_runtime.desktop = Some(desktop::dispatcher(app.handle().clone(),hidden));
+            if let Some(opts) = launch {
+                background::start(app.handle().clone(), ctx.inner().clone(), &api_runtime, opts)?;
+            }
             ctx.set_settings_applier({
                 let ctx = ctx.inner().clone();
                 let app_handle = app.handle().clone();
                 move |previous, settings| {
-                    let api_result =
-                        api_runtime.sync_from_settings(ctx.clone(), previous, settings);
+                    let api_result = if hidden {
+                        // A host invocation is independent of saved desktop API preferences.
+                        Ok(())
+                    } else {
+                        api_runtime.sync_from_settings(ctx.clone(), previous, settings)
+                    };
                     // At startup, appearance still applies if the saved API
                     // cannot start. Rejected edits leave appearance unchanged.
                     if previous.is_none() || api_result.is_ok() {
@@ -967,6 +1009,8 @@ fn main() {
                 );
             });
 
+            if hidden { return Ok(()); }
+
             // Webview-boot watchdog. If the system WebKit is too old to run
             // the bundled JS, the window stays dark and every menu item is
             // dead (menu events emit into the webview). Reported on macOS
@@ -982,6 +1026,12 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri_context)
-        .expect("error while running Beam Bench");
+        .run(tauri_context);
+    if let Err(error) = run {
+        if hidden {
+            eprintln!("Background workspace failed: {error}");
+            std::process::exit(1);
+        }
+        panic!("error while running Beam Bench: {error}");
+    }
 }

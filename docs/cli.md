@@ -15,8 +15,9 @@ Standalone tools use the local preferences. A background host loads its own
 saved choices or an owner export with `host serve --permissions FILE`.
 
 Use the CLI from the same release as the host. A host can be a running desktop
-with Local API enabled or a background process started with
-`beambench-cli host serve`. Leave that process running. Each host owns a
+with Local API enabled, a lightweight host started with `beambench-cli host serve`
+or a hidden workspace started with `beambench-cli host serve --workspace`.
+See [background modes and differences](cli-background.md). Leave that process running. Each host owns a
 separate in-memory project and machine session. By default the CLI uses the
 port in local settings. To select a specific host, set `BEAMBENCH_API_URL`
 to its HTTP or HTTPS origin, such as `http://127.0.0.1:5900`.
@@ -63,7 +64,7 @@ before `project edit set-material-height --input height.json`, with
 sample. For a sequence of edits that must succeed together, use
 `design plan` and `design apply`.
 
-### Working with a visible desktop
+### Working with a visible or hidden workspace
 
 Read `desktop run workspace_state --json` for the live project ID, selection,
 view, tool, clipboard availability and enabled actions. Pass `project_id` and
@@ -97,8 +98,9 @@ starts. It leaves a running part alone.
 
 For file operations without a dialog, use `import_files`, `render_print_document`,
 `export_bitmap_document`, `export_ruida_rd` and `export_offline_machine_file`.
-Native dialogs, browser sign-in, system clipboard and interactive workspace
-actions require the desktop. Some camera operations need a live camera bridge.
+Interactive workspace actions and native dialogs require a visible or hidden
+workspace. Both hosts can start a browser sign-in and access the clipboard
+when available on the host computer. Some cameras need a live camera bridge.
 For BSL height, use `actions validate bsl_height_action` with the intended
 input for exact confirmations. Reading status needs none. With Standard
 checks, restoring calibration requires destructive confirmation. Resetting a test also centers the mirrors

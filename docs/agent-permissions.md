@@ -69,8 +69,10 @@ instructions and custom machine profiles too.
   fields without direct controls. Physical observations, loading stock and
   checking the actual setup stay with the operator.
 - **Where commands work.** A background host has its own open document and
-  connection. A visible desktop is needed to control windows, live views,
-  the system clipboard and some cameras. Printing needs a configured printer.
+  connection. A [hidden workspace](cli-background.md) supports the same
+  commands as a visible desktop, including dialogs, live views and camera
+  overlays. The lightweight host can use the host login’s clipboard and
+  browser if available. Printing needs a configured printer.
   Each machine still needs the relevant hardware, drivers and supported commands.
 
 ## Where these settings apply

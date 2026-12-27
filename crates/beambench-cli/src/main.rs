@@ -87,7 +87,7 @@ enum Commands {
         #[command(subcommand)]
         command: desktop::DesktopCmd,
     },
-    /// Run a stationary host without the desktop UI
+    /// Run a background host with optional full workspace support
     Host {
         #[command(subcommand)]
         command: host::HostCmd,
@@ -3386,7 +3386,7 @@ fn camera_doctor_report() -> Value {
             format!("Local API is not reachable at {api_base_url}: {error}"),
         ));
         next_steps.push(
-            "Open Beam Bench and leave it running; agent camera capture/render requires the app."
+            "Start a Beam Bench host. Use host serve --workspace for desktop camera capture and canvas rendering."
                 .to_string(),
         );
     }
@@ -3419,10 +3419,10 @@ fn camera_doctor_report() -> Value {
     } else if api_reachable {
         checks.push(camera_doctor_check(
             "frontend.bridge",
-            "fail",
-            "Frontend camera bridge is not connected",
+            "warn",
+            "Desktop camera bridge is not connected. Native host capture depends on the device and platform.",
         ));
-        next_steps.push("Bring the Beam Bench window forward and keep it open before capture or overlay render.".to_string());
+        next_steps.push("For a desktop canvas screenshot or Mac webcam, use host serve --workspace. Network cameras and image files work without it.".to_string());
     }
 
     let reported_devices = camera_devices

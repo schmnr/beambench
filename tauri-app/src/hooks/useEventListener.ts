@@ -10,6 +10,7 @@ export function useEventListener<T = unknown>(
   eventName: string,
   handler: (event: AppEvent<T>) => void,
   onError?: (error: unknown) => void,
+  onReady?: () => void,
 ) {
   useEffect(() => {
     let unlisten: UnlistenFn | undefined;
@@ -22,6 +23,7 @@ export function useEventListener<T = unknown>(
         fn();
       } else {
         unlisten = fn;
+        onReady?.();
       }
     }).catch((error) => {
       if (!cancelled) {
@@ -33,5 +35,5 @@ export function useEventListener<T = unknown>(
       cancelled = true;
       unlisten?.();
     };
-  }, [eventName, handler, onError]);
+  }, [eventName, handler, onError, onReady]);
 }

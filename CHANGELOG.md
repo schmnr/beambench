@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Run the [full workspace in the background](docs/cli-background.md) with
+  `beambench-cli host serve --workspace`. Agents can work through dialogs,
+  preview jobs and export the canvas while the main window stays hidden.
+- The lightweight host now supports object and layer selection, artwork
+  fitting, material recipes, controller setup calculations and event CSVs.
+  It can use the host clipboard, launch browser sign-in and keep remote
+  credentials in memory when requested.
+- Fixed canvas exports, preview playback, print preparation and nesting that
+  could stall while a workspace was hidden.
+
 - Agents can [work through desktop dialogs](docs/cli-dialogs.md), from choosing
   PDF pages and imported devices to preparing barcodes, test recipes, camera
   alignment and job corrections. The CLI also accepts page numbers directly.

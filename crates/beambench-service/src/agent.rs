@@ -783,7 +783,7 @@ pub fn capabilities() -> Vec<AgentCapability> {
             vec![],
             vec![],
             vec![
-                "Exact real-camera capture and canvas render require the Beam Bench app frontend to be open.",
+                "Use the desktop or host serve --workspace for the exact canvas view and native Mac camera.",
                 "Run camera doctor first when capture or render fails; it reports API reachability, frontend bridge state, and camera devices.",
             ],
         ),
@@ -1194,6 +1194,14 @@ pub fn sync_selection(ctx: &ServiceContext, input: AgentSelectionSyncInput) -> S
 }
 
 pub fn agent_state(ctx: &ServiceContext) -> ServiceResult<Value> {
+    agent_state_for_listener(ctx, None)
+}
+
+/// A running host can use a different port and binding than the saved desktop.
+pub fn agent_state_for_listener(
+    ctx: &ServiceContext,
+    listener: Option<(u16, bool)>,
+) -> ServiceResult<Value> {
     let generated_at = events::timestamp();
     let generated_at_ms = now_ms();
     let project = ctx
@@ -1206,11 +1214,16 @@ pub fn agent_state(ctx: &ServiceContext) -> ServiceResult<Value> {
         .lock()
         .map_err(|e| lock_err("project_path", e))?
         .clone();
-    let settings = ctx
+    let mut settings = ctx
         .settings
         .lock()
         .map_err(|e| lock_err("settings", e))?
         .clone();
+    if let Some((port, local)) = listener {
+        settings.api_port = port;
+        settings.api_enabled = true;
+        settings.api_localhost_only = local;
+    }
     let undo_state = ctx
         .history
         .lock()

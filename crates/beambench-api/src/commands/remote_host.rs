@@ -133,11 +133,12 @@ pub async fn remote_host_settings(remote: &RemoteHost) -> Result<Value, String> 
         Err(e) => Err(e),
     }
 }
-/// Verify a remote host URL and 32+ character token, save credentials to the OS keyring and return host status.
+/// Verify a remote host URL and token. Set remember=false to use memory only without an OS keyring.
 pub async fn remote_host_configure(
     remote: &RemoteHost,
     url: String,
     token: String,
+    remember: Option<bool>,
 ) -> Result<Value, String> {
     let token = Zeroizing::new(token);
     let url = validate_url(&url)?;
@@ -149,7 +150,12 @@ pub async fn remote_host_configure(
     {
         return Err("Use a host token with at least 32 ASCII characters and no whitespace".into());
     }
-    let previous = remote.connection().await.ok();
+    let remember = remember.unwrap_or(true);
+    let previous = if remember {
+        remote.connection().await.ok()
+    } else {
+        remote.saved.lock().await.clone()
+    };
     let client_id = previous
         .as_ref()
         .filter(|p| p.url == url)
@@ -167,17 +173,19 @@ pub async fn remote_host_configure(
         );
     }
     // Verify the destination before persisting a credential. Never return its token.
-    remote
-        .vault()
-        .call(
-            Some(Zeroizing::new(
-                serde_json::to_string(&saved).map_err(|e| e.to_string())?,
-            )),
-            false,
-        )
-        .await
-        .map_err(|_| "Unlock the OS credential store to save this remote host".to_string())?;
-    let result = json!({"url":saved.url,"configured":true});
+    if remember {
+        remote
+            .vault()
+            .call(
+                Some(Zeroizing::new(
+                    serde_json::to_string(&saved).map_err(|e| e.to_string())?,
+                )),
+                false,
+            )
+            .await
+            .map_err(|_| "Unlock the OS credential store to save this remote host".to_string())?;
+    }
+    let result = json!({"url":saved.url,"configured":true,"remember":remember});
     *remote.saved.lock().await = Some(saved);
     Ok(result)
 }

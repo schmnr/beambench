@@ -32,6 +32,20 @@ async fn get_capabilities(
     // The offline guide describes the product. Live discovery describes this host.
     for capability in result["capabilities"].as_array_mut().into_iter().flatten() {
         let id = capability["id"].as_str().unwrap_or_default();
+        if id == "camera.overlay" && desktop.is_none() {
+            capability["status"] = "partial".into();
+            capability["notes"] = serde_json::json!([
+                "Use host serve --workspace for the exact canvas view and native Mac camera. Network cameras, saved frames and alignment work without a window."
+            ]);
+            continue;
+        }
+        if id == "edit.selection_and_clipboard" && desktop.is_none() && local_only.is_none() {
+            capability["status"] = "partial".into();
+            capability["notes"] = serde_json::json!([
+                "Use workspace_state and workspace_select for the host project. Clipboard access requires a host clipboard. Use host serve --workspace for interactive edit actions."
+            ]);
+            continue;
+        }
         let window = matches!(
             id,
             "edit.selection_and_clipboard"
@@ -44,7 +58,7 @@ async fn get_capabilities(
         {
             capability["status"] = "unavailable".into();
             capability["notes"] = serde_json::json!([if window && desktop.is_none() {
-                "Use the desktop app for this window operation."
+                "Use host serve --workspace or the desktop for this operation."
             } else {
                 "Network automation is disabled on this host."
             }]);
@@ -65,6 +79,7 @@ async fn get_capabilities(
         }
     }
     result["automation"] = serde_json::json!({
+        "host_mode":super::desktop::host_mode(desktop.as_ref().map(|ext|&ext.0)),
         "available":local_only.is_none(),"desktop":desktop.is_some(),"groups":groups,
         "schema":"/api/v1/desktop/schema","cli":"beambench-cli desktop schema --json",
         "platform":std::env::consts::OS,
@@ -72,10 +87,18 @@ async fn get_capabilities(
     Ok(Json(result))
 }
 
+#[derive(Clone)]
+pub(crate) struct Listener(pub u16, pub bool);
+
 async fn get_state(
     State(ctx): State<Arc<ServiceContext>>,
+    listener: Option<axum::Extension<Listener>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let state = agent::agent_state(&ctx).map_err(map_service_error)?;
+    let state = agent::agent_state_for_listener(
+        &ctx,
+        listener.map(|axum::Extension(Listener(port, local))| (port, local)),
+    )
+    .map_err(map_service_error)?;
     Ok(Json(state))
 }
 

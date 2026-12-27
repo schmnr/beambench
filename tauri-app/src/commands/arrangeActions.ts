@@ -1,3 +1,4 @@
+import { waitForWorkspacePaint } from '../utils/workspaceFrame';
 import type { NestError, NestOptions, Project } from '../types/project';
 import { machineService } from '../services/machineService';
 import { projectService } from '../services/projectService';
@@ -162,15 +163,6 @@ function formatNestError(error: unknown): string {
   return String(error);
 }
 
-function waitForNextPaint(): Promise<void> {
-  if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => resolve());
-    });
-  });
-}
-
 export async function nestSelected(options?: NestOptions, objectIds?: string[]): Promise<void> {
   const ui = useUiStore.getState();
   if (ui.nestingInProgress) return;
@@ -183,7 +175,7 @@ export async function nestSelected(options?: NestOptions, objectIds?: string[]):
   }
   ui.setNestingInProgress(true);
   try {
-    await waitForNextPaint();
+    await waitForWorkspacePaint();
     const result = await projectService.nestSelected(selectedIds, options ?? ui.nestSettings);
     if (!Array.isArray(result.placedObjectIds) || !Array.isArray(result.unplacedObjectIds)) {
       throw new Error('Nest Selected returned an invalid result.');

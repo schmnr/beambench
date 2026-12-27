@@ -166,18 +166,29 @@ impl Policy {
 }
 
 #[derive(Clone, Default)]
-pub struct Owner(Arc<RwLock<Policy>>);
+pub struct Owner {
+    policy: Arc<RwLock<Policy>>,
+    // A CLI-launched workspace can reserve a secondary desktop slot later.
+    // Keep any owner edits in the same settings folder we started from.
+    directory: Option<std::path::PathBuf>,
+}
 impl Owner {
     pub fn new(policy: Policy) -> Self {
-        Self(Arc::new(RwLock::new(policy)))
+        Self {
+            policy: Arc::new(RwLock::new(policy)),
+            directory: beambench_service::persist::config_dir(),
+        }
     }
     pub fn current(&self) -> Policy {
-        self.0.read().map(|p| p.clone()).unwrap_or_default()
+        self.policy.read().map(|p| p.clone()).unwrap_or_default()
     }
     pub fn save(&self, policy: Policy) -> Result<(), String> {
         policy.validate()?;
-        let mut guard = self.0.write().map_err(|_| "Permissions unavailable")?;
-        let path = beambench_service::persist::config_dir()
+        let mut guard = self.policy.write().map_err(|_| "Permissions unavailable")?;
+        let path = self
+            .directory
+            .clone()
+            .or_else(beambench_service::persist::config_dir)
             .ok_or("Missing configuration folder")?
             .join("automation-permissions.json");
         beambench_service::persist::write_json_atomic(

@@ -1,6 +1,6 @@
 # Working with dialogs from the CLI
 
-An agent can work through the visible desktop or use the underlying operation.
+An agent can use the desktop, a [hidden workspace](cli-background.md) or a direct command.
 For example, to import page 3, use `beambench-cli import pdf drawing.pdf --layer LAYER_ID --page 3`.
 For several files, use `project import-files --layer LAYER_ID --pdf-pages 3,0,2 front.pdf logo.svg back.pdf`.
 Page numbers start at 1. In a batch, 0 leaves the choice unset for that file.
@@ -19,7 +19,7 @@ Page numbers start at 1. In a batch, 0 leaves the choice unset for that file.
    or another prompt takes focus.
 
 For example, with a document open and no selection, replace the example IDs
-with the values from the live desktop.
+with the values from the running workspace.
 
 ```sh
 printf '%s\n' '{"action":"tools.barcode","project_id":"PROJECT_ID","selected_ids":[]}' |
@@ -72,10 +72,12 @@ or saved automatically.
   A remote host uses paths on that computer. To choose a different file,
   send another `change` with the new path.
 
-## Use the desktop calculations directly
+## Use calculations directly
 
-`workspace_assist` uses the desktop's calculations without changing the machine
-or saving the result. It works even when the corresponding dialog is closed.
+`workspace_assist` calculates without changing the machine or saving the
+result. It works even when the corresponding dialog is closed. The lightweight
+host supports the tasks below except `recording`, `correlate`, `bundle` and
+`archive`. Use `host serve --workspace` for the full set.
 Pass `task` and an `input` object. For example, a 10 mm move measured as 9 mm
 with a current setting of 100 steps per millimetre gives 111.111 steps per millimetre.
 
@@ -105,7 +107,7 @@ printf '%s\n' '{"task":"grbl_calibrate","input":{"current":100,"requested":10,"m
 
 ## Where a person is still involved
 
-A background host has no windows. Use its `actions schema` and
+The lightweight host has no windows. Use its `actions schema` and
 [native workflows](cli-workflows.md) for available direct operations.
 Some wizards use a series of direct operations instead of exposing every
 screen. A desktop file picker, print sheet, sign-in page, keychain or OS

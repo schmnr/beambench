@@ -1,7 +1,6 @@
 use beambench_api::commands::import::*;
 use std::sync::Arc;
 
-use base64::Engine;
 use beambench_core::ProjectObject;
 use beambench_service::ServiceContext;
 use beambench_service::ops::imports;
@@ -9,14 +8,6 @@ use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
 use super::project::parse_id;
-
-#[derive(Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardArtworkPayload {
-    data_base64: String,
-    filename: String,
-    media_type: String,
-}
 
 #[tauri::command(async)]
 pub fn import_svg_file(
@@ -50,127 +41,19 @@ pub fn import_image_file(
     .map_err(Into::into)
 }
 
-/// File URL of a file copied to the macOS pasteboard (e.g. Cmd+C in Finder),
-/// if any. A Finder file-copy also carries a rendered ICON image flavor, so
-/// the file reference must be checked before the bitmap flavor or pasting a
-/// copied image file imports its document icon instead of its contents.
-#[cfg(target_os = "macos")]
-fn clipboard_file_path() -> Option<std::path::PathBuf> {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
-    use objc2_foundation::NSURL;
-    unsafe {
-        let pasteboard = NSPasteboard::generalPasteboard();
-        let url_string = pasteboard.stringForType(NSPasteboardTypeFileURL)?;
-        let url = NSURL::URLWithString(&url_string)?;
-        let path = url.path()?;
-        Some(std::path::PathBuf::from(path.to_string()))
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn clipboard_file_path() -> Option<std::path::PathBuf> {
-    None
-}
-
-/// Build a clipboard artwork payload from an on-disk file, when the file is
-/// a supported artwork type (SVG or raster image).
-fn artwork_payload_from_file(path: &std::path::Path) -> Option<ClipboardArtworkPayload> {
-    let filename = path.file_name()?.to_str()?.to_string();
-    let bytes = std::fs::read(path).ok()?;
-    let media_type = clipboard_media_type(&filename, "", &bytes).ok()?;
-    Some(ClipboardArtworkPayload {
-        data_base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
-        filename,
-        media_type: media_type.to_string(),
-    })
-}
-
-/// Read SVG, bitmap or copied artwork file contents from the system clipboard as base64, or return null.
 #[tauri::command]
 pub fn read_clipboard_artwork() -> Result<Option<ClipboardArtworkPayload>, String> {
-    // A copied FILE wins over every other flavor: import its contents, or
-    // nothing at all (never the icon bitmap that rides along with it).
-    if let Some(path) = clipboard_file_path() {
-        return Ok(artwork_payload_from_file(&path));
-    }
-
-    let mut clipboard =
-        arboard::Clipboard::new().map_err(|e| format!("Failed to open system clipboard: {e}"))?;
-
-    if let Ok(text) = clipboard.get_text() {
-        if looks_like_svg(text.as_bytes()) {
-            return Ok(Some(ClipboardArtworkPayload {
-                data_base64: base64::engine::general_purpose::STANDARD.encode(text.as_bytes()),
-                filename: "Clipboard Artwork.svg".to_string(),
-                media_type: "image/svg+xml".to_string(),
-            }));
-        }
-        // Windows/Linux file copies often surface as a path string. When the
-        // text is exactly an existing artwork file path, import that file.
-        let candidate = std::path::Path::new(text.trim());
-        if candidate.is_absolute()
-            && candidate.is_file()
-            && let Some(payload) = artwork_payload_from_file(candidate)
-        {
-            return Ok(Some(payload));
-        }
-    }
-
-    if let Ok(image) = clipboard.get_image() {
-        let width = u32::try_from(image.width)
-            .map_err(|_| "Clipboard image is too wide to import".to_string())?;
-        let height = u32::try_from(image.height)
-            .map_err(|_| "Clipboard image is too tall to import".to_string())?;
-        let mut png = Vec::new();
-        let encoder = image::codecs::png::PngEncoder::new(std::io::Cursor::new(&mut png));
-        image::ImageEncoder::write_image(
-            encoder,
-            image.bytes.as_ref(),
-            width,
-            height,
-            image::ExtendedColorType::Rgba8,
-        )
-        .map_err(|e| format!("Failed to encode clipboard image: {e}"))?;
-
-        return Ok(Some(ClipboardArtworkPayload {
-            data_base64: base64::engine::general_purpose::STANDARD.encode(&png),
-            filename: "Clipboard Screenshot.png".to_string(),
-            media_type: "image/png".to_string(),
-        }));
-    }
-
-    Ok(None)
+    beambench_api::commands::import::read_clipboard_artwork()
 }
 
-/// Read plain text from the system clipboard, returning null when no text is available.
 #[tauri::command]
 pub fn read_clipboard_text() -> Result<Option<String>, String> {
-    let mut clipboard =
-        arboard::Clipboard::new().map_err(|e| format!("Failed to open system clipboard: {e}"))?;
-    match clipboard.get_text() {
-        Ok(text) => Ok(Some(text)),
-        Err(arboard::Error::ContentNotAvailable) => Ok(None),
-        Err(error) => Err(format!("Failed to read clipboard text: {error}")),
-    }
+    beambench_api::commands::import::read_clipboard_text()
 }
 
-/// Write a plain text string to the system clipboard.
 #[tauri::command]
 pub fn write_clipboard_text(text: String) -> Result<(), String> {
-    let mut clipboard =
-        arboard::Clipboard::new().map_err(|e| format!("Failed to open system clipboard: {e}"))?;
-    clipboard
-        .set_text(text)
-        .map_err(|error| format!("Failed to write clipboard text: {error}"))?;
-    // Linux clipboard ownership must outlive the call that sets the text.
-    #[cfg(target_os = "linux")]
-    {
-        static OWNER: std::sync::Mutex<Option<arboard::Clipboard>> = std::sync::Mutex::new(None);
-        *OWNER
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(clipboard);
-    }
-    Ok(())
+    beambench_api::commands::import::write_clipboard_text(text)
 }
 
 #[tauri::command(async)]
@@ -535,10 +418,7 @@ pub fn render_dither_sample(mode: String) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        artwork_payload_from_file, effective_raster_asset_key, refresh_image_inner,
-        replace_image_inner,
-    };
+    use super::{effective_raster_asset_key, refresh_image_inner, replace_image_inner};
     use beambench_common::{Bounds, Point2D};
     use beambench_core::{
         Asset, AssetId, AssetMediaType, Layer, ObjectData, OperationType, Project, ProjectObject,
@@ -553,30 +433,6 @@ mod tests {
         let image = ImageBuffer::from_pixel(width, height, Rgba([255u8, 0, 0, 255]));
         image.save(&path).unwrap();
         path.to_string_lossy().to_string()
-    }
-
-    #[test]
-    fn artwork_payload_reads_image_file_contents() {
-        let dir = tempfile::tempdir().unwrap();
-        let png_path = write_png(&dir, "photo.png", 4, 4);
-
-        let payload = artwork_payload_from_file(std::path::Path::new(&png_path))
-            .expect("png file should produce a payload");
-        assert_eq!(payload.filename, "photo.png");
-        assert_eq!(payload.media_type, "image/png");
-        assert!(!payload.data_base64.is_empty());
-    }
-
-    #[test]
-    fn artwork_payload_rejects_unsupported_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let txt_path = dir.path().join("notes.txt");
-        std::fs::write(&txt_path, b"not artwork").unwrap();
-
-        assert!(
-            artwork_payload_from_file(&txt_path).is_none(),
-            "a copied non-artwork file must paste nothing, never an icon"
-        );
     }
 
     fn project_with_image(

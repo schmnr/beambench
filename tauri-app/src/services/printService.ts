@@ -1,3 +1,4 @@
+import { waitForWorkspacePaint } from '../utils/workspaceFrame';
 import { invoke } from './invoke';
 
 export type PrintMode = 'black' | 'color';
@@ -68,16 +69,6 @@ function ensurePrintStyle(): HTMLStyleElement {
   return style;
 }
 
-function waitForPrintLayout(): Promise<void> {
-  return new Promise((resolve) => {
-    const requestFrame = window.requestAnimationFrame
-      ?? ((callback: FrameRequestCallback) => window.setTimeout(callback, 0));
-    requestFrame(() => {
-      requestFrame(() => resolve());
-    });
-  });
-}
-
 function preparePrintDocument(document: PrintDocumentResponse): () => void {
   globalThis.document.getElementById(PRINT_ROOT_ID)?.remove();
 
@@ -132,7 +123,7 @@ async function printSvgDocument(document: PrintDocumentResponse): Promise<void> 
   let cleanupNow = cleanup;
 
   try {
-    await waitForPrintLayout();
+    await waitForWorkspacePaint();
     cleanupNow = cleanupAfterPrint(cleanup);
     await openPrintDialog();
   } catch (error) {

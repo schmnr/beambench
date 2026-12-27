@@ -11,8 +11,6 @@ app::save_agent_permissions internal
 app::get_app_settings existing
 app::get_update_environment_blocker run
 app::mark_frontend_ready internal
-app::open_external_url run
-app::open_preferences_folder run
 app::request_window_attention run
 app::request_window_close run
 app::set_window_title internal
@@ -31,8 +29,6 @@ camera::save_camera_frame_bytes adapter
 camera::save_camera_overlay_alignment existing
 camera::unregister_camera_agent_bridge internal
 camera::update_camera_overlay_display existing
-connected_library::connected_library_connect run external
-connected_library::connected_library_open_website run
 desktop_instance::begin_instance_update internal
 desktop_instance::check_instance_update internal
 desktop_instance::end_instance_update internal
@@ -50,9 +46,6 @@ import::import_image_file existing
 import::import_pdf_file existing
 import::import_svg_file existing
 import::pick_and_import_files edit
-import::read_clipboard_artwork run clipboard
-import::read_clipboard_text run clipboard
-import::write_clipboard_text run clipboard
 machine::apply_machine_profile_preset existing
 machine::apply_material_preset existing
 machine::backup_bsl_board run
@@ -107,18 +100,12 @@ persistence::save_project_cmd existing
 preview::generate_preview existing
 remote_host::remote_host_request adapter
 test_center::save_virtual_machine_report run
-test_center::virtual_machine_catalog run
-test_center::virtual_machine_matrix run
-test_center::virtual_machine_trace run
 
 native_menu::update_native_menu_state internal
 native_menu::rebuild_native_menu internal
 
-agent::workspace_state custom
-agent::workspace_select custom
 agent::workspace_view custom
 agent::workspace_action custom
-agent::workspace_assist custom
 
 machine::set_work_origin existing
 machine::reset_work_origin existing

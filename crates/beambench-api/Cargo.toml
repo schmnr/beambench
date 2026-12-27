@@ -5,7 +5,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+test-center = ["beambench-service/test-center"]
+
 [dependencies]
+open = "5.3"
+arboard = "3.4"
 beambench-common = { path = "../beambench-common" }
 beambench-core = { path = "../beambench-core" }
 beambench-service = { path = "../beambench-service" }
@@ -44,6 +49,8 @@ features = ["full", "visit"]
 version = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSPasteboard"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSString", "NSURL", "std"] }
 apple-native-keyring-store = { version = "=1.0.2", default-features = false, features = ["keychain"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

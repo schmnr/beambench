@@ -71,24 +71,6 @@ pub(crate) fn workspace(
         .ok_or_else(|| "Missing workspace response".to_string())
 }
 
-/// Inspect current selection, canvas, panels and available workspace actions.
-pub fn workspace_state(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
-    workspace(app, serde_json::json!({"kind":"state"}))
-}
-
-/// Replace the selection by object IDs. An empty array clears it.
-pub fn workspace_select(
-    app: tauri::AppHandle,
-    project_id: uuid::Uuid,
-    object_ids: Vec<uuid::Uuid>,
-    layer_id: Option<uuid::Uuid>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"select","project_id":project_id,"object_ids":object_ids,"layer_id":layer_id}),
-    )
-}
-
 /// Set zoom in percent, pan in pixels, grid, snapping and side panels. Mode is design or run.
 #[allow(clippy::too_many_arguments)]
 pub fn workspace_view(
@@ -138,18 +120,6 @@ pub fn focus_camera(app: tauri::AppHandle) -> beambench_service::ServiceResult<B
     )
     .map_err(beambench_service::ServiceError::invalid_state)?;
     Ok(Box::new(session))
-}
-
-/// Calculate a dialog result without writing to a controller or project. Use task "list" for inputs.
-pub fn workspace_assist(
-    app: tauri::AppHandle,
-    task: String,
-    input: Option<serde_json::Value>,
-) -> Result<serde_json::Value, String> {
-    workspace(
-        app,
-        serde_json::json!({"kind":"assist","task":task,"input":input}),
-    )
 }
 
 /// Use the current dialog id and an available command from workspace_state. Supply field and value for change.
@@ -316,7 +286,7 @@ pub fn workspace_canvas(
     )
 }
 
-/// Inspect or set the main window in physical pixels. Commands are minimize, maximize, restore and focus.
+/// Inspect or set the main window in physical pixels. Commands are show, hide, minimize, maximize, restore and focus.
 pub fn workspace_window(
     app: tauri::AppHandle,
     command: Option<String>,
@@ -327,6 +297,8 @@ pub fn workspace_window(
     let window = app.get_webview_window("main").ok_or("No main window")?;
     let err = |e: tauri::Error| e.to_string();
     match command.as_deref() {
+        Some("show") => window.show(),
+        Some("hide") => window.hide(),
         Some("minimize") => window.minimize(),
         Some("maximize") => window.maximize(),
         Some("restore") => window.unminimize().and_then(|()| window.unmaximize()),
@@ -346,7 +318,7 @@ pub fn workspace_window(
             .map_err(err)?;
     }
     Ok(
-        serde_json::json!({"position":window.outer_position().map_err(err)?,"size":window.inner_size().map_err(err)?,"maximized":window.is_maximized().map_err(err)?,"minimized":window.is_minimized().map_err(err)?}),
+        serde_json::json!({"visible":window.is_visible().map_err(err)?,"position":window.outer_position().map_err(err)?,"size":window.inner_size().map_err(err)?,"maximized":window.is_maximized().map_err(err)?,"minimized":window.is_minimized().map_err(err)?}),
     )
 }
 
