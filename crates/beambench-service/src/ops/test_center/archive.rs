@@ -1,5 +1,6 @@
 //! Validate the generated controller files against the lowered movements.
 mod packed;
+mod x1;
 use super::{ExecutionPlan, MachineProfile, Motion, Project, Trace};
 use crate::{aliencell_runtime, ops::output, xtool_v2_runtime as v2};
 use beambench_aliencell::AlInstruction;
@@ -35,8 +36,16 @@ pub(super) fn compile(
     profile: &MachineProfile,
     project: &Project,
     plan: &ExecutionPlan,
+    virtual_head: Option<(f64, f64)>,
 ) -> Result<Trace, String> {
-    if let Err(reason) = output::require_planar_output(plan, &project.layers, driver) {
+    let planar = output::require_planar_output(plan, &project.layers, driver);
+    if driver == "aliencell_wifi" && is_x1(profile) && (profile.rotary_enabled || planar.is_err()) {
+        if profile.rotary_enabled && planar.is_err() {
+            return Err("unsupported: No verified combined X1 rotary and focus output.".into());
+        }
+        return x1::preview(profile, project, plan, virtual_head);
+    }
+    if let Err(reason) = planar {
         if driver == "xtool_v2" && focus_supported(profile) {
             return focus_preview(profile, project, plan);
         }
@@ -120,6 +129,10 @@ pub(super) fn compile(
     Ok(trace)
 }
 
+pub(super) fn is_x1(profile: &MachineProfile) -> bool {
+    profile.preset_id.as_deref() == Some("aliencell_x1_wifi")
+}
+
 pub(super) fn focus_supported(profile: &MachineProfile) -> bool {
     relative_focus(profile) || profile.xtool_v2_model.as_deref() == Some("p3")
 }
@@ -131,18 +144,7 @@ pub(super) fn relative_focus(profile: &MachineProfile) -> bool {
     )
 }
 
-fn focus_preview(
-    profile: &MachineProfile,
-    project: &Project,
-    plan: &ExecutionPlan,
-) -> Result<Trace, String> {
-    let model = profile
-        .xtool_v2_model
-        .as_deref()
-        .and_then(v2::parse_v2_model)
-        .ok_or("Unknown focus model.")?;
-    let thickness = v2::resolve_v2_material_thickness_mm(model, project.material_height_mm)?;
-    let config = v2::build_v2_compile_config(profile, model, thickness, Some(&project.layers))?;
+fn focus_steps(project: &Project) -> std::collections::BTreeMap<String, f64> {
     let mut steps = std::collections::BTreeMap::new();
     for layer in &project.layers {
         if !layer.enabled
@@ -162,6 +164,22 @@ fn focus_preview(
             }
         }
     }
+    steps
+}
+
+fn focus_preview(
+    profile: &MachineProfile,
+    project: &Project,
+    plan: &ExecutionPlan,
+) -> Result<Trace, String> {
+    let model = profile
+        .xtool_v2_model
+        .as_deref()
+        .and_then(v2::parse_v2_model)
+        .ok_or("Unknown focus model.")?;
+    let thickness = v2::resolve_v2_material_thickness_mm(model, project.material_height_mm)?;
+    let config = v2::build_v2_compile_config(profile, model, thickness, Some(&project.layers))?;
+    let steps = focus_steps(project);
     if model == beambench_xtool::XToolV2Model::P3 {
         let preview = beambench_xtool::v2_focus::p3_preview(plan, &config, &steps)?;
         return packed::p3_focus(&preview, &config, profile.max_speed_mm_min);

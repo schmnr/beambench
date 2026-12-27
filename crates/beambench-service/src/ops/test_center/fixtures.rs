@@ -59,6 +59,7 @@ pub(super) fn unsupported(
     }
     let preset = target.profile.preset_id.as_deref().unwrap_or_default();
     match (d, id) {
+        ("trocen", "dots" | "grayscale") => None,
         ("hpgl", "grayscale") => Some((
             ModeRestriction,
             "HPGL exports constant pen strokes. It cannot vary power to reproduce shades.",
@@ -90,6 +91,7 @@ pub(super) fn unsupported(
             ModeRestriction,
             "Slide and rotary require different LaserPecker modes.",
         )),
+        ("aliencell_wifi", "rotary" | "focus") if super::archive::is_x1(&target.profile) => None,
         ("xtool_d1" | "xtool_m1" | "xtool_v2" | "aliencell_wifi" | "laserpecker", "rotary") => {
             Some((
                 DriverUnsupported,

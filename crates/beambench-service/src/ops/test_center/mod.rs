@@ -216,7 +216,9 @@ fn generate(target: &Target, id: &str, current: Option<Project>) -> Result<Trace
         return Err("unsupported: Native xTool pulse output is unverified.".into());
     }
     let mut trace = match d {
-        "aliencell_wifi" | "xtool_v2" => archive::compile(d, &profile, &project, &plan),
+        "aliencell_wifi" | "xtool_v2" => {
+            archive::compile(d, &profile, &project, &plan, virtual_head)
+        }
         "jcz" | "bsl" | "ruida" | "lihuiyu" | "trocen" | "topwisdom" | "hpgl" => {
             boards::compile(d, &profile, &project, &plan, virtual_head)
         }

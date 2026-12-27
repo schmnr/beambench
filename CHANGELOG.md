@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Virtual Machine Test Center now replays rotary chuck motion and
+  focus changes between vector passes on the Aliencell X1. It also checks
+  timed dots and grayscale engraving for Trocen. These simulations leave
+  Wi-Fi controls and machine file exports unchanged.
+
 - LONGER Nano Duo presets now select 450 nm blue with `T0M6` and 1064 nm
   infrared with `T1M6` after entering engraving mode. Streaming waits for
   the controller to accept both setup steps before sending motion or power.

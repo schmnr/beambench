@@ -183,7 +183,7 @@ fn rejected_operations_keep_their_specific_reasons() {
         ("controller:lihuiyu", "rotary", Unverified),
         ("controller:xtool_m1", "dots", Unverified),
         ("controller:xtool_v2_x1", "rotary", DriverUnsupported),
-        ("controller:aliencell_wifi", "rotary", DriverUnsupported),
+        ("preset:aliencell_x1_lite_wifi", "rotary", DriverUnsupported),
         ("controller:bsl", "dots", DriverUnsupported),
         ("controller:smoothieware", "dots", ModeRestriction),
         ("export:hpgl", "rotary", ModeRestriction),
@@ -494,4 +494,70 @@ fn native_focus_marks_both_complete_squares_then_restores_height_without_power()
             Unverified,
         );
     }
+}
+
+#[test]
+fn x1_accessories_are_model_specific() {
+    let data = release_catalog();
+    for id in ["preset:aliencell_e1_wifi", "preset:aliencell_x1_lite_wifi"] {
+        rejected(target(&data, id), "rotary", DriverUnsupported);
+        rejected(target(&data, id), "focus", Unverified);
+    }
+    let t = target(&data, "controller:aliencell_wifi");
+    let focus = compile(t, "focus", None).unwrap();
+    let heights: Vec<_> = focus
+        .motions
+        .iter()
+        .filter(|m| m.power > 0.)
+        .map(|m| m.z)
+        .collect();
+    assert_eq!(heights, [0., 0., 0., 0., -0.5, -0.5, -0.5, -0.5]);
+    let lifts: Vec<_> = focus
+        .motions
+        .windows(2)
+        .filter(|p| p[0].z != p[1].z)
+        .collect();
+    assert_eq!(lifts.len(), 2);
+    assert_eq!(lifts[0][1].command, "G0Z0.500");
+    assert_eq!(lifts[1][1].command, "G0Z0");
+    for p in lifts {
+        assert_eq!((p[1].x, p[1].y, p[1].power), (p[0].x, p[0].y, 0.));
+    }
+    let mut saved = t.clone();
+    let mut job = fixtures::build(t, &mut saved.profile, "focus").unwrap();
+    job.layers[0].primary_entry_mut().z_step_per_pass_mm = -0.25;
+    let changed = compile(&saved, "current", Some(job.clone())).unwrap();
+    assert_eq!(
+        changed
+            .motions
+            .iter()
+            .filter(|m| m.power > 0. && m.z == -0.25)
+            .count(),
+        4
+    );
+    job.layers[0].primary_entry_mut().z_step_per_pass_mm = -6.;
+    assert!(compile(&saved, "current", Some(job)).is_err());
+    let rotary = compile(t, "rotary", None).unwrap();
+    let start = rotary.motions.first().unwrap();
+    let end = rotary.motions.last().unwrap();
+    assert_eq!((start.x, start.y), (2., 2.));
+    assert_eq!((end.x, end.y, end.a, end.power), (start.x, start.y, 0., 0.));
+    let marks: Vec<_> = rotary.motions.iter().filter(|m| m.power > 0.).collect();
+    assert_eq!(marks.len(), 4);
+    for (m, angle) in marks.iter().zip([0., 57.6, 57.6, 0.]) {
+        assert!((m.a - angle).abs() < 0.001);
+        assert_eq!(m.power, 45.);
+        assert!((m.ms - 800.).abs() < 0.01);
+    }
+    let job = fixtures::build(t, &mut saved.profile, "rotary").unwrap();
+    saved.profile.rotary_object_diameter_mm *= 2.;
+    saved.profile.rotary_reverse_direction = true;
+    let reverse = compile(&saved, "current", Some(job)).unwrap();
+    assert!(
+        reverse
+            .motions
+            .iter()
+            .any(|m| m.power > 0. && (m.a + 28.8).abs() < 0.001)
+    );
+    assert_eq!(reverse.motions.last().unwrap().a, 0.);
 }

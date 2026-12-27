@@ -7,6 +7,9 @@
 //! `crates/core/src/topwisdom_job.rs`, `crates/core/src/trocen_job.rs`, and
 //! `crates/core/src/ruida_job.rs` from PiLight (commit `1aed62f`).
 
+#[cfg(any(test, feature = "test-center"))]
+pub(super) mod preview;
+
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;

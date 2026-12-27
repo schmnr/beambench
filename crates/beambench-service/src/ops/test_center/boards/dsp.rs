@@ -108,13 +108,22 @@ pub(super) fn offline(
         "topwisdom" => TopwisdomOut,
         _ => HpglPlt,
     };
-    let mut file = compile_offline_machine_file_with_metadata(
-        plan,
-        profile,
-        format,
-        &OfflineExportMetadata::from_project(project),
-    )
-    .map_err(|e| e.message)?;
+    let metadata = OfflineExportMetadata::from_project(project);
+    if format == TrocenUd5
+        && let Some(motion) = crate::ops::offline_exporters::preview::trocen(
+            plan,
+            profile,
+            &metadata,
+            super::super::MAX_MOTIONS,
+        )?
+    {
+        let mut trace = replay_dsp(&motion, true)?;
+        trace.fidelity = "Trocen UD5 · decoded virtual motion blocks".into();
+        trace.warnings = vec!["Motion simulation only. Uses nominal travel speed and linear shading between the layer power limits. No controller file is produced.".into()];
+        return Ok(trace);
+    }
+    let mut file = compile_offline_machine_file_with_metadata(plan, profile, format, &metadata)
+        .map_err(|e| e.message)?;
     let mut trace = match format {
         HpglPlt => hpgl(&file.bytes)?,
         _ => {
@@ -152,6 +161,9 @@ fn replay_dsp(bytes: &[u8], trocen: bool) -> Result<Trace, String> {
     let (mut ox, mut oy) = (0, 0);
     let (mut x, mut y) = (0, 0);
     let (mut speed, mut rapid, mut power) = (0., 0., 0.);
+    let (mut floor, mut shade) = (0., 1.);
+    let mut positioned_for_hole = false;
+    let level = |hi: u8, lo: u8| f64::from(u16::from(hi) * 128 + u16::from(lo)) / 16384.;
     for command in commands(bytes) {
         match command {
             [0xd9] if trocen => break, // palette and panel preview follow
@@ -163,10 +175,25 @@ fn replay_dsp(bytes: &[u8], trocen: bool) -> Result<Trace, String> {
             }
             [0xc8 | 0xc5, 2, data @ ..] if data.len() == 5 => speed = number(data) as f64 / 1000.,
             [0xc9 | 0xc0, 2, hi, lo] => {
-                power = f64::from(u16::from(*hi) * 128 + u16::from(*lo)) * 100. / 16384.
+                power = level(*hi, *lo) * 100.;
+                shade = 1.;
+            }
+            [0xcb, 1, _] if trocen => {
+                shade = 1.;
+                positioned_for_hole = false;
+            }
+            [0xc9, 1, hi, lo] if trocen => floor = level(*hi, *lo) * 100.,
+            [0xc7, hi, lo] if trocen => shade = level(*hi, *lo),
+            [0xc9, 0x10, data @ ..] if trocen => {
+                if data.len() != 5 || number(data) <= 0 || power <= 0. || !positioned_for_hole {
+                    return Err("Invalid Trocen hole time or position.".into());
+                }
+                positioned_for_hole = false;
+                head.emit(&mut trace, power, number(data) as f64 / 1000., "C9 10 HOLE")?;
             }
             [op @ (0x80..=0x83 | 0xa0..=0xa3), data @ ..] => {
                 let burn = *op >= 0xa0;
+                positioned_for_hole = *op == 0x80;
                 let (prior_x, prior_y) = (x, y);
                 match (op & 3, data.len()) {
                     (0, 10) => (x, y) = (number(&data[..5]), number(&data[5..])),
@@ -184,7 +211,15 @@ fn replay_dsp(bytes: &[u8], trocen: bool) -> Result<Trace, String> {
                 }
                 let point = ((x + ox) as f64 / 1000., (y + oy) as f64 / 1000.);
                 let (output, feed, name) = if burn {
-                    (power, speed, "CUT")
+                    (
+                        if shade == 1. {
+                            power
+                        } else {
+                            floor + shade * (power - floor)
+                        },
+                        speed,
+                        "CUT",
+                    )
                 } else {
                     (0., rapid, "MOVE")
                 };
@@ -223,4 +258,22 @@ fn hpgl(bytes: &[u8]) -> Result<Trace, String> {
         }
     }
     Ok(trace)
+}
+
+#[cfg(test)]
+#[test]
+fn ud5_holes_require_positioning_even_at_the_origin() {
+    let mut block = vec![0xc9, 2, 64, 0];
+    let pulse = [0xc9, 0x10, 0, 0, 1, 28, 32];
+    assert!(replay_dsp(&[&block[..], &pulse].concat(), true).is_err());
+    for _ in 0..2 {
+        block.push(0x80);
+        block.extend([0; 10]);
+        block.extend(pulse);
+    }
+    let trace = replay_dsp(&block, true).unwrap();
+    let marks: Vec<_> = trace.motions.iter().map(|m| (m.power, m.ms)).collect();
+    assert_eq!(marks, [(0., 0.), (50., 20.), (0., 0.), (50., 20.)]);
+    block.extend(pulse);
+    assert!(replay_dsp(&block, true).is_err());
 }

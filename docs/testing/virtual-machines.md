@@ -94,6 +94,15 @@ for live output. See [controller compatibility](../controller-compatibility.md).
 | BSL | Logical marking lists before lens correction. No factory files or native staging. BSL marking requires fiber or diode output. |
 | TopWisdom, Trocen and HPGL | Offline file command replay. HPGL pen-down does not measure optical power. |
 
+The Trocen dot and grayscale checks replay motion blocks based on
+LaserCAD 8.19.2 offline exports. For dots, the planner determines where
+to mark. The replay checks an unpowered move followed by a stationary
+exposure at each point. For horizontal grayscale scans it checks the
+shade at each change in tone, reversing the traversal on return rows.
+The display estimates power by interpolating between the layer limits.
+These checks omit the UD5 file header and panel preview. The regular
+file exporter still declines both operations.
+
 The rotary fixture uses a chuck with a 100 mm circumference. D1 and D1 Pro
 apply the signed multiplier in the native M102 command. LaserPecker LX1,
 LP2 Plus and the three LP4 profiles use scaled Y moves and their own rotary
@@ -108,6 +117,15 @@ lens during marking. The displayed Z is the change in focus relative to
 the work surface. Both checks require the original height to be restored.
 These are offline simulations. The connected drivers still reject these
 rotary and per-pass focus jobs.
+
+The Aliencell X1 accessory checks replay vector motion only. For the
+Y chuck, XY shows the unwrapped surface and A shows the workpiece angle.
+The X1 commands three times this angle. The focus check models each pass
+as a separate outline. Lowering focus by 0.5 mm appears as Z −0.5 mm in
+the simulator and a positive depth change in the file. Both behaviors
+were compared with Aliencell Space 1.8.7 virtual X1 exports. Setup,
+Wi-Fi start parameters and lift timing are outside the replay. These
+checks do not establish support on the X1 Lite or E1.
 
 Ruida rotary jobs use Current Position. The rotary fixture uses a virtual
 Y-axis chuck. A saved profile can also exercise the U port or a roller.

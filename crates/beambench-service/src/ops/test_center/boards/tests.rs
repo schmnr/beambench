@@ -205,3 +205,38 @@ fn ruida_replay_rejects_invalid_rotary_calibration() {
     let error = test_center::compile(&target, "current", Some(job)).unwrap_err();
     assert!(error.contains("steps per rotation"), "{error}");
 }
+
+#[test]
+fn trocen_holes_are_stationary_and_shades_follow_travel_direction() {
+    let machine = target("trocen");
+    let dots = run(&machine, "dots");
+    assert_eq!(dots.motions[0].power, 0.);
+    let mut count = 0;
+    for w in dots.motions.windows(2).filter(|w| w[1].power > 0.) {
+        assert_eq!(w[0].power, 0.);
+        assert_eq!((w[1].x, w[1].y, w[1].ms), (w[0].x, w[0].y, 20.));
+        assert!((w[1].power - 45.).abs() < 0.01);
+        count += 1;
+    }
+    assert_eq!(count, 32);
+    let gray = run(&machine, "grayscale");
+    let mut rows = std::collections::BTreeMap::new();
+    for m in gray.motions.iter().filter(|m| m.power > 0.) {
+        rows.entry((m.y * 1000.).round() as i64)
+            .or_insert_with(Vec::new)
+            .push(m);
+    }
+    assert!(rows.len() >= 39);
+    let mut directions = [false; 2];
+    for row in rows.values() {
+        assert!(row.len() >= 8);
+        let last = row.last().unwrap();
+        directions[usize::from(row[0].x < last.x)] = true;
+        assert!((row[0].power - last.power).abs() > 20.);
+        assert!(
+            row.windows(2)
+                .all(|w| (w[1].x - w[0].x) * (w[1].power - w[0].power) <= 0.)
+        );
+    }
+    assert_eq!(directions, [true, true]);
+}
