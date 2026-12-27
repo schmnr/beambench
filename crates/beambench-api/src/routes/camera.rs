@@ -180,9 +180,14 @@ async fn get_camera_state(
 }
 
 async fn capture_frame(
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<CaptureBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    if let Some(path) = &body.output_path {
+        policy.require("export")?;
+        crate::response::validate_output_path(path)?;
+    }
     let state = camera::capture_camera_agent(
         ctx,
         camera::CameraCaptureAgentInput {
@@ -262,11 +267,11 @@ async fn render_overlay(
     axum::Extension(services): axum::Extension<Arc<crate::commands::Integrations>>,
     Json(body): Json<OverlayRenderBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    let path = crate::response::validate_output_path(&body.output_path)?;
     if !ctx
         .camera_agent_bridge_connected
         .load(std::sync::atomic::Ordering::Relaxed)
     {
-        let path = crate::response::validate_output_path(&body.output_path)?;
         let size = (body.width.unwrap_or(1280), body.height.unwrap_or(900));
         return crate::commands::agent::canvas::render(
             ctx, services, path, body.view, body.keep, size,

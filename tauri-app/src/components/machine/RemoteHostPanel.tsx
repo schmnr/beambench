@@ -545,7 +545,7 @@ export function RemoteHostPanel() {
               tone="caution"
               wrap
               className="w-full"
-              disabled={!owned || busy || !jobCanResume(progress)}
+              disabled={!owned || busy || !motion || !laser || !jobCanResume(progress)}
               onClick={() => void action(HOST_PATH.RESUME, { confirm_motion: motion, confirm_laser_on: laser })}
             >
               {t('remote_host.resume')}

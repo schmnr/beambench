@@ -26,6 +26,7 @@ interface Request {
   input?: unknown;
   enabled?: boolean;
   delay?: number;
+  advisories?: boolean;
   pedal?: boolean;
   repeat?: boolean;
   submitted?: boolean;
@@ -124,6 +125,8 @@ function preferences(r: Request) {
     if (changes == null) continue;
     if (typeof changes !== 'object' || Array.isArray(changes)) throw new Error('Expected an object of preferences.');
     for (const [key, value] of Object.entries(changes)) {
+      if (original === ui.textDefaults && key === 'max_width'
+          && (value === null || (typeof value === 'number' && Number.isFinite(value)))) continue;
       if (!Object.prototype.hasOwnProperty.call(original, key) || typeof value !== typeof Reflect.get(original, key)) {
         throw new Error('Unknown preference or wrong type for ' + key);
       }
@@ -182,6 +185,7 @@ async function update(command?: string) {
     if (command === 'snooze') await s.snoozeAvailableUpdate();
     else if (command === 'skip') await s.skipAvailableUpdate();
     else if (command === 'install') {
+      if (useProjectStore.getState().project?.dirty) throw new Error('Save or close the project before installing the update.');
       const blocker = getUpdateInstallBlocker();
       if (blocker) throw new Error(blocker);
       void s.installAvailableUpdate();
@@ -202,10 +206,10 @@ export async function runWorkspaceTool(r: Request) {
         const run = useProjectStore.getState().project?.production;
         if (r.enabled && (!run || run.parts_done >= run.parts_wanted)) throw new Error('Set a target with remaining parts first.');
       }
-      if (r.delay != null) auto.setDelaySecs(r.delay);
-      if (r.enabled != null) auto.setEnabled(r.enabled);
+      if (r.enabled && r.delay != null) auto.setDelaySecs(r.delay);
+      if (r.enabled != null) auto.setEnabled(r.enabled, r.advisories === true);
       if (r.pedal != null) {
-        await pedal.setArmed(r.pedal);
+        await pedal.setArmed(r.pedal, r.advisories === true);
         if (useFootPedalStore.getState().armed !== r.pedal) throw new Error('Pedal did not reach the requested state.');
       }
       const { enabled, countdown, delaySecs } = useAutoStartStore.getState();
@@ -271,12 +275,13 @@ export async function runWorkspaceTool(r: Request) {
       const ui = useUiStore.getState();
       if (ps.project?.metadata.project_id !== r.project_id || !ps.project || isModalDialogOpen() || ps.loading || ui.nestingInProgress || ui.workspaceMode !== 'design') throw new Error('Open the matching design and finish other edits first.');
       if (r.command === 'isolate') {
-        if (r.path?.some(id => !ps.project?.objects.some(o => o.id === id))) throw new Error('Unknown group.');
+        if (r.path?.some(id => !ps.project?.objects.some(o => o.id === id && o.data.type === 'group'))) throw new Error('Unknown group.');
         ui.setSelectionIsolationPath(r.path ?? []);
         return useUiStore.getState().selectionIsolationPath;
       }
-      if (ui.activeTool !== r.tool || r.tool === 'laser_position' || ui.textEditObjectId) throw new Error('Select the requested artwork tool first.');
-      return canvasControl.run({ command: r.command ?? '', tool: r.tool, points: r.points ?? [], shift: !!r.shift, alt: !!r.alt, ctrl: !!r.ctrl });
+      const tool = r.tool === 'rectangle' ? 'rect' : r.tool === 'two_point' ? 'two_point_rotate_scale' : r.tool;
+      if (ui.activeTool !== tool || tool === 'laser_position' || ui.textEditObjectId) throw new Error('Select the requested artwork tool first.');
+      return canvasControl.run({ command: r.command ?? '', tool, points: r.points ?? [], shift: !!r.shift, alt: !!r.alt, ctrl: !!r.ctrl });
     }
     default: throw new Error('Unknown workspace tool.');
   }

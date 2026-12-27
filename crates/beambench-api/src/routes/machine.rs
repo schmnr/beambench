@@ -517,7 +517,12 @@ async fn home(
 async fn unlock(
     State(ctx): State<Arc<ServiceContext>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    machine::unlock(&ctx).map_err(map_service_error)?;
+    tokio::task::spawn_blocking(move || machine::unlock(&ctx))
+        .await
+        .map_err(|error| {
+            map_service_error(beambench_service::ServiceError::internal(error.to_string()))
+        })?
+        .map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "unlocked": true })))
 }
 
@@ -556,7 +561,9 @@ async fn test_air(
     if !matches!(lines.0.trim(), "M7" | "M8") || lines.1.trim() != "M9" {
         let mut flags = body.confirmations;
         flags.confirm_air_assist = body.confirm_air_assist;
-        flags.check(&ctx, &policy, [lines.0.as_str(), lines.1.as_str()])?;
+        flags
+            .check(&ctx, &policy, [lines.0.as_str(), lines.1.as_str()])
+            .await?;
     }
     let result = machine::test_air_assist_checked(&ctx, body.duration_ms, Some(lines))
         .map_err(map_service_error)?;
@@ -684,7 +691,8 @@ async fn send_gcode(
     Json(body): Json<SendGcodeBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     body.confirmations
-        .check(&ctx, &policy, [body.line.as_str()])?;
+        .check(&ctx, &policy, [body.line.as_str()])
+        .await?;
     ctx.send_gcode_line(&body.line)
         .map_err(|e| map_service_error(beambench_service::ServiceError::machine(e)))?;
     Ok(Json(serde_json::json!({ "sent": true, "line": body.line })))

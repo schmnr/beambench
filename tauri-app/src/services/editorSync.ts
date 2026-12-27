@@ -40,6 +40,11 @@ async function transfer() {
   const pending = await invoke<Record<string, unknown>>('sync_editor_choices', { choices: choices() });
   if (!Object.keys(pending).length) return;
   for (const [key, value] of Object.entries(pending)) {
+    if (key === 'discovery') {
+      if (value === null) localStorage.removeItem('bb.firstUse.discovery.v1');
+      else if (typeof value === 'string') localStorage.setItem('bb.firstUse.discovery.v1', value);
+      continue;
+    }
     if (key.startsWith('receipt:')) {
       localStorage.setItem('bb.firstUse.done.v1.' + key.slice(8), String(value));
       continue;

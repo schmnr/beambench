@@ -95,7 +95,8 @@ export function useAutoStart(canStart: boolean, start: (valid: () => boolean) =>
       if (current()) useAutoStartStore.getState().stop(true);
     };
     let starting = false;
-    const obstructed = () => !document.hasFocus() || document.hidden || !!document.querySelector(
+    const background = (window as Window & { __BEAMBENCH_BACKGROUND__?: boolean }).__BEAMBENCH_BACKGROUND__ === true;
+    const obstructed = () => (!background && (!document.hasFocus() || document.hidden)) || !!document.querySelector(
       starting
         ? 'dialog[open], [aria-modal="true"]:not([aria-labelledby="preview-generation-title"]), [role="alertdialog"]'
         : 'dialog[open], [aria-modal="true"], [role="alertdialog"]',
@@ -134,8 +135,10 @@ export function useAutoStart(canStart: boolean, start: (valid: () => boolean) =>
     });
     const observer = new MutationObserver(() => { if (obstructed()) cancel(); });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'role'] });
-    window.addEventListener('blur', cancel);
-    document.addEventListener('visibilitychange', cancel);
+    if (!background) {
+      window.addEventListener('blur', cancel);
+      document.addEventListener('visibilitychange', cancel);
+    }
     let lastShown: number | null = null;
     const tick = () => {
       // Cancelled or replaced since this timer was set up: do nothing.

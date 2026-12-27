@@ -59,6 +59,7 @@ import { bumpJobLifecycleGeneration, consumeSuppressedProfileEvent } from './sto
 import {
   captureBslFocusFrame,
   captureProfileCameraFrame,
+  claimCameraCapture,
   matchesCameraDevice,
   useCameraStore,
 } from './stores/cameraStore';
@@ -1173,7 +1174,8 @@ function App() {
     const requestId = payload.request_id;
     const cameraId = payload.camera_id;
     if (!requestId || !cameraId) return;
-    useCameraStore.setState({ loading: true, error: null });
+    const ownsCapture = claimCameraCapture();
+    useCameraStore.setState({ loading: true, captureStage: 'capturing', error: null });
     try {
       const device = await resolveCameraDevice(cameraId);
       const capture = await captureProfileCameraFrame(device, useCameraStore.getState().devices);
@@ -1185,18 +1187,18 @@ function App() {
         capture.mediaType,
       );
       await cameraService.completeCaptureRequest(requestId, frame, null);
-      await useCameraStore.getState().refreshOverlayState();
+      if (ownsCapture()) await useCameraStore.getState().refreshOverlayState();
     } catch (error) {
       await cameraService.completeCaptureRequest(
         requestId,
         null,
         error instanceof Error ? error.message : String(error),
       );
-      useCameraStore.setState({
+      if (ownsCapture()) useCameraStore.setState({
         error: error instanceof Error ? error.message : String(error),
       });
     } finally {
-      useCameraStore.setState({ loading: false });
+      if (ownsCapture()) useCameraStore.setState({ loading: false, captureStage: 'idle' });
     }
   }, [resolveCameraDevice]);
 

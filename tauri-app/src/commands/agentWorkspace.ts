@@ -12,6 +12,7 @@ import { openFeedbackReport } from '../feedbackEvents';
 import { useMachineStore } from '../stores/machineStore';
 import { useProjectStore } from '../stores/projectStore';
 import { useWelcomeStore } from '../stores/welcomeStore';
+import { useCameraStore } from '../stores/cameraStore';
 import { useUiStore } from '../stores/uiStore';
 import { useRemoteHostStore } from '../stores/remoteHostStore';
 import { isModalDialogOpen } from '../utils/editableTarget';
@@ -25,7 +26,7 @@ type Action =
   | DialogRequest
   | { kind: 'state' }
   | { kind: 'select'; project_id: string; object_ids: string[]; layer_id?: string | null }
-  | { kind: 'view'; zoom?: number; offset?: [number, number]; grid?: boolean; snap_to_grid?: boolean; snap_to_objects?: boolean; side_panels?: boolean; mode?: 'design' | 'run' }
+  | { kind: 'view'; show_last_position?: boolean; measured_area?: boolean; flash_layer?: string; zoom?: number; offset?: [number, number]; grid?: boolean; snap_to_grid?: boolean; snap_to_objects?: boolean; side_panels?: boolean; mode?: 'design' | 'run' }
   | { kind: 'action'; project_id: string | null; selected_ids: string[]; action: string };
 
 // Hardware calls go through typed native commands with server-side confirmations.
@@ -116,7 +117,8 @@ function snapshot() {
     object_count: ps.project?.objects.length ?? 0, has_clipboard: hasClipboardData(),
     dialog: dialogSnapshot(),
     busy, mode: ui.workspaceMode, tool: ui.activeTool, zoom: ui.zoom, offset: [ui.viewportOffset.x, ui.viewportOffset.y],
-    viewport: getCanvasViewportSize(), grid: ui.gridVisible, snap_to_grid: ui.snapToGrid,
+    show_last_position: ui.showLastPosition, measured_area: useCameraStore.getState().measuredArea != null,
+    flash_layer: ui.flashedLayerId, viewport: getCanvasViewportSize(), grid: ui.gridVisible, snap_to_grid: ui.snapToGrid,
     snap_to_objects: ui.snapToObjects, side_panels: ui.sidePanelsVisible, artwork_display: ui.artworkDisplayMode,
     welcome_open: useWelcomeStore.getState().dialogOpen,
     remote_host_enabled: useRemoteHostStore.getState().enabled,
@@ -169,6 +171,14 @@ export async function applyWorkspaceAction(action: Action) {
   if (action.kind === 'view') {
     if (action.mode != null && action.mode !== 'design' && action.mode !== 'run') throw new Error('Unknown workspace mode.');
     if (action.zoom != null && action.zoom <= 0) throw new Error('Zoom must be positive.');
+    if (action.flash_layer && !ps.project?.layers.some(l => l.id === action.flash_layer)) throw new Error('Unknown layer ID.');
+    if (action.show_last_position != null && action.show_last_position !== ui.showLastPosition) ui.toggleShowLastPosition();
+    if (action.measured_area != null) {
+      const camera = useCameraStore.getState();
+      camera.showMeasuredArea(action.measured_area ? camera.alignment : null);
+    }
+    if (action.flash_layer) ui.flashLayer(action.flash_layer);
+    else if (action.flash_layer === '') useUiStore.setState({ flashedLayerId: null });
     if (action.mode && action.mode !== ui.workspaceMode) ui.setWorkspaceMode(action.mode);
     if (action.zoom != null) ui.setZoom(action.zoom);
     if (action.offset) ui.setViewportOffset({ x: action.offset[0], y: action.offset[1] });

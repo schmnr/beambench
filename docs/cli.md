@@ -129,7 +129,7 @@ each intended effect explicitly. A JSON input file cannot set these flags.
 
 | Flag | What it approves |
 | --- | --- |
-| `--confirm-motion` | Moving, homing, framing or arming job starts. |
+| `--confirm-motion` | Moving, homing, framing, starting or resuming a job, or arming job starts. |
 | `--confirm-laser-on` | Starting or resuming a job, arming automatic starts or using the cutting beam. |
 | `--confirm-air-assist` | Switching air assist. |
 | `--confirm-raw-gcode` | Sending raw instructions, custom air commands or macros. |

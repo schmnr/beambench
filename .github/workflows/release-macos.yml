@@ -212,9 +212,17 @@ jobs:
             --force \
             --timestamp \
             --options runtime \
+            --entitlements tauri-app/src-tauri/Entitlements.plist \
             --sign "$APPLE_SIGNING_IDENTITY" \
             "$cli"
           codesign --verify --strict --verbose=2 "$cli"
+          /usr/bin/codesign -d --entitlements :- "$cli" > "$RUNNER_TEMP/cli-entitlements.plist" 2>/dev/null
+          for key in com.apple.security.device.camera com.apple.security.cs.disable-library-validation; do
+            if [[ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$RUNNER_TEMP/cli-entitlements.plist" 2>/dev/null || true)" != "true" ]]; then
+              echo "Signed CLI is missing $key" >&2
+              exit 1
+            fi
+          done
 
           rm -f "$archive" "$checksum"
           (

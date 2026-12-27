@@ -563,6 +563,9 @@ impl GrblSession {
                         self.active_alarm_code = Some(code);
                         self.position_lost |= alarm_may_lose_position(code);
                     }
+                    // A status-only alarm can be the first evidence of a hard
+                    // limit. There is no code proving the position survived.
+                    self.position_lost |= self.active_alarm_code.is_none();
                     merged.run_substate = self.active_alarm_code;
                     self.clear_pending_homing();
                     self.state_machine.force(SessionState::Alarm);
@@ -1784,6 +1787,7 @@ mod tests {
 
         assert_eq!(session.session_state(), SessionState::Alarm);
         assert_eq!(session.last_status().run_state, MachineRunState::Alarm);
+        assert!(session.take_position_lost());
     }
 
     #[test]

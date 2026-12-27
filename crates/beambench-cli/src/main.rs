@@ -2014,6 +2014,9 @@ fn check_local(
                 },
         } => "camera",
         Commands::Machine {
+            command: MachineCmd::BslWorkLight { .. },
+        } => "profiles",
+        Commands::Machine {
             command: MachineCmd::TestBslJobQueue | MachineCmd::TestBslPause,
         } => {
             require_cli(policy, "connect")?;
@@ -2023,7 +2026,6 @@ fn check_local(
             command:
                 MachineCmd::ReadBslAxes { .. }
                 | MachineCmd::ReadBslCover { .. }
-                | MachineCmd::BslWorkLight { .. }
                 | MachineCmd::ReadBslBoardStatus
                 | MachineCmd::ReadBslPorts
                 | MachineCmd::InspectBslUsb,

@@ -36,7 +36,7 @@ describe('agent workspace', () => {
     expect(copy.object_count).toBe(2);
   });
 
-  it('waits for history changes and acknowledges a cancelled file picker', async () => {
+  it('waits for history changes and leaves the unsaved prompt available to the agent', async () => {
     const project = makeProject({ dirty: true });
     useProjectStore.setState({ project });
     const project_id = project.metadata.project_id;
@@ -50,11 +50,9 @@ describe('agent workspace', () => {
     });
     const state = await applyWorkspaceAction({ ...request, action: C.EDIT_UNDO });
     expect(state.object_count).toBe(1);
-    const pending = applyWorkspaceAction({ ...request, action: C.FILE_OPEN });
-    const action = useUnsavedGuardStore.getState().pendingAction;
-    expect(action?.cancel).toBeDefined();
-    action?.cancel?.();
-    await expect(pending).rejects.toThrow('Open cancelled');
+    await applyWorkspaceAction({ ...request, action: C.FILE_OPEN });
+    expect(useUnsavedGuardStore.getState().pendingAction).toBeTruthy();
+    expect(useProjectStore.getState().project?.dirty).toBe(true);
   });
 
   it('reports missing selection requirements before accepting an edit', async () => {
@@ -69,10 +67,13 @@ describe('agent workspace', () => {
   });
 
   it('applies absolute view settings idempotently and reports actual state', async () => {
-    const view = { kind: 'view', zoom: 116, offset: [10, 12], grid: false, snap_to_grid: true, mode: 'run' } as const;
+    const project = makeProject();
+    useProjectStore.setState({ project });
+    const flash_layer = project.layers[0].id;
+    const view = { kind: 'view', show_last_position: true, measured_area: false, flash_layer, zoom: 116, offset: [10, 12], grid: false, snap_to_grid: true, mode: 'run' } as const;
     for (let i = 0; i < 2; i++) {
       const state = await applyWorkspaceAction({ ...view, offset: [...view.offset] });
-      expect(state).toMatchObject({ zoom: 116, offset: [10, 12], grid: false, snap_to_grid: true, mode: 'run' });
+      expect(state).toMatchObject({ show_last_position: true, measured_area: false, flash_layer, zoom: 116, offset: [10, 12], grid: false, snap_to_grid: true, mode: 'run' });
     }
   });
 });

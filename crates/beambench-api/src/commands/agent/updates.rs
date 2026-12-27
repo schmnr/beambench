@@ -29,6 +29,23 @@ async fn check() -> Result<Value, String> {
     }
     Ok(Value::Null)
 }
+fn install_blocker() -> Option<&'static str> {
+    // The installed Windows discovery helper pins the bundled CLI digest.
+    // Only the desktop installer can replace the two matching files together.
+    if cfg!(windows)
+        && std::env::current_exe().ok().is_some_and(|exe| {
+            exe.with_file_name("BeamBench-Discovery-Setup.exe")
+                .is_file()
+        })
+    {
+        Some(
+            "Update Beam Bench through the desktop app or Windows installer to update its bundled CLI and discovery helper together.",
+        )
+    } else {
+        None
+    }
+}
+
 pub fn run(svc: &ServiceContext, services: &Integrations, r: Value) -> Result<Value, String> {
     let mut offer = match services.session.update.try_lock() {
         Ok(offer) => offer,
@@ -37,10 +54,14 @@ pub fn run(svc: &ServiceContext, services: &Integrations, r: Value) -> Result<Va
         }
         Err(_) => return Err("An update operation is already in progress".into()),
     };
+    let blocker = install_blocker();
     match r["command"].as_str() {
         None => (),
         Some("check") => *offer = tokio::runtime::Handle::current().block_on(check())?,
         Some("install") => {
+            if let Some(reason) = blocker {
+                return Err(reason.into());
+            }
             let version = offer["version"]
                 .as_str()
                 .ok_or("Check for an available update first")?;
@@ -75,6 +96,6 @@ pub fn run(svc: &ServiceContext, services: &Integrations, r: Value) -> Result<Va
     }
     let settings = svc.settings.lock().map_err(|e| e.to_string())?;
     Ok(
-        json!({"status":if offer.is_null(){"idle"}else{"available"},"currentVersion":env!("CARGO_PKG_VERSION"),"availableUpdate":*offer,"dialogOpen":false,"snoozed_until":settings.update_snoozed_until,"skipped_version":settings.skipped_update_version,"canInstall":services.installer.is_some(),"blocker":null}),
+        json!({"status":if offer.is_null(){"idle"}else{"available"},"currentVersion":env!("CARGO_PKG_VERSION"),"availableUpdate":*offer,"dialogOpen":false,"snoozed_until":settings.update_snoozed_until,"skipped_version":settings.skipped_update_version,"canInstall":services.installer.is_some() && blocker.is_none(),"blocker":blocker}),
     )
 }

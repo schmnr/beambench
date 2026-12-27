@@ -478,6 +478,20 @@ fn canvas_uses_shape_edges_snap_points_and_editable_nodes() {
     gesture("node", "drag", vec![[-5., 0.], [-7., 1.]], node.clone());
     let second = gesture("node", "click", vec![[-7., 1.]], node);
     assert_eq!(second["paths"][0]["nodes"][0]["position"]["x"], -7.);
+    let before = workspace_state(svc.clone(), &host).unwrap()["object_count"]
+        .as_u64()
+        .unwrap();
+    gesture("line", "drag", vec![[90., 90.], [100., 90.]], Value::Null);
+    gesture(
+        "polyline",
+        "drag",
+        vec![[100.01, 90.], [110., 100.], [120., 100.]],
+        Value::Null,
+    );
+    assert_eq!(
+        workspace_state(svc.clone(), &host).unwrap()["object_count"],
+        before + 1
+    );
     host.session.settings.lock().unwrap().view["snap_to_grid"] = json!(true);
     let rect = gesture(
         "rect",

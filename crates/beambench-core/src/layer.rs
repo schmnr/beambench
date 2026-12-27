@@ -718,14 +718,21 @@ impl SecondTubePower {
 impl LaserTubeSettings {
     /// Without what the choice does not use: the first tube needs no choice,
     /// and a tube that burns alone takes the entry's powers.
-    fn tidied(self) -> Option<Self> {
+    fn tidied(mut self) -> Option<Self> {
         match self.tube {
             LaserTube::First => None,
             LaserTube::Second => Some(Self {
                 second: None,
                 ..self
             }),
-            LaserTube::Both => Some(self),
+            LaserTube::Both => {
+                if let Some(second) = &mut self.second
+                    && second.is_valid()
+                {
+                    second.power_min_percent = second.power_min_percent.min(second.power_percent);
+                }
+                Some(self)
+            }
         }
     }
 
@@ -1912,6 +1919,20 @@ mod tests {
         let copied = CutEntryTemplate::from_entry(&entry).into_entry();
         assert_eq!(copied.laser_tube, both);
 
+        let high_min: CutEntryPatch = serde_json::from_str(
+            r#"{"laser_tube":{"tube":"both","second":{"power_percent":20.0,"power_min_percent":30.0}}}"#,
+        ).unwrap();
+        let mut limited = entry.clone();
+        assert!(limited.apply_patch(&high_min));
+        assert_eq!(
+            limited
+                .laser_tube
+                .unwrap()
+                .second
+                .unwrap()
+                .power_min_percent,
+            20.0
+        );
         let speed: CutEntryPatch = serde_json::from_str(r#"{"speed_mm_min":123.0}"#).unwrap();
         entry.apply_patch(&speed);
         assert_eq!(entry.laser_tube, both);

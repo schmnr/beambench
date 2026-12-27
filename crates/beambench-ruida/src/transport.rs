@@ -5,7 +5,7 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket},
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -1742,6 +1742,7 @@ pub enum RuidaTransferError {
 
 #[derive(Debug)]
 pub struct RuidaStorageClient<I> {
+    upload_stop: Option<(Arc<AtomicU64>, u64)>,
     io: I,
     codec: RuidaCodec,
     config: RuidaTransferConfig,
@@ -1767,6 +1768,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             io,
             codec: RuidaCodec::new(magic),
             config,
+            upload_stop: None,
             verified_target: None,
             identity_probe: None,
             send_attempts: 0,
@@ -1897,8 +1899,9 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         name: &str,
         overwrite: bool,
     ) -> Result<RuidaUploadReceipt, RuidaTransferError> {
+        let stop = self.upload_stop.take();
         validate_compiled_job(job, &self.codec)?;
-        self.upload_clear_bytes_as_controller_file(&job.clear_bytes, name, overwrite)
+        self.upload_clear_bytes_as_controller_file(&job.clear_bytes, name, overwrite, stop)
     }
 
     /// Validate a swizzled `.rd` byte payload (header, EOF terminator, optional
@@ -1911,9 +1914,10 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         overwrite: bool,
         bed_bounds_mm: Option<(f64, f64)>,
     ) -> Result<RuidaUploadReceipt, RuidaTransferError> {
+        let stop = self.upload_stop.take();
         self.ensure_connected()?;
         let validated = validate_swizzled_rd_file(rd_bytes, self.codec, bed_bounds_mm)?;
-        self.upload_clear_bytes_as_controller_file(&validated.clear_bytes, name, overwrite)
+        self.upload_clear_bytes_as_controller_file(&validated.clear_bytes, name, overwrite, stop)
     }
 
     fn delete_file_checked(
@@ -1967,15 +1971,40 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         Ok(sorted)
     }
 
+    pub(crate) fn watch_storage_stop(&mut self, generation: Arc<AtomicU64>, before: u64) {
+        self.upload_stop = Some((generation, before));
+    }
+
+    pub(crate) fn clear_storage_stop(&mut self) {
+        self.upload_stop = None;
+    }
+
     fn upload_clear_bytes_as_controller_file(
         &mut self,
         clear_bytes: &[u8],
         name: &str,
         overwrite: bool,
+        stop: Option<(Arc<AtomicU64>, u64)>,
     ) -> Result<RuidaUploadReceipt, RuidaTransferError> {
+        let stopped = || {
+            stop.as_ref()
+                .is_some_and(|(flag, before)| flag.load(Ordering::Acquire) != *before)
+        };
+        let interrupted = || {
+            RuidaTransferError::Io(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Ruida file transfer cancelled by emergency stop",
+            ))
+        };
         let filename = normalize_controller_filename(name)?;
+        if stopped() {
+            return Err(interrupted());
+        }
         self.ensure_connected()?;
         let existing_files = self.list_files_verified()?;
+        if stopped() {
+            return Err(interrupted());
+        }
         let matching_indices: Vec<u16> = existing_files
             .iter()
             .filter(|file| file.name.eq_ignore_ascii_case(&filename))
@@ -1993,7 +2022,13 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         let mut cursor =
             RuidaUploadCursor::new(filename, false, clear_bytes.len(), self.send_attempts);
         loop {
-            match self.advance_upload_of(clear_bytes, &mut cursor, usize::MAX)? {
+            // The controller interprets Stop as file contents until the
+            // upload has closed. Check at packet boundaries on USB and UDP.
+            if stopped() {
+                self.abort_upload(&cursor)?;
+                return Err(interrupted());
+            }
+            match self.advance_upload_of(clear_bytes, &mut cursor, 1)? {
                 RuidaUploadStep::Complete(receipt) => return Ok(receipt),
                 RuidaUploadStep::Pending if cursor.silent_since.is_some() => {
                     std::thread::sleep(self.config.storage_verification_delay);
@@ -3279,6 +3314,78 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_stop_cancels_a_pending_storage_upload_before_overwriting_a_file() {
+        let job = job_of_several_packets();
+        let mut client = impatient_client();
+        client.upload_named_job(&job, "PLATE", false).unwrap();
+        let sends = client.io().sends();
+        let generation = Arc::new(AtomicU64::new(0));
+        client.watch_storage_stop(Arc::clone(&generation), 0);
+        generation.fetch_add(1, Ordering::AcqRel);
+        assert!(matches!(client.upload_named_job(&job, "PLATE", true),
+            Err(RuidaTransferError::Io(err)) if err.kind() == io::ErrorKind::Interrupted));
+        assert_eq!(client.io().sends(), sends);
+        client.watch_storage_stop(Arc::clone(&generation), 1);
+        assert!(client.upload_rd_file(&[], "BAD", false, None).is_err());
+        generation.fetch_add(1, Ordering::AcqRel);
+        client.upload_named_job(&job, "NEXT", false).unwrap();
+    }
+
+    #[test]
+    fn a_stop_mid_file_closes_the_transfer_and_preserves_other_files() {
+        struct StopAfterPacket {
+            wire: RuidaVirtualIo,
+            stop: Arc<AtomicU64>,
+        }
+        impl RuidaTransport for StopAfterPacket {
+            fn transport_name(&self) -> &'static str {
+                self.wire.transport_name()
+            }
+            fn exchange(
+                &mut self,
+                codec: RuidaCodec,
+                config: &RuidaTransferConfig,
+                payload: &[u8],
+                expected: RuidaReplyExpectation,
+                attempts: &mut usize,
+            ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
+                let answer = self
+                    .wire
+                    .exchange(codec, config, payload, expected, attempts)?;
+                if payload.len() == MAX_UDP_PAYLOAD_SIZE {
+                    self.stop.fetch_add(1, Ordering::AcqRel);
+                }
+                Ok(answer)
+            }
+            fn settle(
+                &mut self,
+                codec: RuidaCodec,
+                config: &RuidaTransferConfig,
+                address: u16,
+            ) -> Result<(), RuidaTransferError> {
+                self.wire.settle(codec, config, address)
+            }
+        }
+        let job = job_of_several_packets();
+        let stop = Arc::new(AtomicU64::new(0));
+        let io = StopAfterPacket {
+            wire: RuidaVirtualIo::rdc6442s(),
+            stop: Arc::clone(&stop),
+        };
+        let mut client = RuidaStorageClient::new(io, RuidaTransferConfig::default()).unwrap();
+        client.connect().unwrap();
+        client.upload_named_job(&job, "KEEP", false).unwrap();
+        let before = stop.load(Ordering::Acquire);
+        client.watch_storage_stop(Arc::clone(&stop), before);
+        assert!(matches!(client.upload_named_job(&job,"PARTIAL",false),
+            Err(RuidaTransferError::Io(err)) if err.kind()==io::ErrorKind::Interrupted));
+        assert_eq!(stop.load(Ordering::Acquire), before + 1);
+        let files = client.list_files().unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].name, "KEEP");
     }
 
     #[test]

@@ -392,6 +392,40 @@ pub(super) fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
     }
 }
 
+/// With tube one off, plan from tube two so per-object power scaling,
+/// grayscale and zero-power moves still work. Never alter the saved design.
+pub(super) fn effective_tube_project<'a>(
+    project: &'a Project,
+    profile: &MachineProfile,
+) -> Cow<'a, Project> {
+    use beambench_core::{LaserTube, LaserTubeSettings};
+    let mut result = Cow::Borrowed(project);
+    if profile.ruida_two_tubes && is_ruida_profile(profile) {
+        for (i, layer) in project.layers.iter().enumerate() {
+            for (j, entry) in layer.entries.iter().enumerate() {
+                if entry.power_percent == 0.0
+                    && let Some(LaserTubeSettings {
+                        tube: LaserTube::Both,
+                        second: Some(power),
+                    }) = entry.laser_tube
+                    && power.power_percent > 0.0
+                    && (0.0..=100.0).contains(&power.power_percent)
+                    && (0.0..=100.0).contains(&power.power_min_percent)
+                {
+                    let target = &mut result.to_mut().layers[i].entries[j];
+                    target.power_percent = power.power_percent;
+                    target.power_min_percent = power.power_min_percent.min(power.power_percent);
+                    target.laser_tube = Some(LaserTubeSettings {
+                        tube: LaserTube::Second,
+                        second: None,
+                    });
+                }
+            }
+        }
+    }
+    result
+}
+
 fn build_plan_for_snapshot(
     ctx: &ServiceContext,
     project: &Project,
@@ -434,14 +468,25 @@ fn build_plan_for_snapshot(
     // own loops; re-checking afterwards only discarded finished plans, so an
     // Export or Start-job build failed whenever a routine preview refresh was
     // issued while it was running.
-    build_plan_with_input_and_cache(project, &input, &ctx.raster_cache, &ctx.scaled_image_cache)
-        .map_err(|e| match e {
-            PlannerError::Cancelled => ServiceError::stale_revision("Plan generation cancelled"),
-            PlannerError::BoundsExceeded(violation) => {
-                bounds_exceeded_error(project, violation, display_unit)
-            }
-            other => ServiceError::invalid_state(format!("Plan generation failed: {other}")),
-        })
+    let effective = effective_tube_project(project, profile);
+    let mut plan = build_plan_with_input_and_cache(
+        &effective,
+        &input,
+        &ctx.raster_cache,
+        &ctx.scaled_image_cache,
+    )
+    .map_err(|e| match e {
+        PlannerError::Cancelled => ServiceError::stale_revision("Plan generation cancelled"),
+        PlannerError::BoundsExceeded(violation) => {
+            bounds_exceeded_error(project, violation, display_unit)
+        }
+        other => ServiceError::invalid_state(format!("Plan generation failed: {other}")),
+    })?;
+    if matches!(effective, Cow::Owned(_)) {
+        // Cache validity compares the document the user edited, before mapping tubes.
+        plan.revision_hash = revision_hash(project)?;
+    }
+    Ok(plan)
 }
 
 fn ensure_positioning_ready(ctx: &ServiceContext, project: &Project) -> ServiceResult<()> {

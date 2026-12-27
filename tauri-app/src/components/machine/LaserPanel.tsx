@@ -61,6 +61,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { startPartText } from '../../utils/partText';
 import { ProductionRunBox } from './ProductionRunBox';
 import { useAutoStart } from './useAutoStart';
+import { useFootPedalStore } from '../../stores/footPedalStore';
 import { useFootPedal } from './useFootPedal';
 import { useAutoStartStore } from '../../stores/autoStartStore';
 import { frameSelection, isJczSession, startPointerFrame, useMachineStore } from '../../stores/machineStore';
@@ -242,6 +243,7 @@ function LocalLaserPanel() {
   const startInFlightRef = useRef(false);
   const laserFrameWarningId = useId();
   const project = useProjectStore((s) => s.project);
+  const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
   const setStartFrom = useProjectStore((s) => s.setStartFrom);
   const setJobOrigin = useProjectStore((s) => s.setJobOrigin);
   const updateCutEntry = useProjectStore((s) => s.updateCutEntry);
@@ -632,7 +634,7 @@ function LocalLaserPanel() {
   };
 
   /** Resolves true when the job was started. */
-  const handleStart = async (automatic?: () => boolean): Promise<boolean> => {
+  const handleStart = async (automatic?: () => boolean, pedal = false): Promise<boolean> => {
     if (startInFlightRef.current) return false;
 
     setPreflightOnly(false);
@@ -656,8 +658,11 @@ function LocalLaserPanel() {
 
       const report = await runPreflight();
       if (!report || !stillValid()) return false;
+      const auto = useAutoStartStore.getState();
+      // Approval for one job cannot authorize unattended repeats by itself.
       const acceptWarnings = !!automatic && report.outcome === 'pass_with_warnings'
-        && useAutoStartStore.getState().repeatOptions?.allowAdvisories === true;
+        && (pedal ? useFootPedalStore.getState().allowAdvisories :
+          auto.allowAdvisories && (auto.repeatOptions?.allowAdvisories ?? true));
       if (report.outcome === 'pass' || acceptWarnings) {
         if (automatic) useAutoStartStore.getState().clearCountdown();
         if (acceptWarnings) await startJob(true);
@@ -677,7 +682,7 @@ function LocalLaserPanel() {
   // The next part of a counted run can start by itself after a countdown.
   // The hook lives here so that it goes through this same Start.
   const autoStartSeconds = useAutoStart(canStart && !frameConfirm, handleStart);
-  useFootPedal(canStart && !frameConfirm, handleStart);
+  useFootPedal(canStart && !frameConfirm, valid => handleStart(valid, true));
 
   const checkBslJob = async () => {
     setPreflightOnly(true);
@@ -1998,7 +2003,7 @@ function LocalLaserPanel() {
       {showSendDialog && canSendToController && (
         <RuidaSendJobDialog
           defaultProjectName={project?.metadata?.project_name}
-          jobOptions={sessionJobOptions(jobOptions, [])}
+          jobOptions={sessionJobOptions(jobOptions, selectedObjectIds)}
           onClose={() => setShowSendDialog(false)}
           onSent={() => setRuidaFilesRefreshKey((value) => value + 1)}
         />

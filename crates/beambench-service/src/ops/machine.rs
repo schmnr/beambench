@@ -594,6 +594,7 @@ pub(crate) fn compile_ruida_execution_plan(
     let mut air_assist_cut_entry_ids = Vec::new();
     let mut min_power_overrides = Vec::new();
     let mut tube_settings = Vec::new();
+    let project = super::planning::effective_tube_project(project, profile);
     for entry in project.layers.iter().flat_map(|layer| layer.entries.iter()) {
         let cut_entry_id = entry.id.to_string();
         if entry.air_assist {
@@ -651,7 +652,11 @@ pub(crate) fn compile_ruida_execution_plan(
 
 /// Whether the job burns a layer meant for a second tube on a laser that is set
 /// up with one. The controller then burns it with that tube.
-fn second_tube_ignored(plan: &ExecutionPlan, project: &Project, profile: &MachineProfile) -> bool {
+pub(super) fn second_tube_ignored(
+    plan: &ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> bool {
     if profile.ruida_two_tubes {
         return false;
     }
@@ -5783,7 +5788,8 @@ fn grbl_is_at_rest(grbl: &GrblRuntimeSession) -> bool {
     matches!(
         status.run_state,
         MachineRunState::Idle | MachineRunState::Alarm
-    ) && status.spindle_speed <= 0.0
+    ) && status.spindle_speed.is_finite()
+        && !reports_live_output(status)
 }
 
 /// A controller connection found dead by a routine check while no job of
@@ -6357,22 +6363,37 @@ fn unlock_grbl(session: &mut GrblRuntimeSession) -> ServiceResult<bool> {
             .unlock()
             .map_err(|e| ServiceError::machine(e.to_string()))?;
         let reports_before = session.status_report_count();
+        let mut acknowledged = false;
         for _ in 0..UNLOCK_STATUS_CHECKS {
-            let _ = session.poll_status();
+            session
+                .poll_status()
+                .map_err(|e| ServiceError::machine(e.to_string()))?;
             std::thread::sleep(Duration::from_millis(100));
-            let replies = session.poll().unwrap_or_default();
-            if replies
-                .iter()
-                .any(|reply| matches!(reply, GrblResponse::Alarm(_) | GrblResponse::AlarmText(_)))
-            {
+            let replies = session
+                .poll()
+                .map_err(|e| ServiceError::machine(e.to_string()))?;
+            acknowledged |= replies.contains(&GrblResponse::Ok);
+            if replies.iter().any(|reply| {
+                matches!(
+                    reply,
+                    GrblResponse::Alarm(_)
+                        | GrblResponse::AlarmText(_)
+                        | GrblResponse::Error(_)
+                        | GrblResponse::ErrorText(_)
+                )
+            }) {
                 return Ok(false);
             }
-            // A laser that reports nothing gets the benefit of the doubt.
-            if session.status_report_count() == reports_before
-                || session.last_status().run_state != MachineRunState::Alarm
+            if session.status_report_count() > reports_before
+                && session.last_status().run_state != MachineRunState::Alarm
             {
                 return Ok(true);
             }
+        }
+        // Some controllers do not report status. Give slow ones the entire
+        // response window before falling back to the unlock acknowledgement.
+        if session.status_report_count() == reports_before {
+            return Ok(acknowledged);
         }
     }
     tracing::warn!("The laser stayed in alarm after {UNLOCK_ATTEMPTS} unlocks");
@@ -6387,13 +6408,16 @@ pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
     match session {
         MachineSessionHandle::Grbl(session) => {
             // Read an alarm that arrived after the last status poll.
-            let _ = session.poll();
+            session
+                .poll()
+                .map_err(|e| ServiceError::machine(e.to_string()))?;
             distrust_position_after_grbl_alarm(ctx, session);
-            let unlocked = unlock_grbl(session)?;
+            let unlocked = unlock_grbl(session);
             distrust_position_after_grbl_alarm(ctx, session);
-            if !unlocked {
-                // Still in alarm, which the machine state already shows.
-                return Ok(());
+            if !unlocked? {
+                return Err(ServiceError::machine(
+                    "The controller did not confirm the unlock. Check its alarm and connection before retrying.",
+                ));
             }
             if session.session_state() != SessionState::Ready {
                 session
@@ -12385,7 +12409,7 @@ fn confirm_grbl_reset_until(
                     ) {
                         return Err("controller still reports active motion after the stop".into());
                     }
-                    if status.spindle_speed > 0.0 {
+                    if !status.spindle_speed.is_finite() || reports_live_output(status) {
                         return Err(
                             "controller still reports active laser output after the stop".into(),
                         );
@@ -12552,7 +12576,7 @@ fn stop_grbl_before_closing(grbl: &mut GrblRuntimeSession, working: bool) -> Res
                 grbl.last_status().run_state,
                 MachineRunState::Idle | MachineRunState::Alarm | MachineRunState::Unknown
             )
-            || grbl.last_status().spindle_speed > 0.0
+            || reports_live_output(grbl.last_status())
     };
     // Reports that arrived since the last check can show work started at the
     // machine or by another program.
@@ -12832,7 +12856,11 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // the user must deliberately reconnect before issuing another command.
     let disconnect_session = stop_result.is_err() || recovered_after_reopen;
     if disconnect_session {
-        if let Some(session) = session_lock.as_mut() {
+        // Ruida already completed its stop retries above. Drop its transport
+        // directly so disconnect does not repeat the same waits under lock.
+        if let Some(session) = session_lock.as_mut()
+            && !matches!(session, MachineSessionHandle::Ruida(_))
+        {
             let _ = session.disconnect();
         }
         super::galvo_io::finish_done_tracking(ctx, false);
@@ -18592,14 +18620,18 @@ pub(crate) mod tests {
             .clear_bytes
     }
 
+    fn has(bytes: &[u8], needle: &[u8]) -> bool {
+        bytes.windows(needle.len()).any(|w| w == needle)
+    }
+
+    fn power(command: [u8; 2], percent: f64) -> [u8; 4] {
+        let [hi, lo] = beambench_ruida::encode_power_percent(percent).unwrap();
+        [command[0], command[1], hi, lo]
+    }
+
     #[test]
     fn a_layer_burns_with_the_tube_it_is_set_to() {
         use beambench_core::LaserTube::{Both, First, Second};
-        let has = |bytes: &[u8], needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
-        let power = |command: [u8; 2], percent: f64| {
-            let [hi, lo] = beambench_ruida::encode_power_percent(percent).unwrap();
-            [command[0], command[1], hi, lo]
-        };
         let plain = tube_job_bytes(None, false);
         assert!(has(&plain, &[0xCA, 0x03, 0x01]));
         assert_eq!(tube_job_bytes(None, true), plain);
@@ -18617,6 +18649,33 @@ pub(crate) mod tests {
         // A minimum of zero is "not set" for a cut, as it is for the first tube.
         let steady = tube_job_bytes(tube_choice(Both, Some((25.0, 0.0))), true);
         assert!(has(&steady, &power([0xC6, 0x21], 25.0)));
+    }
+
+    #[test]
+    fn second_tube_alone_supplies_the_planner_power_when_first_is_off() {
+        use beambench_core::LaserTube::{Both, Second};
+        let (mut plan, mut project, mut profile) =
+            tube_choice_job(tube_choice(Both, Some((30.0, 8.0))), true);
+        project.layers[0].entries[0].power_percent = 0.0;
+        let planned = crate::ops::planning::effective_tube_project(&project, &profile);
+        let entry = &planned.layers[0].entries[0];
+        assert_eq!(entry.laser_tube, tube_choice(Second, None));
+        assert_eq!((entry.power_percent, entry.power_min_percent), (30.0, 8.0));
+        assert_eq!(project.layers[0].entries[0].power_percent, 0.0);
+        // A shape at half power must not run at the full 30%.
+        if let beambench_planner::PlanSegment::Vector { power_percent, .. } = &mut plan.segments[0]
+        {
+            *power_percent = entry.power_percent * 0.5;
+        }
+        let compiled = compile_ruida_execution_plan(&plan, &project, &profile).unwrap();
+        assert!(has(&compiled.clear_bytes, &[0xCA, 0x03, 0x02]));
+        assert!(has(&compiled.clear_bytes, &power([0xC6, 0x22], 15.0)));
+        profile.ruida_two_tubes = false;
+        assert_eq!(
+            crate::ops::planning::effective_tube_project(&project, &profile).layers[0].entries[0]
+                .power_percent,
+            0.0
+        );
     }
 
     #[test]
@@ -19397,6 +19456,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn statusless_unlock_requires_a_positive_acknowledgement() {
+        for reply in ["", "error:9", "error: Bad command", "ok"] {
+            let (ctx, transport) = locked_grbl_answering([reply]);
+            assert_eq!(unlock(&ctx).is_ok(), reply == "ok", "{reply}");
+            assert_eq!(unlocks_sent(&transport), 1);
+        }
+    }
+
+    #[test]
+    fn slow_alarm_after_unlock_does_not_count_as_success() {
+        let (ctx, transport) = locked_grbl_answering(["", LOCKED, LOCKED, LOCKED, IDLE]);
+        unlock(&ctx).unwrap();
+        assert_eq!(unlocks_sent(&transport), 2);
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Ready);
+    }
+
+    #[test]
     fn unlock_is_sent_again_while_the_laser_stays_locked() {
         // An Ortur Aufero 2 S2 drops an unlock that comes right after a stop.
         let replies = [LOCKED; UNLOCK_STATUS_CHECKS].into_iter().chain([IDLE]);
@@ -19412,7 +19488,7 @@ pub(crate) mod tests {
     fn a_laser_that_will_not_unlock_stays_in_alarm() {
         let (ctx, transport) = locked_grbl_answering([LOCKED; 100]);
 
-        unlock(&ctx).unwrap();
+        assert!(unlock(&ctx).is_err());
 
         assert_eq!(unlocks_sent(&transport), UNLOCK_ATTEMPTS);
         let session = ctx.session.lock().unwrap();
@@ -19426,7 +19502,7 @@ pub(crate) mod tests {
     fn unlock_is_not_repeated_over_a_new_alarm() {
         let (ctx, transport) = locked_grbl_answering(["ALARM:1", LOCKED, LOCKED, LOCKED, LOCKED]);
 
-        unlock(&ctx).unwrap();
+        assert!(unlock(&ctx).is_err());
 
         assert_eq!(unlocks_sent(&transport), 1);
         assert!(!machine_coordinates_valid(&ctx));

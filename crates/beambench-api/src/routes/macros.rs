@@ -100,7 +100,9 @@ async fn run_macro(
 
     let confirmation = body.map(|Json(body)| body).unwrap_or_default();
     // Check all commands before the first send, using this same snapshot.
-    confirmation.check(&ctx, &policy, macro_def.commands.iter().map(String::as_str))?;
+    confirmation
+        .check(&ctx, &policy, macro_def.commands.iter().map(String::as_str))
+        .await?;
 
     // Each line waits for the controller's acknowledgement, which can take
     // as long as homing does, so the macro runs off the async runtime.

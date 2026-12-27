@@ -53,7 +53,7 @@ async fn refresh_desktop(
     request: Request,
     next: Next,
 ) -> Response {
-    let path = request.uri().path().to_owned();
+    let path = request.uri().path().trim_end_matches('/').to_owned();
     let writing = request.method() != axum::http::Method::GET;
     let response = next.run(request).await;
     if writing && response.status().is_success() {

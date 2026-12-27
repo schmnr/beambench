@@ -61,6 +61,9 @@ export function RuidaSendJobDialog({
           t('panels.machine.ruida_files.sent_notification', { name: result.file.name }),
           'success',
         );
+      if (result.second_tube_ignored) {
+        useNotificationStore.getState().push(t('dialog.preflight.advisories.second_tube_ignored.message'), 'warning');
+      }
       onSent(result);
       onClose();
     } catch (error) {

@@ -23,12 +23,12 @@ export type DialogRequest = PreviewControl |
   | {kind: 'discard'; id: string};
 
 const controls = new WeakMap<HTMLElement, Control>();
-const ids = new WeakMap<HTMLElement, { name: string; id: string }>();
+const ids = new WeakMap<HTMLElement, { name: string; id: string; order: number }>();
 let sequence = 0;
 
 export function registerDialog(node: HTMLElement, control: Control) {
   if (ids.get(node)?.name !== control.name) {
-    ids.set(node, { name: control.name, id: control.name + '-' + ++sequence });
+    ids.set(node, { name: control.name, id: control.name + '-' + ++sequence, order: sequence });
   }
   controls.set(node, control);
   return () => { controls.delete(node); };
@@ -36,11 +36,19 @@ export function registerDialog(node: HTMLElement, control: Control) {
 
 function top() {
   const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [role="alertdialog"]');
-  const dialog = dialogs[dialogs.length - 1];
-  if (!dialog) return null;
-  // A nested prompt must never expose its parent's controls.
-  const root = dialog.parentElement?.matches('[data-bb-dialog-frame]') ? dialog.parentElement : dialog;
-  return { id: ids.get(root)?.id, control: controls.get(root), dialog };
+  // Portals can put an older dialog after a newer one in document order.
+  // A nested or unregistered prompt must always hide the parent's controls.
+  let current: { order: number; id?: string; control?: Control; dialog: HTMLElement } | null = null;
+  for (const dialog of dialogs) {
+    const root = dialog.parentElement?.matches('[data-bb-dialog-frame]') ? dialog.parentElement : dialog;
+    const entry = ids.get(root);
+    const control = controls.get(root);
+    const order = entry && control ? entry.order : Infinity;
+    if (!current || current.dialog.contains(dialog) || order >= current.order) {
+      current = { order, id: entry?.id, control, dialog };
+    }
+  }
+  return current;
 }
 
 // Independently authorized operations for tasks that also work without driving

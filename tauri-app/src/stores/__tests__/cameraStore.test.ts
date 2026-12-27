@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { captureProfileCameraFrame, useCameraStore } from '../cameraStore';
+import { captureProfileCameraFrame, claimCameraCapture, useCameraStore } from '../cameraStore';
 import { makeMachineProfile } from '../../test-utils/projectFixtures';
 import { useMachineStore } from '../machineStore';
 import { cameraService } from '../../services/cameraService';
@@ -251,6 +251,52 @@ describe('cameraStore overlay display state', () => {
 
     expect(cameraService.captureFrame).toHaveBeenCalledWith('cam-1');
     expect(useCameraStore.getState().overlayVisible).toBe(true);
+  });
+
+  it('stops before opening the camera if a new capture took over while listing devices', async () => {
+    const refreshDevices = useCameraStore.getState().refreshDevices;
+    try {
+      useCameraStore.setState({
+        selectedCameraId: 'missing',
+        devices: [],
+        refreshDevices: async () => {
+          claimCameraCapture();
+          useCameraStore.setState({ loading: true, captureStage: 'capturing', error: 'New capture' });
+        },
+      });
+      await useCameraStore.getState().captureFrame();
+      expect(useCameraStore.getState()).toMatchObject({ loading: true, captureStage: 'capturing' });
+      expect(cameraService.captureFrame).not.toHaveBeenCalled();
+    } finally {
+      useCameraStore.setState({ refreshDevices });
+    }
+  });
+
+  it('leaves a newer API capture in charge when a stale capture finishes', async () => {
+    useCameraStore.setState({ selectedCameraId: null });
+    vi.mocked(cameraService.captureFrame).mockResolvedValueOnce(frame);
+    const pending = useCameraStore.getState().captureFrame();
+    const ownsCapture = claimCameraCapture();
+    useCameraStore.setState({ loading: true, captureStage: 'capturing' });
+    await pending;
+    expect(ownsCapture()).toBe(true);
+    expect(useCameraStore.getState()).toMatchObject({ loading: true, captureStage: 'capturing' });
+    expect(cameraService.getAgentState).not.toHaveBeenCalled();
+  });
+
+  it('releases a pending capture after a profile switch', async () => {
+    const initialProfile = useMachineStore.getState().activeProfileId;
+    useCameraStore.setState({ selectedCameraId: null });
+    vi.mocked(cameraService.captureFrame).mockResolvedValueOnce(frame);
+    try {
+      const pending = useCameraStore.getState().captureFrame();
+      useMachineStore.setState({ activeProfileId: 'new-profile' });
+      await pending;
+      expect(useCameraStore.getState()).toMatchObject({ loading: false, captureStage: 'idle' });
+      expect(cameraService.getAgentState).not.toHaveBeenCalled();
+    } finally {
+      useMachineStore.setState({ activeProfileId: initialProfile });
+    }
   });
 
   it('ignores a second capture request while the first capture is still running', async () => {

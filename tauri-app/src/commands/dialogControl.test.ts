@@ -18,6 +18,20 @@ const base = {
 afterEach(() => { document.body.replaceChildren(); });
 
 describe('dialog controls', () => {
+  it('keeps a newer in-app prompt above an older portal on re-render', async () => {
+    const portal = frame();
+    registerDialog(portal, base);
+    const id = dialogSnapshot()!.id!;
+    const prompt = frame();
+    document.body.prepend(prompt);
+    registerDialog(prompt, { ...base, name: 'confirm' });
+    registerDialog(portal, { ...base, title: 'Changed' });
+    expect(dialogSnapshot()?.name).toBe('confirm');
+    await expect(controlDialog({ kind: 'dialog', id, command: 'apply' })).rejects.toThrow('Dialog changed');
+    prompt.remove();
+    expect(dialogSnapshot()?.id).toBe(id);
+  });
+
   it('advertises only available actions and rejects stale, hidden or inherited actions', async () => {
     const node = frame();
     const solve = vi.fn();

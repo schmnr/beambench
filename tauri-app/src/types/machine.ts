@@ -753,6 +753,7 @@ export interface RuidaFileListResult {
 }
 
 export interface RuidaSendJobResult {
+  second_tube_ignored?: boolean;
   file: RuidaStoredFileInfo;
   clear_byte_len: number;
   layers: number;

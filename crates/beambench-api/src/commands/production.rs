@@ -117,11 +117,14 @@ pub fn production_auto_start(
     delay_secs: Option<u32>,
     advisories: super::Advisories,
 ) -> Result<Value, String> {
+    let delay_secs = if enabled { delay_secs } else { None };
     if delay_secs.is_some_and(|d| !(1..=600).contains(&d)) {
         return Err("Use a delay of 1 to 600 seconds".into());
     }
     if let Some(ui) = &services.workspace {
-        return ui(json!({"kind":"production","enabled":enabled,"delay":delay_secs}));
+        return ui(
+            json!({"kind":"production","enabled":enabled,"delay":delay_secs,"advisories":advisories.0}),
+        );
     }
     if enabled {
         let remaining = svc
@@ -148,7 +151,7 @@ pub(super) fn pedal(
     warnings: bool,
 ) -> Result<bool, String> {
     if let Some(ui) = &services.workspace {
-        let result = ui(json!({"kind":"production","pedal":armed}))?;
+        let result = ui(json!({"kind":"production","pedal":armed,"advisories":warnings}))?;
         return result["pedal"]
             .as_bool()
             .ok_or("Pedal did not report its state".into());

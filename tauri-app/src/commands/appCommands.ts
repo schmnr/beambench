@@ -601,7 +601,7 @@ export async function executeAppCommand(
         await ps.openProject();
         await useAppStore.getState().fetchSettings();
       });
-      if (context.source === 'agent') {
+      if (context.source === 'agent' && !useProjectStore.getState().project?.dirty) {
         await new Promise<void>((resolve, reject) => guardUnsavedChanges(
           () => open().then(() => resolve(), reject),
           () => reject(new Error('Open cancelled.')),

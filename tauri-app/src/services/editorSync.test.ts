@@ -15,7 +15,7 @@ it('hands off only portable choices and acknowledges them after applying the sto
   localStorage.setItem('beambench.favorite-fonts', JSON.stringify(['Old']));
   const tone = { exposure: 0.5, shadows: 0 };
   const text = { ...useUiStore.getState().textDefaults, bold: true };
-  invoke.mockResolvedValueOnce({ favorite_fonts: ['New'], tone, text_defaults: text, review: null })
+  invoke.mockResolvedValueOnce({ favorite_fonts: ['New'], tone, text_defaults: text, review: null, discovery: 'report-123' })
     .mockResolvedValue({});
   await startEditorSync();
   expect(invoke).toHaveBeenCalledTimes(2);
@@ -23,7 +23,7 @@ it('hands off only portable choices and acknowledges them after applying the sto
   expect(first[0]).toBe('sync_editor_choices');
   expect(first[1].choices.favorite_fonts).toEqual(['Old']);
   expect(JSON.stringify(first[1])).not.toContain('private');
-  expect(second[1].choices).toMatchObject({ favorite_fonts: ['New'], tone, text_defaults: text, review: null });
+  expect(second[1].choices).toMatchObject({ favorite_fonts: ['New'], tone, text_defaults: text, review: null, discovery: 'report-123' });
   expect(useUiStore.getState().textDefaults.bold).toBe(true);
   expect(useCameraStore.getState().overlayTone).toEqual(tone);
   localStorage.setItem('beambench.favorite-fonts', JSON.stringify(['Later']));

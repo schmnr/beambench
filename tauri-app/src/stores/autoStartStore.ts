@@ -25,7 +25,8 @@ interface AutoStartState {
   repeatOptions: (SessionJobOptions & { allowAdvisories: boolean }) | null;
   delaySecs: number;
   countdown: Countdown | null;
-  setEnabled: (enabled: boolean) => void;
+  allowAdvisories: boolean;
+  setEnabled: (enabled: boolean, allowAdvisories?: boolean) => void;
   setDelaySecs: (secs: number) => void;
   /**
    * A counted part ran to its end. Begins the countdown to the next part
@@ -44,11 +45,12 @@ interface AutoStartState {
 
 export const useAutoStartStore = create<AutoStartState>((set, get) => ({
   enabled: false,
+  allowAdvisories: false,
   repeatOptions: null,
   delaySecs: 5,
   countdown: null,
 
-  setEnabled: (enabled) => set({ enabled, countdown: null, repeatOptions: null }),
+  setEnabled: (enabled, allowAdvisories = false) => set({ enabled, allowAdvisories: enabled && allowAdvisories, countdown: null, repeatOptions: null }),
 
   setDelaySecs: (secs) => {
     if (!Number.isFinite(secs)) return;
@@ -59,7 +61,7 @@ export const useAutoStartStore = create<AutoStartState>((set, get) => ({
     const { enabled, delaySecs } = get();
     if (!enabled) return;
     if (part.wanted <= 0 || part.number >= part.wanted) {
-      set({ enabled: false, countdown: null, repeatOptions: null });
+      set({ enabled: false, allowAdvisories: false, countdown: null, repeatOptions: null });
       return;
     }
     set({
@@ -72,7 +74,7 @@ export const useAutoStartStore = create<AutoStartState>((set, get) => ({
   stop: (notify = false) => {
     const { enabled, countdown } = get();
     if (!enabled && !countdown) return;
-    set({ enabled: false, countdown: null, repeatOptions: null });
+    set({ enabled: false, allowAdvisories: false, countdown: null, repeatOptions: null });
     if (notify) {
       useNotificationStore.getState().push(i18n.t('notifications.auto_start_stopped', { start: i18n.t('panels.machine.laser.start') }), 'warning', {
         // The operator may be at the laser, not the screen.

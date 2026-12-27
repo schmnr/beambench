@@ -115,8 +115,11 @@ pub(crate) fn backup_grbl(ctx: &ServiceContext) -> Result<(), String> {
     else {
         return Ok(());
     };
-    if session.session_state() != beambench_common::SessionState::Ready {
-        return Err("The controller must be ready".into());
+    if !matches!(
+        session.session_state(),
+        beambench_common::SessionState::Ready | beambench_common::SessionState::Alarm
+    ) {
+        return Err("The controller must be ready or in alarm to back up settings".into());
     }
     let before = read_grbl(session)?;
     save(&profile, "grbl", json!(before))

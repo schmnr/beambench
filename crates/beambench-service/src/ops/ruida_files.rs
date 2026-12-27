@@ -51,6 +51,8 @@ pub struct RuidaFileListResult {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuidaSendJobResult {
+    #[serde(default)]
+    pub second_tube_ignored: bool,
     pub file: RuidaStoredFileInfo,
     pub clear_byte_len: usize,
     pub layers: usize,
@@ -158,6 +160,7 @@ pub fn send_job(
     overwrite: bool,
     job_options: &planning::SessionJobOptions,
 ) -> ServiceResult<RuidaSendJobResult> {
+    let before = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let normalized_name = beambench_ruida::normalize_controller_filename(name).map_err(|_| {
         ServiceError::invalid_input(
             "Controller filename must contain 1–8 ASCII letters, digits, underscores, or hyphens.",
@@ -208,11 +211,14 @@ pub fn send_job(
         ));
     };
 
+    ensure_no_emergency_stop_since(ctx, before)?;
+    ruida.watch_storage_stop(ctx.emergency_stop_generation.clone(), before);
     let receipt = ruida
         .send_job(&compiled, &normalized_name, overwrite)
         .map_err(|err| map_ruida_file_error("send job", err))?;
 
     let result = RuidaSendJobResult {
+        second_tube_ignored: super::machine::second_tube_ignored(&plan, &project, &profile),
         file: receipt.file().clone().into(),
         clear_byte_len: receipt.clear_byte_len(),
         layers: compiled.layers.len(),
@@ -224,6 +230,7 @@ pub fn send_job(
             "name": result.file.name,
             "clear_byte_len": result.clear_byte_len,
             "layers": result.layers,
+            "second_tube_ignored": result.second_tube_ignored,
             "overwrite": overwrite,
         }),
     );
@@ -355,6 +362,7 @@ pub fn upload_rd_bytes(
     name: &str,
     overwrite: bool,
 ) -> ServiceResult<RuidaUploadRdResult> {
+    let before = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let normalized_name = beambench_ruida::normalize_controller_filename(name).map_err(|_| {
         ServiceError::invalid_input(
             "Controller filename must contain 1–8 ASCII letters, digits, underscores, or hyphens.",
@@ -380,6 +388,8 @@ pub fn upload_rd_bytes(
             "The connected controller does not expose onboard file storage",
         ));
     }
+    ensure_no_emergency_stop_since(ctx, before)?;
+    ruida.watch_storage_stop(ctx.emergency_stop_generation.clone(), before);
     let receipt = ruida
         .upload_rd_file(rd_bytes, &normalized_name, overwrite, bed_bounds_mm)
         .map_err(|err| map_ruida_file_error("upload .rd file", err))?;

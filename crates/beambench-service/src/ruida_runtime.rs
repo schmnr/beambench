@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::{Duration, Instant};
 
@@ -400,6 +400,10 @@ impl RuidaRuntimeSession {
             .ok_or_else(|| beambench_ruida::RuidaTransferError::DirectoryChanged.into())
     }
 
+    pub fn watch_storage_stop(&mut self, generation: Arc<AtomicU64>, before: u64) {
+        self.runtime.watch_storage_stop(generation, before);
+    }
+
     /// Send a compiled job to controller flash memory under a persistent 1–8
     /// character filename without auto-starting it.
     pub fn send_job(
@@ -489,9 +493,18 @@ impl RuidaRuntimeSession {
     /// Queue the confirmed upload and issue the start command (bounded phase
     /// confirmations, a couple of seconds worst case).
     pub fn queue_and_start(&mut self) -> Result<(), String> {
-        self.runtime
-            .queue_uploaded()
-            .map_err(|error| error.to_string())?;
+        if let Err(error) = self.runtime.queue_uploaded() {
+            // Receipt inspection can fail before selection. Only this phase
+            // proves no start was issued. Preserve ambiguous recovery states.
+            if self.runtime.phase() == RuidaRuntimePhase::Uploaded
+                && let Err(cleanup) = self.delete_terminal_job()
+            {
+                return Err(format!(
+                    "{error}. Could not verify and remove the upload: {cleanup}. Reconnect before trying again."
+                ));
+            }
+            return Err(error.to_string());
+        }
         let snapshot = self.runtime.start().map_err(|error| error.to_string())?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())

@@ -650,7 +650,7 @@ pub fn machine_probe_autofocus(svc: State<'_, Arc<ServiceContext>>) -> Result<()
     beambench_api::commands::machine::machine_probe_autofocus(svc.inner().clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn machine_unlock(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
     machine::unlock(&svc).map_err(Into::into)
 }

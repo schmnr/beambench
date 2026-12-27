@@ -239,9 +239,9 @@ if [[ "$MODE" != "resume" || ! -x "$CLI_BINARY" || ! -s "$CLI_ARCHIVE" ]]; then
     --force \
     --timestamp \
     --options runtime \
+    --entitlements "$APP_DIR/src-tauri/Entitlements.plist" \
     --sign "$APPLE_SIGNING_IDENTITY" \
     "$CLI_BINARY"
-  codesign --verify --strict --verbose=2 "$CLI_BINARY"
   (
     cd "$CLI_WORK_DIR"
     zip -9 "$(basename "$CLI_ARCHIVE")" \
@@ -259,8 +259,15 @@ else
     --version "$VERSION" \
     --out-dir "$CLI_WORK_DIR" \
     --verify-only
-  codesign --verify --strict --verbose=2 "$CLI_BINARY"
 fi
+codesign --verify --strict --verbose=2 "$CLI_BINARY"
+/usr/bin/codesign -d --entitlements :- "$CLI_BINARY" > "$STATE_DIR/cli-entitlements.plist" 2>/dev/null
+for key in com.apple.security.device.camera com.apple.security.cs.disable-library-validation; do
+  if [[ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$STATE_DIR/cli-entitlements.plist" 2>/dev/null || true)" != "true" ]]; then
+    echo "Signed CLI is missing $key" >&2
+    exit 1
+  fi
+done
 
 UNIVERSAL_DIR="$ROOT_DIR/target/universal-apple-darwin/release"
 UNIVERSAL_BINARY="$UNIVERSAL_DIR/beambench-tauri"
@@ -646,6 +653,7 @@ CAMERA_ENTITLEMENT="$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.devi
 [[ "$MINIMUM_MACOS" == "$EXPECTED_MINIMUM_MACOS" ]] || die "Minimum macOS is $MINIMUM_MACOS; expected $EXPECTED_MINIMUM_MACOS."
 [[ " $APP_ARCHS " == *" arm64 "* && " $APP_ARCHS " == *" x86_64 "* ]] || die "App has unexpected architectures: $APP_ARCHS"
 [[ "$CAMERA_ENTITLEMENT" == "true" ]] || die "Signed app is missing the camera entitlement."
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.cs.disable-library-validation' "$APP_ENTITLEMENTS" 2>/dev/null || true)" == "true" ]] || die "Signed app cannot load manufacturer libraries."
 
 hdiutil detach "$MOUNT_DIR" -quiet
 mounted=0

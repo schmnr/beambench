@@ -34,9 +34,9 @@ pub(super) struct RawConfirmations {
 }
 
 impl RawConfirmations {
-    pub(super) fn check<'a>(
+    pub(super) async fn check<'a>(
         &self,
-        ctx: &ServiceContext,
+        ctx: &Arc<ServiceContext>,
         policy: &crate::permissions::Policy,
         lines: impl IntoIterator<Item = &'a str>,
     ) -> Result<(), ApiError> {
@@ -84,11 +84,19 @@ impl RawConfirmations {
         }
         if missing.is_empty() {
             if backup {
-                crate::commands::backups::backup_grbl(ctx).map_err(|e| {
-                    crate::response::map_service_error(
-                        beambench_service::ServiceError::invalid_state(e),
-                    )
-                })?;
+                let ctx = Arc::clone(ctx);
+                tokio::task::spawn_blocking(move || crate::commands::backups::backup_grbl(&ctx))
+                    .await
+                    .map_err(|e| {
+                        crate::response::map_service_error(
+                            beambench_service::ServiceError::internal(e.to_string()),
+                        )
+                    })?
+                    .map_err(|e| {
+                        crate::response::map_service_error(
+                            beambench_service::ServiceError::invalid_state(e),
+                        )
+                    })?;
             }
             Ok(())
         } else {
@@ -128,7 +136,8 @@ async fn send_gcode_line_handler(
     Json(body): Json<SendGcodeBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     body.confirmations
-        .check(&ctx, &policy, [body.line.as_str()])?;
+        .check(&ctx, &policy, [body.line.as_str()])
+        .await?;
     ctx.send_gcode_line(&body.line).map_err(|e| {
         (
             axum::http::StatusCode::BAD_REQUEST,

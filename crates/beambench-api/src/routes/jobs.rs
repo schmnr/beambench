@@ -88,7 +88,7 @@ async fn start_job(
         }
     }
     let job_ctx = ctx.clone();
-    let allow_warnings = policy.automatic("advisories");
+    let allow_warnings = policy.advisories(options.confirm_advisories);
     let job_options = options.options.clone();
     let progress = tokio::task::spawn_blocking(move || {
         let events = options.diagnostic_ms.map(|_| job_ctx.events.subscribe());
@@ -96,7 +96,7 @@ async fn start_job(
         let result = machine::start_job_with_options_confirming_advisories(
             &job_ctx,
             &job_options,
-            policy.advisories(options.confirm_advisories),
+            allow_warnings,
         );
         if let (Some(ms), Some(events)) = (options.diagnostic_ms, events) {
             crate::commands::agent::first::observe(&job_ctx, &services, ms, events, result.is_ok());

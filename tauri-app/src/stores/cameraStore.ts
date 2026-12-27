@@ -198,6 +198,14 @@ function applyAgentState(state: CameraAgentState) {
  * selection belong to the previous camera and are discarded.
  */
 let selectionGeneration = 0;
+let captureRequest = 0;
+
+/** Only the latest local or API capture owns the shared progress indicator. */
+export function claimCameraCapture() {
+  const request = ++captureRequest;
+  return () => request === captureRequest;
+}
+
 
 /** How long the measured area stays on the canvas after Save. */
 export const MEASURED_AREA_LINGER_MS = 15_000;
@@ -348,6 +356,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       }
       const selectedCameraId = await cameraService.selectCamera(cameraId);
       if (!isCurrent()) return;
+      ++captureRequest;
       set({
         selectedCameraId,
         draftOverlayTransform: null,
@@ -398,6 +407,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       disposeBrowserCameraSession();
     }
     stopMeasuredAreaTimer();
+    ++captureRequest;
     set({
       selectedCameraId: nextCameraId !== undefined ? nextCameraId : null,
       overlayState: null,
@@ -515,7 +525,12 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   captureFrame: async (workspace) => {
     if (get().loading || get().focusRun) return;
     void workspace;
-    let isCurrent = captureCameraSelection();
+    const ownsCapture = claimCameraCapture();
+    const currentSelection = () => {
+      const selected = captureCameraSelection();
+      return () => ownsCapture() && selected();
+    };
+    let isCurrent = currentSelection();
     set({ loading: true, captureStage: 'resolving', error: null });
     try {
       const listed = () => get().devices.some((device) => matchesCameraDevice(device, get().selectedCameraId));
@@ -527,8 +542,8 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
         const generation = selectionGeneration;
         const profileId = useMachineStore.getState().activeProfileId;
         await get().refreshDevices();
-        if (generation !== selectionGeneration || profileId !== useMachineStore.getState().activeProfileId) return;
-        isCurrent = captureCameraSelection();
+        if (!ownsCapture() || generation !== selectionGeneration || profileId !== useMachineStore.getState().activeProfileId) return;
+        isCurrent = currentSelection();
         if (get().error && !listed()) {
           // The search failed and has already shown why.
           set({ loading: false, captureStage: 'error' });
@@ -556,6 +571,8 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
         if (!isCurrent()) return;
       } else {
         set({ captureStage: 'capturing' });
+        // Release the browser's live stream before V4L2 needs the same device.
+        if (selectedDevice?.backend_kind === 'native' && isLinuxPlatform()) disposeBrowserCameraSession();
         await cameraService.captureFrame(selectedCameraId);
         if (!isCurrent()) return;
       }
@@ -569,6 +586,9 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       const msg = e instanceof Error ? e.message : String(e);
       set({ error: msg, loading: false, captureStage: 'error' });
       notifyError(msg);
+    } finally {
+      // A profile change can invalidate the selection during any await.
+      if (ownsCapture() && get().loading) set({ loading: false, captureStage: 'idle' });
     }
   },
 

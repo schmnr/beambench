@@ -159,27 +159,54 @@ impl RuidaTubePower {
         first: NativePower,
         operation: &NativeOperation,
     ) -> Result<NativePower, RuidaCompilationError> {
+        // Older projects may keep a minimum above the current maximum.
+        let minimum = self.min_power_percent.map(|value| {
+            if (0.0..=100.0).contains(&value) {
+                value.min(self.max_power_percent)
+            } else {
+                value
+            }
+        });
         validate_operation_settings(
             operation.speed_mm_min,
-            self.min_power_percent.unwrap_or(0.0),
+            minimum.unwrap_or(0.0),
             self.max_power_percent,
         )?;
+        // Grayscale compresses the range above the layer minimum. Binary
+        // images scale both ends. Vector minimums stay fixed up to the cap.
+        if operation.raster_mode == Some(PowerMode::Grayscale)
+            && self.first_max_power_percent > first.min_power_percent
+        {
+            let share = (first.max_power_percent - first.min_power_percent)
+                / (self.first_max_power_percent - first.min_power_percent);
+            let low = if first.max_power_percent == 0.0 {
+                0.0
+            } else {
+                minimum.unwrap_or(0.0)
+            };
+            return Ok(NativePower {
+                min_power_percent: low,
+                max_power_percent: interpolate_power_percent(share, low, self.max_power_percent),
+            });
+        }
         let share = if self.first_max_power_percent > 0.0 {
             first.max_power_percent / self.first_max_power_percent
         } else {
             1.0
         };
         let max_power_percent = (self.max_power_percent * share).min(100.0);
+        let minimum = if operation.raster_mode == Some(PowerMode::Binary) {
+            minimum.map(|value| value * share)
+        } else {
+            minimum
+        };
         let not_set = if operation.raster_axis.is_some() {
             0.0
         } else {
             max_power_percent
         };
         Ok(NativePower {
-            min_power_percent: self
-                .min_power_percent
-                .unwrap_or(not_set)
-                .min(max_power_percent),
+            min_power_percent: minimum.unwrap_or(not_set).min(max_power_percent),
             max_power_percent,
         })
     }
@@ -353,6 +380,7 @@ struct NativeOperation {
     dot_paths: Vec<Vec<NativePoint>>,
     raster_lines: Vec<NativeRasterLine>,
     raster_axis: Option<ScanAxis>,
+    raster_mode: Option<PowerMode>,
     is_dot: bool,
     speed_mm_min: f64,
     min_power_percent: f64,
@@ -712,6 +740,7 @@ pub fn compile_ruida_job(
                     cut_entry_id.clone(),
                     raster_lines,
                     *scan_axis,
+                    *power_mode,
                     *speed_mm_min,
                     *power_min_percent,
                     *power_max_percent,
@@ -946,6 +975,7 @@ fn add_operation(
             dot_paths: Vec::new(),
             raster_lines: Vec::new(),
             raster_axis: None,
+            raster_mode: None,
             is_dot: false,
             speed_mm_min,
             min_power_percent,
@@ -999,6 +1029,7 @@ fn add_dot_operation(
             dot_paths: vec![points],
             raster_lines: Vec::new(),
             raster_axis: None,
+            raster_mode: None,
             is_dot: true,
             speed_mm_min,
             min_power_percent,
@@ -1055,6 +1086,7 @@ fn add_perforation_operation(
             dot_paths: Vec::new(),
             raster_lines: Vec::new(),
             raster_axis: None,
+            raster_mode: None,
             is_dot: false,
             speed_mm_min,
             min_power_percent,
@@ -1175,6 +1207,7 @@ fn add_raster_operation(
     cut_entry_id: String,
     raster_lines: Vec<NativeRasterLine>,
     raster_axis: ScanAxis,
+    raster_mode: PowerMode,
     speed_mm_min: f64,
     min_power_percent: f64,
     max_power_percent: f64,
@@ -1193,6 +1226,7 @@ fn add_raster_operation(
             && operation.air_assist == air_assist
             && operation.burn == burn
             && operation.raster_axis == Some(raster_axis)
+            && operation.raster_mode == Some(raster_mode)
     }) {
         operation.bounds = operation.bounds.include(raster_bounds);
         operation.raster_lines.extend(raster_lines);
@@ -1205,6 +1239,7 @@ fn add_raster_operation(
             dot_paths: Vec::new(),
             raster_lines,
             raster_axis: Some(raster_axis),
+            raster_mode: Some(raster_mode),
             is_dot: false,
             speed_mm_min,
             min_power_percent,
@@ -2175,6 +2210,8 @@ mod tests {
         ] {
             assert!(find(&bytes, &with_power(&[command, &[0]].concat(), power)).is_some());
         }
+        let limited = tube_job(square(), RuidaTube::Both, Some((50.0, 34.0)));
+        assert!(find(&limited, &with_power(MIN_POWER_2, 34.0)).is_some());
         // Without powers of its own the second tube follows the first.
         let same = tube_job(square(), RuidaTube::Both, None);
         assert!(find(&same, &with_power(MAX_POWER_2, power_percent)).is_some());
@@ -2191,6 +2228,29 @@ mod tests {
                 tube_job_of_layer(square(), power_percent * 2.0, RuidaTube::Both, Some(second));
             assert!(find(&bytes, &with_power(MIN_POWER_2, minimum)).is_some());
             assert!(find(&bytes, &with_power(MAX_POWER_2, maximum)).is_some());
+        }
+    }
+
+    #[test]
+    fn raster_power_scaling_uses_each_tubes_own_range() {
+        for (mode, first_min, first_max, low, high) in [
+            (PowerMode::Grayscale, 20., 50., 10., 35.),
+            (PowerMode::Binary, 10., 40., 5., 30.),
+            (PowerMode::Grayscale, 0., 0., 0., 0.),
+        ] {
+            let mut image = raster_segment(ScanDirection::LeftToRight, mode, vec![0, 255]);
+            if let PlanSegment::Raster {
+                power_min_percent,
+                power_max_percent,
+                ..
+            } = &mut image
+            {
+                *power_min_percent = first_min;
+                *power_max_percent = first_max;
+            }
+            let bytes = tube_job_of_layer(image, 80., RuidaTube::Both, Some((10., 60.)));
+            assert!(find(&bytes, &with_power(MIN_POWER_2, low)).is_some());
+            assert!(find(&bytes, &with_power(MAX_POWER_2, high)).is_some());
         }
     }
 
@@ -2256,7 +2316,12 @@ mod tests {
 
     #[test]
     fn a_second_tube_power_outside_its_range_is_refused() {
-        for second_power in [(0.0, 101.0), (50.0, 40.0), (0.0, f64::NAN)] {
+        for second_power in [
+            (0.0, 101.0),
+            (101.0, 40.0),
+            (0.0, f64::NAN),
+            (f64::NAN, 40.0),
+        ] {
             let config = RuidaCompilationConfig {
                 tube_settings: vec![RuidaTubeSetting {
                     cut_entry_id: "cut-1".to_string(),

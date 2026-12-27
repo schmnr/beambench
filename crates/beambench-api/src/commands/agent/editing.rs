@@ -680,15 +680,25 @@ pub fn canvas(
         .or(project.layers.first())
         .map(|l| l.id)
         .unwrap_or_else(LayerId::new);
-    let obj = doc::add_object(
-        &svc,
-        doc::AddObjectInput {
-            name: tool.into(),
-            layer_id,
+    let obj = if matches!(tool, "line" | "polyline") {
+        beambench_service::ops::workflows::project::add_drawn_path(
+            &svc,
+            tool.into(),
+            layer_id.to_string(),
             object_data,
             bounds,
-        },
-    )?;
+        )?
+    } else {
+        doc::add_object(
+            &svc,
+            doc::AddObjectInput {
+                name: tool.into(),
+                layer_id,
+                object_data,
+                bounds,
+            },
+        )?
+    };
     invalidate_plan_cache(&svc)?;
     svc.emit_event(
         "project.workflow.applied",

@@ -177,8 +177,9 @@ with a graphical login. The same network switches and token rules apply.
    its own profile and controller state. Confirm motion, frame with the laser
    off, refresh the host review if preflight requires a completed frame, and
    explicitly confirm laser firing and any advisories before **Start on host**.
-6. Pause, resume or stop from the same panel. Stop remains available while a
-   transfer, planning request or another command is pending.
+6. Pause, resume or stop from the same panel. Before resuming, check both
+   motion and laser firing, including after reconnecting. Stop remains available
+   while a transfer, planning request or another command is pending.
 
 After a laptop restart, select Remote host and **Connect to host**. The saved
 client identity reclaims the same job and its frozen review. Status updates show

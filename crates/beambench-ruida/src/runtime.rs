@@ -2,7 +2,7 @@ use std::{
     io,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -479,6 +479,22 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         self.storage.list_files().map_err(Into::into)
     }
 
+    fn require_storage_upload_ready(
+        &mut self,
+        action: &'static str,
+    ) -> Result<(), RuidaRuntimeError> {
+        self.require_phase(action, &[RuidaRuntimePhase::Ready])
+            .inspect_err(|_| {
+                self.storage.clear_storage_stop();
+            })
+    }
+
+    /// Cancel the next named file upload if a stop arrives during preparation
+    /// or transfer, even when the controller session lock is held.
+    pub fn watch_storage_stop(&mut self, generation: Arc<AtomicU64>, before: u64) {
+        self.storage.watch_storage_stop(generation, before);
+    }
+
     /// Send a compiled job to Ruida controller flash memory under a persistent
     /// 1–8 character filename without auto-starting it.
     ///
@@ -490,7 +506,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         name: &str,
         overwrite: bool,
     ) -> Result<RuidaUploadReceipt, RuidaRuntimeError> {
-        self.require_phase("send job to controller", &[RuidaRuntimePhase::Ready])?;
+        self.require_storage_upload_ready("send job to controller")?;
         match self.storage.upload_named_job(job, name, overwrite) {
             Ok(receipt) => Ok(receipt),
             Err(RuidaTransferError::DuplicateFilename(existing)) => {
@@ -517,7 +533,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         overwrite: bool,
         bed_bounds_mm: Option<(f64, f64)>,
     ) -> Result<RuidaUploadReceipt, RuidaRuntimeError> {
-        self.require_phase("upload .rd file", &[RuidaRuntimePhase::Ready])?;
+        self.require_storage_upload_ready("upload .rd file")?;
         match self
             .storage
             .upload_rd_file(rd_bytes, name, overwrite, bed_bounds_mm)
@@ -1445,6 +1461,9 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
 
     /// Poll until the laser answers, for as long as any other confirmation.
     fn poll_until_answered(&mut self) -> Result<(), RuidaRuntimeError> {
+        // File selection just succeeded. Earlier silence does not count
+        // against the new status confirmation window.
+        self.silent_since = None;
         let deadline = Instant::now()
             + self.config.status_confirmation_delay
                 * u32::from(self.config.status_confirmation_attempts);

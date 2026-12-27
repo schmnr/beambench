@@ -213,7 +213,8 @@ pub(crate) async fn guard(
         .uri()
         .path()
         .strip_prefix("/api/v1/")
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .trim_end_matches('/');
     let method = request.method();
     if matches!(path, "remote/start" | "remote/frame") {
         policy.require("remote")?;
@@ -332,10 +333,8 @@ impl Policy {
                 | "get_project_layers"
                 | "get_project_objects"
                 | "get_project_object"
-                | "select_open_shapes"
-                | "select_all_shapes_in_current_layer"
+                | "select_all_in_layer"
                 | "select_contained_shapes"
-                | "select_shapes_smaller_than_selected"
                 | "select_similar_shapes",
             )
             | (
@@ -357,6 +356,8 @@ impl Policy {
                 | "resolve_variable_text"
                 | "load_csv_file",
             ) => return Ok(()),
+            // Some selection operations detach matching children from groups.
+            // They change the saved document and participate in undo.
             ("project" | "vector", _)
             | ("quality_test", "quality_test_create_material_on_canvas")
             | ("art_library", "insert_art_library_item_to_project") => "edit",
@@ -728,6 +729,37 @@ mod tests {
         )
     }
 
+    #[tokio::test]
+    async fn grouped_selections_and_saved_images_require_their_write_permissions() {
+        let mut policy = Policy::default();
+        for action in [
+            "select_open_shapes",
+            "select_open_shapes_set_to_fill",
+            "select_shapes_smaller_than_selected",
+        ] {
+            assert!(policy.check_workflow("project", action).is_err());
+        }
+        assert!(
+            policy
+                .check_workflow("project", "get_project_objects")
+                .is_ok()
+        );
+        assert!(
+            policy
+                .check_workflow("project", "select_all_in_layer")
+                .is_ok()
+        );
+        policy.overrides.insert("camera".into(), Rule::Allow);
+        policy.overrides.insert("edit".into(), Rule::Allow);
+        let app = server(policy);
+        let (status, _) = post(&app, "camera/capture", json!({"output_path":"frame.png"})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = post(&app, "projects/", json!({"name":"untitled"})).await;
+        assert!(matches!(
+            status,
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+        ));
+    }
     #[test]
     fn dialog_commands_obey_the_corresponding_effect_permissions() {
         let op = crate::routes::desktop::Operation {

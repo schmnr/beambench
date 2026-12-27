@@ -1578,11 +1578,19 @@ describe('starting the next part by itself', () => {
     expect(useAutoStartStore.getState()).toMatchObject({ enabled: true, countdown: null });
   });
 
+  it('respects warning approval when arming automatic starts without repeat options', async () => {
+    const { startJob, partDone } = countingDown(0, 'pass_with_warnings');
+    useAutoStartStore.getState().setEnabled(true, true);
+    render(<LaserPanel />);
+    partDone();
+    await waitFor(() => expect(startJob).toHaveBeenCalledWith(true));
+  });
+
   it('keeps a selected API run intact through the panel and honors automatic warning approval', async () => {
     const { startJob, partDone } = countingDown(0, 'pass_with_warnings');
     const selection = ['selected'];
     const jobOptions = { cut_selected_graphics: true, use_selection_origin: true, pause_between_layers: true };
-    useAutoStartStore.setState({ repeatOptions: { ...jobOptions, selected_object_ids: selection, allowAdvisories: true } });
+    useAutoStartStore.setState({ allowAdvisories: true, repeatOptions: { ...jobOptions, selected_object_ids: selection, allowAdvisories: true } });
     useProjectStore.setState({ selectedObjectIds: selection });
     useUiStore.setState({ jobOptions });
     render(<LaserPanel />);

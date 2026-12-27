@@ -2,6 +2,107 @@
 
 ## Unreleased
 
+## 0.2.67
+
+### Agent access
+
+- Camera files and selection commands that split groups now respect write
+  permissions. Remote Resume checks motion and laser confirmation.
+- Windows installs update the bundled CLI with the desktop so its discovery
+  helper stays compatible. The standalone macOS CLI supports camera access.
+
+- Added [Agent access](docs/agent-permissions.md) to Settings. CLI and API
+  clients now start in Read Only. Choose Design, Setup or Full Control and
+  customize individual actions. Export the choices for a background host.
+  Emergency stop stays available. Manual hold-to-fire stays with the operator.
+- Setup skips automatic homing and explains how to home separately. Full
+  Control follows the machine preference and accepts reviewable warnings.
+  Agents can protect unsaved edits, validate permissions before running and
+  see which confirmation words are needed. Raw instructions and macros are
+  checked for common machine effects before the first line is sent.
+- The CLI can now measure artwork, play and seek through previews, work with
+  supported dialog fields, manage layouts, defaults, selections, work lights
+  and live camera controls, run first-use checks and control app updates.
+- Added commands for repeated parts, foot pedal starts, paper printing and
+  Windows recording setup. Agents can inspect and restore dated GRBL and
+  Ruida settings backups, including Ruida rotary calibration.
+- Agents can discover CLI commands, inspect nested JSON fields and validate
+  inputs before running them. The live catalog covers desktop and background
+  workflows for artwork, exports, calibration, machine setup and recovery.
+- The CLI can select artwork, control the view, use editor tools and open
+  desktop dialogs. Changes from the API refresh the open document.
+- Added explicit confirmations for controller writes, destructive changes,
+  signed-in libraries, remote-host operations, clipboard access, diagnostic
+  recording and report submission. Existing capture and feedback commands
+  use the matching flags with Standard checks. See the [CLI guide](docs/cli.md).
+- Added host selection with `BEAMBENCH_API_URL` and a separate opt-in for
+  network access to the extended commands. Machine and job commands now
+  include host port listing, UV galvos, framing options and layer pauses.
+
+### Machine control and job output
+
+- Ruida jobs keep the selected artwork when sent to controller storage and
+  report when a single-tube profile ignores a second tube. Dual-tube jobs
+  keep the second tube's power scaling when the first is set to zero.
+- Fixed repeated stop waits on Ruida and stale power readings after GRBL
+  hard-limit alarms. Emergency Stop can interrupt a Ruida file transfer at
+  the next packet boundary. GRBL unlock waits for a reply and reports failure
+  if the controller stays silent or refuses the command.
+
+- Closing Beam Bench no longer sends a stop to a laser that is sitting idle, and
+  a laser that has gone silent while idle no longer keeps the window open. A
+  laser that is working is still stopped first.
+- When a laser does not confirm a stop, Beam Bench keeps checking on it. It
+  notices when the laser is back, or disconnects and tells you.
+- Emergency Stop now uses all four of its reconnect tries when the laser stays
+  silent. It used to give up after the first one that opened the connection. The
+  advice to use the physical stop does not wait for the extra tries.
+- A status message sent before a stop no longer counts as proof that the laser
+  stopped.
+- Ruida lasers: one late or lost answer no longer ends the job in Beam Bench
+  while the laser goes on burning. Stop now works after a lost connection too. If
+  the laser does not confirm it, Beam Bench sends it again for several seconds,
+  and the warning goes away by itself once the laser confirms.
+- Sending a job to a Ruida laser no longer fails when one answer is late or
+  lost. Beam Bench waits for a late answer. If a part of the job got lost, it
+  removes the half-sent file from the laser and sends the job again.
+- Emergency Stop on a Ruida laser now also works while the laser homes or runs a
+  job started on its own panel.
+- Ruida lasers with two tubes: turn on **Two laser tubes** in the laser's
+  settings, then choose tube 1, tube 2 or both for each layer. Tube 2 can have its
+  own power. Beam Bench does not move the artwork for the distance between two
+  laser heads. This has not been run on a laser with two tubes yet.
+- Imported project files and material libraries keep the tube a layer was made
+  for. A layer for tube 2 alone used to come in with the power of tube 1. If the
+  laser is set up with one tube, Beam Bench now says so before the job.
+- A shape turned down with Power Scale below its layer's Min Power no longer stops
+  a whole Ruida job, or saving a TopWisdom or Trocen file. It burns at its own
+  lower power.
+- Autofocus for the Two Trees TS2 is now Beta.
+- The OMTech Pronto 75 preset is now Beta and starts from the rear left corner. If
+  you already added this laser, set its origin to rear left yourself.
+
+### Drawing, cameras and controls
+
+- Fixed Linux still captures while Live View is open.
+
+- **Optimize Selected Shapes** keeps curves as curves. It used to turn them into
+  many short straight lines.
+- A line you draw from the open end of another line on the same layer now
+  continues that line. Meeting both ends closes the shape.
+- Fixed the Jog Laser Up and Down shortcuts (Ctrl+Shift+] and Ctrl+Shift+[),
+  which did nothing on Windows and Linux.
+- Fixed the live camera on Linux. The system refused it before anything could be
+  asked. Microphones stay blocked.
+- Corrected 108 tool and menu names across the 22 translations. Many had been
+  translated with the wrong meaning, such as Draw as a tied game, Save as saving
+  money and Snap as a photo.
+- **Set up galvo laser** now says when a laser other than the Gweike G3 can run
+  jobs: once setup has read its settings, or for most preset lasers, with
+  standard values.
+
+### Background operation and CLI
+
 - Fixed the lightweight foot pedal starting with default artwork. Each press
   uses the current selection and job options and checks again after planning.
   A missing selection stops a selection-only start. A pedal press consumes a
@@ -53,81 +154,6 @@
   in a batch with one backup.
 - Fixed saving the mirror distance for an existing galvo profile. The profile
   editor and CLI now keep changes without requiring a lens slot.
-
-- Added [Agent access](docs/agent-permissions.md) to Settings. CLI and API
-  clients now start in Read Only. Choose Design, Setup or Full Control and
-  customize individual actions. Export the choices for a background host.
-  Emergency stop stays available. Manual hold-to-fire stays with the operator.
-- Setup skips automatic homing and explains how to home separately. Full
-  Control follows the machine preference and accepts reviewable warnings.
-  Agents can protect unsaved edits, validate permissions before running and
-  see which confirmation words are needed. Raw instructions and macros are
-  checked for common machine effects before the first line is sent.
-- The CLI can now measure artwork, play and seek through previews, work with
-  supported dialog fields, manage layouts, defaults, selections, work lights
-  and live camera controls, run first-use checks and control app updates.
-- Added commands for repeated parts, foot pedal starts, paper printing and
-  Windows recording setup. Agents can inspect and restore dated GRBL and
-  Ruida settings backups, including Ruida rotary calibration.
-- Agents can discover CLI commands, inspect nested JSON fields and validate
-  inputs before running them. The live catalog covers desktop and background
-  workflows for artwork, exports, calibration, machine setup and recovery.
-- The CLI can select artwork, control the view, use editor tools and open
-  desktop dialogs. Changes from the API refresh the open document.
-- Added explicit confirmations for controller writes, destructive changes,
-  signed-in libraries, remote-host operations, clipboard access, diagnostic
-  recording and report submission. Existing capture and feedback commands
-  use the matching flags with Standard checks. See the [CLI guide](docs/cli.md).
-- Added host selection with `BEAMBENCH_API_URL` and a separate opt-in for
-  network access to the extended commands. Machine and job commands now
-  include host port listing, UV galvos, framing options and layer pauses.
-
-- Corrected 108 tool and menu names across the 22 translations. Many had been
-  translated with the wrong meaning, such as Draw as a tied game, Save as saving
-  money and Snap as a photo.
-- **Set up galvo laser** now says when a laser other than the Gweike G3 can run
-  jobs: once setup has read its settings, or for most preset lasers, with
-  standard values.
-- Closing Beam Bench no longer sends a stop to a laser that is sitting idle, and
-  a laser that has gone silent while idle no longer keeps the window open. A
-  laser that is working is still stopped first.
-- When a laser does not confirm a stop, Beam Bench keeps checking on it. It
-  notices when the laser is back, or disconnects and tells you.
-- Emergency Stop now uses all four of its reconnect tries when the laser stays
-  silent. It used to give up after the first one that opened the connection. The
-  advice to use the physical stop does not wait for the extra tries.
-- A status message sent before a stop no longer counts as proof that the laser
-  stopped.
-- Ruida lasers: one late or lost answer no longer ends the job in Beam Bench
-  while the laser goes on burning. Stop now works after a lost connection too. If
-  the laser does not confirm it, Beam Bench sends it again for several seconds,
-  and the warning goes away by itself once the laser confirms.
-- Sending a job to a Ruida laser no longer fails when one answer is late or
-  lost. Beam Bench waits for a late answer. If a part of the job got lost, it
-  removes the half-sent file from the laser and sends the job again.
-- Emergency Stop on a Ruida laser now also works while the laser homes or runs a
-  job started on its own panel.
-- **Optimize Selected Shapes** keeps curves as curves. It used to turn them into
-  many short straight lines.
-- A line you draw from the open end of another line on the same layer now
-  continues that line. Meeting both ends closes the shape.
-- Ruida lasers with two tubes: turn on **Two laser tubes** in the laser's
-  settings, then choose tube 1, tube 2 or both for each layer. Tube 2 can have its
-  own power. Beam Bench does not move the artwork for the distance between two
-  laser heads. This has not been run on a laser with two tubes yet.
-- Imported project files and material libraries keep the tube a layer was made
-  for. A layer for tube 2 alone used to come in with the power of tube 1. If the
-  laser is set up with one tube, Beam Bench now says so before the job.
-- A shape turned down with Power Scale below its layer's Min Power no longer stops
-  a whole Ruida job, or saving a TopWisdom or Trocen file. It burns at its own
-  lower power.
-- Fixed the Jog Laser Up and Down shortcuts (Ctrl+Shift+] and Ctrl+Shift+[),
-  which did nothing on Windows and Linux.
-- Fixed the live camera on Linux. The system refused it before anything could be
-  asked. Microphones stay blocked.
-- Autofocus for the Two Trees TS2 is now Beta.
-- The OMTech Pronto 75 preset is now Beta and starts from the rear left corner. If
-  you already added this laser, set its origin to rear left yourself.
 
 ## 0.2.66
 
