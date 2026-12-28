@@ -2153,6 +2153,13 @@ describe('DeviceSettingsDialog', () => {
     act(() => useMachineStore.setState({ availablePorts: [...availablePorts, port('/dev/cu.usbserial-110')] }));
     await waitFor(() => expect(selectedOptionValue('Port')).toBe('/dev/cu.usbserial-110'));
     expect(button.disabled).toBe(false);
+    act(() => useMachineStore.setState({ availablePorts: [
+      ...availablePorts, port('/dev/cu.usbserial-110'), port('/dev/cu.usbserial-111'),
+    ] }));
+    expect(selectedOptionValue('Port')).toBe('');
+    expect(button.disabled).toBe(true);
+    act(() => useMachineStore.setState({ availablePorts: [port('/dev/cu.usbserial-111')] }));
+    expect(selectedOptionValue('Port')).toBe('/dev/cu.usbserial-111');
     expect(connect).not.toHaveBeenCalled();
   });
 

@@ -1,4 +1,7 @@
-use std::{io, time::Duration};
+use std::{
+    io,
+    time::{Duration, Instant},
+};
 
 use thiserror::Error;
 
@@ -15,6 +18,18 @@ pub trait LihuiyuUsbIo {
     fn initialize_epp_1_9(&mut self, timeout: Duration) -> io::Result<()>;
     fn bulk_write(&mut self, data: &[u8], timeout: Duration) -> io::Result<usize>;
     fn bulk_read(&mut self, maximum: usize, timeout: Duration) -> io::Result<Vec<u8>>;
+
+    /// Submit once. Native USB can keep a slow write in flight between ticks.
+    /// Synchronous implementations always return the completed byte count.
+    fn start_job_write(&mut self, data: &[u8], timeout: Duration) -> io::Result<Option<usize>> {
+        self.bulk_write(data, timeout).map(Some)
+    }
+
+    fn poll_job_write(&mut self, _wait: Duration) -> io::Result<Option<usize>> {
+        Err(io::Error::other("No Lihuiyu USB write in progress"))
+    }
+
+    fn cancel_job_write(&mut self) {}
 }
 
 impl<T: LihuiyuUsbIo + ?Sized> LihuiyuUsbIo for Box<T> {
@@ -29,11 +44,25 @@ impl<T: LihuiyuUsbIo + ?Sized> LihuiyuUsbIo for Box<T> {
     fn bulk_read(&mut self, maximum: usize, timeout: Duration) -> io::Result<Vec<u8>> {
         (**self).bulk_read(maximum, timeout)
     }
+
+    fn start_job_write(&mut self, data: &[u8], timeout: Duration) -> io::Result<Option<usize>> {
+        (**self).start_job_write(data, timeout)
+    }
+
+    fn poll_job_write(&mut self, wait: Duration) -> io::Result<Option<usize>> {
+        (**self).poll_job_write(wait)
+    }
+
+    fn cancel_job_write(&mut self) {
+        (**self).cancel_job_write();
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LihuiyuTransferConfig {
     pub io_timeout: Duration,
+    /// Overall deadline for a single job write while buffered motion drains.
+    pub job_write_timeout: Duration,
     pub status_attempts: u16,
     /// Separate, much larger budget for Busy polls. Busy means the controller
     /// is alive and executing buffered work, which routinely lasts longer than
@@ -50,6 +79,7 @@ impl Default for LihuiyuTransferConfig {
     fn default() -> Self {
         Self {
             io_timeout: Duration::from_millis(1_500),
+            job_write_timeout: Duration::from_secs(60),
             status_attempts: 500,
             // ~5 minutes: 50 polls at 2ms, then backed off to 20ms.
             busy_status_attempts: 15_000,
@@ -82,6 +112,28 @@ pub struct LihuiyuTransferReceipt {
     pub observed_terminal_status: bool,
 }
 
+// The CH341 can hold an OUT transfer while the controller executes previously
+// accepted motion. Give that single submission time to drain without holding
+// the session lock for the whole wait. Identity, reads and commands retain
+// their shorter timeouts.
+const STOP_IO_LIMIT: Duration = Duration::from_millis(250);
+pub(crate) const WRITE_POLL: Duration = Duration::from_millis(5);
+
+#[derive(Debug, Clone, Copy)]
+enum JobWrite {
+    Status,
+    Packet(usize),
+}
+
+impl JobWrite {
+    fn expected(self) -> usize {
+        match self {
+            Self::Status => status_bulk_request().len(),
+            Self::Packet(len) => len,
+        }
+    }
+}
+
 /// Resumable job-transfer cursor. Tracks the in-flight packet and the
 /// bounded-wait budgets so a transfer can be advanced in small steps without
 /// holding shared locks for the whole upload.
@@ -91,6 +143,7 @@ pub struct LihuiyuJobTransfer {
     total: usize,
     attempt: u8,
     awaiting_ack: bool,
+    pending_write: Option<(JobWrite, Instant)>,
     observed_preflight_terminal: bool,
     pending_ack_terminal: bool,
     checksum_rejections: usize,
@@ -101,6 +154,11 @@ pub struct LihuiyuJobTransfer {
 }
 
 impl LihuiyuJobTransfer {
+    #[cfg(test)]
+    pub(crate) fn age_write(&mut self, elapsed: Duration) {
+        self.pending_write.as_mut().unwrap().1 -= elapsed;
+    }
+
     pub const fn packets_acknowledged(&self) -> usize {
         self.index
     }
@@ -250,7 +308,16 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
         command: &[u8],
     ) -> Result<LihuiyuTransferReceipt, LihuiyuTransferError> {
         let packet = encode_packet(command, LihuiyuPadding::AsciiF)?;
-        let acknowledgement = self.send_packet(&packet)?;
+        // A stop cannot wait for the job's multi-minute Busy allowance.
+        // Preserve any shorter timeouts set by the caller.
+        let saved = self.config;
+        let stop = command == b"IUS1P";
+        if stop {
+            self.config.io_timeout = self.config.io_timeout.min(STOP_IO_LIMIT);
+        }
+        let result = self.send_packet(&packet, stop);
+        self.config = saved;
+        let acknowledgement = result.inspect_err(|_| self.recovery_required |= stop)?;
         Ok(LihuiyuTransferReceipt {
             packets_acknowledged: 1,
             send_attempts: acknowledgement.attempts,
@@ -280,6 +347,7 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
             total: job.packets.len(),
             attempt: 1,
             awaiting_ack: false,
+            pending_write: None,
             observed_preflight_terminal: false,
             pending_ack_terminal: false,
             checksum_rejections: 0,
@@ -310,17 +378,28 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
             if polls >= max_polls {
                 return Ok(LihuiyuTransferStep::Pending);
             }
+            // Finish the exact outstanding USB request. A timed-out or
+            // partial write may have reached the board and is never replayed.
+            if let Some((kind, started)) = transfer.pending_write {
+                if !self.finish_write(kind, started, false)? {
+                    return Ok(LihuiyuTransferStep::Pending);
+                }
+                transfer.pending_write = None;
+                if matches!(kind, JobWrite::Packet(_)) {
+                    self.delay_status_poll(0);
+                    continue;
+                }
+            } else if !self.start_write(transfer, JobWrite::Status, &status_bulk_request())? {
+                return Ok(LihuiyuTransferStep::Pending);
+            }
+            let status = self
+                .read_status_reply(self.config.io_timeout)
+                .inspect_err(|_| {
+                    self.recovery_required = true;
+                })?;
+            self.last_status = Some(status);
+            polls += 1;
             if transfer.awaiting_ack {
-                // Any failure while awaiting the acknowledgement of a written
-                // packet leaves the controller state ambiguous.
-                let status = match self.read_status() {
-                    Ok(status) => status,
-                    Err(error) => {
-                        self.recovery_required = true;
-                        return Err(error);
-                    }
-                };
-                polls += 1;
                 match status {
                     LihuiyuStatus::Ready => {
                         let is_last = transfer.index + 1 == transfer.total;
@@ -382,32 +461,17 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
                     }
                 }
             } else {
-                // Pre-write ready wait: nothing has been written for this
-                // attempt, so errors here do not require recovery.
-                let status = self.read_status()?;
-                polls += 1;
                 match status {
                     LihuiyuStatus::Ready => {
                         let wire = encode_epp_bulk_write(&job.packets[transfer.index]);
                         self.send_attempts += 1;
-                        let written = match self.io.bulk_write(&wire, self.config.io_timeout) {
-                            Ok(written) => written,
-                            Err(error) => {
-                                self.recovery_required = true;
-                                return Err(error.into());
-                            }
-                        };
-                        if written != wire.len() {
-                            self.recovery_required = true;
-                            return Err(LihuiyuTransferError::ShortWrite {
-                                actual: written,
-                                expected: wire.len(),
-                            });
-                        }
                         transfer.awaiting_ack = true;
                         transfer.pending_ack_terminal = false;
                         transfer.busy_polls = 0;
                         transfer.status_polls = 0;
+                        if !self.start_write(transfer, JobWrite::Packet(wire.len()), &wire)? {
+                            return Ok(LihuiyuTransferStep::Pending);
+                        }
                     }
                     LihuiyuStatus::Busy => {
                         transfer.busy_polls += 1;
@@ -427,11 +491,17 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
                     }
                     LihuiyuStatus::Power => return Err(LihuiyuTransferError::PowerFault),
                     LihuiyuStatus::Unknown(code) => {
+                        self.recovery_required = true;
                         return Err(LihuiyuTransferError::UnknownStatus(code));
                     }
                 }
             }
-            self.delay_status_poll(transfer.busy_polls);
+            if polls < max_polls {
+                self.delay_status_poll(transfer.busy_polls);
+                if transfer.busy_polls > BUSY_POLL_BACKOFF_AFTER && max_polls != u32::MAX {
+                    return Ok(LihuiyuTransferStep::Pending);
+                }
+            }
         }
     }
 
@@ -480,12 +550,13 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
     fn send_packet(
         &mut self,
         packet: &LihuiyuPacket,
+        stop: bool,
     ) -> Result<PacketAcknowledgement, LihuiyuTransferError> {
         self.ensure_connected()?;
         let mut checksum_rejections = 0;
         let mut observed_preflight_terminal = false;
         for attempt in 1..=self.config.checksum_attempts {
-            observed_preflight_terminal |= self.wait_until_ready()?;
+            observed_preflight_terminal |= self.wait_until_ready(stop.then(Instant::now))?;
             let wire = encode_epp_bulk_write(packet);
             self.send_attempts += 1;
             let written = match self.io.bulk_write(&wire, self.config.io_timeout) {
@@ -503,7 +574,8 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
                 });
             }
 
-            match self.wait_for_acknowledgement() {
+            self.delay_status_poll(0);
+            match self.wait_for_acknowledgement(stop.then(Instant::now)) {
                 Ok(PacketStatus::Accepted { observed_terminal }) => {
                     return Ok(PacketAcknowledgement {
                         attempts: usize::from(attempt),
@@ -529,11 +601,14 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
         unreachable!("checksum attempt limit is validated")
     }
 
-    fn wait_until_ready(&mut self) -> Result<bool, LihuiyuTransferError> {
+    fn wait_until_ready(&mut self, stop: Option<Instant>) -> Result<bool, LihuiyuTransferError> {
         let mut observed_terminal = false;
         let mut status_polls: u16 = 0;
         let mut busy_polls: u32 = 0;
         loop {
+            if stop.is_some_and(|start| start.elapsed() >= Duration::from_millis(300)) {
+                return Err(LihuiyuTransferError::ReadyTimeout);
+            }
             let status = self.read_status()?;
             match status {
                 LihuiyuStatus::Ready => return Ok(observed_terminal),
@@ -555,6 +630,7 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
                 }
                 LihuiyuStatus::Power => return Err(LihuiyuTransferError::PowerFault),
                 LihuiyuStatus::Unknown(code) => {
+                    self.recovery_required = true;
                     return Err(LihuiyuTransferError::UnknownStatus(code));
                 }
             }
@@ -562,11 +638,19 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
         }
     }
 
-    fn wait_for_acknowledgement(&mut self) -> Result<PacketStatus, LihuiyuTransferError> {
+    fn wait_for_acknowledgement(
+        &mut self,
+        stop: Option<Instant>,
+    ) -> Result<PacketStatus, LihuiyuTransferError> {
         let mut observed_terminal = false;
         let mut status_polls: u16 = 0;
         let mut busy_polls: u32 = 0;
         loop {
+            if (status_polls > 0 || busy_polls > 0)
+                && stop.is_some_and(|start| start.elapsed() >= Duration::from_millis(300))
+            {
+                return Err(LihuiyuTransferError::AcknowledgementTimeout);
+            }
             let status = self.read_status()?;
             match status {
                 LihuiyuStatus::Ready => {
@@ -588,11 +672,86 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
                 }
                 LihuiyuStatus::Power => return Err(LihuiyuTransferError::PowerFault),
                 LihuiyuStatus::Unknown(code) => {
+                    self.recovery_required = true;
                     return Err(LihuiyuTransferError::UnknownStatus(code));
                 }
             }
             self.delay_status_poll(busy_polls);
         }
+    }
+
+    fn start_write(
+        &mut self,
+        transfer: &mut LihuiyuJobTransfer,
+        kind: JobWrite,
+        data: &[u8],
+    ) -> Result<bool, LihuiyuTransferError> {
+        let started = Instant::now();
+        let result = self.io.start_job_write(data, self.config.job_write_timeout);
+        if self.check_write(kind, result)? {
+            return Ok(true);
+        }
+        transfer.pending_write = Some((kind, started));
+        Ok(false)
+    }
+
+    fn check_write(
+        &mut self,
+        kind: JobWrite,
+        result: io::Result<Option<usize>>,
+    ) -> Result<bool, LihuiyuTransferError> {
+        let expected = kind.expected();
+        let Some(actual) = result.inspect_err(|_| self.recovery_required = true)? else {
+            return Ok(false);
+        };
+        if actual != expected {
+            self.recovery_required = true;
+            return Err(LihuiyuTransferError::ShortWrite { actual, expected });
+        }
+        Ok(true)
+    }
+
+    fn finish_write(
+        &mut self,
+        kind: JobWrite,
+        started: Instant,
+        stopping: bool,
+    ) -> Result<bool, LihuiyuTransferError> {
+        let remaining = self
+            .config
+            .job_write_timeout
+            .saturating_sub(started.elapsed());
+        let result = self.io.poll_job_write(WRITE_POLL.min(remaining));
+        if self.check_write(kind, result)? {
+            return Ok(true);
+        }
+        if !stopping && started.elapsed() < self.config.job_write_timeout {
+            return Ok(false);
+        }
+        self.io.cancel_job_write();
+        self.recovery_required = true;
+        let message = if stopping {
+            "CH341 USB write still pending at stop"
+        } else {
+            "CH341 USB job write timed out"
+        };
+        Err(io::Error::new(io::ErrorKind::TimedOut, message).into())
+    }
+
+    /// Do not interleave the stop packet with a partial EPP packet or leave
+    /// a status reply queued that could be mistaken for a stop acknowledgement.
+    pub(crate) fn interrupt_write(
+        &mut self,
+        transfer: &LihuiyuJobTransfer,
+    ) -> Result<(), LihuiyuTransferError> {
+        if let Some((kind, started)) = transfer.pending_write {
+            self.finish_write(kind, started, true)?;
+            if matches!(kind, JobWrite::Status) {
+                self.read_status_reply(self.config.io_timeout.min(STOP_IO_LIMIT))
+                    .inspect_err(|_| self.recovery_required = true)?;
+            }
+        }
+        Ok(())
     }
 
     fn read_status_unverified(&mut self) -> Result<LihuiyuStatus, LihuiyuTransferError> {
@@ -604,7 +763,14 @@ impl<I: LihuiyuUsbIo> LihuiyuTransport<I> {
                 expected: request.len(),
             });
         }
-        let reply = self.io.bulk_read(8, self.config.io_timeout)?;
+        self.read_status_reply(self.config.io_timeout)
+    }
+
+    fn read_status_reply(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<LihuiyuStatus, LihuiyuTransferError> {
+        let reply = self.io.bulk_read(8, timeout)?;
         Ok(parse_status_reply(&reply)?)
     }
 

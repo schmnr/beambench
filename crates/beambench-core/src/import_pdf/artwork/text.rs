@@ -283,13 +283,14 @@ fn show<'a>(
     let shows_text = items
         .iter()
         .any(|item| matches!(item, Item::Text(bytes) if !bytes.is_empty()));
-    // Text on a layer that is switched off only moves what follows it.
-    let left_out = shows_text && sink.shared.layers.leave_out();
-    let visible = text.render_mode != 3 && !left_out;
-    // Viewers disagree on whether the render mode hides glyphs that are
-    // drawing procedures. Such text is read as if it were visible, and
-    // accepted while hidden only if it draws nothing.
-    let needed = !left_out && (visible || text.font.is_some_and(|font| fonts::is_type3(doc, font)));
+    // Text on a hidden layer only moves what follows it. Ordinary invisible
+    // text (often an OCR overlay) is not artwork, but Type 3 glyph procedures
+    // can draw even in render mode 3.
+    let visible_mode = text.render_mode != 3;
+    let may_draw = visible_mode || text.font.is_some_and(|font| fonts::is_type3(doc, font));
+    let left_out = shows_text && may_draw && sink.shared.layers.leave_out();
+    let visible = visible_mode && !left_out;
+    let needed = may_draw && !left_out;
     let font = if shows_text {
         // Modes 4 to 7 add the glyphs to the clipping path.
         if text.render_mode > 3 || (needed && !object.position_known) {

@@ -210,7 +210,12 @@ impl<I: LihuiyuUsbIo> LihuiyuRuntime<I> {
             send_attempts: 0,
         });
         loop {
+            let previous = self.packets_acknowledged;
             let step = self.advance_transfer_step(u32::MAX)?;
+            if previous == self.packets_acknowledged && matches!(step, TransferAdvance::InProgress)
+            {
+                continue;
+            }
             progress(LihuiyuTransferProgress {
                 phase: if matches!(step, TransferAdvance::Complete(_)) {
                     LihuiyuTransferPhase::Complete
@@ -268,9 +273,18 @@ impl<I: LihuiyuUsbIo> LihuiyuRuntime<I> {
     /// owned running job and confirms the stop through the cancel path.
     pub fn abort_transfer(&mut self) -> Result<LihuiyuRuntimeSnapshot, LihuiyuRuntimeError> {
         self.require_phase("abort a transfer", &[LihuiyuRuntimePhase::Transferring])?;
-        self.active_transfer = None;
+        if let Some(active) = self.active_transfer.take()
+            && let Err(error) = self.transport.interrupt_write(&active.cursor)
+        {
+            self.mark_recovery(LihuiyuRecoveryReason::AmbiguousTransfer { action: "stop" });
+            return Err(error.into());
+        }
         self.phase = LihuiyuRuntimePhase::Running;
-        self.cancel()
+        self.cancel()?;
+        // Even a terminal reply to the stop cannot complete an upload
+        // whose remaining packets were never sent.
+        self.phase = LihuiyuRuntimePhase::Stopped;
+        Ok(self.snapshot())
     }
 
     fn advance_transfer_step(
@@ -339,6 +353,11 @@ impl<I: LihuiyuUsbIo> LihuiyuRuntime<I> {
     }
 
     pub fn poll(&mut self) -> Result<LihuiyuRuntimeSnapshot, LihuiyuRuntimeError> {
+        // The active upload owns the request/reply sequence, including the
+        // checksum acknowledgement. A separate poll must not consume it.
+        if self.phase == LihuiyuRuntimePhase::Transferring {
+            return Ok(self.snapshot());
+        }
         if matches!(
             self.phase,
             LihuiyuRuntimePhase::Disconnected | LihuiyuRuntimePhase::RecoveryRequired
@@ -597,6 +616,7 @@ mod tests {
             LihuiyuVirtualUsbIo::m2_nano(),
             LihuiyuTransferConfig {
                 io_timeout: Duration::ZERO,
+                job_write_timeout: Duration::from_secs(60),
                 status_attempts: 8,
                 busy_status_attempts: 64,
                 status_delay: Duration::ZERO,
@@ -611,7 +631,11 @@ mod tests {
     }
 
     fn compiled_job() -> LihuiyuCompiledJob {
-        let plan = ExecutionPlan {
+        compile_lihuiyu_job(&plan(), &LihuiyuCompilationConfig::default()).unwrap()
+    }
+
+    fn plan() -> ExecutionPlan {
+        ExecutionPlan {
             id: Default::default(),
             project_id: Default::default(),
             revision_hash: "runtime-test".to_string(),
@@ -636,8 +660,232 @@ mod tests {
             layer_order: vec!["layer".to_string()],
             warnings: Vec::new(),
             failed_entries: Vec::new(),
+        }
+    }
+
+    // Model a CH341 that accepts two packets, then holds a single WinUSB
+    // submission while the board drains motion. It can hold the status request
+    // or the EPP data itself. The OS has not reported a failure in either case.
+    struct SlowUsb {
+        usb: LihuiyuVirtualUsbIo,
+        delay_status: bool,
+        pending: Option<Vec<u8>>,
+        released: bool,
+        cancelled: bool,
+    }
+
+    impl LihuiyuUsbIo for SlowUsb {
+        fn initialize_epp_1_9(&mut self, timeout: Duration) -> std::io::Result<()> {
+            self.usb.initialize_epp_1_9(timeout)
+        }
+
+        fn bulk_write(&mut self, data: &[u8], timeout: Duration) -> std::io::Result<usize> {
+            assert!(self.pending.is_none() && !self.cancelled);
+            self.usb.bulk_write(data, timeout)
+        }
+
+        fn bulk_read(&mut self, maximum: usize, timeout: Duration) -> std::io::Result<Vec<u8>> {
+            assert!(self.pending.is_none() && !self.cancelled);
+            self.usb.bulk_read(maximum, timeout)
+        }
+
+        fn start_job_write(
+            &mut self,
+            data: &[u8],
+            timeout: Duration,
+        ) -> std::io::Result<Option<usize>> {
+            assert!(self.pending.is_none() && !self.cancelled);
+            if self.usb.controller().accepted_packets().len() == 2
+                && (data == [crate::CH341_STATUS_REQUEST]) == self.delay_status
+                && !self.released
+            {
+                assert!(timeout > Duration::from_millis(1_500));
+                self.pending = Some(data.to_vec());
+                return Ok(None);
+            }
+            self.bulk_write(data, timeout).map(Some)
+        }
+
+        fn poll_job_write(&mut self, wait: Duration) -> std::io::Result<Option<usize>> {
+            assert!(wait <= Duration::from_millis(5));
+            if !self.released {
+                return Ok(None);
+            }
+            let data = self.pending.take().unwrap();
+            self.bulk_write(&data, wait).map(Some)
+        }
+
+        fn cancel_job_write(&mut self) {
+            assert!(self.pending.take().is_some());
+            self.cancelled = true;
+        }
+    }
+
+    fn slow_frame(status: bool) -> (LihuiyuRuntime<Box<SlowUsb>>, LihuiyuCompiledJob) {
+        let io = SlowUsb {
+            usb: LihuiyuVirtualUsbIo::m2_nano(),
+            delay_status: status,
+            pending: None,
+            released: false,
+            cancelled: false,
         };
-        compile_lihuiyu_job(&plan, &LihuiyuCompilationConfig::default()).unwrap()
+        let mut runtime = LihuiyuRuntime::new(
+            Box::new(io),
+            LihuiyuTransferConfig {
+                status_delay: Duration::ZERO,
+                ..Default::default()
+            },
+            Default::default(),
+        )
+        .unwrap();
+        let mut plan = plan();
+        plan.segments = vec![PlanSegment::Frame {
+            path: [
+                (43.5, 27.3),
+                (63.5, 27.3),
+                (63.5, 47.3),
+                (43.5, 47.3),
+                (43.5, 27.3),
+            ]
+            .into_iter()
+            .map(|(x, y)| Point2D::new(x, y))
+            .collect(),
+            power_percent: 0.0,
+            speed_mm_min: 1_000.0,
+        }];
+        let mut config = LihuiyuCompilationConfig::default();
+        config.coordinate_transform.flip_x = true;
+        config.coordinate_transform.bed_width_mm = 310.0;
+        config.coordinate_transform.bed_height_mm = 210.0;
+        let job = compile_lihuiyu_job(&plan, &config).unwrap();
+        assert!(!job.summary.uses_beam);
+        assert_eq!(job.packets.len(), 4);
+        runtime.connect().unwrap();
+        runtime.begin_job_transfer(&job).unwrap();
+        for _ in 0..4 {
+            runtime.advance_transfer().unwrap();
+        }
+        assert!(runtime.io().pending.is_some());
+        assert_eq!(
+            runtime.poll().unwrap().phase,
+            LihuiyuRuntimePhase::Transferring
+        );
+        (runtime, job)
+    }
+
+    #[test]
+    fn slow_frame_waits_for_the_same_write_without_replaying_motion() {
+        for status in [false, true] {
+            let (mut runtime, job) = slow_frame(status);
+            runtime
+                .active_transfer
+                .as_mut()
+                .unwrap()
+                .cursor
+                .age_write(Duration::from_secs(20));
+            runtime.advance_transfer().unwrap();
+            assert_eq!(
+                runtime.snapshot().packets_acknowledged,
+                if status { 1 } else { 2 }
+            );
+            runtime.io_mut().released = true;
+            for _ in 0..job.packets.len() {
+                if runtime.phase() != LihuiyuRuntimePhase::Transferring {
+                    break;
+                }
+                runtime.advance_transfer().unwrap();
+            }
+            assert_eq!(runtime.snapshot().packets_acknowledged, job.packets.len());
+            assert_eq!(
+                runtime.io().usb.controller().accepted_packets(),
+                job.packets
+            );
+        }
+    }
+
+    #[test]
+    fn stopping_during_an_unresolved_write_never_claims_success_or_sends_more() {
+        for status in [false, true] {
+            let (mut runtime, _) = slow_frame(status);
+            assert!(runtime.abort_transfer().is_err());
+            assert!(runtime.io().cancelled);
+            assert_eq!(runtime.phase(), LihuiyuRuntimePhase::RecoveryRequired);
+            assert!(!runtime.snapshot().stop_confirmed);
+            assert!(runtime.advance_transfer().is_err());
+            assert_eq!(runtime.io().usb.controller().accepted_packets().len(), 2);
+        }
+    }
+
+    #[test]
+    fn stuck_write_is_cancelled_once_and_requires_recovery() {
+        for status in [false, true] {
+            let (mut runtime, _) = slow_frame(status);
+            runtime
+                .active_transfer
+                .as_mut()
+                .unwrap()
+                .cursor
+                .age_write(Duration::from_secs(61));
+            let error = runtime.advance_transfer().unwrap_err();
+            assert!(error.to_string().contains("timed out"));
+            assert!(runtime.io().cancelled);
+            assert_eq!(runtime.phase(), LihuiyuRuntimePhase::RecoveryRequired);
+            assert!(runtime.advance_transfer().is_err());
+            assert_eq!(runtime.io().usb.controller().accepted_packets().len(), 2);
+        }
+    }
+
+    #[test]
+    fn terminal_reply_to_a_partial_upload_stop_is_not_job_completion() {
+        let mut runtime = runtime();
+        runtime.connect().unwrap();
+        runtime.begin_job_transfer(&compiled_job()).unwrap();
+        runtime.advance_transfer().unwrap();
+        runtime
+            .io_mut()
+            .controller_mut()
+            .report_status_once(LihuiyuStatus::Finished);
+        let snapshot = runtime.abort_transfer().unwrap();
+        assert!(snapshot.stop_confirmed);
+        assert!(!snapshot.completion_confirmed);
+    }
+
+    #[test]
+    fn late_usb_errors_never_repeat_the_packet() {
+        for short in [false, true] {
+            let (mut runtime, _) = slow_frame(false);
+            runtime.io_mut().released = true;
+            if short {
+                runtime.io_mut().usb.short_next_writes(1);
+            } else {
+                runtime.io_mut().usb.fail_next_writes(1);
+            }
+            assert!(runtime.advance_transfer().is_err());
+            assert_eq!(runtime.phase(), LihuiyuRuntimePhase::RecoveryRequired);
+            assert_eq!(runtime.io().usb.controller().accepted_packets().len(), 2);
+        }
+    }
+
+    #[test]
+    fn a_write_that_finishes_at_stop_allows_the_stop_command() {
+        for status in [false, true] {
+            let (mut runtime, _) = slow_frame(status);
+            runtime.io_mut().released = true;
+            assert!(runtime.abort_transfer().unwrap().stop_confirmed);
+        }
+    }
+
+    #[test]
+    fn unknown_status_before_first_packet_also_requires_recovery() {
+        let mut runtime = runtime();
+        runtime.connect().unwrap();
+        runtime
+            .io_mut()
+            .controller_mut()
+            .return_unknown_status_once(0xaa);
+        assert!(runtime.begin_job(&compiled_job()).is_err());
+        assert!(runtime.io().controller().accepted_packets().is_empty());
+        assert_eq!(runtime.phase(), LihuiyuRuntimePhase::RecoveryRequired);
     }
 
     #[test]
@@ -838,6 +1086,7 @@ mod tests {
             LihuiyuVirtualUsbIo::m2_nano(),
             LihuiyuTransferConfig {
                 io_timeout: Duration::ZERO,
+                job_write_timeout: Duration::from_secs(60),
                 status_attempts: 1_000,
                 busy_status_attempts: 4,
                 status_delay: Duration::ZERO,

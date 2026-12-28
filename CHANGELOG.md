@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+## 0.2.68
+
+### Imports and device setup
+
 - PDFs with layers can be opened. Each layer keeps its name, and a layer that
-  is switched off in the file is left out. Before, such a file was refused.
+  is switched off in the file is left out. Conflicting visibility rules
+  no longer expose hidden artwork. Before, such a file was refused.
 - Insert designs you saved in Craftgineer from the Library. Every sheet gets
   its own layer, with a name that says what it is, and guide lines stay on a
   layer of their own.
@@ -15,7 +20,17 @@
 - Connection reports distinguish failed port opens, silent checks and
   actual replies. Laser setup prompts for the model when given only a
   wattage. After an empty scan, you can restart with USB unplugged and
-  review or omit the device counts shared in your report.
+  review or omit the device counts shared in your report. macOS counts
+  paired serial ports once. A new scan clears the previous result.
+- A fresh scan replaces an outdated port suggestion, and a port chosen
+  for a connection check carries over to the recording screen.
+
+### Laser controls and desktop fixes
+
+- K40 Lihuiyu jobs and frames now give slow USB writes more time to
+  finish without resending the movement. Stop no longer waits through
+  the full job timeout when a controller stays busy. If the software
+  cannot confirm a stop, Beam Bench tells you to use the physical stop.
 
 - Closing a second Beam Bench window now releases its settings slot and
   update lock immediately. This avoids a false “close other windows” message
@@ -45,6 +60,8 @@
   and `M99` after the last move. Framing and custom start or end commands
   stay unchanged. Beam Bench leaves the laser switch delay at the
   controller's setting.
+
+### Controller support and simulation
 
 - The Virtual Machine Test Center now replays rotary chuck motion and
   focus changes between vector passes on the Aliencell X1. It also checks

@@ -428,7 +428,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
       || initialSetup?.kind === 'bsl_setup' || initialSetup?.kind === 'preset' ? undefined : initialSetup);
   const serialSetup = setup?.kind === 'serial' ? setup : undefined;
   const usbSetup = setup?.kind === 'usb' ? setup : undefined;
-  const [selectedPort, setSelectedPort] = useState(serialSetup?.port.port_name ?? '');
+  const [chosenPort, setSelectedPort] = useState(serialSetup?.port.port_name ?? '');
   const [baudRate, setBaudRate] = useState(serialSetup?.baud ?? defaultBaudRate);
   const [showAllPorts, setShowAllPorts] = useState(false);
   const [transportKind, setTransportKind] = useState<ConnectionTransportKind>(usbSetup ? USB_TRANSPORT : SERIAL_TRANSPORT);
@@ -477,6 +477,12 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
   }, [xtoolD1Selected, ruidaSelected, transportKind]);
   const previousNetworkController = useRef<NetworkControllerKind>('gcode');
   const isConnected = ACTIVE_CONNECTION_STATES.includes(sessionState);
+  // A suggestion belongs to this scan. Storing it as a choice would make a
+  // cached, single port survive a refresh that finds several candidates.
+  const preference = activeProfile?.connection_preference;
+  const maySuggestPort = !setup && !isConnected &&
+    (preference?.type !== 'serial' || isMacSystemPort(preference.port_name));
+  const selectedPort = chosenPort || (maySuggestPort ? preferredSerialPortName(availablePorts ?? []) ?? '' : '');
   const canMeasureXtoolV2 = isConnected && runtimeControllerModel === 'xtool_v2' &&
     machineCapabilities(activeProfile, runtimeControllerModel).xtoolV2Measure;
   const restoredProfileKey = useRef<string | null>(null);
@@ -753,17 +759,6 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
 
   const visiblePorts = visibleSerialPorts(availablePorts ?? [], showAllPorts, selectedPort);
   const hiddenPortCount = hiddenSerialPortCount(availablePorts ?? [], selectedPort);
-
-  useEffect(() => {
-    if (
-      isConnected ||
-      setup || selectedPort !== '' ||
-      (activeProfile?.connection_preference?.type === 'serial' &&
-        !isMacSystemPort(activeProfile.connection_preference.port_name))
-    ) return;
-    const preferredPort = preferredSerialPortName(visiblePorts);
-    if (preferredPort) setSelectedPort(preferredPort);
-  }, [activeProfile?.connection_preference?.type, isConnected, selectedPort, visiblePorts, setup]);
 
   useEffect(() => {
     if (isConnected || selectedUsbDeviceId !== '') return;

@@ -150,19 +150,28 @@ impl LihuiyuRuntimeSession {
     }
 
     pub fn poll(&mut self) -> Result<LihuiyuRuntimeSnapshot, String> {
-        let snapshot = self.runtime.poll().map_err(|error| error.to_string())?;
+        let snapshot = self
+            .runtime
+            .poll()
+            .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(snapshot)
     }
 
     pub fn home(&mut self) -> Result<(), String> {
-        let snapshot = self.runtime.home().map_err(|error| error.to_string())?;
+        let snapshot = self
+            .runtime
+            .home()
+            .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())
     }
 
     pub fn unlock(&mut self) -> Result<(), String> {
-        let snapshot = self.runtime.unlock().map_err(|error| error.to_string())?;
+        let snapshot = self
+            .runtime
+            .unlock()
+            .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())
     }
@@ -171,7 +180,7 @@ impl LihuiyuRuntimeSession {
         let snapshot = self
             .runtime
             .jog(x_mm, y_mm)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())
     }
@@ -238,23 +247,41 @@ impl LihuiyuRuntimeSession {
         self.runtime.phase() == LihuiyuRuntimePhase::Transferring
     }
 
+    fn runtime_error(&mut self, error: impl std::fmt::Display) -> String {
+        let snapshot = self.runtime.snapshot();
+        self.machine_status = machine_status_from_snapshot(&snapshot);
+        if snapshot.phase == LihuiyuRuntimePhase::RecoveryRequired {
+            format!(
+                "{error}. Beam Bench cannot confirm a stop. Use the machine's physical stop, then reconnect."
+            )
+        } else {
+            error.to_string()
+        }
+    }
+
     pub fn advance_transfer(&mut self) -> Result<LihuiyuRuntimeSnapshot, String> {
         let snapshot = self
             .runtime
             .advance_transfer()
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(snapshot)
     }
 
     pub fn pause_job(&mut self) -> Result<(), String> {
-        let snapshot = self.runtime.pause().map_err(|error| error.to_string())?;
+        let snapshot = self
+            .runtime
+            .pause()
+            .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())
     }
 
     pub fn resume_job(&mut self) -> Result<(), String> {
-        let snapshot = self.runtime.resume().map_err(|error| error.to_string())?;
+        let snapshot = self
+            .runtime
+            .resume()
+            .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())
     }
@@ -265,7 +292,7 @@ impl LihuiyuRuntimeSession {
         } else {
             self.runtime.cancel()
         }
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())
     }
@@ -301,7 +328,7 @@ impl LihuiyuRuntimeSession {
                 );
             }
         }
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| self.runtime_error(error))?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())
     }
@@ -653,6 +680,18 @@ mod tests {
         fn bulk_read(&mut self, maximum: usize, timeout: Duration) -> std::io::Result<Vec<u8>> {
             self.0.lock().unwrap().bulk_read(maximum, timeout)
         }
+    }
+
+    #[test]
+    fn uncertain_jog_updates_the_machine_alarm_immediately() {
+        let io = std::sync::Arc::new(std::sync::Mutex::new(LihuiyuVirtualUsbIo::m2_nano()));
+        let mut session =
+            LihuiyuRuntimeSession::connect(SharedVirtualIo(std::sync::Arc::clone(&io)), device())
+                .unwrap();
+        io.lock().unwrap().fail_next_packet_ack_reads(1);
+        let error = session.jog(1.0, 0.0).unwrap_err();
+        assert!(error.contains("physical stop"));
+        assert_eq!(session.machine_status.run_state, MachineRunState::Alarm);
     }
 
     #[test]

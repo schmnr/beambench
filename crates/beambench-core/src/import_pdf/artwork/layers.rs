@@ -23,7 +23,10 @@ const FORMULA: &str = "PDF optional-content artwork goes by a rule that cannot b
 #[derive(Clone)]
 struct Layer {
     name: Option<Rc<str>>,
+    // If the file gives conflicting instructions, neither state is
+    // certain. Hiding the layer must not reveal artwork conditional on OFF.
     on: bool,
+    off: bool,
 }
 
 /// The layers that are switched off and so hide artwork, taken as one.
@@ -117,13 +120,14 @@ impl Layers {
             }
         }
         let on = |id: &ObjectId| self.known[id].on;
+        let off = |id: &ObjectId| self.known[id].off;
         let rule = entry(doc, dict, b"P")?.map_or(Ok(b"AnyOn".as_slice()), Object::as_name);
         let (shows, theirs) = match rule {
             Ok(b"AnyOn") => (members.iter().any(on), true),
             Ok(b"AllOn") => (members.iter().all(on), true),
             // Artwork that shows because a layer is off is not on that layer.
-            Ok(b"AnyOff") => (!members.iter().all(on), false),
-            Ok(b"AllOff") => (!members.iter().any(on), false),
+            Ok(b"AnyOff") => (members.iter().any(off), false),
+            Ok(b"AllOff") => (members.iter().all(off), false),
             _ => return Err(FORMULA.into()),
         };
         let name = match members.as_slice() {
@@ -131,7 +135,7 @@ impl Layers {
             _ => None,
         };
         let on = shows || members.is_empty();
-        Ok((Layer { name, on }, members))
+        Ok((Layer { name, on, off: !on }, members))
     }
 
     fn current(&self) -> Option<&Rc<Place>> {
@@ -226,24 +230,38 @@ fn known(doc: &Document) -> Result<HashMap<ObjectId, Layer>, String> {
             && !layer.has_type(b"OCMD")
         {
             let name = || name(doc, layer);
-            known
-                .entry(id)
-                .or_insert_with(|| Layer { name: name(), on });
+            known.entry(id).or_insert_with(|| Layer {
+                name: name(),
+                on,
+                off: !on,
+            });
         }
     }
-    for (key, on) in [(b"ON".as_slice(), true), (b"OFF", false)] {
-        for id in references(doc, config, key)? {
-            if let Some(layer) = known.get_mut(&id) {
-                layer.on = on;
-            }
+    let enabled: HashSet<_> = references(doc, config, b"ON")?.into_iter().collect();
+    for id in &enabled {
+        if let Some(layer) = known.get_mut(id) {
+            layer.on = true;
+            layer.off = false;
+        }
+    }
+    for id in references(doc, config, b"OFF")? {
+        if let Some(layer) = known.get_mut(&id) {
+            layer.on = false;
+            layer.off = !enabled.contains(&id);
         }
     }
     // A layer can also say itself that it is not for the screen, such as one
     // that is only for print. Some viewers follow that, others only if the file
     // asks for it. A layer that any of them switches off stays out.
-    for (id, layer) in &mut known {
-        layer.on &= !matches!(view_state(doc, *id), Ok(Some(b"OFF")));
-    }
+    known.retain(|id, layer| {
+        match view_state(doc, *id) {
+            Ok(Some(b"OFF")) => layer.on = false,
+            Ok(Some(b"ON")) => layer.off = false,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+        true
+    });
     // If the file does ask, a layer has to give a clear answer.
     let mut work = WORK_LIMIT;
     for asked in array(doc, config, b"AS")? {
@@ -266,7 +284,9 @@ fn known(doc: &Document) -> Result<HashMap<ObjectId, Layer>, String> {
         let layers = references(doc, asked, b"OCGs")?;
         charge(&mut work, layers.len(), "layer")?;
         for id in layers {
-            if known.contains_key(&id) && !use_is_clear(doc, id, &uses)? {
+            if let Some(layer) = known.get_mut(&id)
+                && !apply_usage(doc, id, &uses, layer)?
+            {
                 known.remove(&id);
             }
         }
@@ -276,7 +296,12 @@ fn known(doc: &Document) -> Result<HashMap<ObjectId, Layer>, String> {
 
 /// Whether a layer says clearly if it is for the screen, going by the uses the
 /// file asks about. It does not if that depends on who looks at it, and how.
-fn use_is_clear(doc: &Document, id: ObjectId, uses: &HashSet<&[u8]>) -> Result<bool, String> {
+fn apply_usage(
+    doc: &Document,
+    id: ObjectId,
+    uses: &HashSet<&[u8]>,
+    layer_state: &mut Layer,
+) -> Result<bool, String> {
     let layer = doc.get_dictionary(id).map_err(|e| e.to_string())?;
     let Some(usage) = dictionary(doc, layer, b"Usage")? else {
         return Ok(true);
@@ -288,8 +313,24 @@ fn use_is_clear(doc: &Document, id: ObjectId, uses: &HashSet<&[u8]>) -> Result<b
     {
         return Ok(false);
     }
-    let asked = uses.contains(b"View".as_slice()) && usage.has(b"View");
-    Ok(!asked || matches!(view_state(doc, id)?, Some(b"ON" | b"OFF")))
+    for (category, key) in [
+        (b"View".as_slice(), b"ViewState".as_slice()),
+        (b"Print", b"PrintState"),
+        (b"Export", b"ExportState"),
+    ] {
+        if !uses.contains(category) || !usage.has(category) {
+            continue;
+        }
+        let Some(rule) = dictionary(doc, usage, category)? else {
+            return Ok(false);
+        };
+        match entry(doc, rule, key)?.map(Object::as_name) {
+            Some(Ok(b"ON")) => layer_state.off = false,
+            Some(Ok(b"OFF")) => layer_state.on = false,
+            _ => return Ok(false),
+        }
+    }
+    Ok(true)
 }
 
 /// What a layer says itself about being on a screen, `ON` or `OFF`.
@@ -578,6 +619,61 @@ mod tests {
         };
         file.config.set("AS", vec![Object::Dictionary(asked)]);
         assert_layers(&file.read(&layered).unwrap(), &[None], 1);
+    }
+
+    #[test]
+    fn conflicting_states_cannot_reveal_inverse_memberships() {
+        for policy in ["AllOff", "AnyOff"] {
+            let mut view = File::new(&["A"]);
+            view.doc.get_dictionary_mut(view.layers[0]).unwrap().set(
+                "Usage",
+                dictionary! {"View" => dictionary! {"ViewState" => "OFF"}},
+            );
+            let conflict = File::new(&["A"]).switch("ON", &[0]).switch("OFF", &[0]);
+            for file in [view, conflict] {
+                let layers = file.refs(&[0]);
+                let file = file.membership(dictionary! {"OCGs" => layers, "P" => policy});
+                let art = file
+                    .read(&format!("/OC /M BDC {SQUARE} EMC {SQUARE}"))
+                    .unwrap();
+                assert_layers(&art, &[None], 1);
+            }
+        }
+    }
+
+    #[test]
+    fn broken_usage_on_an_unused_layer_does_not_remove_visible_layers() {
+        let mut file = File::new(&["A", "B"]);
+        file.doc
+            .get_dictionary_mut(file.layers[1])
+            .unwrap()
+            .set("Usage", dictionary! {"View" => Object::Null});
+        file.config.set(
+            "AS",
+            vec![Object::Dictionary(dictionary! {
+                "Event" => "View", "OCGs" => file.refs(&[1]),
+                "Category" => vec![Object::Name(b"View".to_vec())],
+            })],
+        );
+        let art = file.read(&format!("/OC /A BDC {SQUARE} EMC")).unwrap();
+        assert_layers(&art, &[Some("A")], 0);
+    }
+
+    #[test]
+    fn print_and_export_rules_can_apply_on_screen() {
+        for (category, key) in [("Print", "PrintState"), ("Export", "ExportState")] {
+            let usage = dictionary! {category => dictionary! {key => "OFF"}};
+            assert_layers(&by_use("View", category, usage).unwrap(), &[None], 1);
+        }
+    }
+
+    #[test]
+    fn a_hidden_path_cannot_be_painted_by_leaving_the_layer() {
+        let file = File::new(&["A"]).switch("OFF", &[0]);
+        let art = file
+            .read(&format!("/OC /A BDC 0 0 10 10 re EMC f {SQUARE}"))
+            .unwrap();
+        assert_layers(&art, &[None], 1);
     }
 
     #[test]

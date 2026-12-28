@@ -326,6 +326,17 @@ describe('LaserOnboardingDialog', () => {
     expect(keptReview.queryByRole('button', { name: 'Find your laser' })).toBeNull();
   });
 
+  it('drops the old scan outcome if a new scan is abandoned', () => {
+    const store = useOnboardingStore.getState();
+    useOnboardingStore.setState({ step: 'found', triage: emptyTriage });
+    store.manualReport();
+    expect(useOnboardingStore.getState().scanOutcome).toBe('no_device_detected');
+    store.retryScan();
+    store.manualReport();
+    expect(useOnboardingStore.getState().scanOutcome).toBeUndefined();
+    expect(useOnboardingStore.getState().emptyScan).toBeUndefined();
+  });
+
   it.each([true, false])('reviews only optional counts from an empty comparison (share %s)', async share => {
     const empty_scan = { usb_before: 5, usb_after: 5, serial_before: 3, serial_after: 2, usb_serial_after: 1, ignored: 'private' };
     const diff = { ...emptyTriage.diff, empty_scan };

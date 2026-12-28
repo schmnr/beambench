@@ -105,6 +105,24 @@ fn is_firmware_waiting_usb(device: &ObservedUsbDevice) -> bool {
     )
 }
 
+/// macOS lists a dial-in and a callout path for the same serial port.
+/// Count it once, retaining USB identification from either entry.
+fn serial_counts(ports: &[ObservedSerialPort]) -> (usize, usize) {
+    let mut distinct = HashMap::new();
+    for port in ports {
+        let name = port.port_name.as_str();
+        let suffix = name
+            .strip_prefix("/dev/cu.")
+            .or_else(|| name.strip_prefix("/dev/tty."));
+        let key = (suffix.is_some(), suffix.unwrap_or(name));
+        *distinct.entry(key).or_insert(false) |= port.vid.is_some() && port.pid.is_some();
+    }
+    (
+        distinct.len(),
+        distinct.values().filter(|&&usb| usb).count(),
+    )
+}
+
 /// Compare two read-only hardware snapshots and return only items that appeared
 /// in `after`. Items present in `before` or unplugged between scans are never
 /// returned.
@@ -196,16 +214,13 @@ pub fn diff_snapshots(before: &HardwareSnapshot, after: &HardwareSnapshot) -> Ha
         empty_scan: None,
     };
     if diff.is_empty() {
+        let (serial_after, usb_serial_after) = serial_counts(&after.serial_ports);
         diff.empty_scan = Some(beambench_common::onboarding::EmptyScanCounts {
             usb_before: before.usb_devices.len(),
             usb_after: after.usb_devices.len(),
-            serial_before: before.serial_ports.len(),
-            serial_after: after.serial_ports.len(),
-            usb_serial_after: after
-                .serial_ports
-                .iter()
-                .filter(|port| port.vid.is_some() && port.pid.is_some())
-                .count(),
+            serial_before: serial_counts(&before.serial_ports).0,
+            serial_after,
+            usb_serial_after,
         });
     }
     diff
@@ -671,6 +686,27 @@ mod tests {
         let result = classify_hardware_diff(&diff);
         assert_eq!(result.tier, OnboardingTier::KnownTransportNeedsReview);
         assert_eq!(result.summary_code, "onboarding.triage.serial_needs_probe");
+    }
+
+    #[test]
+    fn mac_serial_aliases_count_once_even_if_only_one_has_usb_ids() {
+        let snapshot = HardwareSnapshot {
+            serial_ports: vec![
+                serial("/dev/cu.usbserial-1", None, None),
+                serial("/dev/tty.usbserial-1", Some(0x1a86), Some(0x7523)),
+                serial("/dev/cu.usbserial-2", None, None),
+            ],
+            ..Default::default()
+        };
+        let counts = diff_snapshots(&snapshot, &snapshot).empty_scan.unwrap();
+        assert_eq!(
+            (
+                counts.serial_before,
+                counts.serial_after,
+                counts.usb_serial_after
+            ),
+            (2, 2, 1)
+        );
     }
 
     #[test]

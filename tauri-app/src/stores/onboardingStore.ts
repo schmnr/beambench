@@ -385,7 +385,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       if (busy || delivering || (!manual && (!galvoReview || fingerprintOverride))) return;
       clearing = clearing.then(() => onboardingService.clearSession()).catch(() => {});
       set({
-        ...initialScan(), scanOutcome: get().scanOutcome, galvoReview: null,
+        ...initialScan(), galvoReview: null,
         galvoStaged: false, fingerprintOverride: null, error: null,
         // Motion inferred from setup belongs to that board, not the next scan.
         dossier: galvoReview && !motionEdited ? { ...dossier, motion_kind: 'unknown' } : dossier,

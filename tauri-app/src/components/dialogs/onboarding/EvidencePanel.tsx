@@ -44,8 +44,13 @@ export function EvidencePanel() {
   const target = devices.length === 1 && !remote && (transport === 'usb' || transport === 'serial') ? devices[0] : null;
   const usbCaptureUnsupported = isUsbCaptureUnsupportedPlatform();
   const canRecordLiveUsb = Boolean(target) && !usbCaptureUnsupported;
-  const [selector, select] = useState(triage && transport === 'serial'
-    ? discoveredSerialPortName(triage.diff.serial_ports) ?? '' : '');
+  const probedPort = useOnboardingStore(s => s.probedPort);
+  const [selector, select] = useState(() => {
+    if (!triage || transport !== 'serial') return '';
+    const ports = triage.diff.serial_ports;
+    if (probedPort && ports.some(port => port.port_name === probedPort)) return probedPort;
+    return discoveredSerialPortName(ports) ?? '';
+  });
   const [hosts, setHosts] = useState<string[]>();
   const [searching, setSearching] = useState(false);
   const discover = async () => {

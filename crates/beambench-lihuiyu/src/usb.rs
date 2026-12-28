@@ -329,6 +329,9 @@ impl LihuiyuUsbIo for NativeLihuiyuUsbIo {
 
     fn bulk_write(&mut self, data: &[u8], timeout: Duration) -> io::Result<usize> {
         validate_timeout(timeout)?;
+        if self.write_endpoint.pending() != 0 {
+            return Err(io::Error::other("CH341 USB write already in progress"));
+        }
         if data.len() > u32::MAX as usize {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -343,6 +346,43 @@ impl LihuiyuUsbIo for NativeLihuiyuUsbIo {
             .status
             .map_err(|error| map_transfer_error("bulk write", actual_len, error))?;
         Ok(actual_len)
+    }
+
+    fn start_job_write(&mut self, data: &[u8], timeout: Duration) -> io::Result<Option<usize>> {
+        validate_timeout(timeout)?;
+        if self.write_endpoint.pending() != 0 || data.len() > u32::MAX as usize {
+            return Err(io::Error::other(
+                "Invalid or overlapping CH341 USB job write",
+            ));
+        }
+        self.write_endpoint.submit(Buffer::from(data));
+        self.poll_job_write(timeout.min(crate::transport::WRITE_POLL))
+    }
+
+    fn poll_job_write(&mut self, wait: Duration) -> io::Result<Option<usize>> {
+        if self.write_endpoint.pending() != 1 {
+            return Err(io::Error::other("Expected one pending CH341 USB job write"));
+        }
+        let Some(completion) = self.write_endpoint.wait_next_complete(wait) else {
+            return Ok(None);
+        };
+        let actual = completion.actual_len;
+        completion
+            .status
+            .map_err(|error| map_transfer_error("bulk write", actual, error))?;
+        Ok(Some(actual))
+    }
+
+    fn cancel_job_write(&mut self) {
+        self.write_endpoint.cancel_all();
+        // Cancellation itself is asynchronous. Reap the one submission if
+        // possible, but never wait indefinitely on a broken device. Recovery
+        // retires this endpoint even if the completion races cancellation.
+        if self.write_endpoint.pending() == 1 {
+            let _ = self
+                .write_endpoint
+                .wait_next_complete(Duration::from_millis(50));
+        }
     }
 
     fn bulk_read(&mut self, maximum: usize, timeout: Duration) -> io::Result<Vec<u8>> {

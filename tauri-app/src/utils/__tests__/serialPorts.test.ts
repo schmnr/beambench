@@ -113,6 +113,11 @@ describe('serialPorts', () => {
     expect(hiddenSerialPortCount(ports, '/dev/cu.debug-console')).toBe(0);
   });
 
+  it('does not label system ports with hardware IDs as USB serial adapters', () => {
+    const system = port('/dev/cu.Bluetooth-Incoming-Port', { vid: 1, pid: 2 });
+    expect(serialPortLabel(system)).not.toContain('USB serial');
+  });
+
   it('labels likely USB serial adapters with useful device details', () => {
     const adapter = port('/dev/cu.SLAB_USBtoUART', {
       description: 'CP2102 USB to UART Bridge Controller',

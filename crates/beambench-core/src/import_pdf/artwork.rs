@@ -368,6 +368,10 @@ fn walk<'a>(
                 numbers(&op.operands, 0)?;
                 if operator != "n" {
                     for painted in path_from_operations(&path, state.graphics, Some(&op))? {
+                        if let Some(by) = unseen.take() {
+                            shared.layers.count_hidden(by);
+                            break;
+                        }
                         if shared.layers.leave_out() {
                             break;
                         }

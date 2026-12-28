@@ -58,6 +58,7 @@ export function hasCuTwin(port: Pick<PortInfo, 'port_name'>, ports: readonly Pic
 
 export function isLikelyUsbSerialPort(port: SerialCandidate): boolean {
   const text = portSearchText(port);
+  if (isMacSystemPort(port.port_name) || NON_MACHINE_SERIAL_TERMS.some(term => text.includes(term))) return false;
   return (port.vid != null && port.pid != null) || LIKELY_USB_SERIAL_TERMS.some((term) => text.includes(term));
 }
 

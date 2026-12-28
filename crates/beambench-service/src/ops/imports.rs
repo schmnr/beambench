@@ -351,7 +351,13 @@ impl ImportedVectorPath {
         };
         Self {
             path: path.path,
-            color_tag: color.map(pdf_rgb_color_tag),
+            color_tag: color.map(pdf_rgb_color_tag).or_else(|| {
+                // Legacy paths without paint have no color, but an explicit
+                // PDF layer must still keep them off the active cut layer.
+                layer_name
+                    .as_ref()
+                    .map(|_| first_standard_color().to_owned())
+            }),
             layer_name,
         }
     }
@@ -5206,6 +5212,21 @@ mod tests {
             assert_eq!(project.objects.len(), expected);
             assert_eq!(project.layers.len(), before + expected.min(2));
         }
+    }
+
+    #[test]
+    fn unpainted_pdf_guide_stays_on_its_own_layer() {
+        let (ctx, requested_id, _) = colored_pdf_import_context();
+        let bytes = layered_pdf_bytes(&[("Guides", true)], "/OC /L0 BDC 10 10 20 20 re");
+        let objects = insert_pdf(&ctx, requested_id, "design", &bytes);
+        assert_eq!(objects.len(), 1);
+        assert_ne!(objects[0].layer_id, requested_id);
+        let guard = ctx.project.lock().unwrap();
+        let project = guard.as_ref().unwrap();
+        assert_eq!(
+            project.find_layer(objects[0].layer_id).unwrap().name,
+            "Guides"
+        );
     }
 
     #[test]
