@@ -743,9 +743,17 @@ pub(crate) fn prepare_job_snapshot(
     ctx: &ServiceContext,
     options: &SessionJobOptions,
 ) -> ServiceResult<(ExecutionPlan, Project, MachineProfile)> {
+    prepare_job_snapshot_with(ctx, options, |_| active_profile(ctx))
+}
+
+fn prepare_job_snapshot_with(
+    ctx: &ServiceContext,
+    options: &SessionJobOptions,
+    resolve_profile: impl FnOnce(&Project) -> ServiceResult<MachineProfile>,
+) -> ServiceResult<(ExecutionPlan, Project, MachineProfile)> {
     sync_current_position(ctx)?;
     let project = current_project(ctx)?;
-    let profile = active_profile(ctx)?;
+    let profile = resolve_profile(&project)?;
     let (effective, origin) = apply_session_job_options(project.clone(), options)?;
     let plan = build_plan_for_snapshot(
         ctx,
@@ -1294,13 +1302,60 @@ fn export_driver(profile: &MachineProfile) -> ControllerDriverId {
     }
 }
 
+/// A disconnected drawing with no assigned machine has only its page as
+/// the export boundary. Never substitute it for a missing or connected device.
+fn gcode_export_profile(ctx: &ServiceContext, project: &Project) -> ServiceResult<MachineProfile> {
+    let missing =
+        || ServiceError::invalid_state("Select a machine profile before exporting G-code.");
+    {
+        let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+        if let Some(id) = settings.active_profile_id {
+            return settings
+                .machine_profiles
+                .iter()
+                .find(|p| p.id == id)
+                .cloned()
+                .ok_or_else(missing);
+        }
+        if !settings.machine_profiles.is_empty() {
+            return Err(missing());
+        }
+    }
+    if project.machine_profile_id.is_some()
+        || project.machine_profile_snapshot.is_some()
+        || ctx
+            .session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .is_some()
+    {
+        return Err(missing());
+    }
+    let workspace = &project.workspace;
+    if ![workspace.bed_width_mm, workspace.bed_height_mm]
+        .iter()
+        .all(|n| n.is_finite() && *n > 0.)
+    {
+        return Err(ServiceError::invalid_state(
+            "Set a valid project workspace before exporting G-code.",
+        ));
+    }
+    Ok(MachineProfile {
+        bed_width_mm: workspace.bed_width_mm,
+        bed_height_mm: workspace.bed_height_mm,
+        origin: workspace.origin,
+        ..MachineProfile::default()
+    })
+}
+
 /// Generate checked output for the desktop and standalone CLI. No file is
 /// written until the complete plan, machine bounds and runtime requirements pass.
 pub fn prepare_gcode_export(
     ctx: &ServiceContext,
     options: &SessionJobOptions,
 ) -> ServiceResult<(ExecutionPlan, GcodeSpool)> {
-    let (plan, project, profile) = prepare_job_snapshot(ctx, options)?;
+    let (plan, project, profile) =
+        prepare_job_snapshot_with(ctx, options, |project| gcode_export_profile(ctx, project))?;
     if profile.firmware_type.eq_ignore_ascii_case("xtool_d1") {
         return Err(ServiceError::invalid_state(
             "The xTool D1 Wi-Fi adapter prepares native files through Frame and Start. Generic GRBL G-code export is unavailable for this profile.",
@@ -1958,6 +2013,81 @@ mod tests {
                 "{firmware}: {output}"
             );
         }
+    }
+
+    #[test]
+    fn offline_gcode_without_a_profile_uses_the_project_bed() {
+        let ctx = create_test_ctx_with_project();
+        *ctx.settings.lock().unwrap() = Default::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("drawing.gcode");
+        export_gcode_to_path(&ctx, &path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("X330.000"));
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+        assert!(
+            ctx.project
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .machine_profile_id
+                .is_none()
+        );
+
+        // The project can also be smaller than a generic machine.
+        ctx.project
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .workspace
+            .bed_width_mm = 150.;
+        assert!(export_gcode_to_path(&ctx, &path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn offline_gcode_does_not_replace_missing_profiles_or_invalid_dimensions() {
+        let ctx = create_test_ctx_with_project();
+        let mut project = current_project(&ctx).unwrap();
+        let profile = ctx.settings.lock().unwrap().machine_profiles.remove(0);
+        assert!(gcode_export_profile(&ctx, &project).is_err());
+        ctx.settings.lock().unwrap().active_profile_id = None;
+        ctx.settings
+            .lock()
+            .unwrap()
+            .machine_profiles
+            .push(profile.clone());
+        assert!(gcode_export_profile(&ctx, &project).is_err());
+        ctx.settings.lock().unwrap().machine_profiles.clear();
+        project.machine_profile_id = Some(profile.id);
+        assert!(gcode_export_profile(&ctx, &project).is_err());
+        project.machine_profile_id = None;
+        project.machine_profile_snapshot = Some(profile.snapshot());
+        assert!(gcode_export_profile(&ctx, &project).is_err());
+        project.machine_profile_snapshot = None;
+        for (width, height) in [
+            (0., 200.),
+            (200., -1.),
+            (f64::INFINITY, 200.),
+            (200., f64::NAN),
+        ] {
+            project.workspace.bed_width_mm = width;
+            project.workspace.bed_height_mm = height;
+            assert!(gcode_export_profile(&ctx, &project).is_err());
+        }
+    }
+
+    #[test]
+    fn an_open_session_never_uses_the_project_as_a_machine_profile() {
+        let ctx = create_test_ctx_with_project();
+        *ctx.settings.lock().unwrap() = Default::default();
+        let transport = beambench_serial::MockSerialTransport::new("mock");
+        let session = beambench_grbl::GrblSession::new(Box::new(transport));
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Grbl(session.into()));
+        let project = current_project(&ctx).unwrap();
+        assert!(gcode_export_profile(&ctx, &project).is_err());
     }
 
     #[test]

@@ -39,6 +39,10 @@
 
 ### Imports and device setup
 
+- With no machine configured, offline G-code export checks the drawing's
+  workspace instead of assuming a 200 × 200 mm bed. If you have saved
+  machines, select one to check its limits before export.
+
 - Saved ColorCraft PDFs now show sheet names in Beam Bench. Placement
   lines have separate layers labeled with the sheet they belong to.
 - Dashed PDF strokes import with gaps between the dashes. Previously,
