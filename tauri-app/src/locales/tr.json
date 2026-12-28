@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Z hareketlerini destekler",
       "z_feed": "Z İlerleme",
       "ruida_table_axis": "Ruida kaldırma tablası ekseni",
+      "ruida_head_offset": "Makine eksenlerinde 2. kafanın 1. kafaya göre konumu. Yalnızca 2. tüp tek başına çalıştığında uygulanır.",
       "ruida_two_tubes": "İki lazer tüpü",
       "ruida_job_focus": "Geçişler arasında tablayı hareket ettir",
       "ruida_reverse_table": "Tablanın hareket yönünü ters çevir",

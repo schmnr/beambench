@@ -147,6 +147,12 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 - [Snapmaker 2.0 USB presets](machines/snapmaker-2.md) cover the 250 and 350
   series with 20 W and 40 W heads. Both groups await physical testing.
 
+- **Wainlux X2 (12W module)** is a USB GRBL starting point based on an
+  owner's report with a replacement module. It uses 200 × 150 mm travel,
+  front-left origin, 115200 baud, 6000 mm/min maximum, synchronous transfer
+  and an S maximum of 1000. Verify travel, the controller's `$30` scale and
+  orientation with the beam off. Homing and automatic air assist start off.
+  Physical testing in Beam Bench is pending.
 - [11 Carverall presets](machines/carverall-usb-presets.md) cover the
   K15 Pro, A1 Pro and X1 Pro (JL9).
 - [Five LaserPecker slide presets](machines/laserpecker-slide.md) cover

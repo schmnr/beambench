@@ -320,6 +320,9 @@ pub struct MachineProfile {
     /// Zero means unknown. GRBL profiles are synchronized from $120/$121.
     #[serde(default)]
     pub acceleration_mm_s2: f64,
+    /// GRBL $11, read for preview timing only. Never written to the controller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub junction_deviation_mm: Option<f64>,
     pub max_power_percent: f64,
     pub s_value_max: u32,
     pub homing_enabled: bool,
@@ -446,6 +449,10 @@ pub struct MachineProfile {
     /// choose the first, the second or both.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ruida_two_tubes: bool,
+    #[serde(default)]
+    pub ruida_head2_offset_x_mm: f64,
+    #[serde(default)]
+    pub ruida_head2_offset_y_mm: f64,
     /// Controller channel used for a Ruida DSP rotary attachment (`y` or `u`).
     #[serde(default)]
     pub ruida_rotary_axis: RuidaRotaryAxis,
@@ -543,6 +550,7 @@ impl Default for MachineProfile {
             max_speed_mm_min: 3000.0,
             speed_time_unit: None,
             acceleration_mm_s2: 0.0,
+            junction_deviation_mm: None,
             max_power_percent: 100.0,
             s_value_max: 1000,
             homing_enabled: false,
@@ -591,6 +599,8 @@ impl Default for MachineProfile {
             ruida_table_axis: RuidaTableAxis::Disabled,
             ruida_magic_key: None,
             ruida_two_tubes: false,
+            ruida_head2_offset_x_mm: 0.,
+            ruida_head2_offset_y_mm: 0.,
             ruida_rotary_axis: RuidaRotaryAxis::Y,
             ruida_rotary_steps_per_rotation: default_ruida_rotary_steps_per_rotation(),
             marlin_laser_command_mode: MarlinLaserCommandMode::Standard,

@@ -1871,6 +1871,7 @@
       "supports_z_moves": "支持Z轴移动",
       "z_feed": "Z轴进给",
       "ruida_table_axis": "Ruida 升降台轴",
+      "ruida_head_offset": "机头 2 相对于机头 1 在机床各轴上的位置。仅在单独使用激光管 2 时生效。",
       "ruida_two_tubes": "两支激光管",
       "ruida_job_focus": "在各次加工之间移动升降台",
       "ruida_reverse_table": "反转升降台移动方向",

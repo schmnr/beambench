@@ -103,7 +103,6 @@ export function useCameraLiveView(
     let timer: ReturnType<typeof setInterval> | undefined;
     controller.signal.addEventListener('abort', () => {
       clearInterval(timer);
-      player.srcObject = null;
       if (owner.current === controller) owner.current = null;
       setWatchKey(null);
       setPlaying(false);
@@ -121,17 +120,16 @@ export function useCameraLiveView(
         const mode = currentPlacement
           ? { width: currentPlacement.sourceWidthPx, height: currentPlacement.sourceHeightPx }
           : warp ? { width: sourceWidth, height: sourceHeight } : undefined;
-        const stream = await openBrowserCameraMonitor(currentDevice, currentDevices, controller, mode);
+        const stream = await openBrowserCameraMonitor(currentDevice, currentDevices, controller, mode, player);
         controller.signal.throwIfAborted();
-        player.srcObject = stream;
         const disconnected = () => {
           controller.abort();
           setError(latest.current.t('errors.camera.stream_failed'));
         };
         for (const track of stream.getVideoTracks()) {
           track.addEventListener('ended', disconnected, { once: true, signal: controller.signal });
+          if (track.readyState === 'ended') disconnected();
         }
-        await player.play();
         controller.signal.throwIfAborted();
         setPlaying(true);
         const shown = frameCounter(player, controller.signal);

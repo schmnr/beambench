@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Z 이동 지원",
       "z_feed": "Z 이송",
       "ruida_table_axis": "Ruida 리프트 테이블 축",
+      "ruida_head_offset": "기계 축을 기준으로 헤드 1에 대한 헤드 2의 상대 위치입니다. 튜브 2만 사용할 때 적용됩니다.",
       "ruida_two_tubes": "레이저 튜브 2개",
       "ruida_job_focus": "패스 사이에 테이블 이동",
       "ruida_reverse_table": "테이블 이동 방향 반전",

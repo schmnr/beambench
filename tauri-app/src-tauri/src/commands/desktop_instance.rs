@@ -6,14 +6,24 @@ use std::sync::Mutex;
 use beambench_service::persist;
 use tauri::{Manager, State};
 
+/// Release explicitly before closing. On macOS an inherited or temporarily
+/// duplicated file descriptor can otherwise keep a closed window's lock alive.
+struct WindowLock(File);
+
+impl Drop for WindowLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// Holding the file open reserves the storage slot until process exit, including crashes.
 /// Never unlink a lock file: another process might already have opened its inode.
 pub struct DesktopInstance {
     pub number: u32,
-    _slot: Option<File>,
+    _slot: Option<WindowLock>,
     update_gate: Option<PathBuf>,
-    _secondary_guard: Option<File>,
-    install_guard: Mutex<Option<File>>,
+    _secondary_guard: Option<WindowLock>,
+    install_guard: Mutex<Option<WindowLock>>,
     storage_problem: Option<String>,
 }
 
@@ -50,13 +60,14 @@ impl DesktopInstance {
         let gate = open_lock(&update_gate)?;
         // A relaunch during installation waits until the previous process exits.
         gate.lock_shared()?;
+        let gate = WindowLock(gate);
         for number in 1..=u32::MAX {
             let file = open_lock(&locks.join(format!("{number}.lock")))?;
             match file.try_lock() {
                 Ok(()) => {
                     return Ok(Self {
                         number,
-                        _slot: Some(file),
+                        _slot: Some(WindowLock(file)),
                         update_gate: Some(update_gate),
                         _secondary_guard: (number > 1).then_some(gate),
                         install_guard: Mutex::default(),
@@ -141,7 +152,7 @@ impl DesktopInstance {
 
     /// Take the update gate for installing. Fails, with a coded explanation,
     /// when this is not the first window or other windows are open.
-    fn lock_update_gate(&self) -> Result<Option<File>, String> {
+    fn lock_update_gate(&self) -> Result<Option<WindowLock>, String> {
         if self.number != 1 {
             return Err(format!(
                 "[{UPDATE_NEEDS_FIRST_WINDOW_CODE}] Install updates from the first Beam Bench window after closing the others."
@@ -158,7 +169,7 @@ impl DesktopInstance {
             ),
             TryLockError::Error(error) => error.to_string(),
         })?;
-        Ok(Some(gate))
+        Ok(Some(WindowLock(gate)))
     }
 
     /// Whether this window could install an update right now. Nothing stays
@@ -320,6 +331,30 @@ mod tests {
 
         drop(second);
         first.check_update().unwrap();
+        first.reserve_update().unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_duplicate_descriptor_does_not_keep_a_closed_window_reserved() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = DesktopInstance::reserve(dir.path()).unwrap();
+        let second = DesktopInstance::reserve(dir.path()).unwrap();
+        let _slot_copy = second._slot.as_ref().unwrap().0.try_clone().unwrap();
+        let _gate_copy = second
+            ._secondary_guard
+            .as_ref()
+            .unwrap()
+            .0
+            .try_clone()
+            .unwrap();
+        assert!(first.check_update().is_err());
+        drop(second);
+        first.check_update().unwrap();
+        let reopened = DesktopInstance::reserve(dir.path()).unwrap();
+        assert_eq!(reopened.number, 2);
+        assert!(first.check_update().is_err());
+        drop(reopened);
         first.reserve_update().unwrap();
     }
 

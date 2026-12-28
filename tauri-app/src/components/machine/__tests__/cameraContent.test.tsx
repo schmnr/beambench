@@ -15,7 +15,10 @@ vi.mock('../../../services/cameraFrameAsset', () => ({
   cameraFrameAssetUrl: (path: string) => `asset://${path}`,
 }));
 vi.mock('../../../services/browserCameraCapture', () => ({
-  openBrowserCameraMonitor: vi.fn(async () => ({ getVideoTracks: () => [] })),
+  openBrowserCameraMonitor: vi.fn(async (_device, _devices, _owner, _mode, player) => {
+    await player.play();
+    return { getVideoTracks: () => [] };
+  }),
 }));
 
 const initialCameraState = useCameraStore.getState();

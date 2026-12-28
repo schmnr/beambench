@@ -554,12 +554,38 @@ impl MarlinSerialSession {
     /// Run a gated homing cycle (`G28` when `home_z` is true, otherwise
     /// `G28 X Y`) followed by `M400`.
     pub fn home(&mut self, home_z: bool) -> Result<(), MarlinSessionError> {
+        self.home_with_output(home_z, MarlinLaserMode::Standard, &|| false)
+    }
+
+    /// A reconnect clears local flags, but the controller may still have
+    /// active output. Wait for the configured output to turn off before G28.
+    pub fn home_with_output(
+        &mut self,
+        home_z: bool,
+        mode: MarlinLaserMode,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(), MarlinSessionError> {
         self.require_idle_without_fire("home")?;
+        let off_timeout = self
+            .config
+            .acknowledgement_flow
+            .acknowledgement_timeout
+            .min(Duration::from_secs(2));
+        let started = Instant::now();
         let home_command = if home_z { "G28" } else { "G28 X Y" };
         let timeout = self.config.homing_timeout;
-        self.send_acknowledged_command(home_command, timeout)?;
-        self.send_acknowledged_command(MARLIN_FINISH_MOVES_COMMAND, timeout)?;
-        Ok(())
+        let result = self
+            .send_until(mode.boundary_off_command(), off_timeout, &|| {
+                cancelled() || started.elapsed() >= off_timeout
+            })
+            .and_then(|_| self.send_until(home_command, timeout, cancelled))
+            .and_then(|_| self.send_until(MARLIN_FINISH_MOVES_COMMAND, timeout, cancelled));
+        if result.is_err() {
+            // An outstanding, unnumbered ok could otherwise authorize a
+            // subsequent Home. Stop stays available during recovery.
+            self.state = MarlinSessionState::RecoveryRequired;
+        }
+        result.map(|_| ())
     }
 
     /// Query idle position via `M114` and parse X/Y/Z coordinates.
@@ -1009,6 +1035,10 @@ impl MarlinSerialSession {
                             command: command.to_string(),
                         });
                     }
+                } else if cancelled() {
+                    return Err(MarlinSessionError::CommandTimedOut {
+                        command: command.to_owned(),
+                    });
                 } else {
                     last_activity = Instant::now();
                 }
@@ -1789,6 +1819,49 @@ mod tests {
             session.activate().unwrap();
         }
         (session, state)
+    }
+
+    #[test]
+    fn a_late_ack_after_busy_timeout_cannot_authorize_another_home() {
+        let (mut session, handle) = session(&standard_identity(true), false);
+        connect_and_activate(&mut session);
+        session.config.acknowledgement_flow.acknowledgement_timeout = Duration::from_millis(20);
+        handle.state.lock().unwrap().busy_forever = true;
+        assert!(session.home(false).is_err());
+        assert_eq!(session.state(), MarlinSessionState::RecoveryRequired);
+        {
+            let mut port = handle.state.lock().unwrap();
+            port.busy_forever = false;
+            port.rx.push_back("ok".into());
+        }
+        assert!(session.home(false).is_err());
+        assert_eq!(handle.sent_lines(), ["M115", "M5"]);
+    }
+
+    #[test]
+    fn homing_turns_off_the_selected_output_and_honors_interruption() {
+        for (mode, off) in [
+            (MarlinLaserMode::Standard, "M5"),
+            (MarlinLaserMode::FanPwm, "M107"),
+        ] {
+            let (mut session, state) = virtual_session(false);
+            session.home_with_output(false, mode, &|| false).unwrap();
+            assert_eq!(state.lock().unwrap().tx, ["M115", off, "G28 X Y", "M400"]);
+            let (mut session, state) = virtual_session(false);
+            assert!(
+                session
+                    .home_with_output(false, mode, &|| state.lock().unwrap().tx.len() > 1)
+                    .is_err()
+            );
+            assert_eq!(state.lock().unwrap().tx, ["M115", off]);
+            let (mut session, state) = virtual_session(false);
+            assert!(
+                session
+                    .home_with_output(false, mode, &|| state.lock().unwrap().tx.len() > 2)
+                    .is_err()
+            );
+            assert_eq!(state.lock().unwrap().tx, ["M115", off, "G28 X Y"]);
+        }
     }
 
     #[test]

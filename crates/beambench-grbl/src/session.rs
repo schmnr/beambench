@@ -76,6 +76,10 @@ pub struct GrblSession {
     position_report_count: u64,
     /// Whether the most recent status report itself carried a position.
     last_status_had_position: bool,
+    last_status_reported_output_off: bool,
+    // After a timed-out stop, Cancel and Close can keep the port open.
+    // The normal idle poll must finish the same validation in that case.
+    reset_pending: bool,
     last_work_coordinate_offset: Option<MachinePosition>,
     work_offset_since_homing: Option<MachinePosition>,
     machine_position_valid: bool,
@@ -127,6 +131,8 @@ impl GrblSession {
             status_report_count: 0,
             position_report_count: 0,
             last_status_had_position: false,
+            last_status_reported_output_off: false,
+            reset_pending: false,
             last_work_coordinate_offset: None,
             work_offset_since_homing: None,
             machine_position_valid: false,
@@ -182,6 +188,12 @@ impl GrblSession {
     /// position from an earlier report, so it may be stale.
     pub fn last_status_had_position(&self) -> bool {
         self.last_status_had_position
+    }
+
+    /// Whether this report itself included zero spindle speed or an explicit
+    /// off indication. Never count cached fields or the default speed of zero.
+    pub fn last_status_reported_output_off(&self) -> bool {
+        self.last_status_reported_output_off
     }
 
     /// Whether `last_status().work_position` is backed by a reported `WPos`
@@ -302,6 +314,8 @@ impl GrblSession {
         self.status_report_count = 0;
         self.position_report_count = 0;
         self.last_status_had_position = false;
+        self.last_status_reported_output_off = false;
+        self.reset_pending = false;
         self.last_work_coordinate_offset = None;
         self.work_offset_since_homing = None;
         self.machine_position_valid = false;
@@ -344,6 +358,61 @@ impl GrblSession {
     /// Read and apply one response so a job can handle it before a later read
     /// fails or a later status changes the session state again.
     pub fn poll_response(&mut self) -> Result<Option<GrblResponse>, GrblError> {
+        if self.reset_pending {
+            self.poll_reset_response(true, true)
+        } else {
+            self.poll_response_if(|_| true)
+        }
+    }
+
+    /// A queued restart or status can precede Ctrl-X. Filter it *before*
+    /// applying it to the session, so it cannot clear an enabled spindle
+    /// or move the session into validation without fresh stop evidence.
+    pub fn poll_reset_response(
+        &mut self,
+        input_drained: bool,
+        accept_status: bool,
+    ) -> Result<Option<GrblResponse>, GrblError> {
+        let waiting = self.session_state() == SessionState::WaitingForBanner;
+        let reply = self.poll_response_if(|response| match response {
+            GrblResponse::Status(_) => accept_status,
+            _ => input_drained,
+        })?;
+        match &reply {
+            // An actual post-reset ALARM line is reset evidence, just like
+            // a banner. Never carry output values across that boundary.
+            Some(GrblResponse::Alarm(_) | GrblResponse::AlarmText(_))
+                if input_drained && waiting =>
+            {
+                self.forget_pre_reset_output();
+                self.last_status.run_state = MachineRunState::Alarm;
+                self.last_status.run_substate = self.active_alarm_code;
+            }
+            // A status word alone is different. Do not let an Alarm / Idle
+            // sequence bypass reset validation on the normal recovery path.
+            Some(GrblResponse::Status(_)) if accept_status => {
+                if waiting && !self.last_status_reported_output_off {
+                    self.await_stop_evidence();
+                } else if self.session_state() == SessionState::Ready {
+                    self.state_machine.force(SessionState::Validating);
+                }
+            }
+            _ => {}
+        }
+        Ok(reply)
+    }
+
+    fn forget_pre_reset_output(&mut self) {
+        self.last_status.spindle_enabled = None;
+        self.last_status.invalid_spindle_speed = false;
+        self.last_status.spindle_speed = 0.0;
+        self.last_status_reported_output_off = false;
+    }
+
+    fn poll_response_if(
+        &mut self,
+        apply: impl Fn(&GrblResponse) -> bool,
+    ) -> Result<Option<GrblResponse>, GrblError> {
         loop {
             let Some(line) = self.transport.read_line()?.filter(|line| !line.is_empty()) else {
                 return Ok(None);
@@ -352,6 +421,18 @@ impl GrblSession {
                 self.saw_undecodable_data = true;
             }
             let response = parser::parse_response(&line);
+            if !apply(&response) {
+                self.log_console_entry(ConsoleDirection::Received, &line);
+                // Keep a possibly live accessory latched until a later
+                // report actually specifies the accessory state.
+                if let GrblResponse::Status(status) = &response
+                    && status.spindle_enabled == Some(true)
+                {
+                    self.last_status.spindle_enabled = Some(true);
+                    self.last_status_reported_output_off = false;
+                }
+                return Ok(Some(response));
+            }
             if self.answers_another_sender(&response, &line) {
                 continue;
             }
@@ -417,9 +498,7 @@ impl GrblSession {
         match response {
             GrblResponse::Banner(_) => {
                 self.active_alarm_code = None;
-                self.last_status.spindle_enabled = None;
-                self.last_status.invalid_spindle_speed = false;
-                self.last_status.spindle_speed = 0.0;
+                self.forget_pre_reset_output();
                 // The restart dropped any status query sent before it.
                 self.unanswered_status_since = None;
                 self.forget_help_requests();
@@ -471,11 +550,32 @@ impl GrblSession {
                 // the override fields.  Preserve the previous override values in
                 // that case so callers always see the real overrides.
                 let mut merged = status.clone();
-                merged.spindle_enabled =
-                    merged.spindle_enabled.or(self.last_status.spindle_enabled);
-                if !report.split('|').any(|part| part.starts_with("FS:")) {
+                // A corrupt field must not clear a previously reported
+                // enabled accessory, even if the same report includes Ov.
+                if status.invalid_spindle_speed && self.last_status.spindle_enabled == Some(true) {
+                    merged.spindle_enabled = Some(true);
+                } else {
+                    merged.spindle_enabled =
+                        merged.spindle_enabled.or(self.last_status.spindle_enabled);
+                }
+                let has_speed = report.split('|').any(|part| part.starts_with("FS:"));
+                self.last_status_reported_output_off = !status.invalid_spindle_speed
+                    && status.spindle_speed == 0.0
+                    // FS:0,0 alone does not supersede an explicit A:S/A:C.
+                    && merged.spindle_enabled != Some(true)
+                    && (has_speed || status.spindle_enabled == Some(false));
+                if !has_speed {
                     merged.spindle_speed = self.last_status.spindle_speed;
-                    merged.invalid_spindle_speed = self.last_status.invalid_spindle_speed;
+                    merged.invalid_spindle_speed |= self.last_status.invalid_spindle_speed;
+                }
+                if self.session_state() == SessionState::WaitingForBanner
+                    && self.last_status_reported_output_off
+                {
+                    // A fresh, explicit off indication after reset supersedes
+                    // readings from the previous run, even on FS-only boards.
+                    merged.spindle_enabled = status.spindle_enabled;
+                    merged.spindle_speed = status.spindle_speed;
+                    merged.invalid_spindle_speed = false;
                 }
                 merged.machine_position = self.last_status.machine_position;
                 merged.work_position = self.last_status.work_position;
@@ -682,7 +782,9 @@ impl GrblSession {
 
     /// Mark the session as ready (after validation is complete).
     pub fn mark_ready(&mut self) -> Result<(), GrblError> {
-        self.state_machine.transition(SessionState::Ready)
+        self.state_machine.transition(SessionState::Ready)?;
+        self.reset_pending = false;
+        Ok(())
     }
 
     /// Move a bannerless transport into validation only after it returned a
@@ -978,14 +1080,24 @@ impl GrblSession {
         if was_homing {
             self.unanswered_status_since = None;
         }
-        self.state_machine.force(SessionState::WaitingForBanner);
+        self.await_stop_evidence();
         Ok(())
     }
 
     /// A stop could not be sent. Wait for the same proof as after one that was:
     /// a restart banner, an alarm or a report that the machine is at rest.
     pub fn await_stop_evidence(&mut self) {
+        self.reset_pending = true;
+        self.last_status_reported_output_off = false;
         self.state_machine.force(SessionState::WaitingForBanner);
+    }
+
+    /// A missing line acknowledgement can arrive during the next command.
+    /// Keep the transport available for a real-time reset or disconnect.
+    pub fn mark_command_uncertain(&mut self) {
+        if self.session_state() == SessionState::Ready {
+            self.state_machine.force(SessionState::Error);
+        }
     }
 
     /// Set work coordinate origin at current position (G92).
@@ -1204,6 +1316,37 @@ mod tests {
         session.poll().unwrap();
         assert!(session.work_position_valid());
         assert_eq!(session.last_status().work_position.x, 26.);
+    }
+
+    #[test]
+    fn zero_speed_and_bad_accessory_cannot_hide_enabled_output() {
+        let transport = MockSerialTransport::new("status");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        for line in [
+            "<Alarm|FS:0,0|A:S>",
+            "<Alarm|Ov:100,100,100|A:X>",
+            "<Alarm|FS:0,0>",
+        ] {
+            handle.enqueue_response(line);
+            session.poll().unwrap();
+            assert_eq!(session.last_status().spindle_enabled, Some(true));
+            assert!(!session.last_status_reported_output_off());
+        }
+    }
+
+    #[test]
+    fn malformed_accessory_is_not_overwritten_by_last_status() {
+        let transport = MockSerialTransport::new("status");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        handle.enqueue_response("<Idle|FS:0,0>");
+        handle.enqueue_response("<Idle|A:X>");
+        session.poll().unwrap();
+        assert!(session.last_status().invalid_spindle_speed);
+        assert!(!session.last_status_reported_output_off());
     }
 
     #[test]

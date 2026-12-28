@@ -1871,6 +1871,7 @@
       "supports_z_moves": "支援Z軸移動",
       "z_feed": "Z軸進給",
       "ruida_table_axis": "Ruida 升降台軸",
+      "ruida_head_offset": "機頭 2 相對於機頭 1 在機台各軸上的位置。僅在單獨使用雷射管 2 時生效。",
       "ruida_two_tubes": "兩支雷射管",
       "ruida_job_focus": "在各次加工之間移動升降台",
       "ruida_reverse_table": "反轉升降台移動方向",

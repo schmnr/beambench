@@ -809,14 +809,9 @@ fn write_galvo_output_bit(
                 .map_err(ServiceError::machine)?;
             Ok(true)
         }
-        Some(MachineSessionHandle::Bsl(bsl)) => {
-            if bsl.state().0 != SessionState::Ready {
-                return Ok(false);
-            }
-            bsl.write_output_bit(bit, high)
-                .map_err(ServiceError::machine)?;
-            Ok(true)
-        }
+        Some(MachineSessionHandle::Bsl(bsl)) => bsl
+            .write_output_bit(bit, high)
+            .map_err(ServiceError::machine),
         _ => Ok(false),
     }
 }
@@ -836,14 +831,7 @@ pub(super) fn begin_done_pulse(
             if bsl.require_supported_profile().is_err() {
                 return;
             }
-            let Some(io) = super::machine::active_profile(ctx)
-                .ok()
-                .and_then(|p| p.galvo)
-                .map(|g| g.io)
-            else {
-                return;
-            };
-            io
+            bsl.completion_io
         }
         _ => return,
     };

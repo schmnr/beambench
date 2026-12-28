@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Suporta movimentos Z",
       "z_feed": "Alimentação Z",
       "ruida_table_axis": "Eixo da mesa elevatória Ruida",
+      "ruida_head_offset": "Posição do cabeçote 2 em relação ao 1 nos eixos da máquina. Só se aplica ao usar apenas o tubo 2.",
       "ruida_two_tubes": "Dois tubos laser",
       "ruida_job_focus": "Mover a mesa entre passadas",
       "ruida_reverse_table": "Inverter o sentido da mesa",

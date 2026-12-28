@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Podporuje pohyby Z",
       "z_feed": "Z posuv",
       "ruida_table_axis": "Osa zvedacího stolu Ruida",
+      "ruida_head_offset": "Poloha hlavy 2 vůči hlavě 1 v osách stroje. Korekce platí jen při použití samotné trubice 2.",
       "ruida_two_tubes": "Dvě laserové trubice",
       "ruida_job_focus": "Posouvat stůl mezi průchody",
       "ruida_reverse_table": "Obrátit směr pohybu stolu",

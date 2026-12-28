@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Támogatja a Z mozgásokat",
       "z_feed": "Z Előtolás",
       "ruida_table_axis": "Ruida emelőasztal tengelye",
+      "ruida_head_offset": "A 2. fej helyzete az 1. fejhez képest a gép tengelyei mentén. Csak a 2. cső önálló használatakor érvényes.",
       "ruida_two_tubes": "Két lézercső",
       "ruida_job_focus": "Asztal mozgatása a menetek között",
       "ruida_reverse_table": "Asztal mozgásirányának megfordítása",

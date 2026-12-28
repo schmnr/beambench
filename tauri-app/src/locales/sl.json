@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Podpira Z poteze",
       "z_feed": "Z podajanje",
       "ruida_table_axis": "Os dvižne mize Ruida",
+      "ruida_head_offset": "Položaj glave 2 glede na glavo 1 po oseh stroja. Velja le, ko deluje samo cev 2.",
       "ruida_two_tubes": "Dve laserski cevi",
       "ruida_job_focus": "Premik mize med prehodi",
       "ruida_reverse_table": "Obrni smer premikanja mize",

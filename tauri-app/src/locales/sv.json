@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Stöder Z-rörelser",
       "z_feed": "Z-matning",
       "ruida_table_axis": "Ruida-axel för lyftbord",
+      "ruida_head_offset": "Huvud 2 i förhållande till huvud 1 längs maskinens axlar. Gäller bara när rör 2 används ensamt.",
       "ruida_two_tubes": "Två laserrör",
       "ruida_job_focus": "Flytta bordet mellan passen",
       "ruida_reverse_table": "Vänd bordets rörelseriktning",

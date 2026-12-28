@@ -81,6 +81,175 @@ describe('browserCameraCapture', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps Linux still capture mounted and detaches before stopping the device', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux');
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('USB Lens', 'id')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    await captureBrowserCameraFrame(cameraDevice('USB Lens'));
+    const player = document.body.querySelector('video');
+    expect(player?.srcObject).toBeTruthy();
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith(expect.objectContaining({
+      video: expect.objectContaining({ frameRate: { ideal: 30 } }),
+    }));
+    disposeBrowserCameraSession();
+    expect(player?.isConnected).toBe(false);
+    expect(player?.srcObject).toBeNull();
+    expect(stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it.each(['play', 'size'])('recovers from a stalled Linux camera %s without overlapping streams', async (stall) => {
+    vi.useFakeTimers();
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux');
+    const camera = cameraDevice('USB Lens');
+    const owner = new AbortController();
+    const player = document.createElement('video');
+    const stop = vi.fn();
+    const next = mediaStream();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('USB Lens', 'id')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(mediaStream(stop)).mockResolvedValueOnce(next);
+    if (stall === 'play') vi.mocked(player.play).mockReturnValueOnce(new Promise(() => {}));
+    else vi.spyOn(player, 'videoHeight', 'get').mockImplementation(() => player.srcObject === next ? 720 : 0);
+    const result = openBrowserCameraMonitor(camera, [camera], owner, { width: 3840, height: 2160 }, player);
+    await vi.advanceTimersByTimeAsync(8010);
+    expect(player.srcObject).toBeNull();
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(stop).toHaveBeenCalledOnce();
+    await expect(result).resolves.toBe(next);
+    expect(player.srcObject).toBe(next);
+    owner.abort();
+    expect(player.srcObject).toBeNull();
+    await vi.advanceTimersByTimeAsync(50);
+  });
+
+  it.each([true, false])('only retries a rotated Linux ID with a unique label (unique %s)', async (unique) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux');
+    const camera = cameraDevice('USB Lens');
+    const owner = new AbortController();
+    vi.mocked(navigator.mediaDevices.enumerateDevices)
+      .mockResolvedValueOnce([mediaDevice('USB Lens', 'old')])
+      .mockResolvedValueOnce([mediaDevice('USB Lens', 'new'), mediaDevice(unique ? 'Other' : 'USB Lens', 'two')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia)
+      .mockRejectedValueOnce(new DOMException('gone', 'NotFoundError')).mockResolvedValueOnce(mediaStream());
+    const result = openBrowserCameraMonitor(camera, [camera], owner);
+    if (!unique) {
+      await expect(result).rejects.toThrow();
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce();
+    } else {
+      await result;
+      expect(vi.mocked(navigator.mediaDevices.getUserMedia).mock.lastCall?.[0]).toMatchObject({
+        video: { deviceId: { exact: 'new' } },
+      });
+    }
+    owner.abort();
+  });
+
+  it.each(['error', 'abort'])('releases a Linux still camera once when opening ends in %s', async (reason) => {
+    vi.useFakeTimers();
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux');
+    const camera = cameraDevice('USB Lens');
+    const owner = new AbortController();
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('USB Lens', 'id')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    vi.mocked(HTMLMediaElement.prototype.play).mockImplementationOnce(async () => {
+      if (reason === 'abort') queueMicrotask(() => owner.abort());
+      else throw new Error('playback failed');
+    });
+    await expect(captureBrowserCameraFrame(camera, [camera], { focusRun: owner.signal })).rejects.toThrow();
+    expect(document.body.querySelector('video')).toBeNull();
+    expect(stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('cancels a pending decoded frame without waiting for the warmup timeout', async () => {
+    const camera = cameraDevice('USB Lens');
+    const owner = new AbortController();
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('USB Lens', 'id')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    vi.spyOn(HTMLVideoElement.prototype, 'requestVideoFrameCallback').mockImplementationOnce(() => {
+      queueMicrotask(() => owner.abort());
+      return 1;
+    });
+    await expect(captureBrowserCameraFrame(camera, [camera], { focusRun: owner.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])('cancels a timed warmup immediately when hidden is %s', async (hidden) => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+    if (!hidden) {
+      Object.defineProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback', {
+        configurable: true, value: undefined,
+      });
+    }
+    const camera = cameraDevice('Camera');
+    const owner = new AbortController();
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('Camera', 'usb')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    const error = new Error('focus cancelled');
+    const capture = captureBrowserCameraFrame(camera, [camera], {
+      focusRun: owner.signal,
+      onStage: (stage) => {
+        if (stage === 'warming') queueMicrotask(() => owner.abort(error));
+      },
+    });
+    await expect(capture).rejects.toBe(error);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels a stalled camera request and disposes of a stream supplied later', async () => {
+    vi.useFakeTimers();
+    const camera = cameraDevice('Camera');
+    const owner = new AbortController();
+    const stop = vi.fn();
+    let supply!: (stream: MediaStream) => void;
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('Camera', 'usb')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementation(() => new Promise((resolve) => {
+      supply = resolve;
+      queueMicrotask(() => owner.abort());
+    }));
+    await expect(openBrowserCameraMonitor(camera, [camera], owner)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(vi.getTimerCount()).toBe(0);
+    supply(mediaStream(stop));
+    await Promise.resolve();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('does not pick the remaining camera after its identical sibling disappears', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux');
+    const camera = cameraDevice('USB Lens');
+    vi.mocked(navigator.mediaDevices.enumerateDevices)
+      .mockResolvedValueOnce([mediaDevice('USB Lens', 'first'), mediaDevice('USB Lens', 'second')])
+      .mockResolvedValueOnce([mediaDevice('USB Lens', 'second')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValue(new DOMException('gone', 'NotFoundError'));
+    await expect(openBrowserCameraMonitor(camera, [camera], new AbortController())).rejects.toThrow();
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  it('immediately cancels stalled monitor playback and releases its camera', async () => {
+    const camera = cameraDevice('USB Lens');
+    const owner = new AbortController();
+    const player = document.createElement('video');
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('USB Lens', 'first')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    vi.mocked(player.play).mockImplementationOnce(() => new Promise(() => {}));
+    const opening = openBrowserCameraMonitor(camera, [camera], owner, undefined, player);
+    await vi.waitFor(() => expect(player.srcObject).toBeTruthy());
+    owner.abort();
+    await expect(opening).rejects.toMatchObject({ name: 'AbortError' });
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it('can capture decoded pixels even without a visible video presentation', async () => {
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     vi.spyOn(HTMLVideoElement.prototype, 'readyState', 'get').mockReturnValue(HTMLMediaElement.HAVE_CURRENT_DATA);
@@ -351,6 +520,21 @@ describe('browserCameraCapture', () => {
         .toMatchObject({ widthPx: 1280, heightPx: 720 });
       expect(apply).toHaveBeenCalledOnce();
       expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce();
+    });
+
+    it('releases the stream immediately when stopped while switching sensor modes', async () => {
+      vi.useFakeTimers();
+      const owner = new AbortController();
+      const error = new Error('focus cancelled');
+      openCamera(2592, 1944, vi.fn(() => new Promise(() => {
+        queueMicrotask(() => owner.abort(error));
+      })));
+      const stream = await navigator.mediaDevices.getUserMedia();
+      const capture = captureBrowserCameraFrame(camera, [camera], { wholePicture: true, focusRun: owner.signal });
+      await expect(capture).rejects.toBe(error);
+      expect(stream.getTracks()[0]!.stop).toHaveBeenCalledOnce();
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it('stops waiting for a camera that never answers and goes back to the widescreen picture', async () => {

@@ -112,8 +112,11 @@ pub fn parse_status_report(report: &str) -> MachineStatus {
             let _ = rest;
         } else if let Some(rest) = part.strip_prefix("FS:") {
             let vals: Vec<&str> = rest.split(',').collect();
-            if let Some(f) = vals.first() {
-                status.feed_rate = f.parse().unwrap_or(0.0);
+            match vals.first().and_then(|s| s.parse::<f64>().ok()) {
+                Some(feed) if vals.len() == 2 && feed.is_finite() && feed >= 0.0 => {
+                    status.feed_rate = feed
+                }
+                _ => status.invalid_spindle_speed = true,
             }
             match vals.get(1).and_then(|s| s.parse::<f64>().ok()) {
                 Some(speed) if speed.is_finite() && speed >= 0.0 => {
@@ -122,14 +125,23 @@ pub fn parse_status_report(report: &str) -> MachineStatus {
                 _ => status.invalid_spindle_speed = true,
             }
         } else if let Some(accessories) = part.strip_prefix("A:") {
+            if accessories.is_empty()
+                || !accessories
+                    .chars()
+                    .all(|ch| matches!(ch, 'S' | 'C' | 'F' | 'M'))
+            {
+                status.invalid_spindle_speed = true;
+            }
             let on = accessories.contains(['S', 'C']);
             status.spindle_enabled = Some(on || status.spindle_enabled == Some(true));
         } else if let Some(rest) = part.strip_prefix("F:") {
             status.feed_rate = rest.parse().unwrap_or(0.0);
         } else if let Some(rest) = part.strip_prefix("Ov:") {
             // GRBL omits an empty accessory list on its periodic override report.
-            status.spindle_enabled.get_or_insert(false);
             let vals: Vec<&str> = rest.split(',').collect();
+            if vals.len() == 3 && vals.iter().all(|value| value.parse::<u16>().is_ok()) {
+                status.spindle_enabled.get_or_insert(false);
+            }
             if let Some(f) = vals.first() {
                 status.feed_override = f.parse().unwrap_or(100);
             }
@@ -377,6 +389,8 @@ mod tests {
             "Idle|FS:0,-1",
             "Idle|FS:0,NaN",
             "Idle|FS:0,bad|FS:0,0",
+            "Idle|FS:bad,0",
+            "Idle|FS:0,0,500",
         ] {
             assert!(parse_status_report(data).invalid_spindle_speed, "{data}");
         }

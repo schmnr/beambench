@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Støtter Z-bevegelser",
       "z_feed": "Z-mating",
       "ruida_table_axis": "Ruida-akse for løftebord",
+      "ruida_head_offset": "Posisjonen til hode 2 i forhold til hode 1 langs maskinens akser. Gjelder bare når rør 2 brukes alene.",
       "ruida_two_tubes": "To laserrør",
       "ruida_job_focus": "Flytt bordet mellom passeringene",
       "ruida_reverse_table": "Snu bordets bevegelsesretning",

@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Tukee Z-liikkeitä",
       "z_feed": "Z Syöttö",
       "ruida_table_axis": "Ruida-nostopöydän akseli",
+      "ruida_head_offset": "Pään 2 sijainti suhteessa päähän 1 koneen akseleilla. Käytössä vain, kun putki 2 toimii yksin.",
       "ruida_two_tubes": "Kaksi laserputkea",
       "ruida_job_focus": "Siirrä pöytää ajokertojen välillä",
       "ruida_reverse_table": "Käännä pöydän liikesuunta",

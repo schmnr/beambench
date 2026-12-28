@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Supporta le mosse Z",
       "z_feed": "Avanzamento Z",
       "ruida_table_axis": "Asse tavola elevabile Ruida",
+      "ruida_head_offset": "Posizione della testa 2 rispetto alla testa 1 lungo gli assi della macchina. Si applica solo quando lavora il tubo 2 da solo.",
       "ruida_two_tubes": "Due tubi laser",
       "ruida_job_focus": "Sposta la tavola tra le passate",
       "ruida_reverse_table": "Inverti il senso di movimento della tavola",

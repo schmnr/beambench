@@ -741,6 +741,8 @@ pub struct BslStatusSession {
     pub(crate) port_path: String,
     board: Option<BoardStatus>,
     marking_started: bool,
+    /// Pin assignment captured with the running job, never a later profile.
+    pub(crate) completion_io: beambench_core::galvo::GalvoIoConfig,
     wait: Option<WaitOwner>,
     previous_inputs: Option<u32>,
     cover_trial: Option<cover::Comparison>,
@@ -886,6 +888,7 @@ impl BslStatusSession {
             port_path,
             board: Some(board),
             marking_started: false,
+            completion_io: Default::default(),
             wait: None,
             previous_inputs: None,
             cover_trial: None,
@@ -959,12 +962,23 @@ impl BslStatusSession {
 
     /// Set or clear a single general-purpose output bit while idle (used for
     /// `done_output_bit` completion pulses).
-    pub(crate) fn write_output_bit(&mut self, bit: u8, high: bool) -> Result<(), String> {
-        self.reap_wait();
-        if self.wait.is_some() || self.marking_started || self.state().0 != SessionState::Ready {
-            return Err("The laser must be idle to write an output pin.".into());
+    pub(crate) fn write_output_bit(&mut self, bit: u8, high: bool) -> Result<bool, String> {
+        self.write_output_with(bit, high, sdk::write_idle_output_bit_at)
+    }
+
+    fn write_output_with(
+        &mut self,
+        bit: u8,
+        high: bool,
+        write_idle: impl FnOnce(&str, u8, bool) -> Result<(), String>,
+    ) -> Result<bool, String> {
+        if self.has_active_operation() {
+            return Ok(false);
         }
-        sdk::write_idle_output_bit_at(&self.port_path, bit, high)
+        // Reaping a completed mark discards the old status sample. The SDK
+        // checks for idle on the actual board immediately before writing.
+        write_idle(&self.port_path, bit, high)?;
+        Ok(true)
     }
 
     pub(crate) fn poll(&mut self) -> Result<(), String> {
@@ -1408,8 +1422,24 @@ mod tests {
         );
         paused.store(false, Ordering::Release);
         assert_eq!(session.state().0, SessionState::Running);
+        assert!(
+            !session
+                .write_output_with(0, true, |_, _, _| unreachable!())
+                .unwrap()
+        );
         drop(release);
-        session.reap_wait();
+        let mut writes = Vec::new();
+        for high in [true, false] {
+            assert!(
+                session
+                    .write_output_with(0, high, |_, bit, value| {
+                        writes.push((bit, value));
+                        Ok(())
+                    })
+                    .unwrap()
+            );
+        }
+        assert_eq!(writes, [(0, true), (0, false)]);
         assert!(session.wait.is_none());
         assert_eq!(session.state().0, SessionState::Validating);
     }

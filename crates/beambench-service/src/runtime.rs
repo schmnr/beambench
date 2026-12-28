@@ -921,9 +921,14 @@ impl MarlinRuntimeSession {
         Ok(())
     }
 
-    pub fn home(&mut self, home_z: bool) -> Result<(), String> {
+    pub fn home(
+        &mut self,
+        home_z: bool,
+        mode: MarlinLaserMode,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(), String> {
         self.session
-            .home(home_z)
+            .home_with_output(home_z, mode, cancelled)
             .map_err(|error| error.to_string())?;
         self.g92_offset = (0.0, 0.0);
         if self

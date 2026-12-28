@@ -1132,6 +1132,30 @@ fn matches_import(profile: &MachineProfile, files: &FactoryFiles) -> bool {
     })
 }
 
+/// Keep input wiring independent from the end-of-job output. A user can
+/// change the factory mapping or explicitly turn off an imported signal.
+fn corrected_io(
+    saved: beambench_core::galvo::GalvoIoConfig,
+    imported: beambench_core::galvo::GalvoIoConfig,
+    previously_imported: bool,
+) -> beambench_core::galvo::GalvoIoConfig {
+    use beambench_core::galvo::GalvoIoConfig;
+    let output = |io: GalvoIoConfig| (io.done_output_bit, io.done_active_high, io.done_pulse_ms);
+    let previous = output(saved);
+    if (previously_imported && previous == output(GalvoIoConfig::mecpow_x1()))
+        || (!previously_imported && previous == output(GalvoIoConfig::default()))
+    {
+        GalvoIoConfig {
+            done_output_bit: imported.done_output_bit,
+            done_active_high: imported.done_active_high,
+            done_pulse_ms: imported.done_pulse_ms,
+            ..saved
+        }
+    } else {
+        saved
+    }
+}
+
 /// Create the profile, with its lens files when the draft has them, and make
 /// it the active machine. Either everything is saved or nothing is.
 fn install(
@@ -1181,6 +1205,32 @@ fn install(
         galvo.mirror_distance_mm = saved.mirror_distance_mm;
         galvo.z_axis = saved.z_axis;
         galvo.timing = saved.timing;
+        // A correction update keeps the owner's wiring, including a
+        // completion signal they switched off after an earlier import.
+        let had_completion = saved.g3_import.as_ref().is_some_and(|import| {
+            import
+                .provenance
+                .iter()
+                .any(|field| field.field == "io.done_output_bit")
+        });
+        // Keep the original source of an explicitly disabled signal across
+        // a correction that no longer includes the output assignment.
+        if had_completion
+            && saved.io.done_output_bit.is_none()
+            && galvo.io.done_output_bit.is_none()
+            && let (Some(old), Some(new)) = (&saved.g3_import, &mut galvo.g3_import)
+        {
+            new.provenance.extend(
+                old.provenance
+                    .iter()
+                    .filter(|field| field.field == "io.done_output_bit")
+                    .cloned(),
+            );
+        }
+        galvo.io = corrected_io(saved.io, galvo.io, had_completion);
+        galvo
+            .validate()
+            .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
         if saved.cover_input_bit == galvo.cover_input_bit
             && saved.cover_alarm_high == galvo.cover_alarm_high
         {
@@ -2299,6 +2349,29 @@ mod tests {
         }
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
         assert!(bsl_folders().is_empty());
+    }
+
+    #[test]
+    fn updating_factory_wiring_preserves_the_pedal_and_explicit_completion_choices() {
+        use beambench_core::galvo::GalvoIoConfig;
+        let pedal = GalvoIoConfig {
+            start_input_bit: Some(6),
+            ..Default::default()
+        };
+        let factory = GalvoIoConfig::mecpow_x1();
+        // A manually wired output can have the same duration as the preset.
+        assert_eq!(corrected_io(factory, Default::default(), false), factory);
+        let updated = corrected_io(pedal, factory, false);
+        assert_eq!(updated.start_input_bit, Some(6));
+        assert_eq!(updated.done_output_bit, Some(0));
+        assert_eq!(updated.done_pulse_ms, 50);
+        assert_eq!(corrected_io(updated, Default::default(), true), pedal);
+        assert_eq!(corrected_io(pedal, factory, true), pedal);
+        let custom = GalvoIoConfig {
+            done_output_bit: Some(3),
+            ..pedal
+        };
+        assert_eq!(corrected_io(custom, factory, false), custom);
     }
 
     #[test]

@@ -38,7 +38,7 @@ impl MarlinLaserMode {
         }
     }
 
-    const fn boundary_off_command(self) -> &'static str {
+    pub(crate) const fn boundary_off_command(self) -> &'static str {
         match self {
             Self::Standard => MARLIN_LASER_OFF_COMMAND,
             Self::ContinuousInline | Self::DynamicInline => "M5 I",

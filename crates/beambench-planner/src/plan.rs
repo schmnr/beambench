@@ -555,6 +555,8 @@ pub struct PlannerCalibration {
     /// Effective XY acceleration in mm/s². Zero means unknown and disables
     /// acceleration modeling rather than inventing a machine value.
     pub acceleration_mm_s2: f64,
+    /// GRBL cornering tolerance ($11). None keeps the existing motion model.
+    pub junction_deviation_mm: Option<f64>,
     /// True when overscan approach moves are emitted as engraving-speed G1
     /// instead of rapid G0 moves.
     pub slow_overscan_approach: bool,

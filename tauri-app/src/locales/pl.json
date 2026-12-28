@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Obsługuje ruchy Z",
       "z_feed": "Z Posuw",
       "ruida_table_axis": "Oś stołu podnoszonego Ruida",
+      "ruida_head_offset": "Położenie głowicy 2 względem głowicy 1 w osiach maszyny. Dotyczy tylko pracy samą tubą 2.",
       "ruida_two_tubes": "Dwie tuby lasera",
       "ruida_job_focus": "Przesuwaj stół między przejściami",
       "ruida_reverse_table": "Odwróć kierunek ruchu stołu",

@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Ondersteunt Z-bewegingen",
       "z_feed": "Z-voeding",
       "ruida_table_axis": "Ruida-as voor heftafel",
+      "ruida_head_offset": "Positie van kop 2 ten opzichte van kop 1 langs de machineassen. Geldt alleen als uitsluitend buis 2 werkt.",
       "ruida_two_tubes": "Twee laserbuizen",
       "ruida_job_focus": "Tafel tussen gangen verplaatsen",
       "ruida_reverse_table": "Bewegingsrichting van de tafel omkeren",

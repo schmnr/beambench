@@ -344,6 +344,11 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
       fireEvent.click(screen.getByTestId('ruida-magic-key-toggle'));
       await chooseOptionByValue(/Protocol key/i, String(0x11));
       fireEvent.click(screen.getByRole('checkbox', { name: 'Two laser tubes' }));
+      for (const [axis, value] of [['x', '66.4'], ['y', '-0.38']]) {
+        const input = screen.getByTestId(`ruida_head2_offset_${axis}_mm`);
+        fireEvent.change(input, { target: { value } });
+        fireEvent.blur(input);
+      }
 
       save();
       await waitFor(() => expect(saveProfile).toHaveBeenCalledOnce());
@@ -352,6 +357,8 @@ describe('Machine profile form parity across MachineTab, ProfilesTab, and Machin
         supports_z_moves: false,
         ruida_magic_key: 0x11,
         ruida_two_tubes: true,
+        ruida_head2_offset_x_mm: 66.4,
+        ruida_head2_offset_y_mm: -0.38,
       });
     },
   );

@@ -670,6 +670,14 @@ pub(crate) fn compile_ruida_stage(
         air_assist_cut_entry_ids,
         min_power_overrides,
         tube_settings,
+        head2_offset_mm: if profile.ruida_two_tubes {
+            [
+                profile.ruida_head2_offset_x_mm,
+                profile.ruida_head2_offset_y_mm,
+            ]
+        } else {
+            [0.; 2]
+        },
     };
     compile_ruida_job(plan, &config)
         .map_err(|error| format!("Ruida job compilation failed: {error}"))
@@ -1152,6 +1160,7 @@ fn recover_ready_if_idle_after_validation(session: &mut MachineSessionHandle) ->
     };
     if grbl.session_state() == SessionState::Validating
         && grbl.last_status().run_state == MachineRunState::Idle
+        && !reports_live_output(grbl.last_status())
     {
         grbl.mark_ready()
             .map_err(|e| ServiceError::machine(e.to_string()))?;
@@ -1290,6 +1299,9 @@ fn apply_grbl_settings_to_profile(
     if let Some(value) = acceleration_mm_s2 {
         profile.acceleration_mm_s2 = value;
     }
+    if let Some(value) = grbl_settings.get(11).filter(|v| v.is_finite() && *v >= 0.) {
+        profile.junction_deviation_mm = Some(value);
+    }
     if let Some(value) = s_value_max {
         profile.s_value_max = value.max(1);
     }
@@ -1386,6 +1398,10 @@ fn profile_changed_by_sync(before: &MachineProfile, after: &MachineProfile) -> b
         || !nearly_equal(before.bed_height_mm, after.bed_height_mm)
         || !nearly_equal(before.max_speed_mm_min, after.max_speed_mm_min)
         || !nearly_equal(before.acceleration_mm_s2, after.acceleration_mm_s2)
+        || match (before.junction_deviation_mm, after.junction_deviation_mm) {
+            (Some(a), Some(b)) => !nearly_equal(a, b),
+            (a, b) => a != b,
+        }
         || before.s_value_max != after.s_value_max
         || before.homing_enabled != after.homing_enabled
         || before.default_baud_rate != after.default_baud_rate
@@ -5743,6 +5759,7 @@ fn refresh_idle_session_once(session: &mut MachineSessionHandle) -> ServiceResul
         (&mut *session, reports_before)
         && grbl.session_state() == SessionState::WaitingForBanner
         && grbl.status_report_count() > reports_before
+        && grbl.last_status_reported_output_off()
         && grbl_is_at_rest(grbl)
     {
         grbl.begin_validation_from_fresh_status(reports_before)
@@ -6282,6 +6299,39 @@ pub fn session_state(ctx: &ServiceContext) -> ServiceResult<SessionState> {
     }
 }
 
+/// Idle is a motion state, not a guarantee that a laser is off. Even when
+/// the board omits power from status, it must acknowledge M5 before motion.
+fn disarm_before_home(
+    ctx: &ServiceContext,
+    grbl: &mut GrblRuntimeSession,
+    generation: u64,
+) -> ServiceResult<()> {
+    ensure_no_emergency_stop_since(ctx, generation)?;
+    let deadline = Instant::now() + Duration::from_millis(900);
+    grbl.send_command("M5 S0")
+        .map_err(|e| ServiceError::machine(e.to_string()))?;
+    let mut acknowledged = false;
+    while Instant::now() < deadline {
+        ensure_no_emergency_stop_since(ctx, generation)?;
+        match grbl
+            .poll_response()
+            .map_err(|e| ServiceError::machine(e.to_string()))?
+        {
+            Some(GrblResponse::Ok) if !acknowledged => acknowledged = true,
+            Some(GrblResponse::Status(_))
+                if grbl.last_status().run_state == MachineRunState::Idle
+                    && !reports_live_output(grbl.last_status()) => {}
+            Some(GrblResponse::Message(_) | GrblResponse::Feedback(_)) => {}
+            None if acknowledged => return Ok(()),
+            None => std::thread::sleep(Duration::from_millis(5)),
+            _ => break,
+        }
+    }
+    Err(ServiceError::invalid_state(
+        "Home cancelled. The controller did not confirm laser off before homing. Check the machine and reconnect before retrying.",
+    ))
+}
+
 fn confirm_grbl_home_ready(
     ctx: &ServiceContext,
     grbl: &mut GrblRuntimeSession,
@@ -6341,7 +6391,16 @@ fn confirm_grbl_home_ready(
             }
         }
         if !pending {
-            break;
+            if expected != MachineRunState::Alarm || grbl.last_status_reported_output_off() {
+                break;
+            }
+            // Locked boards can omit FS and report accessories only periodically.
+            if Instant::now() >= deadline {
+                return Err(ServiceError::invalid_state(
+                    "Home cancelled. The locked controller did not report laser output off.",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(50));
         }
         pending = false;
     }
@@ -6393,7 +6452,16 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
     }
     if let MachineSessionHandle::Grbl(grbl) = session {
         confirm_grbl_home_ready(ctx, grbl, generation)?;
-        if !grbl_homing_lock {
+        if grbl_homing_lock {
+            // Locked GRBL rejects ordinary G-code. Never unlock it to send M5.
+            if !grbl.last_status_reported_output_off() {
+                return Err(ServiceError::invalid_state(
+                    "Home cancelled. The locked controller did not report laser output off.",
+                ));
+            }
+        } else {
+            disarm_before_home(ctx, grbl, generation)
+                .inspect_err(|_| grbl.mark_command_uncertain())?;
             require_idle_ready_for_motion(session, "Home")?;
         }
     }
@@ -6417,7 +6485,19 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
                 .store(false, Ordering::Release);
             let home_z =
                 session.driver() == ControllerDriverId::Snapmaker || profile.supports_z_moves;
-            session.home(home_z).map_err(ServiceError::machine)?;
+            let mode = if session.driver() != ControllerDriverId::Snapmaker
+                && profile.marlin_laser_command_mode == MarlinLaserCommandMode::FanPwm
+            {
+                MarlinLaserMode::FanPwm
+            } else {
+                MarlinLaserMode::Standard
+            };
+            session
+                .home(home_z, mode, &|| {
+                    ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+                })
+                .map_err(ServiceError::machine)?;
+            ensure_no_emergency_stop_since(ctx, generation)?;
             ctx.machine_coordinates_valid.store(true, Ordering::Release);
             true
         }
@@ -7901,6 +7981,16 @@ fn run_preflight_for_snapshot(
                                 .focus_step_pulses_per_mm()
                                 .filter(|_| snapshot.moves_lift());
                             bsl_job = Some(crate::bsl_runtime::PreparedBslJob {
+                                completion_io: profile
+                                    .galvo
+                                    .as_ref()
+                                    .filter(|g| {
+                                        g.g3_source_selector.is_none_or(|s| {
+                                            g.io.done_output_bit != Some(s.output_bit)
+                                        })
+                                    })
+                                    .map(|g| g.io)
+                                    .unwrap_or_default(),
                                 focus_test: project_for_controller.g3_focus_test_step_mm.and_then(
                                     |step| {
                                         let entry = project_for_controller
@@ -12480,14 +12570,15 @@ fn drain_grbl_before_reset(session: &mut GrblRuntimeSession) -> bool {
 }
 
 fn send_grbl_emergency_stop(session: &mut GrblRuntimeSession) -> Result<(), String> {
+    // Cancel and Close can retain the handle. Even if the refresh failed
+    // after a banner, idle polling must wait for new stop evidence.
+    reset_and_check_grbl(session).inspect_err(|_| session.await_stop_evidence())
+}
+
+fn reset_and_check_grbl(session: &mut GrblRuntimeSession) -> Result<(), String> {
     let drained = drain_grbl_before_reset(session);
     let status_report_count = session.status_report_count();
-    if let Err(error) = session.soft_reset() {
-        // Every caller ends the job as well. A session still marked as running
-        // is left out of the idle checks, so nobody would look at it again.
-        session.await_stop_evidence();
-        return Err(error.to_string());
-    }
+    session.soft_reset().map_err(|error| error.to_string())?;
     confirm_grbl_reset_until(session, status_report_count, drained, || false)?;
     if session.session_state() != SessionState::Alarm {
         let _ = session.request_settings();
@@ -12514,7 +12605,10 @@ fn check_grbl_stop_status(status: &MachineStatus) -> Result<(), String> {
 
 fn check_grbl_stop_refresh(session: &mut GrblRuntimeSession) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_millis(500);
-    while let Some(reply) = session.poll_response().map_err(|e| e.to_string())? {
+    while let Some(reply) = session
+        .poll_reset_response(true, true)
+        .map_err(|e| e.to_string())?
+    {
         if Instant::now() >= deadline {
             return Err("controller did not finish the stop status refresh".into());
         }
@@ -12532,13 +12626,23 @@ fn confirm_grbl_reset_until(
     interrupted: impl Fn() -> bool,
 ) -> Result<(), String> {
     const QUERY_AFTER: usize = 5;
+    // A failed pre-reset drain can leave a delayed report in transit.
+    // Require another query after reading that first batch of replies.
+    let mut discard_first_batch = !input_drained;
     for poll_index in 0..EMERGENCY_STOP_CONFIRM_POLLS {
         if interrupted() {
             return Err("Emergency Stop requested during reset confirmation.".into());
         }
         let mut confirmed = false;
+        let mut saw_status = false;
         let deadline = Instant::now() + Duration::from_millis(500);
-        while let Some(response) = session.poll_response().map_err(|error| error.to_string())? {
+        while let Some(response) = session
+            .poll_reset_response(
+                input_drained,
+                confirmed || (poll_index > QUERY_AFTER && !discard_first_batch),
+            )
+            .map_err(|error| error.to_string())?
+        {
             if Instant::now() >= deadline {
                 return Err("controller did not finish the reset response".into());
             }
@@ -12555,8 +12659,25 @@ fn confirm_grbl_reset_until(
                 }
                 // A status in transit before the reset cannot confirm the stop.
                 // Once confirmed, check every later report, even in this read.
-                GrblResponse::Status(_) if confirmed || poll_index > QUERY_AFTER => {
-                    check_grbl_stop_status(session.last_status())?;
+                GrblResponse::Status(status) if confirmed || poll_index > QUERY_AFTER => {
+                    saw_status = true;
+                    // After a failed drain even a Run report may predate
+                    // the reset. Only a later query can settle the outcome.
+                    if discard_first_batch {
+                        continue;
+                    }
+                    // Only after reset evidence are merged fields from
+                    // this run. A later partial Idle must not hide power.
+                    check_grbl_stop_status(if confirmed {
+                        session.last_status()
+                    } else {
+                        &status
+                    })?;
+                    // A position-only Idle cannot prove a reset took effect.
+                    // Allow a later periodic report to supply the missing field.
+                    if !confirmed && !session.last_status_reported_output_off() {
+                        continue;
+                    }
                     if session.session_state() == SessionState::WaitingForBanner {
                         session
                             .begin_validation_from_fresh_status(status_report_count)
@@ -12570,16 +12691,19 @@ fn confirm_grbl_reset_until(
         if confirmed {
             return Ok(());
         }
+        if saw_status {
+            discard_first_batch = false;
+        }
         // Some GRBL-family controllers do not emit a banner after Ctrl-X. Ask
         // for an explicit status once the reset has had time to settle, then
         // accept only the resulting fresh response as confirmation.
-        if poll_index == QUERY_AFTER {
+        if (QUERY_AFTER..EMERGENCY_STOP_CONFIRM_POLLS - 1).contains(&poll_index) {
             session.poll_status().map_err(|error| error.to_string())?;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
     Err(
-        "controller did not confirm the stop with a reset banner, alarm, or fresh status response"
+        "controller did not confirm the stop with a reset banner, alarm, or fresh status showing output off"
             .to_string(),
     )
 }
@@ -13400,6 +13524,7 @@ pub fn save_profile(
             bed_height_mm: profile.bed_height_mm,
             max_speed_mm_min: profile.max_speed_mm_min,
             acceleration_mm_s2: profile.acceleration_mm_s2,
+            junction_deviation_mm: profile.junction_deviation_mm,
             max_power_percent: profile.max_power_percent,
             s_value_max: profile.s_value_max,
             homing_enabled: profile.homing_enabled,
@@ -13446,6 +13571,8 @@ pub fn save_profile(
             ruida_table_axis: profile.ruida_table_axis,
             ruida_magic_key: profile.ruida_magic_key,
             ruida_two_tubes: profile.ruida_two_tubes,
+            ruida_head2_offset_x_mm: profile.ruida_head2_offset_x_mm,
+            ruida_head2_offset_y_mm: profile.ruida_head2_offset_y_mm,
             ruida_rotary_axis: profile.ruida_rotary_axis,
             ruida_rotary_steps_per_rotation: profile.ruida_rotary_steps_per_rotation,
             marlin_laser_command_mode: profile.marlin_laser_command_mode,
@@ -14523,7 +14650,60 @@ pub(crate) mod tests {
             .status_on_query
             .extend(["<Idle|F:0|A:FM>".into(), "<Idle|F:0|A:FM>".into()]);
         home(&ctx).unwrap();
-        assert_eq!(sent_lines(&transport), ["$H"]);
+        assert_eq!(sent_lines(&transport), ["M5 S0", "$H"]);
+    }
+
+    #[test]
+    fn home_after_partial_status_requires_a_new_laser_off_acknowledgement() {
+        for reply in ["ok", "", "error:20", "Grbl 1.1h", "<Idle|FS:0,50>"] {
+            let partial = "<Idle|MPos:10,20,0|F:0>";
+            let (ctx, transport) =
+                ready_grbl_context_with_status(MachineProfile::default(), partial);
+            {
+                let mut port = transport.lock().unwrap();
+                port.rx.push_back("ok".into()); // from an earlier command
+                port.status_on_query.push_back(partial.into());
+                port.home_off_reply = Some(reply.into());
+            }
+            assert_eq!(home(&ctx).is_ok(), reply == "ok", "{reply}");
+            if reply == "ok" {
+                assert_eq!(sent_lines(&transport), ["M5 S0", "$H"]);
+            } else {
+                assert_eq!(sent_lines(&transport), ["M5 S0"]);
+                if reply.is_empty() {
+                    let mut port = transport.lock().unwrap();
+                    port.rx.push_back("ok".into());
+                    port.status_on_query.push_back(partial.into());
+                    drop(port);
+                    assert!(home(&ctx).is_err());
+                    assert_eq!(sent_lines(&transport), ["M5 S0"]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stop_without_a_banner_needs_fresh_output_evidence() {
+        for (later, allowed) in [
+            (None, false),
+            (Some("<Idle|Ov:100,100,100>"), true),
+            (Some("<Idle|FS:0,0>"), true),
+            (Some("<Idle|FS:0,10>"), false),
+        ] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            {
+                let mut port = transport.lock().unwrap();
+                port.status_on_query
+                    .push_back("<Idle|MPos:0,0,0|F:0>".into());
+                port.status_on_query.extend(later.map(str::to_owned));
+            }
+            let mut session = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = session.as_mut() else {
+                unreachable!()
+            };
+            assert_eq!(send_grbl_emergency_stop(grbl).is_ok(), allowed, "{later:?}");
+            assert_eq!(sent_soft_resets(&transport), 1);
+        }
     }
 
     #[test]
@@ -14671,7 +14851,7 @@ pub(crate) mod tests {
             );
             if skipped {
                 home(&ctx).unwrap();
-                assert_eq!(transport.lock().unwrap().lines, vec!["$H"]);
+                assert_eq!(transport.lock().unwrap().lines, vec!["M5 S0", "$H"]);
             }
         }
     }
@@ -14687,11 +14867,11 @@ pub(crate) mod tests {
         idle_on_home_query(&transport);
         let session = ctx.session.lock().unwrap().take().unwrap();
         register_machine_session(&ctx, session, json!({}), None, None).unwrap();
-        assert_eq!(transport.lock().unwrap().lines, vec!["$H"]);
+        assert_eq!(transport.lock().unwrap().lines, vec!["M5 S0", "$H"]);
         assert!(!ctx.machine_coordinates_valid.load(Ordering::Acquire));
         machine_status(&ctx).unwrap();
         session_state(&ctx).unwrap();
-        assert_eq!(transport.lock().unwrap().lines, vec!["$H"]);
+        assert_eq!(transport.lock().unwrap().lines, vec!["M5 S0", "$H"]);
     }
 
     #[test]
@@ -14732,6 +14912,19 @@ pub(crate) mod tests {
         register_machine_session(&ctx, session, json!({}), None, None).unwrap();
         assert_eq!(transport.lock().unwrap().lines, vec!["$H"]);
         assert!(!ctx.machine_coordinates_valid.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn homing_waits_for_periodic_output_report_when_locked() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        {
+            let mut state = transport.lock().unwrap();
+            state.rx.push_back("<Alarm|MPos:0,0,0|F:0>".into());
+            state.status_on_query =
+                ["<Alarm|F:0>".into(), "<Alarm|F:0|Ov:100,100,100>".into()].into();
+        }
+        home(&ctx).unwrap();
+        assert_eq!(transport.lock().unwrap().lines, vec!["$H"]);
     }
 
     #[test]
@@ -14787,7 +14980,9 @@ pub(crate) mod tests {
         for (reply, allowed) in [
             ("<Run|FS:0,0>", false),
             ("<Alarm|FS:0,0|A:S>", false),
-            ("<Alarm|FS:0,100>", true),
+            ("<Alarm|FS:0,100>", false),
+            ("<Alarm|MPos:0,0,0>", false),
+            ("<Alarm|FS:0,0>", true),
         ] {
             let (ctx, transport) = ready_grbl_context(MachineProfile::default());
             {
@@ -14942,12 +15137,17 @@ pub(crate) mod tests {
                         .unwrap()
                         .console_entries(100)
                         .into_iter()
+                        .rev()
                         .filter(|entry| entry.direction == beambench_common::ConsoleDirection::Sent)
                         .map(|entry| entry.content)
                         .collect();
                     assert_eq!(
                         sent,
-                        vec!["$H"],
+                        if auto_home {
+                            vec!["$H"]
+                        } else {
+                            vec!["M5 S0", "$H"]
+                        },
                         "{selection:?} via {transport_kind:?}, auto={auto_home}"
                     );
                     handle
@@ -16176,6 +16376,7 @@ pub(crate) mod tests {
                                 .write_all(b"[VER:1.3a.20211103:]\nok\n").unwrap(),
                             (NetworkGrblFixture::OemGrbl, "$$") => stream
                                 .write_all(b"$22=1\n$23=7\n$30=1000\n$32=1\n$130=200\n$131=150\nok\n").unwrap(),
+                            (NetworkGrblFixture::OemGrbl, "M5 S0") => stream.write_all(b"ok\n").unwrap(),
                             (NetworkGrblFixture::OemGrbl, "$H") => stream
                                 .write_all(b"<Home|MPos:100,75,0|FS:0,0>\nok\n<Idle|MPos:0,0,0|FS:0,0>\n").unwrap(),
                             (NetworkGrblFixture::FluidNc, "$I") => stream
@@ -18852,6 +19053,7 @@ pub(crate) mod tests {
         pub(crate) lines: Vec<String>,
         pub(crate) bytes: Vec<Vec<u8>>,
         motion_write_gate: Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
+        home_off_reply: Option<String>,
         source_replies: VecDeque<String>,
         fail_m5_writes: usize,
         pub(crate) fail_line_writes: usize,
@@ -18964,6 +19166,12 @@ pub(crate) mod tests {
                 && let Some(reply) = state.settings_reply.take()
             {
                 state.rx.push_back(reply);
+            }
+            if line == "M5 S0" {
+                let reply = state.home_off_reply.take().unwrap_or_else(|| "ok".into());
+                if !reply.is_empty() {
+                    state.rx.push_back(reply);
+                }
             }
             if matches!(line, "M5" | "M3010")
                 && let Some(reply) = state.source_replies.pop_front()
@@ -19220,6 +19428,25 @@ pub(crate) mod tests {
         // A minimum of zero is "not set" for a cut, as it is for the first tube.
         let steady = tube_job_bytes(tube_choice(Both, Some((25.0, 0.0))), true);
         assert!(has(&steady, &power([0xC6, 0x21], 25.0)));
+    }
+
+    #[test]
+    fn switching_from_both_to_second_uses_its_own_power_in_the_job() {
+        use beambench_core::LaserTube::Both;
+        let (mut plan, mut project, profile) =
+            tube_choice_job(tube_choice(Both, Some((15.0, 5.0))), true);
+        let entry = &mut project.layers[0].entries[0];
+        assert!(
+            entry
+                .apply_patch(&serde_json::from_str(r#"{"laser_tube":{"tube":"second"}}"#).unwrap())
+        );
+        if let beambench_planner::PlanSegment::Vector { power_percent, .. } = &mut plan.segments[0]
+        {
+            *power_percent = entry.power_percent;
+        }
+        let compiled = compile_ruida_execution_plan(&plan, &project, &profile).unwrap();
+        assert!(has(&compiled.clear_bytes, &power([0xC6, 0x22], 15.0)));
+        assert!(!has(&compiled.clear_bytes, &power([0xC6, 0x22], 40.0)));
     }
 
     #[test]
@@ -19725,6 +19952,34 @@ pub(crate) mod tests {
         // Losing it now must warn: the last stop was never confirmed.
         assert!(machine_busy_without_a_job(session));
         assert!(refresh_idle_session_health_with_timeout(session, Duration::ZERO).is_err());
+    }
+
+    #[test]
+    fn a_late_alarm_then_idle_needs_fresh_off_evidence_after_a_stop_timeout() {
+        for initial in ["<Idle|FS:0,0>", "<Run|FS:200,150|A:S>"] {
+            let (ctx, transport) =
+                ready_grbl_context_with_status(MachineProfile::default(), initial);
+            let mut lock = ctx.session.lock().unwrap();
+            let session = lock.as_mut().unwrap();
+            let MachineSessionHandle::Grbl(grbl) = session else {
+                unreachable!()
+            };
+            grbl.await_stop_evidence();
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(["<Alarm|MPos:0,0,0>".into(), "<Idle|MPos:0,0,0>".into()]);
+            refresh_idle_session_once(session).unwrap();
+            assert_eq!(session.session_state(), SessionState::WaitingForBanner);
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .push_back("<Idle|FS:0,0|Ov:100,100,100>".into());
+            refresh_idle_session_once(session).unwrap();
+            assert_eq!(session.session_state(), SessionState::Ready);
+        }
     }
 
     #[test]
@@ -21071,14 +21326,164 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn stale_replies_cannot_clear_a_live_accessory_after_a_failed_drain() {
+        for (early, fresh, stopped) in [
+            ("Grbl 1.1h", "<Idle|FS:0,0>", false),
+            ("<Idle|Ov:100,100,100>", "<Idle|FS:0,0>", false),
+            ("Grbl 1.1h", "<Idle|FS:0,0|Ov:100,100,100>", true),
+        ] {
+            let (ctx, transport) = ready_grbl_context_with_status(
+                MachineProfile::default(),
+                "<Run|FS:200,150|Ov:100,100,100|A:S>",
+            );
+            {
+                let mut state = transport.lock().unwrap();
+                state.fail_reads = 1;
+                state.rx.push_back(early.into());
+                state
+                    .status_on_query
+                    .extend(["<Idle|FS:0,0>".into(), fresh.into()]);
+            }
+            let mut guard = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+                unreachable!()
+            };
+            let result = send_grbl_emergency_stop(grbl);
+            assert_eq!(result.is_ok(), stopped, "{early} {fresh}: {result:?}");
+            if !stopped {
+                assert_eq!(grbl.session_state(), SessionState::WaitingForBanner);
+                assert_eq!(grbl.last_status().spindle_enabled, Some(true));
+            }
+        }
+    }
+
+    #[test]
+    fn an_alarm_status_followed_by_idle_cannot_bypass_reset_validation() {
+        for (initial, expected) in [
+            ("<Run|FS:200,150|A:S>", SessionState::WaitingForBanner),
+            ("<Run|FS:200,150>", SessionState::Validating),
+        ] {
+            let (ctx, transport) =
+                ready_grbl_context_with_status(MachineProfile::default(), initial);
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .extend(["<Alarm|MPos:0,0,0>".into(), "<Idle|FS:0,0>".into()]);
+            let mut guard = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+                unreachable!()
+            };
+            let result = send_grbl_emergency_stop(grbl);
+            assert_eq!(result.is_ok(), expected == SessionState::Validating);
+            assert_eq!(grbl.session_state(), expected);
+        }
+    }
+
+    #[test]
+    fn idle_without_power_after_a_reset_alarm_cannot_hide_a_nonzero_reading() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let mut guard = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+            unreachable!()
+        };
+        let baseline = grbl.status_report_count();
+        grbl.soft_reset().unwrap();
+        transport.lock().unwrap().rx.extend([
+            "ALARM:3".into(),
+            "<Alarm|MPos:0,0,0|FS:0,150>".into(),
+            "<Idle|MPos:0,0,0>".into(),
+        ]);
+        let error = confirm_grbl_reset_until(grbl, baseline, true, || false).unwrap_err();
+        assert!(error.contains("active laser output"), "{error}");
+        assert_ne!(grbl.session_state(), SessionState::Ready);
+    }
+
+    #[test]
+    fn an_actual_reset_alarm_clears_only_pre_reset_output() {
+        for (fresh, expected) in [
+            ("<Idle|MPos:0,0,0>", SessionState::Validating),
+            ("<Alarm|MPos:0,0,0|FS:0,0>", SessionState::Alarm),
+        ] {
+            let (ctx, transport) = ready_grbl_context_with_status(
+                MachineProfile::default(),
+                "<Run|FS:200,150|Ov:100,100,100|A:S>",
+            );
+            let mut guard = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+                unreachable!()
+            };
+            let baseline = grbl.status_report_count();
+            grbl.soft_reset().unwrap();
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(["ALARM:3".into(), fresh.into()]);
+            confirm_grbl_reset_until(grbl, baseline, true, || false).unwrap();
+            assert_eq!(grbl.session_state(), expected);
+            assert!(!reports_live_output(grbl.last_status()));
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .push_back("<Idle|FS:0,0|A:S>".into());
+            assert!(check_grbl_stop_refresh(grbl).is_err());
+        }
+    }
+
+    #[test]
+    fn one_late_idle_cannot_confirm_after_a_failed_drain() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        {
+            let mut state = transport.lock().unwrap();
+            state.fail_reads = 1;
+            state.status_on_query.push_back("<Idle|FS:0,0>".into());
+        }
+        let mut guard = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+            unreachable!()
+        };
+        assert!(send_grbl_emergency_stop(grbl).is_err());
+        assert_eq!(sent_soft_resets(&transport), 1);
+    }
+
+    #[test]
+    fn after_a_failed_drain_a_late_run_requires_a_fresh_off_report() {
+        for (second, stopped) in [
+            ("<Idle|FS:0,0>", true),
+            ("<Run|FS:200,150>", false),
+            ("<Idle|FS:0,150>", false),
+            ("<Idle|MPos:0,0,0>", false),
+        ] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            {
+                let mut state = transport.lock().unwrap();
+                state.fail_reads = 1;
+                state
+                    .status_on_query
+                    .extend(["<Run|FS:200,150>".into(), second.into()]);
+            }
+            let mut guard = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+                unreachable!()
+            };
+            let result = send_grbl_emergency_stop(grbl);
+            assert_eq!(result.is_ok(), stopped, "{second}: {result:?}");
+            assert_eq!(sent_soft_resets(&transport), 1);
+        }
+    }
+
+    #[test]
     fn emergency_stop_sends_reset_even_when_the_first_read_fails() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
         {
             let mut state = transport.lock().unwrap();
             state.fail_reads = 1;
-            state
-                .status_on_query
-                .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+            state.status_on_query.extend([
+                "<Idle|MPos:0,0,0|FS:0,0>".into(),
+                "<Idle|MPos:0,0,0|FS:0,0>".into(),
+            ]);
         }
         let opens_before = transport.lock().unwrap().open_count;
         emergency_stop(&ctx).unwrap();
@@ -21954,16 +22359,16 @@ pub(crate) mod tests {
             continuous: false,
         };
         assert!(jog(&ctx, step(10.0)).is_err());
-        assert_eq!(sent_lines(&transport), ["$H"]);
+        assert_eq!(sent_lines(&transport), ["M5 S0", "$H"]);
         jog(&ctx, step(-1.0)).unwrap();
         assert_eq!(
             sent_lines(&transport),
-            ["$H", "$J=G21G91X1.000Y-1.000F1000"]
+            ["M5 S0", "$H", "$J=G21G91X1.000Y-1.000F1000"]
         );
         transport.lock().unwrap().rx.push_back("Grbl 1.1h".into());
         assert!(jog(&ctx, step(1.0)).is_err());
         assert!(!machine_coordinates_valid(&ctx));
-        assert_eq!(sent_lines(&transport).len(), 2);
+        assert_eq!(sent_lines(&transport).len(), 3);
     }
 
     #[test]
@@ -21997,7 +22402,7 @@ pub(crate) mod tests {
             MachineRunState::Idle
         );
         assert!(!machine_coordinates_valid(&ctx));
-        assert_eq!(sent_lines(&transport), vec!["$H"]);
+        assert_eq!(sent_lines(&transport), vec!["M5 S0", "$H"]);
     }
 
     #[test]
@@ -22228,11 +22633,15 @@ pub(crate) mod tests {
         return_to_homed_xy(&ctx, 3000.0).unwrap();
         assert_eq!(
             sent_lines(&transport),
-            vec!["$H", "G90 G21 G94 G53 G1 X-299.000 Y-179.000 F2000 M5"]
+            vec![
+                "M5 S0",
+                "$H",
+                "G90 G21 G94 G53 G1 X-299.000 Y-179.000 F2000 M5"
+            ]
         );
         // The move becomes busy immediately; no second click queues stale motion.
         assert!(return_to_homed_xy(&ctx, 1500.0).is_err());
-        assert_eq!(sent_lines(&transport).len(), 2);
+        assert_eq!(sent_lines(&transport).len(), 3);
     }
 
     #[test]
@@ -22273,7 +22682,7 @@ pub(crate) mod tests {
                 _ => gcode_rotary_test_turn(&ctx, 1, None, Some(30.), None),
             };
             assert!(result.is_err());
-            assert_eq!(sent_lines(&wire), vec!["$H"]);
+            assert_eq!(sent_lines(&wire), vec!["M5 S0", "$H"]);
         }
     }
 
@@ -22289,7 +22698,7 @@ pub(crate) mod tests {
             complete_recorded_homing(&ctx, &transport);
             transport.lock().unwrap().rx.push_back(response.into());
             assert!(return_to_homed_xy(&ctx, 1500.0).is_err(), "{response}");
-            assert_eq!(sent_lines(&transport), vec!["$H"]);
+            assert_eq!(sent_lines(&transport), vec!["M5 S0", "$H"]);
         }
     }
 
@@ -22331,7 +22740,7 @@ pub(crate) mod tests {
                 _ => unreachable!(),
             }
             assert!(return_to_homed_xy(&ctx, feed).is_err(), "{reason}");
-            assert_eq!(sent_lines(&transport), vec!["$H"]);
+            assert_eq!(sent_lines(&transport), vec!["M5 S0", "$H"]);
         }
     }
 
@@ -24665,6 +25074,7 @@ pub(crate) mod tests {
         grbl.set(131, 410.0);
         grbl.set(110, 6000.0);
         grbl.set(111, 5000.0);
+        grbl.set(11, 0.025);
         grbl.set(120, 450.0);
         grbl.set(121, 400.0);
         grbl.set(30, 1000.0);
@@ -24688,6 +25098,11 @@ pub(crate) mod tests {
         assert_eq!(profile.bed_height_mm, 410.0);
         assert_eq!(profile.max_speed_mm_min, 5000.0);
         assert_eq!(profile.acceleration_mm_s2, 400.0);
+        assert_eq!(profile.junction_deviation_mm, Some(0.025));
+        assert_eq!(
+            super::super::output::build_planner_calibration(&profile).junction_deviation_mm,
+            Some(0.025)
+        );
         assert_eq!(profile.s_value_max, 1000);
         assert!(profile.homing_enabled);
         assert_eq!(profile.default_baud_rate, 115200);
@@ -25558,6 +25973,33 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn bannerless_stop_does_not_reuse_output_from_before_reset() {
+        for (before, fresh, confirmed) in [
+            ("<Run|FS:1000,500>", "<Idle|FS:0,0>", true),
+            ("<Run|FS:1000,500|A:S>", "<Idle|Ov:100,100,100>", true),
+            ("<Idle|FS:0,0|A:S>", "<Idle|FS:0,0>", false),
+        ] {
+            let (ctx, transport) = grbl_context_with_running_job();
+            let mut lock = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = lock.as_mut() else {
+                unreachable!()
+            };
+            let baseline = grbl.status_report_count();
+            grbl.soft_reset().unwrap();
+            {
+                let mut state = transport.lock().unwrap();
+                state.rx.push_back(before.into());
+                state.status_on_query = ["<Idle|MPos:0,0,0>".into(), fresh.into()].into();
+            }
+            assert_eq!(
+                confirm_grbl_reset_until(grbl, baseline, true, || false).is_ok(),
+                confirmed
+            );
+            assert_eq!(!reports_live_output(grbl.last_status()), confirmed);
+        }
+    }
+
+    #[test]
     fn an_idle_report_from_before_the_stop_does_not_confirm_it() {
         let (ctx, transport) = grbl_context_with_running_job();
         let mut lock = ctx.session.lock().unwrap();
@@ -25610,6 +26052,28 @@ pub(crate) mod tests {
         assert!(ctx.session.lock().unwrap().is_none());
         assert_eq!(transport.lock().unwrap().open_count, 2);
         assert!(emergency_stop(&ctx).is_err());
+    }
+
+    #[test]
+    fn a_banner_and_live_status_cannot_confirm_a_stop_even_after_a_failed_drain() {
+        for input_drained in [false, true] {
+            for report in ["<Idle|FS:0,500>", "<Run|FS:200,150>"] {
+                let (ctx, transport) = grbl_context_with_running_job();
+                let mut guard = ctx.session.lock().unwrap();
+                let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+                    unreachable!()
+                };
+                let baseline = grbl.status_report_count();
+                grbl.soft_reset().unwrap();
+                transport
+                    .lock()
+                    .unwrap()
+                    .rx
+                    .extend(["Grbl 1.1h ['$' for help]".into(), report.into()]);
+                let result = confirm_grbl_reset_until(grbl, baseline, input_drained, || false);
+                assert!(result.is_err(), "drained={input_drained}, {report}");
+            }
+        }
     }
 
     #[test]

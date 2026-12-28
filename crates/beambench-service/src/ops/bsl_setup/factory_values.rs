@@ -299,6 +299,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         ],
     };
     let mut areas = [None, None];
+    let mut completion_files = Vec::new();
     let mut saved_axis = None;
     for file in FILES {
         let path = root.join("config").join(file);
@@ -536,6 +537,13 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
             );
         }
         let io = &p["lmcExtParam"]["IOExtPara"];
+        // Only the confirmed X1 signal is known. Do not infer polarity,
+        // wiring or duration for a missing, disabled or different assignment.
+        let completion = &io["markEndGpo"];
+        if completion["bEnable"] == true && completion["index"] == 0 && completion["bLevel"] == true
+        {
+            completion_files.push(file);
+        }
         for key in ["doorGpi", "laserSourceGpo"] {
             // A laser without a door input or a second source may not name one.
             if io.get(key).is_none() || !value::<bool>(&io[key], "/bEnable")? {
@@ -673,6 +681,29 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         // Another laser may have neither: its jobs say so if they cannot
         // choose a source.
         None => {}
+    }
+    // Both source files must agree and the selector must remain independent.
+    if completion_files.len() == FILES.len()
+        && draft
+            .galvo
+            .g3_source_selector
+            .is_none_or(|selector| selector.output_bit != 0)
+    {
+        draft.galvo.io = beambench_core::galvo::GalvoIoConfig::mecpow_x1();
+        for file in completion_files {
+            for (field, key) in [
+                ("io.done_output_bit", "index"),
+                ("io.done_active_high", "bLevel"),
+            ] {
+                draft.provenance.push(BslFieldProvenance {
+                    field: field.into(),
+                    file: file.into(),
+                    key: format!("lmcExtParam.IOExtPara.markEndGpo.{key}"),
+                    units: None,
+                    kind: BslProvenanceKind::Copied,
+                });
+            }
+        }
     }
     // No door input to watch: the door check is off.
     draft.galvo.cover_check_disabled = draft.galvo.cover_input_bit.is_none();
@@ -828,6 +859,37 @@ pub(super) mod tests {
     fn read(files: &[(&'static str, Value)]) -> ServiceResult<BslSetupDraft> {
         let root = folder();
         read_folder(root.path(), &MadeUp(files.iter().cloned().collect()))
+    }
+
+    #[test]
+    fn completion_needs_consistent_enabled_ports_separate_from_the_selector() {
+        for (enabled, high, index, selector, expected) in [
+            (true, true, 0, 4, true),
+            (false, true, 0, 4, false),
+            (true, false, 0, 4, false),
+            (true, true, 1, 4, false),
+            (true, true, 0, 0, false),
+        ] {
+            let source = |kind| {
+                let mut doc = one(kind, true, true);
+                let ports = &mut doc["lmcPars"]["params"][0]["lmcExtParam"]["IOExtPara"];
+                ports["laserSourceGpo"]["index"] = json!(selector);
+                ports["markEndGpo"] = if kind == 0 {
+                    json!({"bEnable":true,"index":0,"bLevel":true})
+                } else {
+                    json!({"bEnable":enabled,"index":index,"bLevel":high})
+                };
+                doc
+            };
+            let draft =
+                read(&[("lcsparam.cfg", source(0)), ("lcsparam_red.cfg", source(3))]).unwrap();
+            let io = draft.galvo.io;
+            assert_eq!(io.done_output_bit, expected.then_some(0));
+            if expected {
+                assert!(io.done_active_high);
+                assert_eq!(io.done_pulse_ms, 50);
+            }
+        }
     }
 
     #[test]

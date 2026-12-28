@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { isLinuxPlatform } from '../utils/platform';
 import type { CameraDeviceInfo } from '../types/camera';
 
 export interface BrowserCameraFrame {
@@ -117,6 +118,30 @@ const stopStream = (stream: MediaStream) => {
   }
 };
 
+// Give WebKitGTK a turn to detach its decoder before GStreamer stops
+// capture. A new request waits for that device release, including retries.
+let releasing: Promise<void> | undefined;
+
+const releaseVideo = (video: HTMLVideoElement, stream: MediaStream, remove = false) => {
+  if (video.srcObject === stream) {
+    video.pause();
+    video.srcObject = null;
+    if (remove) video.remove();
+  }
+  if (!isLinuxPlatform()) {
+    stopStream(stream);
+    return;
+  }
+  const pending = new Promise<void>((resolve) => {
+    window.setTimeout(() => {
+      stopStream(stream);
+      if (releasing === pending) releasing = undefined;
+      resolve();
+    }, 50);
+  });
+  releasing = pending;
+};
+
 const clearSessionIdleTimer = (session: BrowserCameraSession) => {
   if (session.idleTimer !== null) {
     clearTimeout(session.idleTimer);
@@ -131,9 +156,7 @@ export const disposeBrowserCameraSession = () => {
   activeSession = null;
   if (!session) return;
   clearSessionIdleTimer(session);
-  stopStream(session.stream);
-  session.video.pause();
-  session.video.srcObject = null;
+  releaseVideo(session.video, session.stream, true);
 };
 
 const scheduleSessionDisposal = (session: BrowserCameraSession) => {
@@ -148,13 +171,21 @@ const scheduleSessionDisposal = (session: BrowserCameraSession) => {
 const sessionIsLive = (session: BrowserCameraSession) =>
   session.stream.getTracks().some((track) => track.readyState !== 'ended');
 
-const waitForVideoReady = (video: HTMLVideoElement) => new Promise<void>((resolve, reject) => {
+const waitForVideoReady = (video: HTMLVideoElement, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  signal?.throwIfAborted();
   let settled = false;
+  const cancel = () => {
+    settled = true;
+    cleanup();
+    reject(signal?.reason);
+  };
 
   const cleanup = () => {
     window.clearTimeout(timeout);
+    signal?.removeEventListener('abort', cancel);
     video.removeEventListener('loadedmetadata', finish);
     video.removeEventListener('canplay', finish);
+    video.removeEventListener('resize', finish);
     video.removeEventListener('error', fail);
   };
 
@@ -179,62 +210,96 @@ const waitForVideoReady = (video: HTMLVideoElement) => new Promise<void>((resolv
     reject(new Error(i18n.t('errors.camera.frame_timeout')));
   }, VIDEO_READY_TIMEOUT_MS);
 
-  if (video.readyState >= HTMLMediaElement.HAVE_METADATA && video.videoWidth > 0) {
+  if (video.readyState >= HTMLMediaElement.HAVE_METADATA && video.videoWidth > 0 && video.videoHeight > 0) {
     finish();
     return;
   }
 
+  signal?.addEventListener('abort', cancel, { once: true });
   video.addEventListener('loadedmetadata', finish);
   video.addEventListener('canplay', finish);
+  video.addEventListener('resize', finish);
   video.addEventListener('error', fail);
 });
 
-const startVideoPlayback = async (video: HTMLVideoElement) => {
+// Browser media promises may outlive the view or focus operation that
+// requested them. Cancel our wait even if the camera driver never replies.
+const waitForCamera = async <T>(
+  pending: Promise<T>, signal: AbortSignal | undefined, timeoutMs: number, message: string,
+): Promise<T> => {
   let timeout: number | undefined;
+  let cancel: (() => void) | undefined;
   try {
-    await Promise.race([
-      video.play(),
+    return await Promise.race([
+      pending,
       new Promise<never>((_, reject) => {
-        timeout = window.setTimeout(() => {
-          reject(new Error(i18n.t('errors.camera.preview_timeout')));
-        }, VIDEO_READY_TIMEOUT_MS);
+        signal?.throwIfAborted();
+        cancel = () => reject(signal?.reason);
+        signal?.addEventListener('abort', cancel, { once: true });
+        timeout = window.setTimeout(() => reject(new Error(message)), timeoutMs);
       }),
     ]);
   } finally {
+    if (cancel) signal?.removeEventListener('abort', cancel);
     if (timeout !== undefined) window.clearTimeout(timeout);
   }
 };
 
-const waitForWarmupFrames = async (video: HTMLVideoElement, frameCount = WARMUP_FRAME_COUNT) => {
+const startVideoPlayback = async (video: HTMLVideoElement, signal?: AbortSignal) => {
+  signal?.throwIfAborted();
+  await waitForCamera(video.play(), signal, VIDEO_READY_TIMEOUT_MS, i18n.t('errors.camera.preview_timeout'));
+};
+
+const waitForWarmupFrames = async (
+  video: HTMLVideoElement, frameCount = WARMUP_FRAME_COUNT, signal?: AbortSignal,
+) => {
+  signal?.throwIfAborted();
   const frameVideo = video as HTMLVideoElement & {
     requestVideoFrameCallback?: (callback: () => void) => number;
   };
   // A hidden webview can decode without presenting a frame. Only use the
   // timed fallback if pixels are actually available after the warmup.
-  if (document.hidden) {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, FALLBACK_WARMUP_MS));
-    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
+  const hidden = document.hidden;
+  if (hidden || typeof frameVideo.requestVideoFrameCallback !== 'function') {
+    await new Promise<void>((resolve, reject) => {
+      const cancel = () => {
+        window.clearTimeout(timeout);
+        reject(signal?.reason);
+      };
+      const timeout = window.setTimeout(() => {
+        signal?.removeEventListener('abort', cancel);
+        resolve();
+      }, FALLBACK_WARMUP_MS);
+      signal?.addEventListener('abort', cancel, { once: true });
+    });
+    signal?.throwIfAborted();
+    if (hidden && (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight)) {
       throw new Error(i18n.t('errors.camera.warmup_timeout'));
     }
     return;
   }
-  if (typeof frameVideo.requestVideoFrameCallback !== 'function') {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, FALLBACK_WARMUP_MS));
-    return;
-  }
 
   for (let frame = 0; frame < frameCount; frame += 1) {
+    signal?.throwIfAborted();
     await new Promise<void>((resolve, reject) => {
-      let settled = false;
+      let id: number | undefined;
+      const cleanup = () => {
+        window.clearTimeout(timeout);
+        signal?.removeEventListener('abort', cancel);
+        if (id !== undefined) video.cancelVideoFrameCallback?.(id);
+      };
+      const cancel = () => {
+        cleanup();
+        reject(signal?.reason);
+      };
       const timeout = window.setTimeout(() => {
-        if (settled) return;
-        settled = true;
+        cleanup();
         reject(new Error(i18n.t('errors.camera.warmup_timeout')));
       }, VIDEO_READY_TIMEOUT_MS);
-      frameVideo.requestVideoFrameCallback?.(() => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timeout);
+      signal?.addEventListener('abort', cancel, { once: true });
+      id = frameVideo.requestVideoFrameCallback?.(() => {
+        id = undefined;
+        cleanup();
         resolve();
       });
     });
@@ -253,16 +318,31 @@ const encodeCanvasPng = (canvas: HTMLCanvasElement) => new Promise<Uint8Array>((
   }, 'image/png');
 });
 
-const listVideoInputs = async (): Promise<MediaDeviceInfo[]> => {
-  const devices = await navigator.mediaDevices.enumerateDevices();
-  return devices.filter((candidate) => candidate.kind === 'videoinput');
+// An ID may be retried only if its label identified exactly one device
+// both before and after the failure. A sibling can disappear in between.
+const uniqueInputs = new WeakSet<MediaDeviceInfo>();
+const listVideoInputs = async (signal?: AbortSignal): Promise<MediaDeviceInfo[]> => {
+  signal?.throwIfAborted();
+  const devices = await waitForCamera(
+    navigator.mediaDevices.enumerateDevices(), signal, GET_USER_MEDIA_TIMEOUT_MS, CAMERA_STREAM_TIMEOUT_MESSAGE,
+  );
+  const inputs = devices.filter((candidate) => candidate.kind === 'videoinput');
+  for (const input of inputs) {
+    if (input.label.trim() && inputs.filter((other) => other.label === input.label).length === 1) {
+      uniqueInputs.add(input);
+    } else {
+      uniqueInputs.delete(input);
+    }
+  }
+  return inputs;
 };
 
 export const findVideoInput = async (
   device: CameraDeviceInfo,
   cameraDevices: CameraDeviceInfo[] = [device],
+  signal?: AbortSignal,
 ): Promise<MediaDeviceInfo | null> => {
-  const videoInputs = await listVideoInputs();
+  const videoInputs = await listVideoInputs(signal);
   const matches = videoInputs
     .map((candidate, index) => ({
       candidate,
@@ -290,34 +370,41 @@ const describeVideoInputs = (videoInputs: MediaDeviceInfo[]): string =>
   videoInputs.map((candidate) => candidate.label || candidate.deviceId || 'Unnamed camera').join(', ');
 
 const requestCameraStream = async (
-  browserDeviceId?: string, size?: CameraCaptureSize, aspectRatio = 16 / 9,
-) => {
-  let timedOut = false;
-  let timeoutHandle: number | undefined;
+  input?: MediaDeviceInfo, size?: CameraCaptureSize, aspectRatio = 16 / 9,
+  signal?: AbortSignal, retryId = true,
+): Promise<MediaStream> => {
+  while (releasing) await releasing;
+  signal?.throwIfAborted();
+  const browserDeviceId = input?.deviceId;
   const streamPromise = navigator.mediaDevices.getUserMedia({
     audio: false,
     video: {
+      ...(isLinuxPlatform() && { frameRate: { ideal: 30 } }),
       ...(browserDeviceId && { deviceId: { exact: browserDeviceId } }),
       width: size ? { exact: size.width } : { ideal: 1280 },
       height: size ? { exact: size.height } : { ideal: Math.round(1280 / aspectRatio) },
       ...(size?.native && { resizeMode: { exact: 'none' } }),
     },
-  }).then((stream) => {
-    if (timedOut) {
-      stopStream(stream);
-    }
-    return stream;
-  });
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutHandle = window.setTimeout(() => {
-      timedOut = true;
-      reject(new Error(CAMERA_STREAM_TIMEOUT_MESSAGE));
-    }, GET_USER_MEDIA_TIMEOUT_MS);
   });
 
   try {
-    return await Promise.race([streamPromise, timeoutPromise]);
+    return await waitForCamera(streamPromise, signal, GET_USER_MEDIA_TIMEOUT_MS, CAMERA_STREAM_TIMEOUT_MESSAGE);
   } catch (error) {
+    // getUserMedia itself cannot be cancelled. Stop a late stream, even
+    // when the camera permission prompt outlives the cancelled operation.
+    void streamPromise.then(stopStream, () => {});
+    signal?.throwIfAborted();
+    // WebKit can rotate opaque IDs between enumeration and opening. Never
+    // retry on a default camera or choose between identical USB labels.
+    if (isLinuxPlatform() && retryId && input && uniqueInputs.has(input)
+      && ['NotFoundError', 'OverconstrainedError'].includes(cameraErrorName(error) ?? '')) {
+      signal?.throwIfAborted();
+      const available = await listVideoInputs(signal);
+      const matches = available.filter((item) => item.label === input.label);
+      if (matches.length === 1 && matches[0].deviceId && !available.some((item) => item.deviceId === browserDeviceId)) {
+        return requestCameraStream(matches[0], size, aspectRatio, signal, false);
+      }
+    }
     if (size && cameraErrorName(error) === 'OverconstrainedError') {
       throw new Error(i18n.t('errors.camera.size_unavailable', { width: size.width, height: size.height }), { cause: error });
     }
@@ -326,10 +413,6 @@ const requestCameraStream = async (
       throw translated;
     }
     throw error;
-  } finally {
-    if (timeoutHandle !== undefined) {
-      window.clearTimeout(timeoutHandle);
-    }
   }
 };
 
@@ -338,7 +421,8 @@ const requestCameraStream = async (
  * picture in the default size, and with them the front or back of the bed.
  * Switch it to its largest size. A camera that refuses keeps the default.
  */
-const showWholePicture = async (stream: MediaStream) => {
+const showWholePicture = async (stream: MediaStream, signal?: AbortSignal) => {
+  signal?.throwIfAborted();
   const track = stream.getVideoTracks()[0];
   const { width, height } = track?.getCapabilities?.() ?? {};
   if (!track || !width?.max || !height?.max || width.max / height.max > 1.7) return;
@@ -349,59 +433,59 @@ const showWholePicture = async (stream: MediaStream) => {
   } as MediaTrackConstraints).catch((error: unknown) => {
     console.warn('The camera kept its default picture size', error);
   });
-  let timeout: number | undefined;
-  try {
-    await Promise.race([
-      change,
-      new Promise<never>((_, reject) => {
-        timeout = window.setTimeout(() => {
-          stopStream(stream);
-          reject(new Error(CAMERA_STREAM_TIMEOUT_MESSAGE));
-        }, VIDEO_READY_TIMEOUT_MS);
-      }),
-    ]);
-  } finally {
-    window.clearTimeout(timeout);
-  }
+  await waitForCamera(change, signal, VIDEO_READY_TIMEOUT_MS, CAMERA_STREAM_TIMEOUT_MESSAGE);
 };
 
 const createBrowserCameraSession = async (
-  deviceId: string,
+  input: MediaDeviceInfo,
   size?: CameraCaptureSize,
   wholePicture = false,
   onStage?: (stage: BrowserCameraCaptureStage) => void,
   focusRun?: AbortSignal,
 ): Promise<BrowserCameraSession> => {
+  const { deviceId } = input;
   onStage?.('opening');
   let stream: MediaStream;
   try {
-    stream = await requestCameraStream(deviceId, size);
+    stream = await requestCameraStream(input, size, undefined, focusRun);
   } catch (error) {
     const cause = error instanceof Error ? error.cause : undefined;
     if (!size || size.native || cameraErrorName(cause) !== 'OverconstrainedError') {
       throw error;
     }
-    stream = await requestCameraStream(deviceId);
+    stream = await requestCameraStream(input, undefined, undefined, focusRun);
   }
-  if (wholePicture && !size) await showWholePicture(stream);
+  if (wholePicture && !size) {
+    try {
+      await showWholePicture(stream, focusRun);
+    } catch (error) {
+      stopStream(stream);
+      throw error;
+    }
+  }
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
+  if (isLinuxPlatform()) {
+    // Detached videos can stop receiving frames under WebKitGTK.
+    video.setAttribute('aria-hidden', 'true');
+    video.style.cssText = 'position:fixed;left:-2px;top:0;width:1px;height:1px;pointer-events:none';
+    document.body.append(video);
+  }
   video.srcObject = stream;
 
   // The session isn't visible to disposeBrowserCameraSession until warmup
   // completes. Release its tracks immediately if Stop arrives in that gap.
   const stopOpening = () => {
-    stopStream(stream);
-    video.srcObject = null;
+    if (video.srcObject === stream) releaseVideo(video, stream, true);
   };
   try {
     focusRun?.throwIfAborted();
     focusRun?.addEventListener('abort', stopOpening, { once: true });
-    await startVideoPlayback(video);
-    await waitForVideoReady(video);
+    await startVideoPlayback(video, focusRun);
+    await waitForVideoReady(video, focusRun);
     onStage?.('warming');
-    await waitForWarmupFrames(video);
+    await waitForWarmupFrames(video, WARMUP_FRAME_COUNT, focusRun);
     focusRun?.throwIfAborted();
   } catch (error) {
     if (video.srcObject) stopOpening();
@@ -414,13 +498,13 @@ const createBrowserCameraSession = async (
 };
 
 const acquireBrowserCameraSession = async (
-  deviceId: string,
+  input: MediaDeviceInfo,
   size?: CameraCaptureSize,
   wholePicture = false,
   onStage?: (stage: BrowserCameraCaptureStage) => void,
   focusRun?: AbortSignal,
 ): Promise<BrowserCameraSession> => {
-  if (activeSession?.deviceId === deviceId && activeSession.focusRun === focusRun
+  if (activeSession?.deviceId === input.deviceId && activeSession.focusRun === focusRun
     && activeSession.wholePicture === wholePicture
     && activeSession.size?.width === size?.width
     && activeSession.size?.height === size?.height
@@ -429,16 +513,15 @@ const acquireBrowserCameraSession = async (
     const session = activeSession;
     clearSessionIdleTimer(session);
     onStage?.('warming');
-    await waitForWarmupFrames(session.video, 1);
+    await waitForWarmupFrames(session.video, 1, focusRun);
     return session;
   }
 
   disposeBrowserCameraSession();
-  const session = await createBrowserCameraSession(deviceId, size, wholePicture, onStage, focusRun);
+  const session = await createBrowserCameraSession(input, size, wholePicture, onStage, focusRun);
   // Stop may have released the run while getUserMedia or video startup was pending.
   if (focusRun?.aborted || activeSession) {
-    stopStream(session.stream);
-    session.video.srcObject = null;
+    releaseVideo(session.video, session.stream, true);
     focusRun?.throwIfAborted();
     throw new Error(CAMERA_BUSY_MESSAGE);
   }
@@ -460,7 +543,7 @@ export const resolveBrowserVideoInput = async (
   signal?: AbortSignal,
 ): Promise<MediaDeviceInfo> => {
   signal?.throwIfAborted();
-  let browserDevice = await findVideoInput(device, cameraDevices);
+  let browserDevice = await findVideoInput(device, cameraDevices, signal);
   // Input enumeration can finish after the user stopped live view. Never
   // start the default camera for a permission check on a cancelled request.
   signal?.throwIfAborted();
@@ -468,17 +551,17 @@ export const resolveBrowserVideoInput = async (
     return browserDevice;
   }
 
-  const permissionStream = await requestCameraStream();
+  const permissionStream = await requestCameraStream(undefined, undefined, undefined, signal);
   stopStream(permissionStream);
   signal?.throwIfAborted();
 
-  browserDevice = await findVideoInput(device, cameraDevices);
+  browserDevice = await findVideoInput(device, cameraDevices, signal);
   signal?.throwIfAborted();
   if (browserDevice?.deviceId) {
     return browserDevice;
   }
 
-  const videoInputs = await listVideoInputs();
+  const videoInputs = await listVideoInputs(signal);
   signal?.throwIfAborted();
   const nativeDeviceCount = cameraDevices.filter(
     (candidate) => candidate.backend_kind === 'native',
@@ -493,10 +576,6 @@ export const resolveBrowserVideoInput = async (
 };
 
 /**
- * Open a camera for watching. `aspectRatio` asks for video shaped like the
- * pictures a saved correction was made for, so the correction fits it.
- */
-/**
  * Open a camera for live view. With `size`, the camera is opened in that
  * sensor mode, the one stills for its correction are taken in, so live view
  * matches them in framing and exposure. A camera without that exact mode is
@@ -505,6 +584,7 @@ export const resolveBrowserVideoInput = async (
 export async function openBrowserCameraMonitor(
   device: CameraDeviceInfo, devices: CameraDeviceInfo[], owner: AbortController,
   size?: { width: number; height: number },
+  player?: HTMLVideoElement,
 ): Promise<MediaStream> {
   owner.signal.throwIfAborted();
   if (activeSession?.focusRun) throw new Error(CAMERA_BUSY_MESSAGE);
@@ -512,21 +592,45 @@ export async function openBrowserCameraMonitor(
   monitorOwner = owner;
   const input = await resolveBrowserVideoInput(device, devices, owner.signal);
   owner.signal.throwIfAborted();
-  let stream: MediaStream;
+  const { signal } = owner;
+  const start = async (exact: boolean) => {
+    const stream = await requestCameraStream(
+      input, exact && size ? { ...size, native: true } : undefined,
+      size ? size.width / size.height : undefined, signal,
+    );
+    if (signal.aborted) {
+      stopStream(stream);
+      signal.throwIfAborted();
+    }
+    const release = () => player ? releaseVideo(player, stream) : stopStream(stream);
+    signal.addEventListener('abort', release, { once: true });
+    if (!player) return stream;
+    try {
+      player.srcObject = stream;
+      await startVideoPlayback(player, signal);
+      signal.throwIfAborted();
+      await waitForVideoReady(player, signal);
+      signal.throwIfAborted();
+      if (stream.getTracks().some((track) => track.readyState === 'ended')) {
+        throw new Error(i18n.t('errors.camera.stream_failed'));
+      }
+      return stream;
+    } catch (error) {
+      if (signal.aborted) throw error;
+      signal.removeEventListener('abort', release);
+      release();
+      throw new Error(i18n.t('errors.camera.stream_failed'), { cause: error });
+    }
+  };
   try {
-    stream = await requestCameraStream(input.deviceId, size && { ...size, native: true });
+    return await start(!!size);
   } catch (error) {
+    signal.throwIfAborted();
     const cause = error instanceof Error ? error.cause : undefined;
-    if (!size || cameraErrorName(cause) !== 'OverconstrainedError') throw error;
-    owner.signal.throwIfAborted();
-    stream = await requestCameraStream(input.deviceId, undefined, size.width / size.height);
+    const timedOut = isLinuxPlatform() && error instanceof Error && error.message === CAMERA_STREAM_TIMEOUT_MESSAGE;
+    if (!size || (!cause && !timedOut)) throw error;
+    return start(false);
   }
-  if (owner.signal.aborted) {
-    stopStream(stream);
-    owner.signal.throwIfAborted();
-  }
-  owner.signal.addEventListener('abort', () => stopStream(stream), { once: true });
-  return stream;
 }
 
 export const captureBrowserCameraFrame = async (
@@ -559,7 +663,7 @@ export const captureBrowserCameraFrame = async (
     let session: BrowserCameraSession | null = null;
     try {
       session = await acquireBrowserCameraSession(
-        browserDevice.deviceId, options.size, wholePicture, options.onStage, focusRun,
+        browserDevice, options.size, wholePicture, options.onStage, focusRun,
       );
       focusRun?.throwIfAborted();
       const video = session.video;
@@ -574,7 +678,7 @@ export const captureBrowserCameraFrame = async (
       }
 
       if (options.settleFrames) {
-        await waitForWarmupFrames(video, options.settleFrames);
+        await waitForWarmupFrames(video, options.settleFrames, focusRun);
       }
 
       options.onStage?.('capturing');

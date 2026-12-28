@@ -999,6 +999,7 @@ export interface MachineProfile {
   bed_height_mm: number;
   max_speed_mm_min: number;
   acceleration_mm_s2?: number;
+  junction_deviation_mm?: number;
   max_power_percent: number;
   s_value_max: number;
   homing_enabled: boolean;
@@ -1060,6 +1061,8 @@ export interface MachineProfile {
   ruida_magic_key?: number | null;
   /** Two laser tubes on one Ruida controller, chosen per cut entry. */
   ruida_two_tubes?: boolean;
+  ruida_head2_offset_x_mm?: number;
+  ruida_head2_offset_y_mm?: number;
   /** Ruida controller axis channel wired to a rotary attachment (`y` or `u`). */
   ruida_rotary_axis?: RuidaRotaryAxis;
   /** Stepper pulses per full 360° revolution for a Ruida rotary attachment. */

@@ -372,6 +372,15 @@ impl Default for GalvoIoConfig {
 }
 
 impl GalvoIoConfig {
+    /// Mecpow X1 returns the fan and aiming dot to standby on this pulse.
+    pub fn mecpow_x1() -> Self {
+        Self {
+            done_output_bit: Some(0),
+            done_active_high: true,
+            done_pulse_ms: 50,
+            ..Self::default()
+        }
+    }
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -992,6 +1001,14 @@ impl GalvoProfileSettings {
             .is_some_and(|selector| selector.output_bit >= 32)
         {
             return Err(GalvoSettingsError::InvalidSourceOutput);
+        }
+        if self
+            .g3_source_selector
+            .is_some_and(|selector| self.io.done_output_bit == Some(selector.output_bit))
+        {
+            return Err(GalvoSettingsError::InvalidIo {
+                reason: "The source selector and completion output must use separate pins.",
+            });
         }
         for (value, axis) in [
             (self.field_width_mm, "width"),

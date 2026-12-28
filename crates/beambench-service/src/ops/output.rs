@@ -447,6 +447,17 @@ pub fn build_planner_calibration(profile: &MachineProfile) -> PlannerCalibration
         enable_dot_width: profile.enable_dot_width,
         max_speed_mm_min: profile.max_speed_mm_min,
         acceleration_mm_s2: profile.acceleration_mm_s2,
+        // Older profiles know the acceleration but predate the $11 sync.
+        junction_deviation_mm: matches!(
+            profile.firmware_type.to_ascii_lowercase().as_str(),
+            "grbl" | "grbl_hal" | "fluid_nc" | "grblhal" | "fluidnc" | "grbl-hal" | "fluid-nc"
+        )
+        .then_some(
+            profile
+                .junction_deviation_mm
+                .filter(|v| v.is_finite() && *v >= 0.)
+                .unwrap_or(0.01),
+        ),
         slow_overscan_approach: !profile.use_g0_for_overscan,
         laser_offset_x_mm,
         laser_offset_y_mm,

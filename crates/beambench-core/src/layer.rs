@@ -811,6 +811,10 @@ pub struct CutEntryTemplate {
     /// tube, so other files stay unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laser_tube: Option<LaserTubeSettings>,
+    /// Last independent power of the inactive tube. Never used for output
+    /// until the user selects that tube again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inactive_tube_power: Option<SecondTubePower>,
 }
 
 impl CutEntryTemplate {
@@ -833,6 +837,7 @@ impl CutEntryTemplate {
             galvo: entry.galvo.clone(),
             gcode_source_id: entry.gcode_source_id.clone(),
             laser_tube: entry.laser_tube,
+            inactive_tube_power: entry.inactive_tube_power,
         }
     }
 
@@ -856,6 +861,7 @@ impl CutEntryTemplate {
             galvo: self.galvo,
             gcode_source_id: self.gcode_source_id,
             laser_tube: self.laser_tube,
+            inactive_tube_power: self.inactive_tube_power,
         }
     }
 }
@@ -898,6 +904,10 @@ pub struct CutEntry {
     /// tube, so other files stay unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laser_tube: Option<LaserTubeSettings>,
+    /// Last independent power of the inactive tube. Never used for output
+    /// until the user selects that tube again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inactive_tube_power: Option<SecondTubePower>,
 }
 
 impl CutEntry {
@@ -924,6 +934,7 @@ impl CutEntry {
             galvo: None,
             gcode_source_id: None,
             laser_tube: None,
+            inactive_tube_power: None,
         }
     }
 
@@ -962,6 +973,7 @@ impl CutEntry {
             galvo: None,
             gcode_source_id: None,
             laser_tube: None,
+            inactive_tube_power: None,
         }
     }
 
@@ -1054,6 +1066,58 @@ impl CutEntry {
         }
         if let Some(laser_tube) = patch.laser_tube {
             next.laser_tube = laser_tube.and_then(LaserTubeSettings::tidied);
+            let before = self.laser_tube.map_or(LaserTube::First, |v| v.tube);
+            let after = next.laser_tube.map_or(LaserTube::First, |v| v.tube);
+            if before != after {
+                let active = SecondTubePower {
+                    power_percent: self.power_percent,
+                    power_min_percent: self.power_min_percent,
+                };
+                let other = if before == LaserTube::Both {
+                    self.laser_tube.and_then(|v| v.second)
+                } else {
+                    self.inactive_tube_power
+                };
+                if other.is_some_and(|p| !p.is_valid())
+                    && after == LaserTube::Second
+                    && patch.power_percent.is_none()
+                    && laser_tube.and_then(|v| v.second).is_none()
+                {
+                    return false;
+                }
+                let other = other.filter(SecondTubePower::is_valid);
+                let (first, second) = if before == LaserTube::Second {
+                    (other.unwrap_or(active), Some(active))
+                } else {
+                    (active, other)
+                };
+                let selected = match after {
+                    LaserTube::Both => {
+                        if let Some(settings) = &mut next.laser_tube {
+                            settings.second = settings.second.or(second);
+                        }
+                        next.inactive_tube_power = None;
+                        first
+                    }
+                    LaserTube::First => {
+                        next.inactive_tube_power = second;
+                        first
+                    }
+                    LaserTube::Second => {
+                        next.inactive_tube_power = Some(first);
+                        laser_tube
+                            .and_then(|v| v.second)
+                            .or(second)
+                            .unwrap_or(first)
+                    }
+                };
+                // Explicit power edits in the same patch apply to the new selection.
+                next.power_percent = patch.power_percent.unwrap_or(selected.power_percent);
+                next.power_min_percent = patch
+                    .power_min_percent
+                    .unwrap_or(selected.power_min_percent)
+                    .min(next.power_percent);
+            }
         }
 
         if operation_changed {
@@ -1889,6 +1953,59 @@ mod tests {
         let clear: CutEntryPatch = serde_json::from_str(r#"{"power_mode":null}"#).unwrap();
         assert!(entry.apply_patch(&clear));
         assert_eq!(entry.power_mode, None);
+    }
+
+    #[test]
+    fn tube_powers_follow_the_selected_head_through_edits_and_reload() {
+        let mut entry = CutEntry::new(OperationType::Line);
+        entry.power_percent = 40.0;
+        entry.power_min_percent = 9.0;
+        let change = |entry: &mut CutEntry, json: &str| {
+            assert!(entry.apply_patch(&serde_json::from_str(json).unwrap()));
+        };
+        change(
+            &mut entry,
+            r#"{"laser_tube":{"tube":"both","second":{"power_percent":15,"power_min_percent":5}}}"#,
+        );
+        change(&mut entry, r#"{"laser_tube":{"tube":"second"}}"#);
+        assert_eq!((entry.power_percent, entry.power_min_percent), (15., 5.));
+        change(&mut entry, r#"{"power_percent":12}"#);
+        let mut entry: CutEntry =
+            serde_json::from_str(&serde_json::to_string(&entry).unwrap()).unwrap();
+        change(&mut entry, r#"{"laser_tube":null}"#);
+        assert_eq!((entry.power_percent, entry.power_min_percent), (40., 9.));
+        let mut entry = CutEntryTemplate::from_entry(&entry).into_entry();
+        change(&mut entry, r#"{"laser_tube":{"tube":"both"}}"#);
+        assert_eq!(entry.laser_tube.unwrap().second.unwrap().power_percent, 12.);
+        change(
+            &mut entry,
+            r#"{"laser_tube":{"tube":"second"},"power_percent":10}"#,
+        );
+        assert_eq!((entry.power_percent, entry.power_min_percent), (10., 5.));
+        change(&mut entry, r#"{"laser_tube":{"tube":"both"}}"#);
+        assert_eq!((entry.power_percent, entry.power_min_percent), (40., 9.));
+        assert_eq!(entry.laser_tube.unwrap().second.unwrap().power_percent, 10.);
+    }
+
+    #[test]
+    fn tube_switch_rejects_out_of_range_power_and_can_repair_bad_saved_values() {
+        let mut entry = CutEntry::new(OperationType::Line);
+        assert!(!entry.apply_patch(&serde_json::from_str(r#"{"laser_tube":{"tube":"second","second":{"power_percent":150,"power_min_percent":-5}}}"#).unwrap()));
+        entry.inactive_tube_power = Some(SecondTubePower {
+            power_percent: 150.,
+            power_min_percent: 0.,
+        });
+        assert!(
+            !entry
+                .apply_patch(&serde_json::from_str(r#"{"laser_tube":{"tube":"second"}}"#).unwrap())
+        );
+        assert!(
+            entry.apply_patch(
+                &serde_json::from_str(r#"{"laser_tube":{"tube":"second"},"power_percent":20}"#)
+                    .unwrap()
+            )
+        );
+        assert_eq!(entry.power_percent, 20.);
     }
 
     #[test]

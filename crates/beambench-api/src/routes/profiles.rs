@@ -80,6 +80,7 @@ struct SaveProfileRequest {
     bed_height_mm: Option<f64>,
     max_speed_mm_min: Option<f64>,
     acceleration_mm_s2: Option<f64>,
+    junction_deviation_mm: Option<f64>,
     max_power_percent: Option<f64>,
     #[serde(default)]
     homing_enabled: Option<bool>,
@@ -143,6 +144,10 @@ struct SaveProfileRequest {
     ruida_magic_key: Option<Option<u8>>,
     #[serde(default)]
     ruida_two_tubes: Option<bool>,
+    #[serde(default)]
+    ruida_head2_offset_x_mm: Option<f64>,
+    #[serde(default)]
+    ruida_head2_offset_y_mm: Option<f64>,
     #[serde(default)]
     ruida_rotary_axis: Option<RuidaRotaryAxis>,
     #[serde(default)]
@@ -252,6 +257,9 @@ fn create_save_input(
         acceleration_mm_s2: body
             .acceleration_mm_s2
             .unwrap_or(defaults.acceleration_mm_s2),
+        junction_deviation_mm: body
+            .junction_deviation_mm
+            .or(defaults.junction_deviation_mm),
         max_power_percent: body.max_power_percent.unwrap_or(default_max_power()),
         homing_enabled: body.homing_enabled.unwrap_or(defaults.homing_enabled),
         home_on_connect: body.home_on_connect.unwrap_or(defaults.home_on_connect),
@@ -326,6 +334,12 @@ fn create_save_input(
         ruida_table_axis: body.ruida_table_axis.unwrap_or(defaults.ruida_table_axis),
         ruida_magic_key: body.ruida_magic_key.flatten(),
         ruida_two_tubes: body.ruida_two_tubes.unwrap_or(defaults.ruida_two_tubes),
+        ruida_head2_offset_x_mm: body
+            .ruida_head2_offset_x_mm
+            .unwrap_or(defaults.ruida_head2_offset_x_mm),
+        ruida_head2_offset_y_mm: body
+            .ruida_head2_offset_y_mm
+            .unwrap_or(defaults.ruida_head2_offset_y_mm),
         ruida_rotary_axis: body.ruida_rotary_axis.unwrap_or(defaults.ruida_rotary_axis),
         ruida_rotary_steps_per_rotation: body
             .ruida_rotary_steps_per_rotation
@@ -390,6 +404,9 @@ fn merge_save_input(
         acceleration_mm_s2: body
             .acceleration_mm_s2
             .unwrap_or(existing.acceleration_mm_s2),
+        junction_deviation_mm: body
+            .junction_deviation_mm
+            .or(existing.junction_deviation_mm),
         max_power_percent: body.max_power_percent.unwrap_or(existing.max_power_percent),
         homing_enabled: body.homing_enabled.unwrap_or(existing.homing_enabled),
         home_on_connect: body.home_on_connect.unwrap_or(existing.home_on_connect),
@@ -468,6 +485,12 @@ fn merge_save_input(
         ruida_table_axis: body.ruida_table_axis.unwrap_or(existing.ruida_table_axis),
         ruida_magic_key: body.ruida_magic_key.unwrap_or(existing.ruida_magic_key),
         ruida_two_tubes: body.ruida_two_tubes.unwrap_or(existing.ruida_two_tubes),
+        ruida_head2_offset_x_mm: body
+            .ruida_head2_offset_x_mm
+            .unwrap_or(existing.ruida_head2_offset_x_mm),
+        ruida_head2_offset_y_mm: body
+            .ruida_head2_offset_y_mm
+            .unwrap_or(existing.ruida_head2_offset_y_mm),
         ruida_rotary_axis: body.ruida_rotary_axis.unwrap_or(existing.ruida_rotary_axis),
         ruida_rotary_steps_per_rotation: body
             .ruida_rotary_steps_per_rotation
@@ -1031,6 +1054,10 @@ mod tests {
                           "emit_s_every_g1":true,
                           "use_g0_for_overscan":true,
                           "acceleration_mm_s2":500.0,
+                          "junction_deviation_mm":0.025,
+                          "ruida_two_tubes":true,
+                          "ruida_head2_offset_x_mm":66.4,
+                          "ruida_head2_offset_y_mm":-0.38,
                           "enable_scanning_offset":true,
                           "scanning_offsets":[{"speed_mm_min":1000.0,"offset_mm":0.1}],
                           "dot_width_mm":0.15,
@@ -1050,6 +1077,9 @@ mod tests {
         assert_eq!(created["emit_s_every_g1"], true);
         assert_eq!(created["use_g0_for_overscan"], true);
         assert_eq!(created["acceleration_mm_s2"], 500.0);
+        assert_eq!(created["junction_deviation_mm"], 0.025);
+        assert_eq!(created["ruida_head2_offset_x_mm"], 66.4);
+        assert_eq!(created["ruida_head2_offset_y_mm"], -0.38);
         assert_eq!(created["enable_scanning_offset"], true);
         assert_eq!(created["scanning_offsets"][0]["speed_mm_min"], 1000.0);
         assert_eq!(created["dot_width_mm"], 0.15);
@@ -1084,6 +1114,9 @@ mod tests {
         assert_eq!(updated["emit_s_every_g1"], false);
         assert_eq!(updated["use_g0_for_overscan"], true);
         assert_eq!(updated["acceleration_mm_s2"], 500.0);
+        assert_eq!(updated["junction_deviation_mm"], 0.025);
+        assert_eq!(updated["ruida_head2_offset_x_mm"], 66.4);
+        assert_eq!(updated["ruida_head2_offset_y_mm"], -0.38);
         assert_eq!(updated["scanning_offsets"][0]["speed_mm_min"], 500.0);
         assert_eq!(updated["scanning_offsets"][1]["speed_mm_min"], 2000.0);
         assert_eq!(updated["dot_width_mm"], 0.2);

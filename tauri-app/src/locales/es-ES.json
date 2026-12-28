@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Soporta movimientos Z",
       "z_feed": "Avance Z",
       "ruida_table_axis": "Eje de mesa elevable Ruida",
+      "ruida_head_offset": "Posición del cabezal 2 respecto al 1 en los ejes de la máquina. Solo se aplica cuando se usa únicamente el tubo 2.",
       "ruida_two_tubes": "Dos tubos láser",
       "ruida_job_focus": "Mover la mesa entre pasadas",
       "ruida_reverse_table": "Invertir el sentido de la mesa",

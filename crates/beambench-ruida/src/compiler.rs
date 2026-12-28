@@ -237,6 +237,9 @@ pub struct RuidaCompilationConfig {
     /// Entries that do not burn with the first tube alone.
     #[serde(default)]
     pub tube_settings: Vec<RuidaTubeSetting>,
+    /// Measured position of head 2 relative to head 1 in machine coordinates.
+    #[serde(default)]
+    pub head2_offset_mm: [f64; 2],
 }
 
 const fn default_magic() -> u8 {
@@ -252,6 +255,7 @@ impl Default for RuidaCompilationConfig {
             air_assist_cut_entry_ids: Vec::new(),
             min_power_overrides: Vec::new(),
             tube_settings: Vec::new(),
+            head2_offset_mm: [0.; 2],
         }
     }
 }
@@ -585,6 +589,33 @@ pub fn compile_ruida_job(
     };
     let enforce_origin_bounds = config.reference_point == RuidaReferencePoint::MachineZero;
     let mut operations = Vec::new();
+    let offset = if config.tube_settings.iter().any(|setting| setting.tube == RuidaTube::Second
+        && plan.segments.iter().any(|segment| matches!(segment,
+            PlanSegment::Vector {cut_entry_id,..} | PlanSegment::Raster {cut_entry_id,..} | PlanSegment::Dot {cut_entry_id,..}
+            if *cut_entry_id == setting.cut_entry_id))) {
+        let [ox, oy] = config.head2_offset_mm;
+        [millimetres_to_micrometres(ox)?, millimetres_to_micrometres(oy)?]
+    } else {
+        [0, 0]
+    };
+    let mut shifted = config.coordinate_transform.clone();
+    // Subtract after the axis flips. Use the exact displacement encoded in
+    // the file for every path, including raster overscan and perforations.
+    shifted.offset_x_mm -= f64::from(offset[0]) / 1000.;
+    shifted.offset_y_mm -= f64::from(offset[1]) / 1000.;
+    let transform_for = |id: &str| {
+        if offset != [0, 0]
+            && config
+                .tube_settings
+                .iter()
+                .find(|v| v.cut_entry_id == id)
+                .is_some_and(|v| v.tube == RuidaTube::Second)
+        {
+            &shifted
+        } else {
+            &config.coordinate_transform
+        }
+    };
 
     for segment in &plan.segments {
         match segment {
@@ -616,7 +647,7 @@ pub fn compile_ruida_job(
                         *speed_mm_min,
                         *perforation_on_ms,
                         *perforation_off_ms,
-                        &config.coordinate_transform,
+                        transform_for(cut_entry_id),
                         enforce_origin_bounds,
                     )?;
                     add_perforation_operation(
@@ -638,7 +669,7 @@ pub fn compile_ruida_job(
                         cut_entry_id.clone(),
                         transform_points(
                             &emission_polyline,
-                            &config.coordinate_transform,
+                            transform_for(cut_entry_id),
                             enforce_origin_bounds,
                         )?,
                         *speed_mm_min,
@@ -672,7 +703,7 @@ pub fn compile_ruida_job(
                     &mut operations,
                     layer_id.clone(),
                     cut_entry_id.clone(),
-                    transform_points(points, &config.coordinate_transform, enforce_origin_bounds)?,
+                    transform_points(points, transform_for(cut_entry_id), enforce_origin_bounds)?,
                     *speed_mm_min,
                     min_power,
                     *power_percent,
@@ -728,7 +759,7 @@ pub fn compile_ruida_job(
                     *ramp_length_mm,
                     *power_min_percent,
                     *power_max_percent,
-                    &config.coordinate_transform,
+                    transform_for(cut_entry_id),
                     enforce_origin_bounds,
                 )?;
                 if raster_lines.is_empty() {
@@ -767,37 +798,73 @@ pub fn compile_ruida_job(
         return Err(RuidaCompilationError::TooManyParts);
     }
 
-    let job_bounds = operations
-        .iter()
-        .skip(1)
-        .fold(operations[0].bounds, |bounds, operation| {
-            bounds.include(operation.bounds)
-        });
-    if !enforce_origin_bounds {
-        let width_um = i64::from(job_bounds.max_x) - i64::from(job_bounds.min_x);
-        let height_um = i64::from(job_bounds.max_y) - i64::from(job_bounds.min_y);
-        if (config.coordinate_transform.bed_width_mm > 0.0
-            && width_um > (config.coordinate_transform.bed_width_mm * 1_000.0).round() as i64)
-            || (config.coordinate_transform.bed_height_mm > 0.0
-                && height_um > (config.coordinate_transform.bed_height_mm * 1_000.0).round() as i64)
-        {
-            return Err(RuidaCompilationError::OutsideBed);
-        }
-    }
     let tubes = operations
         .iter()
         .map(|operation| NativeTubes::for_operation(operation, &config.tube_settings))
         .collect::<Result<Vec<_>, _>>()?;
+    let offset = if tubes.iter().any(|v| v.choice == RuidaTube::Second) {
+        offset
+    } else {
+        [0, 0]
+    };
+    // The registration rectangle must stay with the artwork in relative
+    // modes. Independently check the union of carriage and spot positions
+    // across *all* layers, including scan overshoot, in integer machine units.
+    let mut job_bounds = operations[0].bounds;
+    let mut artwork = None::<NativeBounds>;
+    for (op, tube) in operations.iter().zip(&tubes) {
+        job_bounds = job_bounds.include(op.bounds);
+        let mut spot = op.bounds;
+        if tube.choice == RuidaTube::Second {
+            for (edge, delta) in [
+                (&mut spot.min_x, offset[0]),
+                (&mut spot.max_x, offset[0]),
+                (&mut spot.min_y, offset[1]),
+                (&mut spot.max_y, offset[1]),
+            ] {
+                *edge = edge
+                    .checked_add(delta)
+                    .ok_or(RuidaCompilationError::CoordinateOutOfRange)?;
+            }
+        }
+        artwork = Some(artwork.map_or(spot, |b| b.include(spot)));
+    }
+    let artwork = artwork.unwrap_or(job_bounds);
+    let total = job_bounds.include(artwork);
+    let bed = &config.coordinate_transform;
+    for (min, max, size) in [
+        (total.min_x, total.max_x, bed.bed_width_mm),
+        (total.min_y, total.max_y, bed.bed_height_mm),
+    ] {
+        let span = (size * 1000.).round() as i64;
+        if size > 0.
+            && (i64::from(max) - i64::from(min) > span
+                || (enforce_origin_bounds && (min < 0 || i64::from(max) > span)))
+        {
+            return Err(RuidaCompilationError::OutsideBed);
+        }
+    }
     let mut builder = JobBuilder::default();
     write_header(
         &mut builder,
         &operations,
         &tubes,
-        job_bounds,
+        if enforce_origin_bounds {
+            job_bounds
+        } else {
+            artwork
+        },
         config.reference_point,
+        offset,
     )?;
     for (index, (operation, tubes)) in operations.iter().zip(&tubes).enumerate() {
-        write_operation(&mut builder, index as u8, operation, tubes)?;
+        write_operation(
+            &mut builder,
+            index as u8,
+            operation,
+            tubes,
+            offset != [0, 0] && tubes.choice == RuidaTube::Second,
+        )?;
         write_layer_end(&mut builder);
     }
     let clear_file_sum = builder
@@ -1542,6 +1609,7 @@ fn write_header(
     tubes: &[NativeTubes],
     bounds: NativeBounds,
     reference_point: RuidaReferencePoint,
+    offset: [i32; 2],
 ) -> Result<(), RuidaCompilationError> {
     builder.push(match reference_point {
         RuidaReferencePoint::MachineZero => REF_POINT_MACHINE_ZERO,
@@ -1626,11 +1694,11 @@ fn write_header(
     }
     builder.push(MAX_LAYER_PART);
     builder.push(&[(operations.len() - 1) as u8]);
-    for command in [PEN_OFFSET, LAYER_OFFSET] {
-        for axis in [0, 1] {
+    for (command, values) in [(PEN_OFFSET, [0, 0]), (LAYER_OFFSET, offset)] {
+        for (axis, value) in values.into_iter().enumerate() {
             builder.push(command);
-            builder.push(&[axis]);
-            builder.push(&encode_i32(0));
+            builder.push(&[axis as u8]);
+            builder.push(&encode_i32(value));
         }
     }
     builder.push(DISPLAY_OFFSET);
@@ -1669,6 +1737,7 @@ fn write_operation(
     part: u8,
     operation: &NativeOperation,
     tubes: &NativeTubes,
+    use_head2_offset: bool,
 ) -> Result<(), RuidaCompilationError> {
     if let Some(axis) = operation.raster_axis {
         builder.push(match axis {
@@ -1678,6 +1747,9 @@ fn write_operation(
     }
     builder.push(LAYER_NUMBER_PART);
     builder.push(&[part]);
+    if use_head2_offset {
+        builder.push(&[0xCA, 0x01, 0x31]);
+    }
     builder.push(LASER_DEVICE_0);
     builder.push(if operation.air_assist {
         AIR_ASSIST_ON
@@ -2186,6 +2258,123 @@ mod tests {
         let differing = first.iter().zip(&second).filter(|(a, b)| a != b).count();
         assert_eq!(first.len(), second.len());
         assert!((1..=2).contains(&differing), "{differing}");
+    }
+
+    #[test]
+    fn offset_keeps_relative_registration_and_checks_the_combined_span() {
+        let mut first = square();
+        if let PlanSegment::Vector { cut_entry_id, .. } = &mut first {
+            *cut_entry_id = "first".into();
+        }
+        let mut second = square();
+        if let PlanSegment::Vector { polyline, .. } = &mut second {
+            for point in polyline {
+                point.x += 10.;
+            }
+        }
+        let mixed = plan(vec![second, first]);
+        let mut config = RuidaCompilationConfig {
+            coordinate_transform: RuidaCoordinateTransform {
+                bed_width_mm: 19.,
+                bed_height_mm: 20.,
+                ..Default::default()
+            },
+            head2_offset_mm: [5., 0.],
+            tube_settings: vec![RuidaTubeSetting {
+                cut_entry_id: "cut-1".into(),
+                tube: RuidaTube::Second,
+                second_power: None,
+            }],
+            ..Default::default()
+        };
+        // Carriage 1..16 and spot 1..21. Each layer individually fits.
+        for reference in [
+            RuidaReferencePoint::UserOrigin,
+            RuidaReferencePoint::CurrentPosition,
+            RuidaReferencePoint::MachineZero,
+        ] {
+            config.reference_point = reference;
+            assert!(matches!(
+                compile_ruida_job(&mixed, &config),
+                Err(RuidaCompilationError::OutsideBed)
+            ));
+        }
+        config.reference_point = RuidaReferencePoint::UserOrigin;
+        config.coordinate_transform.bed_width_mm = 25.;
+        let job = compile_ruida_job(&mixed, &config).unwrap();
+        let mut max = ARRAY_MAX_POINT.to_vec();
+        max.extend(encode_i32(21000));
+        max.extend(encode_i32(12000));
+        assert!(find(&job.clear_bytes, &max).is_some());
+        assert_eq!(job.bounds_micrometres, [1000, 2000, 16000, 12000]);
+        let raster = plan(vec![raster_segment(
+            ScanDirection::LeftToRight,
+            PowerMode::Binary,
+            vec![],
+        )]);
+        config.reference_point = RuidaReferencePoint::MachineZero;
+        config.head2_offset_mm = [0.5, 0.];
+        assert_eq!(
+            compile_ruida_job(&raster, &config)
+                .unwrap()
+                .bounds_micrometres,
+            [0, 2000, 3000, 2000]
+        );
+        config.head2_offset_mm = [0.501, 0.];
+        assert!(matches!(
+            compile_ruida_job(&raster, &config),
+            Err(RuidaCompilationError::OutsideBed)
+        ));
+    }
+
+    #[test]
+    fn offset_applies_only_to_second_head_alone_and_checks_both_positions() {
+        let mut config = RuidaCompilationConfig {
+            coordinate_transform: RuidaCoordinateTransform {
+                bed_width_mm: 20.,
+                bed_height_mm: 20.,
+                ..Default::default()
+            },
+            tube_settings: vec![RuidaTubeSetting {
+                cut_entry_id: "cut-1".into(),
+                tube: RuidaTube::Second,
+                second_power: None,
+            }],
+            head2_offset_mm: [0.5, -0.38],
+            ..Default::default()
+        };
+        let source = plan(vec![square()]);
+        let job = compile_ruida_job(&source, &config).unwrap();
+        assert_eq!(job.bounds_micrometres, [500, 2380, 10500, 12380]);
+        assert!(find(&job.clear_bytes, &[0xCA, 0x01, 0x31, 0xCA, 0x01, 0x10]).is_some());
+        assert!(
+            find(
+                &job.clear_bytes,
+                &[
+                    0xe7, 0x55, 0, 0, 0, 0, 3, 116, 0xe7, 0x55, 1, 127, 127, 127, 125, 4
+                ]
+            )
+            .is_some()
+        );
+        let mut point = MOVE_ABS_XY.to_vec();
+        point.extend_from_slice(&encode_i32(500));
+        point.extend_from_slice(&encode_i32(2380));
+        assert!(find(&job.clear_bytes, &point).is_some());
+        config.head2_offset_mm = [2., 0.];
+        assert!(matches!(
+            compile_ruida_job(&source, &config),
+            Err(RuidaCompilationError::OutsideBed)
+        ));
+        config.head2_offset_mm = [0., -10.];
+        assert!(matches!(
+            compile_ruida_job(&source, &config),
+            Err(RuidaCompilationError::OutsideBed)
+        ));
+        for tube in [RuidaTube::First, RuidaTube::Both] {
+            config.tube_settings[0].tube = tube;
+            let unchanged = compile_ruida_job(&source, &config).unwrap();
+            assert_eq!(unchanged.clear_bytes, tube_job(square(), tube, None));
+        }
     }
 
     #[test]

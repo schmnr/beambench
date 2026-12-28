@@ -261,6 +261,7 @@ export interface CutEntryTemplate {
   galvo?: GalvoEntrySettings | null;
   gcode_source_id?: string | null;
   laser_tube?: LaserTubeSettings | null;
+  inactive_tube_power?: SecondTubePower | null;
   operation: OperationType;
   speed_mm_min: number;
   power_percent: number;
@@ -291,6 +292,7 @@ export interface CutEntry {
   galvo?: GalvoEntrySettings | null;
   gcode_source_id?: string | null;
   laser_tube?: LaserTubeSettings | null;
+  inactive_tube_power?: SecondTubePower | null;
   id: string;
   operation: OperationType;
   speed_mm_min: number;

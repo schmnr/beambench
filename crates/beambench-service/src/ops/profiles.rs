@@ -55,6 +55,7 @@ pub struct SaveProfileInput {
     pub bed_height_mm: f64,
     pub max_speed_mm_min: f64,
     pub acceleration_mm_s2: f64,
+    pub junction_deviation_mm: Option<f64>,
     pub max_power_percent: f64,
     pub s_value_max: u32,
     pub homing_enabled: bool,
@@ -101,6 +102,8 @@ pub struct SaveProfileInput {
     pub ruida_table_axis: RuidaTableAxis,
     pub ruida_magic_key: Option<u8>,
     pub ruida_two_tubes: bool,
+    pub ruida_head2_offset_x_mm: f64,
+    pub ruida_head2_offset_y_mm: f64,
     pub ruida_rotary_axis: RuidaRotaryAxis,
     pub ruida_rotary_steps_per_rotation: u32,
     pub marlin_laser_command_mode: MarlinLaserCommandMode,
@@ -383,6 +386,14 @@ fn validate_profile(profile: &MachineProfile) -> ServiceResult<()> {
         }
     }
 
+    if profile
+        .junction_deviation_mm
+        .is_some_and(|d| !d.is_finite() || d < 0.)
+    {
+        return Err(ServiceError::invalid_input(
+            "Junction deviation must be finite and nonnegative.",
+        ));
+    }
     if !profile.acceleration_mm_s2.is_finite() || profile.acceleration_mm_s2 < 0.0 {
         return Err(ServiceError::invalid_input(
             "Machine profile acceleration must be zero (unknown) or a positive finite number",
@@ -468,6 +479,17 @@ fn validate_profile(profile: &MachineProfile) -> ServiceResult<()> {
     {
         return Err(ServiceError::invalid_input(
             "Machine profile galvo rotary max shape size must be a non-negative finite number",
+        ));
+    }
+
+    if !profile.ruida_head2_offset_x_mm.is_finite()
+        || !profile.ruida_head2_offset_y_mm.is_finite()
+        || (profile.ruida_two_tubes
+            && (profile.ruida_head2_offset_x_mm.abs() >= profile.bed_width_mm
+                || profile.ruida_head2_offset_y_mm.abs() >= profile.bed_height_mm))
+    {
+        return Err(ServiceError::invalid_input(
+            "Ruida head separation must fit inside the work area.",
         ));
     }
 
@@ -1237,6 +1259,17 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         // Scope and settings: docs/machines/elidor-usb-presets.md.
         usb_flatbed!("elidor_z6_6w", "ELIDOR Z6 6W", 300, 300, 10000),
         usb_flatbed!("elidor_z6_12w", "ELIDOR Z6 12W", 300, 300, 10000),
+        StaticProfilePreset {
+            description: "USB GRBL preset for the X2 with a replacement 12W module. Physical testing pending.",
+            ..usb_flatbed!(
+                "wainlux_x2_12w",
+                "Wainlux X2 (12W module)",
+                200,
+                150,
+                6000,
+                synchronous
+            )
+        },
         // USB settings and axis order: docs/machines/carverall-usb-presets.md.
         usb_flatbed!(
             "carverall_k15_pro_5w",
@@ -5258,6 +5291,13 @@ fn catalog_galvo(
         field_width_mm: preset.bed_width_mm,
         field_height_mm: preset.bed_height_mm,
         other_bsl_machine: preset.firmware_type == "bsl",
+        io: if preset.firmware_type == "bsl"
+            && preset.id == beambench_core::galvo::TWO_SOURCE_BSL_PRESET
+        {
+            beambench_core::galvo::GalvoIoConfig::mecpow_x1()
+        } else {
+            Default::default()
+        },
         swap_xy: preset_swaps_axes(&preset.id),
         sources: vec![source],
         ..Default::default()
@@ -6034,6 +6074,7 @@ pub fn save_profile(
         bed_height_mm: input.bed_height_mm,
         max_speed_mm_min: input.max_speed_mm_min,
         acceleration_mm_s2: input.acceleration_mm_s2,
+        junction_deviation_mm: input.junction_deviation_mm,
         max_power_percent: input.max_power_percent,
         s_value_max: input.s_value_max,
         homing_enabled: input.homing_enabled,
@@ -6083,6 +6124,8 @@ pub fn save_profile(
         ruida_table_axis: input.ruida_table_axis,
         ruida_magic_key: input.ruida_magic_key,
         ruida_two_tubes: input.ruida_two_tubes,
+        ruida_head2_offset_x_mm: input.ruida_head2_offset_x_mm,
+        ruida_head2_offset_y_mm: input.ruida_head2_offset_y_mm,
         ruida_rotary_axis: input.ruida_rotary_axis,
         ruida_rotary_steps_per_rotation: input.ruida_rotary_steps_per_rotation,
         marlin_laser_command_mode: input.marlin_laser_command_mode,
@@ -6855,6 +6898,15 @@ pub fn set_galvo_io_config(
             ));
         }
     }
+    if is_bsl
+        && galvo
+            .g3_source_selector
+            .is_some_and(|selector| io.done_output_bit == Some(selector.output_bit))
+    {
+        return Err(ServiceError::invalid_input(
+            "The source selector and completion output must use separate pins.",
+        ));
+    }
     galvo.io = io;
     let door_disabled = galvo.cover_check_disabled;
     let result = profile.clone();
@@ -6926,6 +6978,7 @@ mod tests {
 
     // Model, X, Y, speed, serial baud, full-scale S, rear-left origin.
     const USB_FRAME_CASES: &[(&str, f64, f64, f64, u32, u32, bool)] = &[
+        ("wainlux_x2_12w", 200.0, 150.0, 6000.0, 115200, 1000, false),
         (
             "carverall_k15_pro_5w",
             200.0,
@@ -8020,6 +8073,7 @@ mod tests {
             bed_height_mm: 200.0,
             max_speed_mm_min: 4000.0,
             acceleration_mm_s2: 500.0,
+            junction_deviation_mm: None,
             max_power_percent: 80.0,
             s_value_max: 1000,
             homing_enabled: true,
@@ -8066,6 +8120,8 @@ mod tests {
             ruida_table_axis: RuidaTableAxis::Disabled,
             ruida_magic_key: None,
             ruida_two_tubes: false,
+            ruida_head2_offset_x_mm: 0.,
+            ruida_head2_offset_y_mm: 0.,
             ruida_rotary_axis: RuidaRotaryAxis::Y,
             ruida_rotary_steps_per_rotation: 10_000,
             marlin_laser_command_mode: MarlinLaserCommandMode::Standard,
@@ -9507,7 +9563,7 @@ mod tests {
             );
             assert_eq!(
                 profile.transfer_mode,
-                if id.starts_with("carverall_") {
+                if id.starts_with("carverall_") || id == "wainlux_x2_12w" {
                     TransferMode::Synchronous
                 } else {
                     TransferMode::Buffered
@@ -9833,8 +9889,13 @@ mod tests {
             let grids = crate::ops::bsl_calibration::standard_grids(&profile);
             if preset.id == beambench_core::galvo::TWO_SOURCE_BSL_PRESET {
                 assert!(grids.is_none());
+                let io = profile.galvo.as_ref().unwrap().io;
+                assert_eq!(io.done_output_bit, Some(0));
+                assert!(io.done_active_high);
+                assert_eq!(io.done_pulse_ms, 50);
                 continue;
             }
+            assert!(profile.galvo.as_ref().unwrap().io.is_default());
             let grids = grids.unwrap().unwrap();
             let galvo = profile.galvo.as_mut().unwrap();
             galvo.validate().unwrap();

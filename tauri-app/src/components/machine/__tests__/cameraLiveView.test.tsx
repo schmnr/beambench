@@ -4,7 +4,10 @@ import { CameraLiveView } from '../CameraLiveView';
 import type { CameraDeviceInfo } from '../../../types/camera';
 
 vi.mock('../../../services/browserCameraCapture', () => ({
-  openBrowserCameraMonitor: vi.fn(async () => ({ getVideoTracks: () => [] })),
+  openBrowserCameraMonitor: vi.fn(async (_device, _devices, _owner, _mode, player) => {
+    await player.play();
+    return { getVideoTracks: () => [] };
+  }),
 }));
 
 const device = { camera_id: 'camera-native:1', display_name: 'Made-up camera' } as CameraDeviceInfo;

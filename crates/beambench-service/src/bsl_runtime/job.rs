@@ -30,6 +30,7 @@ pub(crate) enum BslEncodedWork {
 }
 
 pub(crate) struct PreparedBslJob {
+    pub(crate) completion_io: beambench_core::galvo::GalvoIoConfig,
     pub(crate) focus_test: Option<(beambench_core::MachineProfile, String, f64)>,
     pub(crate) plan: PreparedBslRun,
     pub(crate) encoded: BslEncodedWork,
@@ -151,6 +152,7 @@ impl BslStatusSession {
             ));
         }
         let PreparedBslJob {
+            completion_io,
             focus_test,
             plan: prepared,
             encoded,
@@ -418,14 +420,17 @@ impl BslStatusSession {
                 }
                 // Publish the lift outcome before completion can arm another part.
                 // Send before clearing pause so a paused job never flashes running.
+                // Completion can immediately trigger the output pulse. Give
+                // the port back before publishing it to the tick thread.
+                drop(release);
                 let _ = complete.send(run);
                 pause_confirmed.store(false, Ordering::Release);
-                drop(release);
             })
             .map_err(|error| {
                 ServiceError::machine(format!("Starting galvo job worker: {error}"))
             })?;
         self.marking_started = true;
+        self.completion_io = completion_io;
         self.previous_inputs = None;
         self.cover_trial = None;
         self.wait = Some(WaitOwner {

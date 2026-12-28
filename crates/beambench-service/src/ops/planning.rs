@@ -35,7 +35,7 @@ use beambench_planner::{
     BoundsAxis, BoundsBoundary, BoundsViolation, ExecutionPlan, PlanStats, PlannerCancellation,
     PlannerError, PlannerInput, build_plan_with_input_and_cache, translate_segments,
 };
-use beambench_preview::{PreviewData, distill_preview};
+use beambench_preview::{PreviewData, distill_preview_with_calibration};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -929,7 +929,10 @@ pub fn generate_preview_with_options(
             .map_err(|err| ServiceError::invalid_input(err.to_string()))?;
     }
     let galvo_seconds = galvo_job_seconds(&plan, &project, &profile)?;
-    let mut preview = distill_preview(&display_plan);
+    let mut preview = distill_preview_with_calibration(
+        &display_plan,
+        &output::build_planner_calibration(&profile),
+    );
     if let Some(seconds) = galvo_seconds {
         preview.stats.estimated_duration_secs = seconds;
     }

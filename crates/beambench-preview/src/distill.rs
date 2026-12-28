@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use beambench_common::geometry::{Bounds, Point2D};
+#[cfg(test)]
 use beambench_planner::stats::segment_duration;
 use beambench_planner::{DepthPassTag, ExecutionPlan, PlanSegment, ScanAxis, ScanDirection};
+use beambench_planner::{PlannerCalibration, stats::segment_duration_with_calibration};
 use image::{ImageBuffer, LumaA};
 
 use crate::types::{
@@ -218,6 +220,14 @@ pub fn segment_preview_sequences(plan: &ExecutionPlan) -> Vec<Option<usize>> {
 /// Raster scanlines are compressed into bounding boxes with fill density,
 /// keeping the IPC payload small (~KB) and canvas rendering fast.
 pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
+    distill_preview_with_calibration(plan, &PlannerCalibration::default())
+}
+
+/// Time the individual preview moves with the same limits as the plan.
+pub fn distill_preview_with_calibration(
+    plan: &ExecutionPlan,
+    calibration: &PlannerCalibration,
+) -> PreviewData {
     // Use BTreeMap for deterministic ordering
     let mut layer_map: BTreeMap<String, (Vec<VectorPreview>, Vec<RasterPreview>)> = BTreeMap::new();
     let mut travel_moves = Vec::new();
@@ -242,7 +252,7 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
 
     let mut visits = std::collections::HashMap::new();
     for ((segment, drawn_sequence), repeated) in plan.segments.iter().zip(sequences).zip(repeated) {
-        let seg_duration_secs = segment_duration(segment);
+        let seg_duration_secs = segment_duration_with_calibration(segment, calibration);
         match segment {
             PlanSegment::Travel { start, end } => {
                 if let Some(sequence) = drawn_sequence {

@@ -66,6 +66,8 @@ export function ProfileLaserFramingAndFireFields({
   );
 }
 
+const offsetAxes = ['x', 'y'] as const;
+
 interface ProfileRuidaCapabilitiesFieldsProps {
   profile: MachineProfile;
   displayUnit: DisplayUnit;
@@ -146,6 +148,24 @@ export function ProfileRuidaCapabilitiesFields({
         checked={profile.ruida_two_tubes ?? false}
         onChange={(v) => updateField('ruida_two_tubes', v)}
       />
+      {profile.ruida_two_tubes && (
+        <>
+          <p className="text-hint text-bb-text-muted">{t('dialog.machine_profile.ruida_head_offset')}</p>
+          {offsetAxes.map((axis) => {
+            const field = `ruida_head2_offset_${axis}_mm` as const;
+            return (
+              <NumberInput
+                key={axis}
+                label={`${t('panels.sub_layer_stack.laser_tube_second')} ${axis.toUpperCase()} (mm)`}
+                value={profile[field] ?? 0}
+                step={0.001}
+                onChange={(v) => updateField(field, v)}
+                testId={field}
+              />
+            );
+          })}
+        </>
+      )}
     </>
   );
 }

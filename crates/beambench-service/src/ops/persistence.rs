@@ -52,6 +52,7 @@ fn migrated_sibling_layer(source: &Layer, name: &str, operation: OperationType) 
     entry.power_percent = from.power_percent;
     entry.power_min_percent = from.power_min_percent;
     entry.laser_tube = from.laser_tube;
+    entry.inactive_tube_power = from.inactive_tube_power;
     entry.air_assist = from.air_assist;
     entry.z_offset_mm = from.z_offset_mm;
     entry.gcode_prefix = from.gcode_prefix.clone();

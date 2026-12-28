@@ -137,6 +137,8 @@ export function createNewProfileDraft(name: string): MachineProfile {
     ruida_table_axis: 'disabled',
     ruida_magic_key: null,
     ruida_two_tubes: false,
+    ruida_head2_offset_x_mm: 0,
+    ruida_head2_offset_y_mm: 0,
     enable_laser_fire_button: false,
     default_fire_power_percent: 1,
     quality_test_settings: DEFAULT_QUALITY_TEST_SETTINGS,
@@ -173,6 +175,8 @@ export function sameProfileSnapshot(draft: MachineProfile, saved?: MachineProfil
     ruida_table_axis: tableAxisA,
     ruida_magic_key: magicKeyA,
     ruida_two_tubes: twoTubesA,
+    ruida_head2_offset_x_mm: headXA,
+    ruida_head2_offset_y_mm: headYA,
     custom_gcode_dialect: customDialectA,
     ...draftFields
   } = draft;
@@ -183,6 +187,8 @@ export function sameProfileSnapshot(draft: MachineProfile, saved?: MachineProfil
     ruida_table_axis: tableAxisB,
     ruida_magic_key: magicKeyB,
     ruida_two_tubes: twoTubesB,
+    ruida_head2_offset_x_mm: headXB,
+    ruida_head2_offset_y_mm: headYB,
     custom_gcode_dialect: customDialectB,
     ...savedFields
   } = saved;
@@ -193,6 +199,8 @@ export function sameProfileSnapshot(draft: MachineProfile, saved?: MachineProfil
     (tableAxisA ?? 'disabled') === (tableAxisB ?? 'disabled') &&
     normalizedRuidaMagicKey(magicKeyA) === normalizedRuidaMagicKey(magicKeyB) &&
     (twoTubesA ?? false) === (twoTubesB ?? false) &&
+    (headXA ?? 0) === (headXB ?? 0) &&
+    (headYA ?? 0) === (headYB ?? 0) &&
     JSON.stringify(customDialectA ?? null) === JSON.stringify(customDialectB ?? null) &&
     JSON.stringify(draftFields) === JSON.stringify(savedFields)
   );

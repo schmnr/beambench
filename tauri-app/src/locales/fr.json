@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Prend en charge les mouvements Z",
       "z_feed": "Avance Z",
       "ruida_table_axis": "Axe de table élévatrice Ruida",
+      "ruida_head_offset": "Position de la tête 2 par rapport à la tête 1 sur les axes de la machine. S’applique uniquement si le tube 2 fonctionne seul.",
       "ruida_two_tubes": "Deux tubes laser",
       "ruida_job_focus": "Déplacer la table entre les passes",
       "ruida_reverse_table": "Inverser le sens de déplacement de la table",

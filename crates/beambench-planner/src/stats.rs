@@ -121,14 +121,7 @@ pub fn segment_duration_with_calibration(
                 closed,
                 speed_mm_min,
                 ..
-            } => {
-                let dist = crate::plan::vector_path_length(polyline, *closed);
-                move_duration_secs(
-                    dist,
-                    effective_speed(*speed_mm_min, calibration),
-                    acceleration,
-                )
-            }
+            } => path_duration_secs(polyline, *closed, *speed_mm_min, calibration),
             PlanSegment::Dot {
                 points,
                 dot_time_ms,
@@ -143,14 +136,7 @@ pub fn segment_duration_with_calibration(
             }
             PlanSegment::Frame {
                 path, speed_mm_min, ..
-            } => {
-                let dist: f64 = path.windows(2).map(|w| w[0].distance_to(&w[1])).sum();
-                move_duration_secs(
-                    dist,
-                    effective_speed(*speed_mm_min, calibration),
-                    acceleration,
-                )
-            }
+            } => path_duration_secs(path, false, *speed_mm_min, calibration),
             PlanSegment::Raster {
                 scanlines,
                 overscan_mm,
@@ -166,6 +152,85 @@ pub fn segment_duration_with_calibration(
             ),
             PlanSegment::OffsetFill { .. } => 0.0,
         }
+}
+
+/// Model a continuous GRBL path, starting and ending at rest. Only timing
+/// uses this look-ahead. Do not simplify or round the emitted artwork.
+fn path_duration_secs(
+    points: &[beambench_common::geometry::Point2D],
+    closed: bool,
+    speed_mm_min: f64,
+    calibration: &PlannerCalibration,
+) -> f64 {
+    let feed = effective_speed(speed_mm_min, calibration);
+    if points.len() < 2 || feed <= 0. {
+        return 0.;
+    }
+    let accel = positive(calibration.acceleration_mm_s2);
+    let (Some(a), Some(deviation)) = (
+        accel,
+        calibration
+            .junction_deviation_mm
+            .filter(|d| d.is_finite() && *d >= 0.),
+    ) else {
+        return move_duration_secs(crate::plan::vector_path_length(points, closed), feed, accel);
+    };
+    let limit_sq = (feed / 60.).powi(2);
+    if !limit_sq.is_finite() || limit_sq <= 0. {
+        return 0.;
+    }
+    let mut edges: Vec<(f64, f64)> = Vec::with_capacity(points.len());
+    let mut previous = None;
+    let mut start = &points[0];
+    for end in points[1..].iter().chain(closed.then_some(&points[0])) {
+        let length = start.distance_to(end);
+        if length <= 0. {
+            continue;
+        }
+        if !length.is_finite() {
+            return 0.;
+        }
+        let direction = ((end.x - start.x) / length, (end.y - start.y) / length);
+        // Tangent-circle model: the allowed speed depends on the change
+        // of direction, not the number of points approximating a line.
+        let entry_sq = previous.map_or(0., |(x, y): (f64, f64)| {
+            let dot = (x * direction.0 + y * direction.1).clamp(-1., 1.);
+            if dot >= 1. - 1e-12 {
+                return limit_sq;
+            }
+            let half = ((1. + dot) * 0.5).sqrt();
+            limit_sq.min(a * deviation * half / (1. - half))
+        });
+        edges.push((length, entry_sq));
+        previous = Some(direction);
+        start = end;
+    }
+    // Propagate the distance needed to brake backwards, then the speed
+    // reachable from the previous corner forwards, using v² = u² + 2as.
+    let mut exit_sq = 0.;
+    for (length, entry_sq) in edges.iter_mut().rev() {
+        *entry_sq = entry_sq.min(exit_sq + 2. * a * *length);
+        exit_sq = *entry_sq;
+    }
+    let mut total = 0.;
+    let mut entry_sq = 0.;
+    for (i, &(length, _)) in edges.iter().enumerate() {
+        let exit_sq = edges
+            .get(i + 1)
+            .map_or(0., |&(_, next)| next.min(entry_sq + 2. * a * length));
+        let mean_sq = (entry_sq + exit_sq) * 0.5;
+        let peak_sq = limit_sq.min(mean_sq + a * length);
+        let peak = peak_sq.sqrt();
+        if peak == 0. {
+            // Extremely small input values can underflow the squared speed.
+            total += 2. * (length / a).sqrt();
+            continue;
+        }
+        let cruise = (length - (peak_sq - mean_sq) / a).max(0.);
+        total += (2. * peak - entry_sq.sqrt() - exit_sq.sqrt()) / a + cruise / peak;
+        entry_sq = exit_sq;
+    }
+    total
 }
 
 fn positive(value: f64) -> Option<f64> {
@@ -856,6 +921,75 @@ mod tests {
         };
 
         assert!((calculate_duration_with_calibration(&segments, &calibration) - 1.2).abs() < 1e-10);
+    }
+
+    #[test]
+    fn corner_time_models_straights_turns_reversals_and_short_edges() {
+        let point = Point2D::new;
+        let time = |points: &[_], closed, deviation| {
+            path_duration_secs(
+                points,
+                closed,
+                6000.,
+                &PlannerCalibration {
+                    acceleration_mm_s2: 100.,
+                    junction_deviation_mm: deviation,
+                    ..Default::default()
+                },
+            )
+        };
+        let a = point(0., 0.);
+        let b = point(10., 0.);
+        let c = point(10., 10.);
+        let straight = time(&[a, point(20., 0.)], false, None);
+        let split = time(
+            &[a, b, b, point(19.99, 0.), point(20., 0.)],
+            false,
+            Some(0.01),
+        );
+        assert!((straight - split).abs() < 1e-9);
+        let corner = time(&[a, b, c], false, Some(0.01));
+        let reversal = time(&[a, b, a], false, Some(0.01));
+        assert!(straight < corner && corner < reversal);
+        let corner_sq = 1. + 2_f64.sqrt(); // a × deviation = 1
+        let peak = (1000. + corner_sq / 2.).sqrt();
+        assert!((corner - (4. * peak - 2. * corner_sq.sqrt()) / 100.).abs() < 1e-9);
+        let square = [a, b, c, point(0., 10.)];
+        assert_eq!(
+            time(&square, true, Some(0.01)),
+            time(&[a, b, c, square[3], a], false, Some(0.01))
+        );
+        let calibration = PlannerCalibration {
+            acceleration_mm_s2: 100.,
+            junction_deviation_mm: Some(0.01),
+            ..Default::default()
+        };
+        for bad in [f64::NAN, f64::INFINITY, 1e-200] {
+            assert_eq!(path_duration_secs(&square, true, bad, &calibration), 0.);
+        }
+        let frame = PlanSegment::Frame {
+            path: vec![a, b, c],
+            speed_mm_min: 6000.,
+            power_percent: 0.,
+        };
+        assert_eq!(
+            segment_duration_with_calibration(&frame, &calibration),
+            corner
+        );
+        // A long straight approach split just before a corner must brake
+        // well before the last short edge. Reversing tests forward reach.
+        let near = point(9.99, 0.);
+        for points in [[a, near, b, c], [c, b, near, a]] {
+            assert!((time(&points, false, Some(0.01)) - corner).abs() < 1e-9);
+        }
+        assert!((reversal - 4. * (0.1_f64).sqrt()).abs() < 1e-9);
+        assert_eq!(reversal, time(&[a, b], true, Some(0.01)));
+        assert_eq!(reversal, time(&[a, b, c], false, Some(0.)));
+        assert!(time(&[a, b, c], false, Some(0.05)) < corner);
+        assert_eq!(time(&[a, b, c], false, None), straight);
+        assert_eq!(time(&[a, a], true, Some(0.01)), 0.);
+        let short = [a, point(0.001, 0.), point(0.001, 0.001)];
+        assert!((time(&short, false, Some(1.)) - time(&short, false, None)).abs() < 1e-9);
     }
 
     #[test]

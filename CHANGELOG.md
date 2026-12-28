@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- Closing a second Beam Bench window now releases its settings slot and
+  update lock immediately. This avoids a false “close other windows” message
+  seen on macOS.
+
+- Home now waits for the laser-off command to be acknowledged on idle
+  GRBL, Marlin and Snapmaker controllers. A locked GRBL controller must
+  report output off before homing. Beam Bench never unlocks it for this check.
+- Emergency Stop still sends the stop immediately. Without a reset banner
+  or alarm, a GRBL position report alone no longer confirms a stop.
+- Switching a Ruida layer between both tubes and one tube keeps the power
+  and minimum power for each tube, including after saving and reopening.
+- Dual-tube Ruida profiles can compensate for the measured X and Y distance
+  between heads when tube 2 runs alone. Both offsets start at zero.
+- The Mecpow X1 Galvo preset now requests a 50 ms pulse on output 0 after
+  successful marking so the fan and red aiming dot can return to standby.
+  Setup also recognizes this assignment in matching factory files.
+- Added a Wainlux X2 USB preset for a replacement 12 W module. Check the
+  travel limits and power scale on your controller before use.
+- Linux camera capture keeps its video attached during use and releases
+  the decoder before closing the camera. Live view can recover from a
+  stalled video mode or a changed camera ID.
+- GRBL vector and frame time estimates account for slowing down at corners
+  when acceleration is known. Preview timing uses the same motion limits.
+
 - Stock LONGER Nano Duo USB jobs now send `M98` before laser selection
   and `M99` after the last move. Framing and custom start or end commands
   stay unchanged. Beam Bench leaves the laser switch delay at the

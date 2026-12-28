@@ -1,4 +1,5 @@
 export const usbFlatbedPresetCases = [
+  { presetId: 'wainlux_x2_12w', name: 'Wainlux X2 (12W module)', width: 200, height: 150, maxSpeed: 6000, airOn: '' },
   { presetId: 'carverall_k15_pro_5w', name: 'Carverall K15 Pro 5W', width: 200, height: 300, maxSpeed: 6000, airOn: '' },
   { presetId: 'carverall_k15_pro_7w', name: 'Carverall K15 Pro 7W', width: 200, height: 300, maxSpeed: 6000, airOn: '' },
   { presetId: 'carverall_k15_pro_10w', name: 'Carverall K15 Pro 10W', width: 200, height: 300, maxSpeed: 6000, airOn: '' },

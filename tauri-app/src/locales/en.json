@@ -2027,6 +2027,7 @@
       "supports_z_moves": "Supports Z moves",
       "z_feed": "Z Feed",
       "ruida_table_axis": "Ruida lift table axis",
+      "ruida_head_offset": "Position of head 2 relative to head 1 along the machine axes. Applies only when tube 2 runs alone.",
       "ruida_two_tubes": "Two laser tubes",
       "ruida_job_focus": "Move the table between job passes",
       "ruida_reverse_table": "Reverse table direction",

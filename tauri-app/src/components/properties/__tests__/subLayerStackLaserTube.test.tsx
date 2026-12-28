@@ -71,7 +71,7 @@ describe('laser tube of a layer', () => {
     expect(back).toHaveBeenLastCalledWith('l1', 'e1', { laser_tube: null });
   });
 
-  it('forgets the second powers when only one tube is left', async () => {
+  it('sends only the tube selection so the backend restores the saved powers', async () => {
     const update = renderEntry('ruida', true, {
       laser_tube: { tube: 'both', second: { power_percent: 85, power_min_percent: 20 } },
     });

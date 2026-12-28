@@ -112,6 +112,20 @@ automatically remove a controller adapter's `Experimental` status above.
 | --- | --- | --- | --- | --- | --- |
 | *(No community-verified owner reports finalized yet)* | — | Submit results via **Share machine test results** in Beam Bench | — | Exact model, firmware, and stock/modified scope recorded on review | [Owner validation process](machine-presets.md#owner-validation) |
 
+## Homing and motion estimates
+
+Before homing, Beam Bench waits for an idle GRBL controller to acknowledge
+`M5 S0`. Marlin and Snapmaker acknowledge `M5`, or `M107` for a Marlin
+fan output. An unanswered command can leave a late reply on the connection.
+Check the machine and reconnect before retrying. At GRBL's startup homing
+lock, Beam Bench checks the reported output instead of unlocking the laser.
+
+For GRBL vector and frame estimates, Beam Bench uses the profile's XY
+acceleration and the controller's `$11` junction deviation. Older profiles
+with acceleration but no saved deviation use 0.01 mm until the next sync.
+With unknown acceleration the estimate uses distance and speed alone.
+These calculations never write controller settings or alter a toolpath.
+
 ## 3D Sliced on GRBL gantries
 
 Select a GRBL, grblHAL or FluidNC gantry profile. Import a height map and
@@ -477,11 +491,19 @@ work origin and manual fire remain unavailable.
 
 For a laser with two tubes, turn on **Two laser tubes** in the machine profile.
 Each layer then burns with tube 1, tube 2 or both, and tube 2 can have its own
-power and minimum power while both burn. Beam Bench does not shift the artwork
-for the distance between two laser heads, and material tests use tube 1. This has
-not been run on a laser with two tubes yet, so try it on scrap first. On a laser
-set up with one tube, every layer burns with that tube, and Beam Bench says so
-before a job that asks for tube 2.
+power and minimum power while both burn. Switching tubes remembers both sets
+of powers. Material tests use tube 1. On a laser set up with one tube, every
+layer burns with that tube, and Beam Bench says so before a job that asks for
+tube 2.
+
+If the heads are separated, enter the position of head 2 minus the position
+of head 1 in millimetres along the machine's X and Y axes. Leave both at zero
+if the machine already compensates. For tube 2 alone Beam Bench subtracts this
+distance from the carriage path. It checks the carriage and the resulting
+marking area, including raster overscan. Tube 1 and simultaneous two-tube
+paths stay unchanged. The preview and the frame show the artwork. Check
+clearance for both heads, particularly when starting from a user origin or
+the current position. These paths have been tested in simulation only.
 
 For Ruida USB connections, select **Serial (USB / COM port)** with **Ruida**
 at 115200 baud (FTDI VCP `0403:6001` with hardware RTS/CTS
@@ -857,6 +879,15 @@ board. Each has a blue diode and an infrared laser. The project has not
 confirmed any of them. An infrared source of a laser type Beam Bench does
 not know is read as a standard fiber, as above. A bug report says which
 type it found.
+
+On the Mecpow X1, the end-of-job signal lets the fan and red aiming dot
+return to standby. New X1 presets use output 0, active high, for 50 ms
+after a completed mark. Framing, cancellation and failed jobs do not
+trigger it. Setup reads the same assignment when both factory source
+files specify it and the pin is separate from the source selector.
+For an existing profile, verify the wiring before enabling the signal in
+the galvo input and output settings. A separate pedal or custom output
+setting is preserved during a calibration update.
 
 None of this has been run on a laser other than a Gweike G3. If something does not
 work, use **Help > Report a Bug...** and name the laser's make and model. The

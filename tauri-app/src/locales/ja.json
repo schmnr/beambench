@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Z移動をサポート",
       "z_feed": "Z送り",
       "ruida_table_axis": "Ruida 昇降テーブル軸",
+      "ruida_head_offset": "機械の各軸に沿ったヘッド1に対するヘッド2の位置。レーザー管2を単独で使用する場合のみ適用されます。",
       "ruida_two_tubes": "レーザー管 2 本",
       "ruida_job_focus": "パスの間にテーブルを移動",
       "ruida_reverse_table": "テーブルの移動方向を反転",

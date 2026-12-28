@@ -1871,6 +1871,7 @@
       "supports_z_moves": "Unterstützt Z-Bewegungen",
       "z_feed": "Z-Vorschub",
       "ruida_table_axis": "Ruida-Hubtischachse",
+      "ruida_head_offset": "Position von Kopf 2 relativ zu Kopf 1 entlang der Maschinenachsen. Gilt nur, wenn allein Röhre 2 arbeitet.",
       "ruida_two_tubes": "Zwei Laserröhren",
       "ruida_job_focus": "Hubtisch zwischen Durchgängen verfahren",
       "ruida_reverse_table": "Tischrichtung umkehren",
