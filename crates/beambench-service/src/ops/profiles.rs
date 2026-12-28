@@ -55,6 +55,8 @@ pub struct SaveProfileInput {
     pub bed_height_mm: f64,
     pub max_speed_mm_min: f64,
     pub acceleration_mm_s2: f64,
+    pub grbl_use_controller_bed: bool,
+    pub exhaust_direction: Option<beambench_core::machine_profile::ExhaustDirection>,
     pub junction_deviation_mm: Option<f64>,
     pub max_power_percent: f64,
     pub s_value_max: u32,
@@ -830,7 +832,8 @@ const WECREAT_LUMOS_INFRARED_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-
 /// The fiber's also selects the laser and its only published frequency. The
 /// manufacturer's full-power `M3S1000` is left out: every job sets its own power.
 const WECREAT_LUMOS_FLEX_HEADER: &str = "M15S1\nM57A130B120\nM107X-58Y-58\nM57A450B30\nM19S0\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A300B150C230\nM25S1\nM26S1\nM24S15";
-const WECREAT_LUMOS_FIBER_HEADER: &str = "M15S1\nM107X-58Y-58\nM57A450B30\nM19S0\nM18S0\nG90\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A180B56C230\nM25S1\nM26S1\nM24S15\nM1S1\nM38F48";
+pub(super) const WECREAT_LUMOS_DIODE_HEADER: &str = "M15S1\nM107X-58Y-58\nM57A450B30\nM19S0\nM18S1\nG90\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A0B0C230\nM25S1\nM26S1\nM24S15\nM1S1";
+pub(super) const WECREAT_LUMOS_FIBER_HEADER: &str = "M15S1\nM107X-58Y-58\nM57A450B30\nM19S0\nM18S0\nG90\nM11S0.025\nG4P1\nM46A1B0\nG0X58Y58\nM59A180B56C230\nM25S1\nM26S1\nM24S15\nM1S1\nM38F48";
 
 /// Scope and sources: docs/machines/wecreat-vision-vista.md. Head and exhaust
 /// fans on before the job, off after it, as the manufacturer's profile does.
@@ -1104,8 +1107,71 @@ fn snapmaker_2_preset(
     }
 }
 
+fn mega_preset(id: &'static str, name: &'static str) -> StaticProfilePreset {
+    StaticProfilePreset {
+        default_baud_rate: 230_400,
+        max_speed_mm_min: 30_000.,
+        origin: WorkspaceOrigin::TopLeft,
+        preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        description: "Experimental Monport GRBL USB profile. Physical testing pending.",
+        transfer_mode: TransferMode::Synchronous,
+        ..documented_grbl_usb_preset(
+            id,
+            name,
+            690.,
+            350.,
+            "Check the 690 × 350 mm usable field, rear-left work zero and focus at the machine before every job. No automatic Z movement or thickness measurement.",
+        )
+    }
+}
+
+fn reno_pro(id: &'static str, name: &'static str, width: f64, height: f64) -> StaticProfilePreset {
+    StaticProfilePreset {
+        firmware_type: "topwisdom",
+        max_speed_mm_min: 36_000.,
+        origin: WorkspaceOrigin::TopRight,
+        preferred_default_origin: Some(WorkspaceOrigin::TopRight),
+        description: "TopWisdom CO₂ controller. Beta .out export and Experimental USB.",
+        ..documented_grbl_usb_preset(
+            id,
+            name,
+            width,
+            height,
+            "Only for the TopWisdom Pro controller. Verify rear-right work zero and panel origin. A saved .out job uses the panel origin.",
+        )
+    }
+}
+
 fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
     vec![
+        mega_preset("monport_mega_s", "Monport Mega S"),
+        mega_preset("monport_mega", "Monport Mega"),
+        mega_preset("monport_mega_lite", "Monport Mega Lite"),
+        reno_pro("monport_reno45_pro", "Monport Reno45 Pro", 400., 300.),
+        reno_pro("monport_reno65_pro", "Monport Reno65 Pro", 600., 400.),
+        StaticProfilePreset {
+            default_baud_rate: 230_400,
+            max_speed_mm_min: 18_000.,
+            origin: WorkspaceOrigin::TopLeft,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+            description: "Experimental FLUX Beambox USB profile. Position reporting and framing unverified.",
+            job_header_gcode: "M171\nB1\nB5",
+            job_footer_gcode: "M172\nB34\nB2\nB6",
+            transfer_mode: TransferMode::Synchronous,
+            ..documented_grbl_usb_preset(
+                "flux_beambox",
+                "FLUX Beambox (40W)",
+                400.,
+                375.,
+                "Original Beambox with the FTDI cable only. Check work zero on the machine. Do not rely on Current Position without a valid position report. No automatic homing.",
+            )
+        },
+        wecreat_lumos_preset(SelectableSource {
+            id: "wecreat_lumos_diode_10w",
+            name: "WeCreat Lumos 10W diode head",
+            advisory: "Only for the 10W blue head fitted instead of the fiber module. Verify the installed source. No accessories or automatic homing.",
+            job_header_gcode: WECREAT_LUMOS_DIODE_HEADER,
+        }),
         snapmaker_2_preset(
             "snapmaker_2_a250_20w",
             "Snapmaker 2.0 A250 / A250T / F250 (20W)",
@@ -5100,6 +5166,21 @@ fn merge_profile_presets(
             merged.push(preset);
         }
     }
+    if !seen_ids.contains("commarker_omni_1_70mm")
+        && let Some(mut short) = merged
+            .iter()
+            .find(|p| p.id == "commarker_omni_1" && p.firmware_type == "jcz")
+            .cloned()
+    {
+        short.id = "commarker_omni_1_70mm".into();
+        short.name = "ComMarker Omni 1 UV (70 mm lens)".into();
+        short.description =
+            "JCZ LMC UV galvo with the 70 mm lens. Physical testing pending.".into();
+        short.advisory_text=Some("Use the factory correction for the installed 70 mm lens. Check scale and axis orientation by framing with the beam off.".into());
+        short.bed_width_mm = 70.;
+        short.bed_height_mm = 70.;
+        merged.push(short);
+    }
     merged
 }
 
@@ -5161,6 +5242,7 @@ fn preset_swaps_axes(id: &str) -> bool {
             | "commarker_b6"
             | "commarker_b6_mopa"
             | "commarker_omni_1"
+            | "commarker_omni_1_70mm"
             | "commarker_omni_x"
             | "commarker_omni_xe"
             | "commarker_titan_1"
@@ -5249,6 +5331,15 @@ fn resets_accessories(preset: &MachineProfilePreset) -> bool {
     matches!(
         preset.firmware_type.as_ref(),
         "xtool_d1" | "xtool_v2" | "lihuiyu" | "smoothieware" | "laser_pecker" | "aliencell_wifi"
+    ) || matches!(
+        preset.id.as_ref(),
+        "monport_mega"
+            | "monport_mega_s"
+            | "monport_mega_lite"
+            | "flux_beambox"
+            | "monport_reno45_pro"
+            | "monport_reno65_pro"
+            | "wecreat_lumos_diode_10w"
     ) || is_stock_k1(preset)
         || is_stock_snapmaker(preset)
 }
@@ -5331,9 +5422,15 @@ fn incompatible_saved_driver(profile: &MachineProfile, preset: &MachineProfilePr
     let Some(saved) = &profile.connection_preference else {
         return false;
     };
+    if preset.firmware_type == "topwisdom" {
+        return true;
+    }
     let expected = if is_stock_snapmaker(preset) {
         Driver::Snapmaker
-    } else if is_stock_k1(preset) {
+    } else if is_stock_k1(preset)
+        || (preset.firmware_type == "grbl" && resets_accessories(preset))
+        || preset.id == "wecreat_lumos_fiber_50w"
+    {
         Driver::Grbl
     } else {
         return profile.uses_snapmaker_2_preset()
@@ -5367,6 +5464,12 @@ fn diff_for_profile(
     preset: &MachineProfilePreset,
 ) -> Vec<ProfileFieldDiff> {
     let mut diff = Vec::new();
+    push_diff(
+        &mut diff,
+        "grbl_use_controller_bed",
+        &profile.grbl_use_controller_bed,
+        &(preset.id == "generic_grbl_diode"),
+    );
     if let Some(galvo) = catalog_galvo(preset) {
         push_diff(
             &mut diff,
@@ -5580,6 +5683,7 @@ pub(super) fn apply_preset_fields(profile: &mut MachineProfile, preset: &Machine
     }
     profile.preset_id = Some(preset.id.to_string());
     profile.preset_version = Some(preset.version);
+    profile.grbl_use_controller_bed = preset.id == "generic_grbl_diode";
     profile.bed_width_mm = preset.bed_width_mm;
     profile.bed_height_mm = preset.bed_height_mm;
     profile.max_speed_mm_min = preset.max_speed_mm_min;
@@ -6074,6 +6178,8 @@ pub fn save_profile(
         bed_height_mm: input.bed_height_mm,
         max_speed_mm_min: input.max_speed_mm_min,
         acceleration_mm_s2: input.acceleration_mm_s2,
+        grbl_use_controller_bed: input.grbl_use_controller_bed,
+        exhaust_direction: input.exhaust_direction,
         junction_deviation_mm: input.junction_deviation_mm,
         max_power_percent: input.max_power_percent,
         s_value_max: input.s_value_max,
@@ -8073,6 +8179,8 @@ mod tests {
             bed_height_mm: 200.0,
             max_speed_mm_min: 4000.0,
             acceleration_mm_s2: 500.0,
+            grbl_use_controller_bed: false,
+            exhaust_direction: None,
             junction_deviation_mm: None,
             max_power_percent: 80.0,
             s_value_max: 1000,
@@ -9290,7 +9398,7 @@ mod tests {
         assert_eq!(
             builtin_profile_presets()
                 .iter()
-                .filter(|preset| preset.id.starts_with("monport_"))
+                .filter(|preset| preset.id.starts_with("monport_k40"))
                 .count(),
             MONPORT_PRESET_IDS.len()
         );
@@ -10036,6 +10144,34 @@ mod tests {
         );
         apply_preset_fields(&mut profile, &preset);
         assert!(profile.connection_preference.is_none());
+    }
+
+    #[test]
+    fn new_lasers_keep_their_controller_and_lens_dimensions() {
+        for (id, fw, w, h) in [
+            ("monport_mega_s", "grbl", 690., 350.),
+            ("monport_mega", "grbl", 690., 350.),
+            ("monport_mega_lite", "grbl", 690., 350.),
+            ("flux_beambox", "grbl", 400., 375.),
+            ("monport_reno45_pro", "topwisdom", 400., 300.),
+            ("monport_reno65_pro", "topwisdom", 600., 400.),
+            ("wecreat_lumos_diode_10w", "grbl", 116., 116.),
+            ("commarker_omni_1_70mm", "jcz", 70., 70.),
+        ] {
+            let preset = profile_presets().into_iter().find(|p| p.id == id).unwrap();
+            assert_eq!(preset.firmware_type, fw);
+            assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (w, h));
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, &preset);
+            validate_profile(&profile).unwrap();
+            if id.contains("omni") {
+                assert!(profile.galvo.is_some() && profile.swap_xy);
+            }
+            if id.contains("mega") || id == "flux_beambox" {
+                assert_eq!(profile.default_baud_rate, 230400);
+                assert!(!profile.home_on_connect);
+            }
+        }
     }
 
     #[test]

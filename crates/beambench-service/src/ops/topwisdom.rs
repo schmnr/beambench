@@ -80,6 +80,42 @@ fn snapshot(
 /// Read one idle controller by explicit request only. Leave drivers, machine
 /// settings, saved profiles and the active session untouched.
 pub fn read_topwisdom_usb() -> Result<TopWisdomSnapshot, String> {
+    exchange_with_board(None)
+}
+
+/// Transfer to controller memory only. There is no documented idle or
+/// execution acknowledgement, so this path never issues a start or motion.
+pub(super) fn stage(bytes: &[u8], bed: [f64; 2]) -> Result<TopWisdomSnapshot, String> {
+    exchange_with_board(Some((bytes, bed)))
+}
+
+fn stage_blocks(
+    data: &[u8],
+    expected: [f64; 2],
+    board: &TopWisdomSnapshot,
+    mut write: impl FnMut(&[u8]) -> Result<(), String>,
+) -> Result<(), String> {
+    if data.is_empty()
+        || board.width_mm != expected[0]
+        || board.height_mm != expected[1]
+        || !(0.0..=board.width_mm).contains(&board.x_mm)
+        || !(0.0..=board.height_mm).contains(&board.y_mm)
+    {
+        return Err(
+            "Check controller travel, head position and selected TopWisdom profile.".into(),
+        );
+    }
+    for block in data.chunks(4096) {
+        write(block).map_err(|e| {
+            format!("Incomplete TopWisdom transfer. Reset the controller before retrying. {e}")
+        })?;
+    }
+    Ok(())
+}
+
+fn exchange_with_board(job: Option<(&[u8], [f64; 2])>) -> Result<TopWisdomSnapshot, String> {
+    static USB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _usb = USB.try_lock().map_err(|_| "TopWisdom USB is busy.")?;
     let mut devices = nusb::list_devices()
         .wait()
         .map_err(|e| e.to_string())?
@@ -106,25 +142,50 @@ pub fn read_topwisdom_usb() -> Result<TopWisdomSnapshot, String> {
     if packet == 0 {
         return Err("Invalid TopWisdom USB packet size.".into());
     }
-    snapshot(|request| {
-        let deadline = Instant::now() + Duration::from_secs(2);
-        let sent =
-            output.transfer_blocking(Buffer::from(request.as_slice()), Duration::from_millis(500));
-        sent.status
-            .map_err(|e| format!("TopWisdom USB query failed. {e}"))?;
-        if sent.actual_len != request.len() {
-            return Err("Short TopWisdom USB query.".into());
-        }
-        read_pair(deadline, |timeout| {
-            let reply = input.transfer_blocking(Buffer::new(packet), timeout);
-            reply
-                .status
-                .map_err(|e| format!("TopWisdom USB read failed. {e}"))?;
-            let mut chunk = reply.buffer.into_vec();
-            chunk.truncate(reply.actual_len);
-            Ok(chunk)
+    let mut read = || {
+        snapshot(|request| {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            let sent = output
+                .transfer_blocking(Buffer::from(request.as_slice()), Duration::from_millis(500));
+            sent.status
+                .map_err(|e| format!("TopWisdom USB query failed. {e}"))?;
+            if sent.actual_len != request.len() {
+                return Err("Short TopWisdom USB query.".into());
+            }
+            read_pair(deadline, |timeout| {
+                let reply = input.transfer_blocking(Buffer::new(packet), timeout);
+                reply
+                    .status
+                    .map_err(|e| format!("TopWisdom USB read failed. {e}"))?;
+                let mut chunk = reply.buffer.into_vec();
+                chunk.truncate(reply.actual_len);
+                Ok(chunk)
+            })
         })
-    })
+    };
+    let first = read()?;
+    if let Some((bytes, bed)) = job {
+        std::thread::sleep(Duration::from_millis(350));
+        let second = read()?;
+        if first.x_mm != second.x_mm
+            || first.y_mm != second.y_mm
+            || first.width_mm != second.width_mm
+            || first.height_mm != second.height_mm
+        {
+            return Err(
+                "TopWisdom position or travel changed. Wait for the machine to stop.".into(),
+            );
+        }
+        stage_blocks(bytes, bed, &second, |block| {
+            let result = output.transfer_blocking(Buffer::from(block), Duration::from_secs(5));
+            result.status.map_err(|e| e.to_string())?;
+            if result.actual_len != block.len() {
+                return Err("Short USB write.".into());
+            }
+            Ok(())
+        })?;
+    }
+    Ok(first)
 }
 
 fn read_pair(
@@ -149,6 +210,34 @@ fn read_pair(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn staging_does_not_retry_unknown_writes_or_send_start() {
+        let board = TopWisdomSnapshot {
+            width_mm: 400.,
+            height_mm: 300.,
+            x_mm: 1.,
+            y_mm: 1.,
+        };
+        let data = vec![42; 8194];
+        let mut sizes = vec![];
+        stage_blocks(&data, [400., 300.], &board, |chunk| {
+            sizes.push(chunk.len());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(sizes, [4096, 4096, 2]);
+        assert!(stage_blocks(&data, [600., 400.], &board, |_| panic!()).is_err());
+        let mut writes = 0;
+        assert!(
+            stage_blocks(&data, [400., 300.], &board, |_| {
+                writes += 1;
+                Err("lost".into())
+            })
+            .is_err()
+        );
+        assert_eq!(writes, 1);
+    }
+
     fn pair(addresses: [u16; 2], xy: [i32; 2]) -> Vec<u8> {
         let mut out = Vec::new();
         for (register, value) in addresses.into_iter().zip(xy) {

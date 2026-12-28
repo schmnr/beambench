@@ -397,6 +397,8 @@ pub fn bootstrap_profile(
                 _ => 6000.0,
             },
             acceleration_mm_s2: 0.0,
+            grbl_use_controller_bed: candidate.controller_model == ControllerModel::Grbl,
+            exhaust_direction: None,
             junction_deviation_mm: None,
             max_power_percent: 100.0,
             s_value_max: 1000,

@@ -78,6 +78,8 @@ interface ProfileIdentityAndBedFieldsProps {
   updateField: ProfileFieldUpdater;
 }
 
+const EXHAUST_DIRECTIONS = ['off', 'rear', 'front', 'left', 'right'];
+
 export function ProfileIdentityAndBedFields({
   profile,
   features,
@@ -134,6 +136,29 @@ export function ProfileIdentityAndBedFields({
         max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
         step={lengthStep(displayUnit, 1, 0.05)}
       />
+      {profile.firmware_type.trim().toLowerCase() === 'grbl' && (
+        <Toggle
+          label={t('dialog.device_settings.grbl_auto_bed', 'Use controller travel as bed size on connect')}
+          checked={!!profile.grbl_use_controller_bed}
+          onChange={(v) => updateField('grbl_use_controller_bed', v)}
+        />
+      )}
+      {!profile.galvo && !profile.rotary_enabled && (
+        <Select
+          label={t('dialog.device_settings.exhaust', 'Engrave toward exhaust (0° layers)')}
+          value={profile.exhaust_direction ?? 'off'}
+          options={EXHAUST_DIRECTIONS.map((value, index) => ({
+            value, label: [
+              t('dialog.device_settings.layer_direction', 'Use layer direction'),
+              t('dialog.device_settings.exhaust_rear', 'Rear'),
+              t('dialog.device_settings.exhaust_front', 'Front'),
+              t('dialog.device_settings.exhaust_left', 'Left'),
+              t('dialog.device_settings.exhaust_right', 'Right'),
+            ][index],
+          }))}
+          onChange={(v) => updateField('exhaust_direction', v === 'off' ? null : v as MachineProfile['exhaust_direction'])}
+        />
+      )}
       {!remote && profile.firmware_type.trim().toLowerCase() === 'topwisdom' && (
         <TopwisdomReading key={profile.id} displayUnit={displayUnit} />
       )}

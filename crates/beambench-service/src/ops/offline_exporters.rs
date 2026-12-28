@@ -96,7 +96,7 @@ impl OfflineMachineFileFormat {
         }
     }
 
-    const fn export_warning(self) -> &'static str {
+    pub(super) const fn export_warning(self) -> &'static str {
         match self {
             Self::TopwisdomOut => {
                 "Beta offline export: TopWisdom (.out) output has not been validated on physical hardware. Verify bounds, speed, and power on the controller panel before running."
@@ -952,12 +952,16 @@ fn topwisdom_mode(part: &OfflinePart) -> u8 {
     }
 }
 
-fn write_topwisdom_layer(o: &mut WireOut, part: &OfflinePart, zero: (i64, i64)) {
+fn write_topwisdom_layer(o: &mut WireOut, part: &OfflinePart, zero: (i64, i64), usb: bool) {
     let rows = part.work != OfflineWork::Cut;
     o.c(&[0xCD, 1, topwisdom_mode(part)]);
     // AutoLaser layer color bytes (black)
-    o.c(&[0xE0, 0x11]).c(&[0; 8]);
-    o.c(&[0xC3, 1, 0]);
+    if usb {
+        o.c(&[0xe0, 0x11, 0, 0, 0, 40, 0, 0, 0, 40]);
+    } else {
+        o.c(&[0xE0, 0x11]).c(&[0; 8]);
+        o.c(&[0xC3, 1, 0]);
+    }
     o.c(&[0xC5, 2]).c(&encode_num35(part.speed_um_s));
     o.c(&[0xC5, 4]).c(&encode_num35(if rows {
         part.speed_um_s
@@ -969,8 +973,10 @@ fn write_topwisdom_layer(o: &mut WireOut, part: &OfflinePart, zero: (i64, i64)) 
     // Smallest (corner) power on 0xC0 0x01 and largest power on 0xC0 0x02.
     o.c(&[0xC0, 1]).c(&min_pw).c(&[0xC0, 2]).c(&max_pw);
     o.c(&[0xC0, 8, 0, 0]).c(&[0xC0, 3, 0, 0]);
-    for code in 0x15..=0x18 {
-        o.c(&[0xC0, code]).c(&max_pw);
+    if !usb {
+        for code in 0x15..=0x18 {
+            o.c(&[0xC0, code]).c(&max_pw);
+        }
     }
     o.c(&[0xC0, 4, u8::from(part.air), 0]);
     for code in [5, 6, 9] {
@@ -1001,6 +1007,14 @@ pub(crate) fn encode_topwisdom_out(
     parts: &[OfflinePart],
     profile: &MachineProfile,
 ) -> ServiceResult<Vec<u8>> {
+    encode_topwisdom(parts, profile, false)
+}
+
+pub(super) fn encode_topwisdom(
+    parts: &[OfflinePart],
+    profile: &MachineProfile,
+    usb: bool,
+) -> ServiceResult<Vec<u8>> {
     if parts.is_empty() {
         return Err(ServiceError::invalid_state(
             "Nothing to export: no TopWisdom parts provided.",
@@ -1022,6 +1036,16 @@ pub(crate) fn encode_topwisdom_out(
         ));
     }
 
+    if usb && (job_box.x0 < 0 || job_box.y0 < 0 || job_box.x1 > bed_w_um || job_box.y1 > bed_h_um) {
+        return Err(ServiceError::invalid_state(
+            "TopWisdom USB job outside the work area.",
+        ));
+    }
+    let base = if usb {
+        (0, 0)
+    } else {
+        (job_box.x0, job_box.y0)
+    };
     let w = encode_num35(width_um);
     let h = encode_num35(height_um);
     let zero = encode_num35(0);
@@ -1042,12 +1066,14 @@ pub(crate) fn encode_topwisdom_out(
     let mut fixed = [0u8; 63];
     fixed[0] = 0xE0;
     fixed[1] = 0x12;
-    fixed[3] = 0x3B;
+    fixed[3] = if usb { 0x22 } else { 0x3B };
     fixed[4] = 0x0E;
     fixed[24] = 0x0E;
     o.c(&fixed);
 
-    o.c(&[0xDD, 0, 0]).c(&[0xD1, 0x11]).c(&[0xD1, 0]);
+    o.c(&[0xDD, 0, 0])
+        .c(&[0xD1, if usb { 0x19 } else { 0x11 }])
+        .c(&[0xD1, 0]);
     o.c(&[0xE0, 5])
         .c(&[0; 10])
         .c(&[0xE0, 0x0C])
@@ -1055,32 +1081,44 @@ pub(crate) fn encode_topwisdom_out(
         .c(&[0xE0, 0x0E, 0]);
     // Single pass, not an array
     o.c(&[0xE0, 4, 0, 1, 0, 1]).c(&w).c(&h);
-    o.c(&[0xE0, 6])
-        .c(&zero)
-        .c(&[0xE0, 7])
-        .c(&w)
-        .c(&[0xE0, 8])
-        .c(&zero)
-        .c(&[0xE0, 9])
-        .c(&h);
-    o.c(&[0xE0, 0x16, 0]).c(&zero).c(&w).c(&zero).c(&h);
-    o.c(&[0xE0, 0x16, 1]).c(&[0; 20]);
-    o.c(&[0xE0, 0x0A, 0]).c(&[0xE0, 0x0B, 2]);
-    o.c(&[0xE3, 5, 0]).c(&zero).c(&[0xE3, 5, 1]).c(&zero);
-
-    for part in parts {
-        write_topwisdom_layer(&mut o, part, (job_box.x0, job_box.y0));
+    for (code, value) in [
+        (6, job_box.x0 - base.0),
+        (7, job_box.x1 - base.0),
+        (8, job_box.y0 - base.1),
+        (9, job_box.y1 - base.1),
+    ] {
+        o.c(&[0xe0, code]).c(&encode_num35(value));
     }
-
+    if !usb {
+        o.c(&[0xE0, 0x16, 0]).c(&zero).c(&w).c(&zero).c(&h);
+        o.c(&[0xE0, 0x16, 1]).c(&[0; 20]);
+    }
+    o.c(&[0xE0, 0x0A, 0]).c(&[0xE0, 0x0B, 2]);
+    if !usb {
+        o.c(&[0xE3, 5, 0]).c(&zero).c(&[0xE3, 5, 1]).c(&zero);
+    }
+    for part in parts {
+        write_topwisdom_layer(&mut o, part, base, usb);
+    }
+    // USB terminates the final path with the program terminator alone.
+    if usb {
+        if !o.buf.ends_with(&[0xe2, 2]) {
+            return Err(ServiceError::invalid_state(
+                "Missing TopWisdom path terminator.",
+            ));
+        }
+        o.buf.truncate(o.buf.len() - 2);
+    }
     o.c(&[0xE0, 0]).c(&[0xD0]);
-    let checksum = o
-        .buf
+    let checksum = o.buf[if usb { 3 } else { 0 }..]
         .iter()
         .fold(TOPWISDOM_CHECKSUM_SEED, |acc, &b| acc ^ b);
     o.c(&[0xE3, 2, checksum >> 7, checksum & 0x7F]);
 
-    // Prepend length header (0xE2 0x00) and 21-byte zero-padded job name (0xE2 0x01)
-    let mut name = [0u8; 21];
+    const {
+        assert!(TOPWISDOM_JOB_NAME.len() <= 9);
+    }
+    let mut name = vec![0u8; if usb { 9 } else { 21 }];
     name[..TOPWISDOM_JOB_NAME.len()].copy_from_slice(TOPWISDOM_JOB_NAME);
     let total_len = 6 + 2 + name.len() + o.buf.len();
     let mut file = Vec::with_capacity(total_len);
@@ -1700,6 +1738,27 @@ mod tests {
         )
         .expect("TopWisdom compile should succeed");
         assert_eq!(compiled.layers, 2);
+        let (parts, warnings) = extract_offline_parts(
+            &plan,
+            &profile,
+            OfflineMachineFileFormat::TopwisdomOut,
+            &metadata,
+        )
+        .unwrap();
+        assert_eq!(
+            warnings,
+            [OfflineMachineFileFormat::TopwisdomOut.export_warning()]
+        );
+        let usb = encode_topwisdom(&parts, &profile, true).unwrap();
+        assert_ne!(usb, compiled.bytes);
+        let raw: Vec<u8> = usb.iter().map(|b| b ^ TOPWISDOM_KEY).collect();
+        assert_eq!(&raw[8..17], b"beambench");
+        let tail = raw.len() - 4;
+        let sum = raw[20..tail]
+            .iter()
+            .fold(TOPWISDOM_CHECKSUM_SEED, |acc, b| acc ^ b);
+        assert_eq!(&raw[tail..], &[0xe3, 2, sum >> 7, sum & 127]);
+        assert!(encode_topwisdom(&parts, &test_profile(50., 30.), true).is_err());
 
         let plain: Vec<u8> = compiled.bytes.iter().map(|&b| b ^ TOPWISDOM_KEY).collect();
         // Verify 0xE2 0x00 length header

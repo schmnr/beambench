@@ -2,6 +2,8 @@ import { useRef, useCallback, useEffect, useState, useId } from 'react';
 import { ChevronUp, ChevronDown } from '../../icons';
 
 interface NumberStepperProps {
+  expression?: boolean;
+  onPaste?: React.ClipboardEventHandler<HTMLInputElement>;
   id?: string;
   'aria-invalid'?: boolean;
   'aria-describedby'?: string;
@@ -21,7 +23,7 @@ interface NumberStepperProps {
 }
 
 export function NumberStepper({
-  id,
+  id, expression = false, onPaste,
   'aria-invalid': invalid,
   'aria-describedby': describedBy,
   value,
@@ -124,7 +126,8 @@ export function NumberStepper({
         aria-label={explicitLabel ?? fieldLabel}
         aria-invalid={invalid}
         aria-describedby={describedBy}
-        type="number"
+        type={expression ? 'text' : 'number'}
+        onPaste={onPaste}
         value={empty && typeof value === 'number' ? '' : value}
         onChange={(event) => {
           if (typeof value === 'number' && (
@@ -155,7 +158,7 @@ export function NumberStepper({
         className={`${className} pr-5`}
       />
       {/* The arrows show only while the field is hovered or focused. */}
-      {!disabled && (
+      {!disabled && !expression && (
         <div className="absolute right-px top-px bottom-px flex flex-col w-4 border-l border-bb-border opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <button
             type="button"

@@ -75,7 +75,10 @@ pub fn job_recovery_eligibility(
         return Err(ContinueBlocker::RelativeCoordinates);
     }
     // A partial restart cannot safely recreate the Nano Duo job state.
-    if config.nano_duo_job_boundaries || config.gcode_sources.len() > 1 {
+    if config.nano_duo_job_boundaries
+        || config.lumos_head.is_some()
+        || config.gcode_sources.len() > 1
+    {
         return Err(ContinueBlocker::JobContent);
     }
     if config.custom_dialect.as_ref().is_some_and(|d| d.enabled) {

@@ -52,6 +52,7 @@ import { RuidaSendJobDialog } from './RuidaSendJobDialog';
 import { BslWorkLight } from './BslWorkLight';
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 import { BslFramePreview } from './BslFramePreview';
+import { DeviceFileTransfer } from './DeviceFileTransfer';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { LaserConnectionMode } from './LaserConnectionMode';
@@ -1043,6 +1044,13 @@ function LocalLaserPanel() {
             <strong className="text-bb-text">{t(`controller_choice.galvo_source_${jobProgress.planned_laser_source}`)}</strong>
           </div>
         )}
+        {isConnected && activeProfile?.firmware_type === 'grbl' && machineStatus &&
+          !machineStatus.position_unavailable && !activeProfile.rotary_enabled &&
+          (machineStatus.work_position?.x < -0.01 || machineStatus.work_position?.y < -0.01) && (
+            <p role="note" className="text-label text-bb-text-soft">
+              {t('panels.machine.negative_work_position', 'Work position is negative. Check work zero and the selected origin before framing.')}
+            </p>
+          )}
         {isConnected && <ControllerInputs status={machineStatus} />}
         {hasJob && <JobProgressBar />}
         <GrblPauseNotice pause={jobProgress?.grbl_pause} />
@@ -1501,6 +1509,14 @@ function LocalLaserPanel() {
             {t('panels.machine.laser.optimization')}
           </Button>
           {/* Save machine file: matches the active controller (G-code, Ruida .rd, or experimental offline DSP/HPGL) */}
+          {project && activeProfile && !isConnected && !isJobActive && (
+            <DeviceFileTransfer
+              key={[activeProfile.id, activeProfile.preset_id, project.metadata.project_id].join("/")}
+              profile={activeProfile}
+              projectId={project.metadata.project_id}
+              options={sessionJobOptions(jobOptions, selectedObjectIds)}
+            />
+          )}
           {project && machineFileExport && (isConnected || machineFileExport.kind !== 'gcode') && (
             <Button
               data-testid={machineFileExport.kind === 'gcode' ? 'save-gcode-button' : 'save-machine-file-button'}

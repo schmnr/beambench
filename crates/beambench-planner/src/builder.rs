@@ -2352,6 +2352,26 @@ fn build_cardinal_raster_scanlines(
     })
 }
 
+// Canvas axes increase to the right and toward the front. Reverse the
+// traversal, never the artwork. Keep deliberate angle schedules intact.
+fn exhaust_scan_angle(
+    settings: Option<&beambench_core::layer::RasterSettings>,
+    direction: Option<beambench_core::machine_profile::ExhaustDirection>,
+) -> f64 {
+    use beambench_core::machine_profile::ExhaustDirection::*;
+    if let Some(rs) = settings
+        && (rs.scan_angle != 0. || rs.crosshatch || rs.angle_passes > 1)
+    {
+        return rs.scan_angle;
+    }
+    match direction {
+        None | Some(Front) => 0.,
+        Some(Rear) => 180.,
+        Some(Right) => 90.,
+        Some(Left) => 270.,
+    }
+}
+
 /// Traverse rows last-to-first and each row in the opposite direction,
 /// without moving any burned pixel. Unidirectional scans run every row in
 /// reverse; bidirectional scans start reversed and alternate.
@@ -3771,7 +3791,10 @@ fn build_plan_inner(
                             // Compute effective angle passes
                             let scan_angle =
                                 depth_spec.map(|spec| spec.angle_deg).unwrap_or_else(|| {
-                                    raster_settings.map(|s| s.scan_angle).unwrap_or(0.0)
+                                    exhaust_scan_angle(
+                                        raster_settings,
+                                        calibration.exhaust_direction,
+                                    )
                                 });
                             let raw_angle_passes =
                                 raster_settings.map(|s| s.angle_passes).unwrap_or(1);
@@ -4325,7 +4348,8 @@ fn build_plan_inner(
                         && !optimization.hide_backlash;
                     let overscan_mm = raster_settings.map(|s| s.overscan_mm).unwrap_or(2.5);
                     let fill_passes = raster_settings.map(|s| s.passes).unwrap_or(1);
-                    let scan_angle = raster_settings.map(|s| s.scan_angle).unwrap_or(0.0);
+                    let scan_angle =
+                        exhaust_scan_angle(raster_settings, calibration.exhaust_direction);
 
                     let direction_mode = if bidirectional {
                         DirectionMode::Bidirectional
@@ -7708,6 +7732,20 @@ mod tests {
 
         assert!(has_vector, "Line layer should produce Vector segments");
         assert!(!has_raster, "Line layer should NOT produce Raster segments");
+    }
+
+    #[test]
+    fn exhaust_preserves_manual_angles_and_crosshatching() {
+        use beambench_core::machine_profile::ExhaustDirection::*;
+        let mut settings = beambench_core::layer::RasterSettings::default();
+        for (side, angle) in [(Left, 270.), (Front, 0.), (Right, 90.), (Rear, 180.)] {
+            assert_eq!(exhaust_scan_angle(Some(&settings), Some(side)), angle);
+        }
+        settings.scan_angle = 35.;
+        assert_eq!(exhaust_scan_angle(Some(&settings), Some(Rear)), 35.);
+        settings.scan_angle = 0.;
+        settings.crosshatch = true;
+        assert_eq!(exhaust_scan_angle(Some(&settings), Some(Left)), 0.);
     }
 
     #[test]

@@ -1557,6 +1557,13 @@ function App() {
         error: null,
       });
     }
+    if (event.type === 'machine.connected') {
+      const payload = event.payload as { profile_sync?: { travel_mismatch?: boolean } } | undefined;
+      if (payload?.profile_sync?.travel_mismatch) {
+        useNotificationStore.getState().push(i18n.t('notifications.travel_mismatch',
+          'Saved bed and controller travel differ. Check the work area and origin before framing or running a job.'), 'warning');
+      }
+    }
     if (event.type === 'job.sleep_protection_failed') {
       const payload = event.payload as { message?: unknown } | undefined;
       if (typeof payload?.message === 'string') {

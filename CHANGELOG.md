@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+### Machine setup and connections
+
+- xTool V2 checks machine identity and the selected model before enabling
+  controls. Failed identification no longer defaults to X1 commands.
+- Ruida keeps the original during a named replacement. Replacement needs
+  a free directory slot. If the directory changes unexpectedly, check
+  the files at the panel before retrying.
+- Reconnecting to GRBL keeps a manually sized bed. Device Settings can
+  use controller travel on connect, and Beam Bench warns if it differs.
+- Discovery checks again when a USB adapter appears ahead of its serial
+  port. Reports distinguish missing ports and retain controller details
+  from failed jobs and frames. BSL stop diagnostics include the last
+  controller state when idle could not be confirmed.
+
+### New machine presets and file transfers
+
+- Added Experimental presets for Monport Mega, Mega S and Mega Lite,
+  the original FLUX Beambox, and the ComMarker Omni 1 UV with a 70 mm lens.
+- Monport Reno45 Pro and Reno65 Pro have separate TopWisdom presets
+  with offline export and Experimental local USB file transfer. Check
+  receipt at the controller. Beam Bench does not start the file.
+- WeCreat Lumos Fiber 50W and the replacement 10 W diode head have
+  separate engraving modes for outlines and fills. Experimental Wi-Fi
+  transfer sends a job for confirmation at the machine.
+
+### Editing and engraving
+
+- In supported numeric fields, type `=` to enter arithmetic such as
+  `=(25.4*3)/2`. Press Enter to apply or Escape to cancel.
+- Set an exhaust direction per machine to guide the order of default
+  single-pass raster rows. Angled layers, rotary and galvo jobs keep
+  their own direction.
+
 ## 0.2.68
 
 ### Imports and device setup

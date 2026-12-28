@@ -1,3 +1,4 @@
+import { numericExpression } from '../numericExpression';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'react-dom/client';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -96,4 +97,39 @@ it('keeps an edit made the moment the field appears', async () => {
     host.remove();
     env.IS_REACT_ACT_ENVIRONMENT = before;
   }
+});
+
+it('evaluates arithmetic on commit and cancels invalid input', () => {
+  const change = vi.fn();
+  render(<NumberInput label="Width" value={10} onChange={change} max={30} />);
+  const input = screen.getByRole('spinbutton');
+  fireEvent.keyDown(input, { key: '=' });
+  fireEvent.change(input, {target:{value:'=(4+6)*2'}});
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.keyDown(input,{key:'Enter'});
+  expect(change).toHaveBeenCalledWith(20);
+  fireEvent.keyDown(input,{key:'='});
+  fireEvent.change(input, {target:{value:'=1/0'}});
+  fireEvent.blur(input);
+  expect(change).toHaveBeenCalledTimes(1);
+});
+
+it('handles relative edits and rejects truncated or non-finite calculations', () => {
+  for (const [source, expected] of [
+    ['+=2*3', 16], ['-=3', 7], ['*=1.5', 15], ['/=2', 5], ['=(3+4)*2', 14],
+    ['1e309', null], ['1/0', null], ['2+3mm', null], ['(2', null], ['1'.repeat(129), null],
+  ] as const) expect(numericExpression(source, 10)).toBe(expected);
+});
+
+it('clamps pasted expressions and cancels a subsequent edit on Escape', () => {
+  const change = vi.fn();
+  render(<NumberInput label="Width" value={10} onChange={change} max={30} />);
+  const input = screen.getByRole('spinbutton');
+  fireEvent.paste(input, { clipboardData: { getData: () => '*=4' } });
+  fireEvent.blur(input);
+  expect(change).toHaveBeenCalledWith(30);
+  fireEvent.keyDown(input, { key: '+' });
+  fireEvent.keyDown(input, { key: 'Escape' });
+  fireEvent.blur(input);
+  expect(change).toHaveBeenCalledTimes(1);
 });

@@ -209,6 +209,7 @@ pub struct ProfileAutoSync {
     pub profile_name: String,
     pub created_profile: bool,
     pub source: &'static str,
+    pub travel_mismatch: bool,
     pub bed_width_mm: Option<f64>,
     pub bed_height_mm: Option<f64>,
     pub max_speed_mm_min: Option<f64>,
@@ -1257,42 +1258,22 @@ fn apply_grbl_settings_to_profile(
 ) -> ProfileAutoSync {
     let bed_width_mm = positive_finite(grbl_settings.max_travel_x());
     let bed_height_mm = positive_finite(grbl_settings.max_travel_y());
-    let preset_effective_bed = profile.preset_id.as_deref().and_then(|preset_id| {
-        // The generic preset contains onboarding defaults, not a known
-        // machine-specific engraving area. Let the controller's $130/$131
-        // replace those placeholders once a complete settings dump is
-        // available. Named hardware presets may deliberately advertise an
-        // effective engraving area smaller than the controller's axis travel.
-        if preset_id == "generic_grbl_diode" {
-            return None;
-        }
-        crate::ops::profiles::profile_presets()
-            .into_iter()
-            .find(|preset| preset.id == preset_id)
-            .map(|preset| (preset.bed_width_mm, preset.bed_height_mm))
-    });
     let max_speed_mm_min = grbl_axis_max_speed(grbl_settings);
     let acceleration_mm_s2 = grbl_axis_acceleration(grbl_settings);
     let s_value_max =
         positive_finite(grbl_settings.max_spindle_speed()).map(|value| value.round() as u32);
     let homing_enabled = grbl_settings.get(22).map(|value| value != 0.0);
 
+    // Controller travel can include non-engraving space. Only read the bed
+    // automatically for an opted-in profile, and never combine partial axes.
+    if profile.grbl_use_controller_bed
+        && let (Some(width), Some(height)) = (bed_width_mm, bed_height_mm)
+    {
+        profile.bed_width_mm = width;
+        profile.bed_height_mm = height;
+    }
     let (applied_bed_width_mm, applied_bed_height_mm) =
-        if let Some((preset_width, preset_height)) = preset_effective_bed {
-            // GRBL $130/$131 report axis travel, which can be larger than the
-            // effective engraving area for preset machines with large modules.
-            profile.bed_width_mm = preset_width;
-            profile.bed_height_mm = preset_height;
-            (Some(preset_width), Some(preset_height))
-        } else {
-            if let Some(value) = bed_width_mm {
-                profile.bed_width_mm = value;
-            }
-            if let Some(value) = bed_height_mm {
-                profile.bed_height_mm = value;
-            }
-            (bed_width_mm, bed_height_mm)
-        };
+        (Some(profile.bed_width_mm), Some(profile.bed_height_mm));
     if let Some(value) = max_speed_mm_min {
         profile.max_speed_mm_min = value;
     }
@@ -1318,6 +1299,8 @@ fn apply_grbl_settings_to_profile(
         profile_name: profile.name.clone(),
         created_profile: false,
         source: "grbl_settings",
+        travel_mismatch: bed_width_mm.is_some_and(|x| (x - profile.bed_width_mm).abs() > 0.01)
+            || bed_height_mm.is_some_and(|y| (y - profile.bed_height_mm).abs() > 0.01),
         bed_width_mm: applied_bed_width_mm,
         bed_height_mm: applied_bed_height_mm,
         max_speed_mm_min,
@@ -1431,6 +1414,7 @@ fn sync_active_profile_from_grbl_settings(
         None => {
             let mut profile = MachineProfile {
                 name: "GRBL Auto-Detected".to_string(),
+                grbl_use_controller_bed: true,
                 ..MachineProfile::default()
             };
             let profile_id = profile.id;
@@ -1572,6 +1556,22 @@ fn retain_terminal_job_diagnostic(
         if progress.error_message.is_none() {
             progress.error_message.clone_from(&error);
         }
+    }
+    if error.is_some()
+        && let Some(session) = session
+    {
+        let mut facts = json!({"model":session.controller_model(),"session_epoch":ctx.session_epoch.load(Ordering::Acquire),"reason":reason});
+        if let Ok(settings) = ctx.settings.try_lock()
+            && let Some(profile) = settings
+                .machine_profiles
+                .iter()
+                .find(|p| Some(p.id) == settings.active_profile_id)
+        {
+            facts["preset"] = json!(profile.preset_id);
+            facts["firmware"] = json!(profile.firmware_type);
+            facts["workspace_mm"] = json!([profile.bed_width_mm, profile.bed_height_mm]);
+        }
+        ctx.record_support_diagnostic("beambench::job_controller", "failed", facts);
     }
     let diagnostic = DiagnosticTerminalJob {
         captured_at: chrono::Utc::now().to_rfc3339(),
@@ -10556,6 +10556,7 @@ fn frame_job_with_policy(
             .iter()
             .find(|profile| Some(profile.id) == settings.active_profile_id)
     {
+        context["preset_id"] = json!(profile.preset_id);
         context["profile_homing_enabled"] = json!(profile.homing_enabled);
         context["profile_rotary_enabled"] = json!(profile.rotary_enabled);
         context["profile_laser_on_when_framing"] = json!(profile.laser_on_when_framing);
@@ -10564,6 +10565,7 @@ fn frame_job_with_policy(
     if let Ok(session) = ctx.session.try_lock()
         && let Some(session) = session.as_ref()
     {
+        context["controller_model"] = json!(session.controller_model());
         context["session_state"] = json!(session.session_state());
         context["machine_status"] = json!(session.machine_status());
         if let MachineSessionHandle::Grbl(grbl) = session {
@@ -13524,6 +13526,8 @@ pub fn save_profile(
             bed_height_mm: profile.bed_height_mm,
             max_speed_mm_min: profile.max_speed_mm_min,
             acceleration_mm_s2: profile.acceleration_mm_s2,
+            grbl_use_controller_bed: profile.grbl_use_controller_bed,
+            exhaust_direction: profile.exhaust_direction,
             junction_deviation_mm: profile.junction_deviation_mm,
             max_power_percent: profile.max_power_percent,
             s_value_max: profile.s_value_max,
@@ -25057,6 +25061,7 @@ pub(crate) mod tests {
         let _guard = PersistTestGuard::new();
         let mut settings = AppSettings::default();
         let mut profile = MachineProfile {
+            grbl_use_controller_bed: true,
             name: "Bench Laser".to_string(),
             bed_width_mm: 200.0,
             bed_height_mm: 200.0,
@@ -25111,6 +25116,30 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn reconnect_preserves_edited_beds_even_with_named_presets() {
+        for id in [
+            None,
+            Some("generic_grbl_diode"),
+            Some("sculpfun_s30_pro_max_20w"),
+        ] {
+            let mut profile = MachineProfile {
+                preset_id: id.map(String::from),
+                bed_width_mm: 225.,
+                bed_height_mm: 225.,
+                ..Default::default()
+            };
+            let mut settings = GrblSettings::new();
+            settings.set(130, 240.);
+            settings.set(131, 240.);
+            assert!(apply_grbl_settings_to_profile(&mut profile, &settings, None).travel_mismatch);
+            assert_eq!((profile.bed_width_mm, profile.bed_height_mm), (225., 225.));
+            profile.grbl_use_controller_bed = true;
+            assert!(!apply_grbl_settings_to_profile(&mut profile, &settings, None).travel_mismatch);
+            assert_eq!((profile.bed_width_mm, profile.bed_height_mm), (240., 240.));
+        }
+    }
+
+    #[test]
     fn grbl_settings_sync_preserves_preset_metadata() {
         let _guard = PersistTestGuard::new();
         let mut settings = AppSettings::default();
@@ -25154,6 +25183,7 @@ pub(crate) mod tests {
         let _guard = PersistTestGuard::new();
         let mut settings = AppSettings::default();
         let profile = MachineProfile {
+            grbl_use_controller_bed: true,
             preset_id: Some("generic_grbl_diode".to_string()),
             preset_version: Some(1),
             bed_width_mm: 400.0,
@@ -25185,6 +25215,7 @@ pub(crate) mod tests {
         let _guard = PersistTestGuard::new();
         let mut settings = AppSettings::default();
         let profile = MachineProfile {
+            grbl_use_controller_bed: true,
             name: "Bench Laser".to_string(),
             bed_width_mm: 400.0,
             bed_height_mm: 200.0,

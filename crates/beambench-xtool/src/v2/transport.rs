@@ -1028,12 +1028,9 @@ impl V2Client {
     }
 
     fn identify_after_auth(&mut self) -> Result<V2MachineInfo, V2Error> {
-        let gs_info = self
-            .request("GET", "/v1/device/machineInfo", json!({}))
-            .ok()
-            .filter(|v| v.get("code").and_then(Value::as_i64) == Some(0));
-
-        if let Some(raw) = gs_info {
+        let raw = self.request("GET", "/v1/device/machineInfo", json!({}))?;
+        let code = raw.get("code").and_then(Value::as_i64);
+        if code == Some(0) {
             self.dialect = V2Dialect::Gs;
             let data = raw.get("data").unwrap_or(&Value::Null);
             let device_model = extract_first_str(data, &["machineType", "model", "deviceModel"]);
@@ -1065,11 +1062,20 @@ impl V2Client {
             });
         }
 
+        // An unavailable controller must never become a different machine.
+        // Only the legacy endpoint combination identifies an X1.
+        if code != Some(404) {
+            return Err(V2Error::Protocol(
+                "Cannot confirm xTool machine identity".into(),
+            ));
+        }
+        let lid = self.request_ok("GET", "/v1/project/peripheral/lid-status", json!({}))?;
+        let lid_open = Some(
+            lid.pointer("/data/lidStatus")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| V2Error::Protocol("Missing X1 lid status".into()))?,
+        );
         self.dialect = V2Dialect::X1;
-        let lid_open = self
-            .request("GET", "/v1/project/peripheral/lid-status", json!({}))
-            .ok()
-            .and_then(|v| v.pointer("/data/lidStatus").and_then(Value::as_bool));
         let mut initial_state = V2DeviceState {
             mode: V2WorkMode::Idle,
             raw_mode: "Idle".into(),

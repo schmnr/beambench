@@ -301,6 +301,16 @@ pub struct SavedCameraConfig {
     pub alignment: Option<CameraAlignment>,
 }
 
+/// Direction of row progression for horizontal, single-angle engraving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExhaustDirection {
+    Front,
+    Rear,
+    Left,
+    Right,
+}
+
 /// A machine profile describing a laser engraver's capabilities.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MachineProfile {
@@ -310,6 +320,11 @@ pub struct MachineProfile {
     pub preset_id: Option<String>,
     #[serde(default)]
     pub preset_version: Option<u32>,
+    /// Explicit opt-in to using controller travel instead of the saved workspace.
+    #[serde(default)]
+    pub grbl_use_controller_bed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exhaust_direction: Option<ExhaustDirection>,
     pub bed_width_mm: f64,
     pub bed_height_mm: f64,
     pub max_speed_mm_min: f64,
@@ -545,6 +560,8 @@ impl Default for MachineProfile {
             name: "Default Machine".to_string(),
             preset_id: None,
             preset_version: None,
+            grbl_use_controller_bed: false,
+            exhaust_direction: None,
             bed_width_mm: 200.0,
             bed_height_mm: 200.0,
             max_speed_mm_min: 3000.0,

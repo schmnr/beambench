@@ -74,12 +74,20 @@ fn stale_scan() -> ServiceError {
 /// camera stream, or send bytes to any hardware endpoint.
 pub trait HardwareEnumerator {
     fn snapshot(&self) -> ServiceResult<Scan>;
+    fn retry_serial_ports(&self) -> Option<Vec<ObservedSerialPort>> {
+        None
+    }
 }
 
 /// Real OS-backed read-only hardware enumerator.
 pub struct SystemEnumerator;
 
 impl HardwareEnumerator for SystemEnumerator {
+    fn retry_serial_ports(&self) -> Option<Vec<ObservedSerialPort>> {
+        std::thread::sleep(std::time::Duration::from_millis(350));
+        enumerate_serial_ports().ok()
+    }
+
     fn snapshot(&self) -> ServiceResult<Scan> {
         let (usb_devices, usb_instances) = enumerate_usb_devices()?;
         let serial_ports = enumerate_serial_ports()?;
@@ -327,7 +335,26 @@ pub fn capture_attached_for_discovery(
     if skip_network || scan.network_unavailable {
         after.network_interfaces.clear();
     }
-    let raw_diff = diff_snapshots(&before, &after);
+    let mut raw_diff = diff_snapshots(&before, &after);
+    // USB enumeration can precede creation of the serial device. Never open
+    // a port here or promote one already present in the baseline.
+    if raw_diff.serial_ports.is_empty()
+        && raw_diff
+            .usb_devices
+            .iter()
+            .any(is_generic_usb_serial_bridge)
+    {
+        for _ in 0..3 {
+            let Some(ports) = enumerator.retry_serial_ports() else {
+                break;
+            };
+            after.serial_ports = ports;
+            raw_diff = diff_snapshots(&before, &after);
+            if !raw_diff.serial_ports.is_empty() {
+                break;
+            }
+        }
+    }
     let mut triage = classify_selection(&raw_diff, &raw_diff);
     if blind {
         hide_controller_hints(&mut triage);
@@ -2795,6 +2822,39 @@ mod tests {
             numeric_settings("$0=10\n$1=3.2 (comment)\n$wifi=secret\n$2=bad"),
             ["$0=10", "$1=3.2"]
         );
+    }
+
+    #[test]
+    fn bridge_retry_ignores_baseline_ports_and_keeps_new_ones() {
+        struct LatePort(FixedEnumerator);
+        impl HardwareEnumerator for LatePort {
+            fn snapshot(&self) -> ServiceResult<Scan> {
+                self.0.snapshot()
+            }
+            fn retry_serial_ports(&self) -> Option<Vec<ObservedSerialPort>> {
+                Some(self.0.snapshot().unwrap().devices.serial_ports)
+            }
+        }
+        let ctx = ServiceContext::with_settings(Default::default());
+        let old = sample_serial("COM1", None, None);
+        let new = sample_serial("COM7", Some(0x1a86), Some(0x7523));
+        let base = HardwareSnapshot {
+            serial_ports: vec![old.clone()],
+            ..Default::default()
+        };
+        let after = HardwareSnapshot {
+            usb_devices: vec![sample_usb(0x1a86, 0x7523, 255, "USB Serial", 2)],
+            ..base.clone()
+        };
+        let ready = HardwareSnapshot {
+            serial_ports: vec![old, new],
+            ..Default::default()
+        };
+        let en = LatePort(FixedEnumerator::new([base.clone(), after, base, ready]));
+        capture_baseline_with(&ctx, &en).unwrap();
+        let found = capture_attached_for_discovery(&ctx, &en, true).unwrap();
+        assert_eq!(found.diff.serial_ports.len(), 1);
+        assert!(en.0.snapshots.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -40,6 +40,7 @@ fn driver(profile: &MachineProfile) -> &'static str {
     // A USB board profile can retain a previous serial preference when
     // applying a preset. Never route its jobs through that old adapter.
     match firmware.as_str() {
+        "topwisdom" => return "topwisdom",
         "bsl" => return "bsl",
         "jcz" | "jcz_lmc" | "jcz_galvo" | "ezcad2" | "ezcad2_lite" => return "jcz",
         "lihuiyu" => return "lihuiyu",

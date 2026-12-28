@@ -116,21 +116,54 @@ pub fn parse_v2_model(raw: &str) -> Option<XToolV2Model> {
     None
 }
 
-/// Resolve the xTool V2 model from live machine info, falling back to an optional profile hint.
-pub fn infer_v2_model(info: &V2MachineInfo, hint: Option<&str>) -> XToolV2Model {
-    if let Some(model) = info.device_model.as_deref().and_then(parse_v2_model) {
-        return model;
+/// Never let an unknown reply or a stale profile choose the command family.
+fn infer_v2_model(info: &V2MachineInfo, hint: Option<&str>) -> Result<XToolV2Model, String> {
+    let name = info.device_model.as_deref().and_then(parse_v2_model);
+    let code = info.machine_code.as_deref().and_then(parse_v2_model);
+    let model = name
+        .or(code)
+        .ok_or("Unrecognized xTool machine. Check the connection and reconnect.")?;
+    if (info.dialect == V2Dialect::X1) != (model == XToolV2Model::X1)
+        || code.is_some_and(|id| id != model)
+        || hint
+            .and_then(parse_v2_model)
+            .is_some_and(|expected| expected != model)
+    {
+        return Err(
+            "The connected xTool does not match the selected machine. Check your profile.".into(),
+        );
     }
-    if let Some(model) = info.machine_code.as_deref().and_then(parse_v2_model) {
-        return model;
-    }
-    if let Some(model) = hint.and_then(parse_v2_model) {
-        return model;
-    }
-    match info.dialect {
-        V2Dialect::X1 => XToolV2Model::X1,
-        V2Dialect::Gs => XToolV2Model::F2Ultra,
-    }
+    Ok(model)
+}
+
+#[test]
+fn model_must_agree_with_dialect_code_and_selected_profile() {
+    let mut info = V2MachineInfo {
+        host: String::new(),
+        port: 0,
+        dialect: V2Dialect::Gs,
+        device_model: Some("F2 Ultra UV".into()),
+        device_sn: None,
+        firmware_version: None,
+        machine_code: Some("GS009-4".into()),
+        paired: true,
+        initial_state: Default::default(),
+        raw_machine_info: None,
+    };
+    assert_eq!(
+        infer_v2_model(&info, None).unwrap(),
+        XToolV2Model::F2UltraUv
+    );
+    assert!(infer_v2_model(&info, Some("X1")).is_err());
+    info.device_model = Some("F1".into());
+    assert!(infer_v2_model(&info, None).is_err());
+    info.device_model = Some("X1".into());
+    info.machine_code = None;
+    assert!(infer_v2_model(&info, None).is_err());
+    info.dialect = V2Dialect::X1;
+    assert_eq!(infer_v2_model(&info, None).unwrap(), XToolV2Model::X1);
+    info.device_model = None;
+    assert!(infer_v2_model(&info, Some("X1")).is_err());
 }
 
 /// Convert profile-stored credentials into transport credentials.
@@ -637,7 +670,7 @@ impl XToolV2RuntimeSession {
         }
         let (client, info) = V2Client::connect_and_identify(host, port, credentials)
             .map_err(format_v2_connect_error)?;
-        Ok(Self::from_connected(client, info, host, port, model_hint))
+        Self::from_connected(client, info, host, port, model_hint)
     }
 
     /// Perform physical button-press pairing and return the connected live session
@@ -655,7 +688,7 @@ impl XToolV2RuntimeSession {
         }
         let (client, creds, info) = V2Client::request_pairing(host, port, timeout, cancel_flag)
             .map_err(|error| error.to_string())?;
-        let session = Self::from_connected(client, info, host, port, model_hint);
+        let session = Self::from_connected(client, info, host, port, model_hint)?;
         Ok((session, creds))
     }
 
@@ -665,8 +698,8 @@ impl XToolV2RuntimeSession {
         host: &str,
         port: u16,
         model_hint: Option<&str>,
-    ) -> Self {
-        let model = infer_v2_model(&info, model_hint);
+    ) -> Result<Self, String> {
+        let model = infer_v2_model(&info, model_hint)?;
         let state = info.initial_state.clone();
         let active_output = !state.is_idle();
         let mut session = Self {
@@ -683,7 +716,7 @@ impl XToolV2RuntimeSession {
             gs_grid: None,
         };
         session.refresh_machine_status();
-        session
+        Ok(session)
     }
 
     pub const fn driver(&self) -> ControllerDriverId {

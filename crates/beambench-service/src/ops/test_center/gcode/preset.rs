@@ -16,6 +16,13 @@ impl Replay<'_> {
         let Some(id) = self.profile.preset_id.as_deref() else {
             return Ok(false);
         };
+        if (id == "flux_beambox"
+            && matches!(line, "B1" | "B5" | "B34" | "B2" | "B6" | "M171" | "M172"))
+            || (matches!(id, "wecreat_lumos_diode_10w" | "wecreat_lumos_fiber_50w")
+                && matches!(line, "M1S0" | "M1S1" | "M38F48"))
+        {
+            return Ok(true);
+        }
         // The source table owns switches between layers and their power scales.
         // These commands appear only in a stock header or footer.
         if !matches!(line, "G28 Z0" | "G28" | "G4M1000" | "G22" | "T0M6" | "T1M6")
@@ -53,7 +60,7 @@ impl Replay<'_> {
             ) => {
                 "Lumos startup parameters and laser selection are treated as setup without motion. Firmware effects are unverified."
             }
-            ("wecreat_lumos_flex" | "wecreat_lumos_fiber_50w", _) => {
+            ("wecreat_lumos_flex" | "wecreat_lumos_fiber_50w" | "wecreat_lumos_diode_10w", _) => {
                 "Lumos startup parameters and laser selection are treated as setup without motion. Firmware effects are unverified."
             }
             ("wecreat_vision" | "wecreat_vision_pro" | "wecreat_vista", _) => {

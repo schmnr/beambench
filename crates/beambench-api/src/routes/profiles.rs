@@ -40,6 +40,12 @@ pub fn router() -> Router<Arc<ServiceContext>> {
 }
 
 // A missing field preserves the saved override. Explicit null clears it.
+fn deserialize_nullable<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    <Option<T> as serde::Deserialize>::deserialize(d).map(Some)
+}
+
 fn present_unit<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Option<beambench_core::SpeedTimeUnit>>, D::Error> {
@@ -80,6 +86,9 @@ struct SaveProfileRequest {
     bed_height_mm: Option<f64>,
     max_speed_mm_min: Option<f64>,
     acceleration_mm_s2: Option<f64>,
+    grbl_use_controller_bed: Option<bool>,
+    #[serde(default, deserialize_with = "deserialize_nullable")]
+    exhaust_direction: Option<Option<beambench_core::machine_profile::ExhaustDirection>>,
     junction_deviation_mm: Option<f64>,
     max_power_percent: Option<f64>,
     #[serde(default)]
@@ -257,6 +266,10 @@ fn create_save_input(
         acceleration_mm_s2: body
             .acceleration_mm_s2
             .unwrap_or(defaults.acceleration_mm_s2),
+        grbl_use_controller_bed: body
+            .grbl_use_controller_bed
+            .unwrap_or(defaults.grbl_use_controller_bed),
+        exhaust_direction: body.exhaust_direction.unwrap_or(defaults.exhaust_direction),
         junction_deviation_mm: body
             .junction_deviation_mm
             .or(defaults.junction_deviation_mm),
@@ -404,6 +417,14 @@ fn merge_save_input(
         acceleration_mm_s2: body
             .acceleration_mm_s2
             .unwrap_or(existing.acceleration_mm_s2),
+        grbl_use_controller_bed: body.grbl_use_controller_bed.unwrap_or(
+            existing.grbl_use_controller_bed
+                && body.bed_width_mm.is_none_or(|w| w == existing.bed_width_mm)
+                && body
+                    .bed_height_mm
+                    .is_none_or(|h| h == existing.bed_height_mm),
+        ),
+        exhaust_direction: body.exhaust_direction.unwrap_or(existing.exhaust_direction),
         junction_deviation_mm: body
             .junction_deviation_mm
             .or(existing.junction_deviation_mm),
@@ -745,6 +766,26 @@ mod tests {
     use beambench_grbl::GrblSession;
     use beambench_serial::MockSerialTransport;
     use tower::ServiceExt;
+
+    #[test]
+    fn manual_resize_disables_travel_sync_and_null_clears_exhaust() {
+        use beambench_core::machine_profile::ExhaustDirection;
+        let before = beambench_core::MachineProfile {
+            grbl_use_controller_bed: true,
+            exhaust_direction: Some(ExhaustDirection::Rear),
+            bed_width_mm: 400.,
+            ..Default::default()
+        };
+        let unchanged = merge_save_input(before.clone(), serde_json::from_str("{}").unwrap());
+        assert!(unchanged.grbl_use_controller_bed);
+        assert_eq!(unchanged.exhaust_direction, Some(ExhaustDirection::Rear));
+        let resized = merge_save_input(
+            before,
+            serde_json::from_str(r#"{"bed_width_mm":225,"exhaust_direction":null}"#).unwrap(),
+        );
+        assert!(!resized.grbl_use_controller_bed);
+        assert_eq!(resized.exhaust_direction, None);
+    }
 
     async fn collect_body(response: axum::http::Response<axum::body::Body>) -> Vec<u8> {
         use http_body_util::BodyExt;

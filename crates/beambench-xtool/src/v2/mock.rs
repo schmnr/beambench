@@ -167,6 +167,7 @@ pub struct VirtualXToolV2Config {
     pub fail_stop_attempts: u32,
     /// If true, acknowledges stop RPCs but never leaves `WorkPlay` (for `StopNotConfirmed` tests).
     pub refuse_idle_on_stop: bool,
+    pub identity_error: Option<i64>,
     pub lid_open: bool,
     pub simulated_p3_surface_distance_mm: f64,
     pub simulated_gs_focus_z_mm: f64,
@@ -200,6 +201,7 @@ impl VirtualXToolV2Config {
             upload_chunk_size: 65_536,
             fail_stop_attempts: 0,
             refuse_idle_on_stop: false,
+            identity_error: None,
             lid_open: false,
             simulated_p3_surface_distance_mm: 148.3, // at v=168 -> v+d-142.3 = 174.0 -> ~5.85 mm
             simulated_gs_focus_z_mm: 145.5,
@@ -1148,6 +1150,15 @@ fn handle_json_request(
                 vec![],
             )
         }
+        "/v1/device/machineInfo" | "/v1/project/peripheral/lid-status"
+            if g.config.identity_error.is_some() =>
+        {
+            return (
+                json!({"type":"response","code":g.config.identity_error,"transactionId":tid}),
+                vec![],
+                Duration::ZERO,
+            );
+        }
         "/v1/device/machineInfo" => {
             if !g.config.model.is_gs() {
                 return (
@@ -1692,6 +1703,17 @@ mod tests {
                 .expect("reconnect with saved token");
         assert!(client2.is_paired());
         assert_eq!(info2.device_sn, creds.device_sn);
+    }
+
+    #[test]
+    fn failed_identity_never_selects_x1() {
+        for code in [404, 503] {
+            let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F2UltraUv);
+            cfg.identity_error = Some(code);
+            let server = VirtualXToolV2::start(cfg).unwrap();
+            assert!(V2Client::connect_and_identify(server.host(), server.port(), None).is_err());
+            assert_eq!(server.stop_requests_received(), 0);
+        }
     }
 
     #[test]

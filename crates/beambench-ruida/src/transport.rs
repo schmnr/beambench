@@ -1511,11 +1511,15 @@ const MAX_UPLOAD_RESTARTS: u8 = 2;
 /// the whole file transfer.
 #[derive(Debug)]
 pub struct RuidaUploadCursor {
+    // A controller appends a same-name upload as another directory entry.
+    // Never clean up by name when the original must be retained.
+    replacement: Option<(Vec<RuidaStoredFile>, u16)>,
     filename: String,
     /// A job gets a new name whenever it is sent anew. Other files keep the
     /// name that the user gave them.
     is_job: bool,
     /// A half-sent file that could not be removed yet.
+    replacement_committed: bool,
     remainder: Option<String>,
     stage: RuidaUploadStage,
     bytes_sent: usize,
@@ -1533,6 +1537,8 @@ impl RuidaUploadCursor {
         Self {
             filename,
             is_job,
+            replacement: None,
+            replacement_committed: false,
             remainder: None,
             stage: RuidaUploadStage::AnnounceFile,
             bytes_sent: 0,
@@ -2036,17 +2042,18 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             .filter(|file| file.name.eq_ignore_ascii_case(&filename))
             .map(|file| file.index)
             .collect();
-        if !matching_indices.is_empty() {
-            if !overwrite {
-                return Err(RuidaTransferError::DuplicateFilename(filename));
-            }
-            self.delete_files_bottom_up(&matching_indices, &existing_files)?;
-        } else if existing_files.len() >= usize::from(MAX_CONTROLLER_FILES) {
+        if !matching_indices.is_empty() && (!overwrite || matching_indices.len() != 1) {
+            return Err(RuidaTransferError::DuplicateFilename(filename));
+        }
+        if existing_files.len() >= usize::from(MAX_CONTROLLER_FILES) {
             return Err(RuidaTransferError::StorageFull);
         }
 
         let mut cursor =
             RuidaUploadCursor::new(filename, false, clear_bytes.len(), self.send_attempts);
+        if let Some(index) = matching_indices.first() {
+            cursor.replacement = Some((existing_files, *index));
+        }
         loop {
             // The controller interprets Stop as file contents until the
             // upload has closed. Check at packet boundaries on USB and UDP.
@@ -2203,6 +2210,10 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
                     // If it stays, it only takes up space.
                     let _ = self.remove_uploaded_file(&remainder);
                 }
+                if cursor.replacement.is_some() && !cursor.replacement_committed {
+                    self.finish_replacement(cursor, true)?;
+                    cursor.replacement_committed = true;
+                }
                 let file = match self.find_unique_file_with_retry(&cursor.filename) {
                     Err(error) if error.is_unanswered() => {
                         if cursor.is_silent_for(self.config.upload_patience) {
@@ -2225,7 +2236,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
                 }));
             }
             RuidaUploadStage::StartOver => {
-                match self.close_upload(&cursor.filename) {
+                match self.close_upload(cursor) {
                     Ok(()) => {}
                     // The upload is over, but the remainder is still there. A
                     // job goes on under a new name, so it is not in the way.
@@ -2352,9 +2363,9 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             let result = if cursor.stage == RuidaUploadStage::Verify {
                 // Every byte was already sent; the file is complete on the
                 // controller and just needs deleting.
-                self.remove_uploaded_file(&cursor.filename)
+                self.discard_partial(cursor)
             } else {
-                self.close_upload(&cursor.filename)
+                self.close_upload(cursor)
             };
             match result {
                 Ok(()) => return Ok(()),
@@ -2371,7 +2382,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     }
 
     /// End an upload and remove what the laser has of the file.
-    fn close_upload(&mut self, filename: &str) -> Result<(), RuidaTransferError> {
+    fn close_upload(&mut self, cursor: &RuidaUploadCursor) -> Result<(), RuidaTransferError> {
         // An open upload may take this question for file data. That does no
         // harm: the file is thrown away.
         match self.settle() {
@@ -2385,7 +2396,51 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         }
         // Now the laser must answer questions again.
         self.late_answers_possible = true;
-        self.remove_uploaded_file(filename)
+        self.discard_partial(cursor)
+    }
+
+    fn discard_partial(&mut self, cursor: &RuidaUploadCursor) -> Result<(), RuidaTransferError> {
+        if cursor.replacement_committed {
+            Ok(())
+        } else if cursor.replacement.is_some() {
+            self.finish_replacement(cursor, false)
+        } else {
+            self.remove_uploaded_file(&cursor.filename)
+        }
+    }
+
+    fn finish_replacement(
+        &mut self,
+        cursor: &RuidaUploadCursor,
+        complete: bool,
+    ) -> Result<(), RuidaTransferError> {
+        let Some((before, original)) = &cursor.replacement else {
+            return Err(RuidaTransferError::DirectoryChanged);
+        };
+        for attempt in 1..=self.config.storage_verification_attempts {
+            let files = self.list_files_verified()?;
+            if files != *before {
+                let Some((last, prefix)) = files.split_last() else {
+                    return Err(RuidaTransferError::DirectoryChanged);
+                };
+                if prefix != before.as_slice() || !last.name.eq_ignore_ascii_case(&cursor.filename)
+                {
+                    return Err(RuidaTransferError::DirectoryChanged);
+                }
+                // Reread immediately before deleting. If a panel operation
+                // changed any entry, keep both copies for manual review.
+                return self
+                    .delete_file_checked(if complete { *original } else { last.index }, &files);
+            }
+            if attempt < self.config.storage_verification_attempts {
+                std::thread::sleep(self.config.storage_verification_delay);
+            }
+        }
+        if complete {
+            Err(RuidaTransferError::UploadNotConfirmed)
+        } else {
+            Ok(())
+        }
     }
 
     /// Remove a file of ours, if the laser has it.
@@ -3379,6 +3434,35 @@ mod tests {
 
     #[test]
     fn a_stop_mid_file_closes_the_transfer_and_preserves_other_files() {
+        for overwrite in [false, true] {
+            interrupt_named_transfer(overwrite);
+        }
+    }
+    #[test]
+    fn overwrite_preserves_neighbors_and_refuses_ambiguous_names() {
+        let mut client = impatient_client();
+        let old = compiled_job();
+        let new = job_of_several_packets();
+        client.upload_named_job(&old, "ORIG", false).unwrap();
+        client.upload_named_job(&old, "NEXT", false).unwrap();
+        client.upload_named_job(&new, "ORIG", true).unwrap();
+        assert_eq!(
+            client.io().controller().file("ORIG").unwrap().clear_bytes,
+            new.clear_bytes
+        );
+        let files = client.list_files().unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].name, "NEXT");
+        let mut cursor = RuidaUploadCursor::new("ORIG".into(), false, new.clear_bytes.len(), 0);
+        cursor.replacement = Some((files.clone(), 2));
+        client.upload_named_job(&old, "EXTRA", false).unwrap();
+        assert!(matches!(
+            client.finish_replacement(&cursor, true),
+            Err(RuidaTransferError::DirectoryChanged)
+        ));
+        assert_eq!(client.list_files().unwrap().len(), 3);
+    }
+    fn interrupt_named_transfer(overwrite: bool) {
         struct StopAfterPacket {
             wire: RuidaVirtualIo,
             stop: Arc<AtomicU64>,
@@ -3423,12 +3507,24 @@ mod tests {
         client.upload_named_job(&job, "KEEP", false).unwrap();
         let before = stop.load(Ordering::Acquire);
         client.watch_storage_stop(Arc::clone(&stop), before);
-        assert!(matches!(client.upload_named_job(&job,"PARTIAL",false),
-            Err(RuidaTransferError::Io(err)) if err.kind()==io::ErrorKind::Interrupted));
+        assert!(
+            matches!(client.upload_named_job(&job,if overwrite {"KEEP"} else {"PARTIAL"},overwrite),
+            Err(RuidaTransferError::Io(err)) if err.kind()==io::ErrorKind::Interrupted)
+        );
         assert_eq!(stop.load(Ordering::Acquire), before + 1);
         let files = client.list_files().unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].name, "KEEP");
+        assert_eq!(
+            client
+                .io()
+                .wire
+                .controller()
+                .file("KEEP")
+                .unwrap()
+                .clear_bytes,
+            job.clear_bytes
+        );
     }
 
     #[test]
@@ -3687,20 +3783,11 @@ mod tests {
                 .unwrap();
         let receipt = client.upload_job(&job).unwrap();
         let filename = receipt.file().name.clone();
-        let codec = RuidaCodec::default();
-        let mut io = client.into_inner();
-        io.send(
-            &codec
-                .encode_datagram(&file_transfer_command(&filename).unwrap())
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            codec
-                .decode_reply(&io.receive(Duration::ZERO).unwrap())
-                .unwrap(),
-            vec![ERR]
-        );
+        assert!(matches!(
+            client.upload_named_job(&job, &filename, false),
+            Err(RuidaTransferError::DuplicateFilename(_))
+        ));
+        assert_eq!(client.list_files().unwrap().len(), 1);
 
         let invalid = RuidaTransferConfig {
             storage_verification_attempts: 0,

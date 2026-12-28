@@ -106,6 +106,26 @@ pub fn build_gcode_config(_opt: &ProjectOptimization, profile: &MachineProfile) 
 
     GcodeConfig {
         nano_duo_job_boundaries: stock_nano_duo(profile),
+        lumos_head: if active_custom_dialect.is_none()
+            && profile.firmware_type == "grbl"
+            && profile.gcode_sources.is_empty()
+        {
+            use beambench_grbl::gcode::LumosHead;
+            match (
+                profile.preset_id.as_deref(),
+                profile.job_header_gcode.as_str(),
+            ) {
+                (Some("wecreat_lumos_fiber_50w"), super::profiles::WECREAT_LUMOS_FIBER_HEADER) => {
+                    Some(LumosHead::Fiber)
+                }
+                (Some("wecreat_lumos_diode_10w"), super::profiles::WECREAT_LUMOS_DIODE_HEADER) => {
+                    Some(LumosHead::Diode)
+                }
+                _ => None,
+            }
+        } else {
+            None
+        },
         // The planner already materializes finish-position travel into the
         // execution plan so preview, bounds, and streaming all see the same
         // path. The G-code serializer should only serialize that plan, not add
@@ -443,6 +463,11 @@ pub fn build_planner_calibration(profile: &MachineProfile) -> PlannerCalibration
             None => (0.0, 0.0, false),
         };
     PlannerCalibration {
+        exhaust_direction: if profile.galvo.is_some() || profile.rotary_enabled {
+            None
+        } else {
+            profile.exhaust_direction
+        },
         dot_width_mm: profile.dot_width_mm,
         enable_dot_width: profile.enable_dot_width,
         max_speed_mm_min: profile.max_speed_mm_min,

@@ -551,6 +551,19 @@ pub async fn read_bsl_board_status(
 }
 
 #[tauri::command]
+pub async fn send_device_file(
+    svc: State<'_, Arc<ServiceContext>>,
+    request: beambench_service::ops::device_transfer::TransferRequest,
+) -> Result<beambench_service::ops::device_transfer::TransferSummary, String> {
+    let ctx = svc.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        beambench_service::ops::device_transfer::send(&ctx, request)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn read_topwisdom_usb(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_service::ops::topwisdom::TopWisdomSnapshot, String> {

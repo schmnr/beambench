@@ -132,6 +132,8 @@ export function supportReport(e: Evidence, triage: OnboardingTriageResult | null
     controller: e.controller, firmware: e.firmware, software: e.software, connection: e.settings,
     status: e.observed, featureFeedback: e.outcomes, priorComparison: e.baseline, ownerTest: e.validation, testedBuild: e.build,
     scan: triage?.tier ?? 'manual',
+    serialUnavailable: triage?.driver_warning_code === 'onboarding.driver.serial_bridge_missing_port' &&
+      !triage.probe_transcript.length ? 'bridge_without_new_port' : undefined,
     serialChecks: triage?.probe_transcript.length ?? 0,
     serialOpenFailures: triage?.probe_transcript.filter(step => step.outcome === 'open_failed').length ?? 0,
     serialSilent: triage?.probe_transcript.filter(step => step.outcome === 'silent').length ?? 0,

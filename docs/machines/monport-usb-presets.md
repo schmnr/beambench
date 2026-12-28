@@ -58,6 +58,16 @@ The controller guide also contains a generic, previously selected 500 x 500
 front-left device. That placeholder is not the configured Monport machine
 and is not used for travel or origin defaults.
 
+## Additional Experimental presets
+
+The Mega, Mega S and Mega Lite use separate 690 × 350 mm GRBL profiles
+at 230400 baud with rear-left zero. Verify the field on the installed
+machine and set focus manually after any material change.
+
+For Reno45 Pro and Reno65 Pro, choose the dedicated TopWisdom preset.
+See [USB inspection and transfer](../controller-compatibility.md#topwisdom-usb-inspection-and-file-transfer).
+These settings do not establish support for Pro Vision.
+
 ## Other Monport models reviewed
 
 - **Reno45 / Reno65 Basic:** the
@@ -69,7 +79,7 @@ and is not used for travel or origin defaults.
   the final Basic origin or machine-specific commands. Obtain the actual
   factory profile and firmware settings before adding named presets.
 - **Reno Pro / Pro Vision:** that same manual uses TopWisdom setup for these
-  DSP variants (pages 70–72). Beam Bench has no TopWisdom adapter. They must
+  DSP variants (pages 70–72). These controllers must
   not be offered as GRBL or Ruida presets.
 - **Larger Ruida CO₂ machines:** Beam Bench has experimental Ethernet Ruida
   support, but a Monport-wide preset would require an exact controller,

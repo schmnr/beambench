@@ -84,6 +84,7 @@ machine::read_topwisdom_usb existing
 machine::resume_job existing
 machine::run_macro existing
 machine::run_preflight_check existing
+machine::send_device_file interactive
 machine::send_gcode_line existing
 machine::set_active_profile existing
 machine::set_feed_override existing

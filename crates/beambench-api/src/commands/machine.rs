@@ -1309,6 +1309,8 @@ pub fn save_machine_profile(
             bed_height_mm: profile.bed_height_mm,
             max_speed_mm_min: profile.max_speed_mm_min,
             acceleration_mm_s2: profile.acceleration_mm_s2,
+            grbl_use_controller_bed: profile.grbl_use_controller_bed,
+            exhaust_direction: profile.exhaust_direction,
             junction_deviation_mm: profile.junction_deviation_mm,
             max_power_percent: profile.max_power_percent,
             s_value_max: profile.s_value_max,

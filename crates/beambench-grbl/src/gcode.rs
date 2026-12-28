@@ -13,6 +13,12 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LumosHead {
+    Fiber,
+    Diode,
+}
+
 /// Configuration for G-code generation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GcodeConfig {
@@ -20,6 +26,9 @@ pub struct GcodeConfig {
     /// meanings on unrelated controllers.
     #[serde(skip)]
     pub nano_duo_job_boundaries: bool,
+    /// Stock Lumos fiber and interchangeable diode heads only.
+    #[serde(skip)]
+    pub lumos_head: Option<LumosHead>,
     /// Only the Marlin adapter requests millisecond P words. Keep raw
     /// user commands and templates in their own dialect.
     #[serde(skip)]
@@ -185,6 +194,7 @@ impl Default for GcodeConfig {
     fn default() -> Self {
         Self {
             nano_duo_job_boundaries: false,
+            lumos_head: None,
             dwell_milliseconds: false,
             laser_mode: true,
             use_relative_coords: false,
@@ -720,6 +730,7 @@ pub fn generate_gcode_indexed_to(
     let mut current_absolute_z: Option<f64> = None;
     let mut current_relative_z_offset = 0.0;
     let mut last_z_cut_entry_id: Option<&str> = None;
+    let mut lumos_mode = None;
     let mut segment_first_line = Vec::with_capacity(plan.segments.len());
     let mut segment_air_assist = Vec::with_capacity(plan.segments.len());
 
@@ -778,6 +789,20 @@ pub fn generate_gcode_indexed_to(
         segment_air_assist.push(air_assist_active);
         lines.segment = index;
         lines.air_assist = air_assist_active;
+        if let Some(head) = config.lumos_head
+            && !frame_only
+            && let Some(entry) = segment_cut_entry_id(segment)
+        {
+            let raster = matches!(segment, PlanSegment::Raster { .. });
+            if lumos_mode != Some((entry, raster)) {
+                lines.push("M5".into());
+                lines.push(if raster { "M1S0" } else { "M1S1" }.into());
+                if head == LumosHead::Fiber {
+                    lines.push("M38F48".into());
+                }
+                lumos_mode = Some((entry, raster));
+            }
+        }
         let s_value_max = segment_source
             .and_then(|source| source.power_scale_max)
             .unwrap_or(config.s_value_max);
@@ -1544,7 +1569,11 @@ fn generate_segment(
     s_value_max: u32,
 ) -> Result<(), GrblError> {
     let use_constant_power =
-        effective_constant_power(config, power_modes, segment_cut_entry_id(segment));
+        if config.lumos_head.is_some() && segment_cut_entry_id(segment).is_some() {
+            !matches!(segment, PlanSegment::Raster { .. })
+        } else {
+            effective_constant_power(config, power_modes, segment_cut_entry_id(segment))
+        };
     match segment {
         PlanSegment::GalvoPath { .. } => {
             return Err(GrblError::GcodeError(
@@ -5466,6 +5495,32 @@ mod tests {
         })
         .unwrap();
         (lines, index)
+    }
+
+    #[test]
+    fn lumos_switches_for_mixed_jobs_only_on_stock_heads() {
+        let plan = index_test_plan();
+        for head in [None, Some(LumosHead::Fiber), Some(LumosHead::Diode)] {
+            let config = GcodeConfig {
+                lumos_head: head,
+                ..Default::default()
+            };
+            let lines = generate_gcode(&plan, &config).unwrap();
+            let modes = lines
+                .iter()
+                .filter(|l| l.starts_with("M1S"))
+                .map(String::as_str)
+                .collect::<Vec<_>>();
+            if head.is_some() {
+                assert_eq!(modes, ["M1S1", "M1S0"]);
+            } else {
+                assert!(modes.is_empty());
+            }
+            assert_eq!(
+                lines.iter().any(|l| l == "M38F48"),
+                head == Some(LumosHead::Fiber)
+            );
+        }
     }
 
     #[test]

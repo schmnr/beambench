@@ -748,6 +748,7 @@ fn finish_stop(
 // transfer. It suffices to read a counter before a shutdown list, but it
 // does not acknowledge the final Stop.
 fn idle_reply(controller: &mut impl Controller, final_stop: bool) -> Result<StatusReply, String> {
+    let mut last = None;
     for attempt in 0..IDLE_READS {
         if attempt > 0 {
             controller.pause(Duration::from_millis(20));
@@ -759,8 +760,12 @@ fn idle_reply(controller: &mut impl Controller, final_stop: bool) -> Result<Stat
         {
             return Ok(reply);
         }
+        last = Some((reply.ready, reply.activity, reply.mark_count));
     }
-    Err("The laser did not confirm idle after stop.".into())
+    let (ready, activity, marks) = last.unwrap_or_default();
+    Err(format!(
+        "The laser did not confirm idle after stop. Last status ready={ready}, activity={activity}, marks={marks}"
+    ))
 }
 
 /// How a wait-only list ended.
@@ -3054,7 +3059,10 @@ mod tests {
             ..Board::default()
         };
         let error = confirm_idle(&mut paused).unwrap_err();
-        assert_eq!(error, "The laser did not confirm idle after stop.");
+        assert_eq!(
+            error,
+            "The laser did not confirm idle after stop. Last status ready=false, activity=6, marks=0"
+        );
         assert_eq!(paused.scripted.len(), 5);
 
         // A read that fails is not waited out.

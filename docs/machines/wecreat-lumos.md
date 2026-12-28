@@ -4,8 +4,10 @@
   has never run these presets on a physical machine.
 - Sources checked: December 10, 2026. Flex and Fiber 50W: December 25, 2026.
 - Scope: the original Lumos (10 W blue diode and 3 W infrared), the Lumos Flex
-  (15 W blue diode and 15 W fiber) and the Lumos with the 50 W fiber module, over
-  USB serial, 116 × 116 mm field, no accessories. The Lumos Ultra is not covered.
+  (15 W blue diode and 15 W fiber) and the Lumos with the 50 W fiber module
+  or its replacement 10 W diode head. All have presets for
+  USB serial with a 116 × 116 mm field and no accessories. The last two
+  also have Experimental Wi-Fi file transfer. The Lumos Ultra is not covered.
 - Read [Known limits](#known-limits) before using any preset. This
   controller departs from standard GRBL in ways that matter.
 
@@ -17,9 +19,10 @@
 | Lumos, 455 nm blue (legacy) | `wecreat_lumos_455nm` | 116 × 116 mm | 1000000 | S1000 | `M18S1` |
 | Lumos, 1064 nm infrared (legacy) | `wecreat_lumos_1064nm` | 116 × 116 mm | 1000000 | S1000 | `M18S0` |
 | Lumos Flex, 455 nm Blue + 1064 nm Fiber | `wecreat_lumos_flex` | 116 × 116 mm | 1000000 | S1000 | Per-layer `M18S1` (455 nm) / `M18S0` (1064 nm); framing uses visible `455 nm` |
+| Lumos replacement 10 W diode | `wecreat_lumos_diode_10w` | 116 × 116 mm | 1000000 | S1000 | `M18S1` |
 | Lumos Fiber 50W | `wecreat_lumos_fiber_50w` | 116 × 116 mm | 1000000 | S1000 | `M18S0` |
 
-All of them use the existing GRBL adapter, rear-left/top-left origin, no homing, no
+Over USB all of them use the existing GRBL adapter, rear-left/top-left origin, no homing, no
 air commands and no footer. Jobs are sent one line at a time, each line
 waiting for its acknowledgement. The profile speed is the manufacturer's rated
 maximum: 240000 mm/min (4000 mm/s) for the Lumos, 600000 mm/min (10000 mm/s)
@@ -89,22 +92,37 @@ checked on an original Lumos.
 - An owner found that a frame sent without its own power burned at the power the
   last job left behind. Beam Bench writes the power, zero by default, in every
   frame.
-- `M1S1` and `M1S0` ("svg" and "BMP") are not sent, except `M1S1` for the
-  Fiber 50W, whose settings always send it. What they change, and
-  which one is active after power-on, is not documented.
+- The stock Fiber 50W and replacement 10 W diode profiles select
+  outline mode (M1S1, M3) and raster mode (M1S0, M4) after M5.
+  The 48 kHz command applies only to the fiber head. Verify mixed jobs
+  on the machine. These mode changes do not apply to custom headers.
 - No cover interlock is documented. Treat the machine as open: all presets
   tell the user to wear eye protection rated for 455 nm and 1064 nm, and the
   infrared preset says the beam is invisible.
 
+## Local Wi-Fi file transfer
+
+On the desktop, disconnect the serial session. Choose the stock Fiber 50W
+or replacement 10 W diode preset. Check the installed head yourself.
+The controller identity cannot confirm it. Use Absolute Coordinates on
+a flat 116 × 116 mm bed. Open **Lumos Wi-Fi** in the Laser panel, enter
+the private IPv4 address and choose **Send job file**.
+
+Transfer uses unencrypted HTTP and FTP on the local network. Use only a
+trusted network. This replaces the pending file. Beam Bench checks identity
+and idle state before and after upload and submits a checksum. If the
+receipt is uncertain, do not run the file. Verify the head, job, focus and
+work area at the machine before using its start button. The desktop cannot
+monitor, pause or stop this job. Physical testing is pending.
+
 ## Not covered
 
-- Rotary and slide accessories, the camera, focus aids and the machine's
-  network interface.
+- Rotary and slide accessories, the camera and focus aids.
 - The Lumos Ultra. Its field is 210 × 210 mm, its two lasers need different
   lenses fitted by hand, and its fiber laser needs pulse settings these presets
   do not send. It gives the same name as the Lumos when it connects, so check
   the model before choosing a preset.
-- Wi-Fi on any model.
+- Wi-Fi on the original dual-source Lumos and Flex.
 
 ## Reporting
 

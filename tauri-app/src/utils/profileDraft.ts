@@ -150,6 +150,9 @@ export function updateProfileDraftField<K extends keyof MachineProfile>(
   field: K,
   value: MachineProfile[K],
 ): MachineProfile {
+  if (field === 'bed_width_mm' || field === 'bed_height_mm') {
+    return { ...draft, grbl_use_controller_bed: false, [field]: value };
+  }
   return { ...draft, [field]: value };
 }
 

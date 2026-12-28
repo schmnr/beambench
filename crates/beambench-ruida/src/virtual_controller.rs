@@ -400,9 +400,7 @@ impl RuidaVirtualController {
             }
             _ => {
                 if let Ok(filename) = parse_file_transfer_command(&clear) {
-                    if self.files.len() >= usize::from(MAX_CONTROLLER_FILES)
-                        || self.files.iter().any(|file| file.name == filename)
-                    {
+                    if self.files.len() >= usize::from(MAX_CONTROLLER_FILES) {
                         return self.error_response();
                     }
                     self.pending_upload = Some(PendingUpload {

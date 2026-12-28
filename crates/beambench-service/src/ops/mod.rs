@@ -5,6 +5,7 @@ pub mod bsl_setup;
 pub mod camera;
 pub mod controller_choice;
 pub mod design;
+pub mod device_transfer;
 pub mod discovery;
 pub mod export;
 pub mod feedback;

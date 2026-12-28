@@ -13,6 +13,7 @@ name = "virtual_matrix"
 required-features = ["test-center"]
 
 [dependencies]
+md-5 = "0.11"
 beambench-camera = { path = "../beambench-camera" }
 beambench-aliencell = { path = "../beambench-aliencell" }
 beambench-buildinfo = { path = "../beambench-buildinfo" }

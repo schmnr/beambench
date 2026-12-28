@@ -999,6 +999,8 @@ export interface MachineProfile {
   bed_height_mm: number;
   max_speed_mm_min: number;
   acceleration_mm_s2?: number;
+  grbl_use_controller_bed?: boolean;
+  exhaust_direction?: 'front' | 'rear' | 'left' | 'right' | null;
   junction_deviation_mm?: number;
   max_power_percent: number;
   s_value_max: number;

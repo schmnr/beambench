@@ -349,7 +349,12 @@ fn validate(target: &Target, id: &str, trace: &Trace) -> Result<(), String> {
                 rows.len()
             ));
         }
-        if id == "raster" && target.kind != "export" && !matches!(target.driver, "jcz" | "bsl") {
+        // DSP files carry scan rows. The controller supplies the run-up,
+        // unlike adapters that explicitly send laser-off overscan moves.
+        if id == "raster"
+            && target.kind != "export"
+            && !matches!(target.driver, "jcz" | "bsl" | "topwisdom")
+        {
             let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
             for pair in moves.windows(2).filter(|pair| pair[1].power > 0.) {
                 min = min.min(pair[0].x).min(pair[1].x);
