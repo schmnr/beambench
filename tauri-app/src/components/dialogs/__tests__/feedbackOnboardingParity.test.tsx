@@ -900,7 +900,11 @@ describe('Laser setup wizard parity', () => {
       expect(toggle).toHaveAccessibleName('What gets sent');
       fireEvent.click(toggle);
       expect(await screen.findByTestId('onboarding-preview-json')).toHaveTextContent('Sanitized text');
-      expect(feedbackService.previewOnboardingReport).toHaveBeenCalledWith(ONBOARDING_PAYLOAD);
+      const [input] = vi.mocked(feedbackService.previewOnboardingReport).mock.calls[0];
+      expect(input).toEqual({ ...ONBOARDING_PAYLOAD, description: expect.any(String) });
+      expect(JSON.parse(input.description!)).toMatchObject({
+        serialChecks: 2, serialResponses: 0, serialOpenFailures: 0, serialSilent: 2,
+      });
       fireEvent.click(toggle);
       expect(screen.queryByTestId('onboarding-preview-json')).toBeNull();
       expect(feedbackService.submitReport).not.toHaveBeenCalled();

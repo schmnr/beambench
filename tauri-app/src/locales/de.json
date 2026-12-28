@@ -2014,6 +2014,7 @@
       "not_found": "Laser nicht erkannt",
       "email_hint": "Gib eine E-Mail-Adresse an, falls wir dich zu Tests kontaktieren sollen.",
       "report_scan": "Scanergebnis melden",
+      "share_counts": "Anzahlen vor und nach dem Scan mitsenden. USB {usb}, serielle Anschlüsse {serial}, davon {identified} mit USB-Kennung nach dem Scan.",
       "no_device_detected": "Der Scan hat keine neuen Geräte gefunden.",
       "none_selected": "Für diesen Bericht wurde kein Gerät ausgewählt.",
       "scan_failed": "Die Gerätesuche ist fehlgeschlagen.",

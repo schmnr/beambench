@@ -2014,6 +2014,7 @@
       "not_found": "Lasern hittades inte",
       "email_hint": "Ange din e-postadress om vi får kontakta dig angående tester.",
       "report_scan": "Rapportera sökresultat",
+      "share_counts": "Ta med antalet före och efter sökningen. USB {usb}, serieportar {serial}, varav {identified} med USB-ID efter sökningen.",
       "no_device_detected": "Sökningen hittade inga nya enheter.",
       "none_selected": "Ingen enhet har valts för rapporten.",
       "scan_failed": "Det gick inte att söka efter enheter.",

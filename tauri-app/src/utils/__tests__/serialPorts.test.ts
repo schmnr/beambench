@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PortInfo } from '../../types/machine';
 import {
+  discoveredSerialPortName,
   hiddenSerialPortCount,
   isLikelyUsbSerialPort,
   isObviousNonMachineSerialPort,
@@ -34,6 +35,31 @@ describe('serialPorts', () => {
       '/dev/cu.usbserial-1420',
     ]);
     expect(hiddenSerialPortCount(ports)).toBe(4);
+  });
+
+  it('never defaults to macOS Bluetooth or unverified PCI Serial endpoints, even with Show all', () => {
+    const ports = ['BLTH', 'AudioDevice', 'Bluetooth-Incoming-Port'].flatMap(name =>
+      ['cu', 'tty'].map(type => port('/dev/' + type + '.' + name, { description: 'PCI Serial' })));
+    expect(visibleSerialPorts(ports, false).map(p => p.port_name)).toEqual(['/dev/cu.AudioDevice']);
+    for (const showAll of [false, true]) {
+      expect(preferredSerialPortName(visibleSerialPorts(ports, showAll))).toBeNull();
+    }
+    for (const p of ports) expect(discoveredSerialPortName([p])).toBeNull();
+    expect(visibleSerialPorts(ports, false, '/dev/cu.BLTH')).toContain(ports[0]);
+    expect(visibleSerialPorts(ports, true)).toEqual(ports);
+    const adapter = port('/dev/cu.Adapter', { vid: 0x1a86, pid: 0x7523 });
+    expect(preferredSerialPortName([...ports, adapter])).toBe(adapter.port_name);
+    const bluetooth = port('/dev/cu.Bluetooth-Incoming-Port', { vid: 1, pid: 2 });
+    expect(discoveredSerialPortName([bluetooth, adapter])).toBe(adapter.port_name);
+    expect(preferredSerialPortName([bluetooth])).toBeNull();
+  });
+
+  it('requires a choice for multiple adapters and ignores a dial-in twin', () => {
+    const ports = [port('/dev/tty.usbserial-A'), port('/dev/cu.usbserial-A')];
+    expect(preferredSerialPortName(ports)).toBe('/dev/cu.usbserial-A');
+    ports.push(port('/dev/cu.usbserial-B'));
+    expect(preferredSerialPortName(ports)).toBeNull();
+    expect(discoveredSerialPortName(ports)).toBeNull();
   });
 
   it('keeps Linux ttyUSB and ttyACM ports visible', () => {

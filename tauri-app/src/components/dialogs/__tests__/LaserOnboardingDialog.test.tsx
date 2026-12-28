@@ -326,6 +326,35 @@ describe('LaserOnboardingDialog', () => {
     expect(keptReview.queryByRole('button', { name: 'Find your laser' })).toBeNull();
   });
 
+  it.each([true, false])('reviews only optional counts from an empty comparison (share %s)', async share => {
+    const empty_scan = { usb_before: 5, usb_after: 5, serial_before: 3, serial_after: 2, usb_serial_after: 1, ignored: 'private' };
+    const diff = { ...emptyTriage.diff, empty_scan };
+    useOnboardingStore.setState({ step: 'found', triage: { ...emptyTriage, diff }, rawDiff: diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText(/Report scan result/));
+    fireEvent.change(screen.getByTestId('onboarding-model-input'), { target: { value: '80 w' } });
+    expect(screen.getByRole('status').textContent).toContain('Add the model number');
+    fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+    const toggle = await screen.findByTestId('review-share-counts');
+    expect(toggle.parentElement?.textContent).toContain('5 → 5');
+    if (!share) {
+      fireEvent.click(toggle);
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      fireEvent.click(await screen.findByTestId('onboarding-review-send-btn'));
+      expect((await screen.findByTestId('review-share-counts') as HTMLInputElement).checked).toBe(false);
+    }
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await screen.findByTestId('onboarding-sent-step');
+    const { description } = vi.mocked(feedbackService.submitReport).mock.calls[0][0];
+    const packet = JSON.parse(description!);
+    expect(packet.scan).toBe('no_device_detected');
+    expect(packet.emptyScan).toEqual(share ? {
+      usbBefore: 5, usbAfter: 5, serialBefore: 3, serialAfter: 2, usbSerialAfter: 1,
+    } : undefined);
+    expect(description).not.toContain('private');
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+  });
+
   it.each(['manual', 'no_device_detected', 'scan_failed', 'none_selected'])(
     'distinguishes %s without including an excluded device or a raw error', async scan => {
       render(<LaserOnboardingDialog onClose={vi.fn()} />);
@@ -352,6 +381,7 @@ describe('LaserOnboardingDialog', () => {
       await screen.findByTestId('onboarding-sent-step');
       const input = vi.mocked(feedbackService.submitReport).mock.calls[0][0];
       expect(JSON.parse(input.description!)).toMatchObject({ scan, problem: 'not_found' });
+      expect(JSON.parse(input.description!).emptyScan).toBeUndefined();
       expect(input.reply_to_email).toBeNull();
       expect(input.notes).toContain('Willing to test');
       expect(JSON.stringify(input)).not.toContain('private port');
@@ -753,6 +783,18 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.click(screen.getByTestId('onboarding-skip-probe-btn'));
     expect((screen.getByTestId('onboarding-model-input') as HTMLInputElement).value).toBe('Z6');
     expect((screen.getByLabelText('Notes') as HTMLTextAreaElement).value).toBe('USB connection');
+  });
+
+  it('requires a manual choice for a lone generic macOS port before a probe', async () => {
+    const port_name = '/dev/cu.BLTH';
+    const diff = { ...serialDiffTriage.diff, serial_ports: [{ port_name, description: 'PCI Serial' }] };
+    useOnboardingStore.setState({ step: 'found', triage: { ...serialDiffTriage, diff }, rawDiff: diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    const ask = screen.getByTestId('onboarding-ask-laser-btn') as HTMLButtonElement;
+    expect(ask.disabled).toBe(true);
+    await chooseOption('Select a port', port_name);
+    expect(ask.disabled).toBe(false);
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
   });
 
   it('does not guess between distinct macOS ports with identical USB IDs', () => {

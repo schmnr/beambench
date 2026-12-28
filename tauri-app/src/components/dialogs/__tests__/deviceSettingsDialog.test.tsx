@@ -2125,6 +2125,37 @@ describe('DeviceSettingsDialog', () => {
     expect(pairXToolV2).toHaveBeenCalledWith('201.234.3.1', 28900);
   });
 
+  it.each([false, true])('keeps Mac system ports out of the Connect default (saved BLTH %s)', async saved => {
+    const connect = vi.fn();
+    const port = (port_name: string) => ({
+      port_name, description: 'PCI Serial', manufacturer: '', vid: null, pid: null,
+    });
+    const profile = makeProfile({
+      firmware_type: 'grbl',
+      connection_preference: saved ? {
+        type: 'serial', port_name: '/dev/cu.BLTH', baud_rate: 115200,
+        controller_selection: { mode: 'known_driver', driver: 'grbl' },
+      } : null,
+    });
+    const availablePorts = [port('/dev/cu.BLTH'), port('/dev/cu.AudioDevice'), port('/dev/cu.Bluetooth-Incoming-Port')];
+    useMachineStore.setState({
+      sessionState: 'disconnected', connectedPort: null, availablePorts,
+      profiles: [profile], activeProfileId: profile.id, loading: false,
+      controllerConnectionChallenge: null, connect, disconnect: vi.fn(),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('Show all ports (2 hidden)'));
+    expect(button.disabled).toBe(true);
+    expect(optionLabels('Port').join(' ')).toContain('/dev/cu.BLTH');
+    act(() => useMachineStore.setState({ availablePorts: [...availablePorts, port('/dev/cu.usbserial-110')] }));
+    await waitFor(() => expect(selectedOptionValue('Port')).toBe('/dev/cu.usbserial-110'));
+    expect(button.disabled).toBe(false);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it('filters obvious non-machine ports in the Devices connection tab', async () => {
     useMachineStore.setState({
       sessionState: 'disconnected',

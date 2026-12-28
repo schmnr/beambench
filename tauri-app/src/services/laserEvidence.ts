@@ -131,7 +131,13 @@ export function supportReport(e: Evidence, triage: OnboardingTriageResult | null
     priorReport: e.previous, previousScan: e.comparison, request: e.request,
     controller: e.controller, firmware: e.firmware, software: e.software, connection: e.settings,
     status: e.observed, featureFeedback: e.outcomes, priorComparison: e.baseline, ownerTest: e.validation, testedBuild: e.build,
-    scan: triage?.tier ?? 'manual', serialResponses: triage?.probe_transcript.length ?? 0,
+    scan: triage?.tier ?? 'manual',
+    serialChecks: triage?.probe_transcript.length ?? 0,
+    serialOpenFailures: triage?.probe_transcript.filter(step => step.outcome === 'open_failed').length ?? 0,
+    serialSilent: triage?.probe_transcript.filter(step => step.outcome === 'silent').length ?? 0,
+    serialResponses: triage?.probe_transcript.filter(step =>
+      step.outcome === 'recognized' || step.outcome === 'unrecognized_reply' || step.outcome === 'unreadable_bytes'
+    ).length ?? 0,
     recognized: triage?.tier === 'known_protocol', verifiedSupport: false,
     missing, idle: attachment(e.idle), connect: attachment(e.connect),
   };

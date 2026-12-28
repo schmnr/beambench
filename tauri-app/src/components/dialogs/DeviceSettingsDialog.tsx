@@ -107,6 +107,7 @@ import {
 } from '../../utils/controllerConnection';
 import {
   hiddenSerialPortCount,
+  isMacSystemPort,
   preferredSerialPortName,
   serialPortLabel,
   visibleSerialPorts,
@@ -554,7 +555,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
       const sameDriver = serial?.controller_selection.mode === 'known_driver'
         && serial.controller_selection.driver === serialDriver;
       setTransportKind(SERIAL_TRANSPORT);
-      setSelectedPort(serial?.port_name ?? '');
+      setSelectedPort(serial && !isMacSystemPort(serial.port_name) ? serial.port_name : '');
       setBaudRate(sameDriver ? serial.baud_rate : activeProfile.default_baud_rate);
       setControllerSelection({ mode: 'known_driver', driver: serialDriver });
       return;
@@ -625,7 +626,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
     setControllerSelection(preference.controller_selection);
     if (preference.type === 'serial') {
       setTransportKind(SERIAL_TRANSPORT);
-      setSelectedPort(preference.port_name);
+      setSelectedPort(isMacSystemPort(preference.port_name) ? '' : preference.port_name);
       setBaudRate(preference.baud_rate);
       return;
     }
@@ -757,7 +758,8 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
     if (
       isConnected ||
       setup || selectedPort !== '' ||
-      activeProfile?.connection_preference?.type === 'serial'
+      (activeProfile?.connection_preference?.type === 'serial' &&
+        !isMacSystemPort(activeProfile.connection_preference.port_name))
     ) return;
     const preferredPort = preferredSerialPortName(visiblePorts);
     if (preferredPort) setSelectedPort(preferredPort);

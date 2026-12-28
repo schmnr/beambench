@@ -2014,6 +2014,7 @@
       "not_found": "Laser nebyl nalezen",
       "email_hint": "Pokud vás máme kontaktovat ohledně testování, zadejte e-mail.",
       "report_scan": "Nahlásit výsledek hledání",
+      "share_counts": "Zahrnout počty před a po vyhledání. USB {usb}, sériové porty {serial}, z toho {identified} s USB ID po vyhledání.",
       "no_device_detected": "Hledání nenašlo žádná nová zařízení.",
       "none_selected": "Pro toto hlášení nebylo vybráno žádné zařízení.",
       "scan_failed": "Hledání zařízení selhalo.",

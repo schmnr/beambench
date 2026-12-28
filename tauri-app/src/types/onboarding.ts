@@ -43,7 +43,16 @@ export interface ObservedNetworkInterface {
   is_usb_like: boolean;
 }
 
+export interface EmptyScanCounts {
+  usb_before: number;
+  usb_after: number;
+  serial_before: number;
+  serial_after: number;
+  usb_serial_after: number;
+}
+
 export interface HardwareDiff {
+  empty_scan?: EmptyScanCounts;
   usb_devices: ObservedUsbDevice[];
   serial_ports: ObservedSerialPort[];
   cameras: ObservedCameraDevice[];

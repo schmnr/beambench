@@ -2014,6 +2014,7 @@
       "not_found": "Laser niet gedetecteerd",
       "email_hint": "Geef je e-mailadres op als we je mogen benaderen voor tests.",
       "report_scan": "Scanresultaat melden",
+      "share_counts": "Aantallen vóór en na de scan opnemen. USB {usb}, seriële poorten {serial}, waarvan {identified} met USB-ID na de scan.",
       "no_device_detected": "De scan heeft geen nieuwe apparaten gevonden.",
       "none_selected": "Geen apparaat geselecteerd voor dit rapport.",
       "scan_failed": "Scannen naar apparaten is mislukt.",

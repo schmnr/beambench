@@ -2014,6 +2014,7 @@
       "not_found": "레이저가 감지되지 않음",
       "email_hint": "테스트 관련 연락을 원하시면 이메일을 입력하세요.",
       "report_scan": "검색 결과 보고",
+      "share_counts": "검색 전후 개수를 포함합니다. USB 장치 {usb}, 직렬 포트 {serial}, 검색 후 USB ID가 있는 포트 {identified}개.",
       "no_device_detected": "새 장치를 찾지 못했습니다.",
       "none_selected": "이 보고서에 선택된 장치가 없습니다.",
       "scan_failed": "장치 검색에 실패했습니다.",

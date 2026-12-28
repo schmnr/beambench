@@ -2611,6 +2611,7 @@
       "not_found": "Laser not detected",
       "email_hint": "Add an email if you want us to contact you about testing.",
       "report_scan": "Report scan result",
+      "share_counts": "Include counts before and after the scan. USB {usb}, serial ports {serial}, of which {identified} have USB IDs after the scan.",
       "no_device_detected": "The scan found no new devices.",
       "none_selected": "No device was selected for this report.",
       "scan_failed": "The device scan failed.",

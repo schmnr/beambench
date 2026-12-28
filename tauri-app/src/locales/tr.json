@@ -2014,6 +2014,7 @@
       "not_found": "Lazer algılanmadı",
       "email_hint": "Test için size ulaşmamızı isterseniz e-posta adresinizi ekleyin.",
       "report_scan": "Tarama sonucunu bildir",
+      "share_counts": "Tarama öncesi ve sonrası sayıları ekle. USB {usb}, seri bağlantı noktaları {serial}, tarama sonrasında USB kimliği olanlar {identified}.",
       "no_device_detected": "Tarama yeni cihaz bulamadı.",
       "none_selected": "Bu rapor için cihaz seçilmedi.",
       "scan_failed": "Cihaz taraması başarısız oldu.",

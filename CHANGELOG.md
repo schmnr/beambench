@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Device Settings leaves the port unselected when there is no clear USB
+  serial candidate. On macOS it skips Bluetooth system ports such as
+  `/dev/cu.BLTH`, including previously saved defaults. Manual selection
+  remains available under Show all ports.
+- Connection reports distinguish failed port opens, silent checks and
+  actual replies. Laser setup prompts for the model when given only a
+  wattage. After an empty scan, you can restart with USB unplugged and
+  review or omit the device counts shared in your report.
+
 - Closing a second Beam Bench window now releases its settings slot and
   update lock immediately. This avoids a false “close other windows” message
   seen on macOS.

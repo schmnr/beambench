@@ -2014,6 +2014,7 @@
       "not_found": "未偵測到雷射機",
       "email_hint": "若希望收到測試邀請，請填寫電子郵件地址。",
       "report_scan": "回報掃描結果",
+      "share_counts": "包含掃描前後的數量。USB 裝置 {usb}，序列埠 {serial}，其中掃描後具有 USB 識別碼的序列埠有 {identified} 個。",
       "no_device_detected": "掃描未發現新裝置。",
       "none_selected": "此報告未選擇裝置。",
       "scan_failed": "裝置掃描失敗。",

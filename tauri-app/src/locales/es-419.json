@@ -2014,6 +2014,7 @@
       "not_found": "No se detectó el láser",
       "email_hint": "Agrega tu correo si quieres que te contactemos para hacer pruebas.",
       "report_scan": "Informar el resultado de la búsqueda",
+      "share_counts": "Incluir recuentos antes y después de la detección. USB {usb}, puertos serie {serial}, de los cuales {identified} tienen identificadores USB al final.",
       "no_device_detected": "No se encontraron dispositivos nuevos.",
       "none_selected": "No se seleccionó ningún dispositivo para este informe.",
       "scan_failed": "Falló la búsqueda de dispositivos.",

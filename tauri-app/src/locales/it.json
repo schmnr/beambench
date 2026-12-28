@@ -2014,6 +2014,7 @@
       "not_found": "Laser non rilevato",
       "email_hint": "Aggiungi un indirizzo e-mail se vuoi essere contattato per i test.",
       "report_scan": "Segnala il risultato della scansione",
+      "share_counts": "Includi i conteggi prima e dopo la scansione. USB {usb}, porte seriali {serial}, di cui {identified} con ID USB dopo la scansione.",
       "no_device_detected": "La scansione non ha trovato nuovi dispositivi.",
       "none_selected": "Nessun dispositivo selezionato per questa segnalazione.",
       "scan_failed": "Scansione dei dispositivi non riuscita.",

@@ -155,7 +155,19 @@ impl HardwareSnapshot {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EmptyScanCounts {
+    pub usb_before: usize,
+    pub usb_after: usize,
+    pub serial_before: usize,
+    pub serial_after: usize,
+    pub usb_serial_after: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HardwareDiff {
+    /// Only for a genuinely empty comparison, never a filtered selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty_scan: Option<EmptyScanCounts>,
     #[serde(default)]
     pub usb_devices: Vec<ObservedUsbDevice>,
     #[serde(default)]

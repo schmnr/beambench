@@ -2014,6 +2014,7 @@
       "not_found": "Laseria ei havaittu",
       "email_hint": "Lisää sähköpostiosoite, jos haluat yhteydenoton testausta varten.",
       "report_scan": "Ilmoita hakutulos",
+      "share_counts": "Sisällytä määrät ennen hakua ja sen jälkeen. USB {usb}, sarjaportit {serial}, joista haun jälkeen USB-tunnisteilla {identified}.",
       "no_device_detected": "Haussa ei löytynyt uusia laitteita.",
       "none_selected": "Raporttiin ei valittu laitetta.",
       "scan_failed": "Laitteiden haku epäonnistui.",

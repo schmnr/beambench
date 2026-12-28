@@ -45,6 +45,8 @@ interface OnboardingStoreState {
   motionEdited: boolean;
   problem: ReportProblem;
   scanOutcome?: ScanOutcome;
+  emptyScan?: HardwareDiff['empty_scan'];
+  shareCounts: boolean;
   retryScan: () => void;
   evidence: Evidence;
   updateEvidence: (patch: Partial<Evidence>) => void;
@@ -183,6 +185,8 @@ function initialScan() {
     evidence: {} as Evidence,
     manual: false,
     scanOutcome: undefined,
+    emptyScan: undefined,
+    shareCounts: true,
     step: 'scan' as const,
     scanPhase: 'before' as const,
     baselineCount: null,
@@ -355,7 +359,8 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     manualReport: () => {
       const { busy, triage, scanOutcome, excludedItemKeys, evidence } = get();
       if (busy) return;
-      // Keep only the outcome. A manual report must never revive excluded devices.
+      // Retain only counts from an unfiltered empty scan. Never copy the
+      // device diff or a prior scan into a manual report.
       const outcome = scanOutcome ?? (triage?.tier === 'no_device_detected'
         ? (excludedItemKeys.length ? 'none_selected' : 'no_device_detected') : undefined);
       set({
@@ -366,7 +371,10 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
           ...(evidence.previous ? { previous: evidence.previous } : {}),
         },
         manual: true,
+        shareCounts: get().shareCounts,
         scanOutcome: outcome,
+        emptyScan: outcome === 'no_device_detected' && !excludedItemKeys.length &&
+          triage?.tier === 'no_device_detected' ? triage.diff.empty_scan : undefined,
         step: 'dossier',
         error: null,
       });

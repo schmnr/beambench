@@ -11,7 +11,7 @@ import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { USB_ACCESS_REFUSED } from '../../../i18n/errors';
 import { allowUsbAccess } from '../../../services/usbAccess';
-import { hasCuTwin } from '../../../utils/serialPorts';
+import { discoveredSerialPortName } from '../../../utils/serialPorts';
 import {
   controllerSetup,
   cameraDeviceItemKey,
@@ -112,9 +112,9 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
     : triage.diff.serial_ports;
   // macOS can list two paths for one port. Prefer the callout path, but
   // keep both selectable. Matching USB IDs alone cannot identify a laser.
-  const distinctPorts = ports.filter(port => !hasCuTwin(port, ports));
+  const suggestedPort = discoveredSerialPortName(ports);
   const portName = ports.find(port => port.port_name === selectedPort)?.port_name
-    ?? (distinctPorts.length === 1 ? distinctPorts[0].port_name : undefined);
+    ?? suggestedPort;
   const unavailable = triage.summary_code === 'onboarding.triage.serial_unavailable';
   const refusedByLinux = triage.probe_transcript.some((step) =>
     step.outcome === 'open_failed' && step.reply_printable.includes(USB_ACCESS_REFUSED));
@@ -173,21 +173,22 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
       {triage.tier === 'no_device_detected' && (
         <div className="space-y-3">
           <p className="text-label text-bb-text">
-            {t('dialog.onboarding.found_nothing')}
+            {t(items.length ? 'dialog.onboarding.none_selected' : 'dialog.onboarding.found_nothing')}
           </p>
           {setup && !resumeLaser && !advanced && !items.length && (
             <OnboardingPresetSearch setup={setup} />
           )}
           <div className="flex flex-wrap gap-2">
             <Button
-              tone="primary"
+              tone={triage.diff.empty_scan ? 'default' : 'primary'}
               busy={busy}
               onClick={() => void captureAttached()}
               data-testid="onboarding-rescan-btn"
             >
               {t('dialog.onboarding.scan_again_button')}
             </Button>
-            <Button disabled={busy || probing} onClick={() => useOnboardingStore.getState().restartScan()}
+            <Button tone={triage.diff.empty_scan ? 'primary' : 'default'} disabled={busy || probing}
+              onClick={() => useOnboardingStore.getState().restartScan()}
               data-testid="onboarding-restart-usb">
               {t('dialog.onboarding.restart_usb')}
             </Button>
@@ -264,7 +265,7 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
             {t(portName ? 'dialog.onboarding.found_serial_probe_prompt' : 'dialog.onboarding.choose_laser_port')}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {ports.length > 1 && (
+            {(ports.length > 1 || !suggestedPort) && (
               <Select
                 label={t('dialog.device_settings.select_port')}
                 testId="onboarding-port"

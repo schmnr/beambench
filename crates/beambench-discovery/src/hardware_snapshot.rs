@@ -187,13 +187,28 @@ pub fn diff_snapshots(before: &HardwareSnapshot, after: &HardwareSnapshot) -> Ha
         }
     }
 
-    HardwareDiff {
+    let mut diff = HardwareDiff {
         usb_devices,
         serial_ports,
         cameras,
         network_interfaces,
         unchanged_count,
+        empty_scan: None,
+    };
+    if diff.is_empty() {
+        diff.empty_scan = Some(beambench_common::onboarding::EmptyScanCounts {
+            usb_before: before.usb_devices.len(),
+            usb_after: after.usb_devices.len(),
+            serial_before: before.serial_ports.len(),
+            serial_after: after.serial_ports.len(),
+            usb_serial_after: after
+                .serial_ports
+                .iter()
+                .filter(|port| port.vid.is_some() && port.pid.is_some())
+                .count(),
+        });
     }
+    diff
 }
 
 /// Remove user-excluded items (from the Found screen's checkboxes) so the
@@ -243,6 +258,7 @@ pub fn filter_diff_excluding(diff: &HardwareDiff, excluded_keys: &HashSet<String
         cameras,
         network_interfaces,
         unchanged_count: diff.unchanged_count,
+        empty_scan: None,
     }
 }
 
@@ -655,6 +671,45 @@ mod tests {
         let result = classify_hardware_diff(&diff);
         assert_eq!(result.tier, OnboardingTier::KnownTransportNeedsReview);
         assert_eq!(result.summary_code, "onboarding.triage.serial_needs_probe");
+    }
+
+    #[test]
+    fn empty_comparison_shares_only_counts_and_never_revives_excluded_ports() {
+        let before = HardwareSnapshot {
+            usb_devices: vec![usb(
+                0x1a86,
+                0x7523,
+                0xff,
+                Some("private device"),
+                "1",
+                vec![3],
+            )],
+            serial_ports: vec![
+                serial("private port", Some(0x1a86), Some(0x7523)),
+                serial("system", None, None),
+            ],
+            ..Default::default()
+        };
+        let diff = diff_snapshots(&before, &before);
+        let counts = diff.empty_scan.as_ref().unwrap();
+        assert_eq!((counts.usb_before, counts.usb_after), (1, 1));
+        assert_eq!(
+            (
+                counts.serial_before,
+                counts.serial_after,
+                counts.usb_serial_after
+            ),
+            (2, 2, 1)
+        );
+        assert!(diff.is_empty());
+        let mut after = before.clone();
+        after.serial_ports.push(serial("new port", None, None));
+        let appeared = diff_snapshots(&before, &after);
+        assert!(appeared.empty_scan.is_none());
+        let excluded = HashSet::from([appeared.serial_ports[0].item_key()]);
+        let filtered = filter_diff_excluding(&appeared, &excluded);
+        assert!(filtered.is_empty());
+        assert!(filtered.empty_scan.is_none());
     }
 
     #[test]

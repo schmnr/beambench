@@ -2014,6 +2014,7 @@
       "not_found": "Laser ni zaznan",
       "email_hint": "Dodajte e-poštni naslov, če želite, da vas kontaktiramo glede preizkušanja.",
       "report_scan": "Sporoči rezultat iskanja",
+      "share_counts": "Vključi število pred iskanjem in po njem. USB {usb}, serijska vrata {serial}, od tega {identified} z ID-ji USB po iskanju.",
       "no_device_detected": "Iskanje ni našlo novih naprav.",
       "none_selected": "Za to poročilo ni izbrana nobena naprava.",
       "scan_failed": "Iskanje naprav ni uspelo.",

@@ -2014,6 +2014,7 @@
       "not_found": "レーザーが検出されない",
       "email_hint": "テストの連絡を希望する場合はメールアドレスを入力してください。",
       "report_scan": "スキャン結果を報告",
+      "share_counts": "スキャン前後の件数を含める。USB 機器 {usb}、シリアルポート {serial}、うちスキャン後に USB ID があるポート {identified}。",
       "no_device_detected": "新しいデバイスは検出されませんでした。",
       "none_selected": "このレポートにはデバイスが選択されていません。",
       "scan_failed": "デバイスのスキャンに失敗しました。",

@@ -1101,6 +1101,10 @@ fn build_machine_diagnostics(
             }),
             session_state: if waiting_for_choice {
                 DiagnosticSessionState::Connecting
+            } else if failure.is_some_and(|event| event.stage == "open_failed") {
+                // The transport never opened. Keep the precise stage in the
+                // event log and use the existing wire state for older servers.
+                DiagnosticSessionState::Error
             } else if failure.is_some() {
                 DiagnosticSessionState::HandshakeFailed
             } else {
@@ -2456,6 +2460,30 @@ mod tests {
     }
 
     #[test]
+    fn an_open_port_with_no_banner_is_a_handshake_failure() {
+        let ctx = grbl_diagnostic_context();
+        ctx.push_connection_event(
+            "transport_open",
+            Some("COM5".into()),
+            Some(115_200),
+            None,
+            None,
+        );
+        ctx.push_connection_event(
+            "banner_timeout",
+            Some("COM5".into()),
+            Some(115_200),
+            None,
+            Some("timeout".into()),
+        );
+        let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();
+        assert_eq!(
+            bundle.machine.session_state,
+            DiagnosticSessionState::HandshakeFailed
+        );
+    }
+
+    #[test]
     fn new_serial_failure_does_not_inherit_an_old_network_success() {
         let ctx = grbl_diagnostic_context();
         let tcp = ControllerConnectionEndpoint::Tcp {
@@ -2482,7 +2510,7 @@ mod tests {
         assert_eq!(snapshot.machine.baud_rate, Some(115_200));
         assert_eq!(
             snapshot.machine.session_state,
-            DiagnosticSessionState::HandshakeFailed
+            DiagnosticSessionState::Error
         );
         assert!(
             snapshot
@@ -2632,10 +2660,7 @@ mod tests {
         assert_eq!(bundle.system.locale.as_deref(), Some("fr"));
         assert_eq!(bundle.machine.port_name.as_deref(), Some("COM5"));
         assert_eq!(bundle.machine.baud_rate, Some(115_200));
-        assert_eq!(
-            bundle.machine.session_state,
-            DiagnosticSessionState::HandshakeFailed
-        );
+        assert_eq!(bundle.machine.session_state, DiagnosticSessionState::Error);
         assert!(
             bundle
                 .machine
@@ -2714,10 +2739,7 @@ mod tests {
             Some("transport error: connection failed: Invalid argument".to_owned()),
         );
         let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();
-        assert_eq!(
-            bundle.machine.session_state,
-            DiagnosticSessionState::HandshakeFailed
-        );
+        assert_eq!(bundle.machine.session_state, DiagnosticSessionState::Error);
         assert_eq!(
             bundle.machine.handshake_message.as_deref(),
             Some("transport error: connection failed: Invalid argument")
@@ -2757,10 +2779,7 @@ mod tests {
                 Some(message.clone()),
             );
             let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();
-            assert_eq!(
-                bundle.machine.session_state,
-                DiagnosticSessionState::HandshakeFailed
-            );
+            assert_eq!(bundle.machine.session_state, DiagnosticSessionState::Error);
             assert_eq!(
                 bundle.machine.handshake_message.as_deref(),
                 Some(message.as_str())
@@ -2842,10 +2861,7 @@ mod tests {
 
         assert_eq!(bundle.connection_events.len(), 3);
         assert_eq!(bundle.connection_events[2].stage, "system_resumed");
-        assert_eq!(
-            bundle.machine.session_state,
-            DiagnosticSessionState::HandshakeFailed
-        );
+        assert_eq!(bundle.machine.session_state, DiagnosticSessionState::Error);
         assert_eq!(bundle.machine.port_name.as_deref(), Some("COM4"));
         assert_eq!(bundle.machine.handshake_message.as_deref(), Some(message));
         assert!(

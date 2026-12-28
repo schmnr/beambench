@@ -67,7 +67,8 @@ export function DossierStep({ setup }: { setup?: SetupHandler }) {
 
   // An adapter label alone cannot identify a laser. Leave reports possible
   // for owners who only have a device name or a USB capture.
-  const adapterOnly = /^(?:(?:pci|usb)[ -]?serial(?: (?:port|device))?|usb[ -]?serial[ -]?ch34[01]|com\d+)(?: \(com\d+\))?$/i
+  const adapterOnly = /^\d+(?:[.,]\d+)?\s*(?:w|watts?|вт|瓦)$/iu.test(dossier.brand_and_model.trim()) ||
+    /^(?:(?:pci|usb)[ -]?serial(?: (?:port|device))?|usb[ -]?serial[ -]?ch34[01]|com\d+)(?: \(com\d+\))?$/i
     .test(dossier.brand_and_model.trim());
 
   const motionOptions: ReadonlyArray<{ value: MotionKind; label: string }> = [

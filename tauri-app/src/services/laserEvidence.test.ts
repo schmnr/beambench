@@ -25,6 +25,20 @@ describe('laser evidence', () => {
     expect(attachment({ ...sample, share: [0] })?.samples[0].prefixHex).toBe('aabb');
     expect(attachment({ ...sample, source: 'csv', share: [0] })?.samples[0].prefixHex).toBeUndefined();
   });
+  it('counts actual responses separately from attempts, even when a failure has a diagnostic message', () => {
+    const outcomes = ['open_failed', 'silent', 'unreadable_bytes', 'unrecognized_reply', 'recognized'] as const;
+    const steps = outcomes.map(outcome => ({ outcome, baud: 115200, sent: '?', reply_hex: '', reply_printable: 'private' }));
+    const triage = {
+      tier: 'unknown_protocol' as const, summary_code: 'test', probe_transcript: steps,
+      diff: { usb_devices: [], serial_ports: [], cameras: [], network_interfaces: [], unchanged_count: 0 },
+    };
+    const report = supportReport({}, triage, false);
+    expect(report).toMatchObject({ serialChecks: 5, serialResponses: 3 });
+    expect(JSON.stringify(report)).not.toContain('private');
+    expect(supportReport({}, { ...triage, probe_transcript: steps.slice(0, 2) }, false))
+      .toMatchObject({ serialChecks: 2, serialResponses: 0, serialOpenFailures: 1, serialSilent: 1 });
+  });
+
   it('does not promote self-reports to verified support', () => {
     const r = supportReport({ validation: 'statusMatches', previous: 'R-1' }, null, true);
     expect(r).toMatchObject({ transport: 'network', priorReport: 'R-1', verifiedSupport: false });

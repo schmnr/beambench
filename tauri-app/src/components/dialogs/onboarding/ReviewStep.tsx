@@ -23,6 +23,8 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
   const { t } = useTranslation();
   const problem = useOnboardingStore(s => s.problem);
   const scanOutcome = useOnboardingStore(s => s.scanOutcome);
+  const counts = useOnboardingStore(s => s.emptyScan);
+  const shareCounts = useOnboardingStore(s => s.shareCounts);
   const retryScan = useOnboardingStore(s => s.retryScan);
   const triage = useOnboardingStore((s) => s.triage);
   const dossier = useReportDossier();
@@ -90,16 +92,22 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
   }, [dossier, networkOnly]);
 
   const description = useMemo(() => {
-    if (!manual && !problem && !hasEvidence) return null;
+    if (!manual && !problem && !hasEvidence && !triage?.probe_transcript.length) return null;
     if (galvoSource) return JSON.stringify({ schema: packet.schema, setup: galvoSource, problem });
-    const report = { ...packet, problem: problem || undefined, scan: scanOutcome ??
+    const emptyScan = manual && counts && shareCounts && scanOutcome === 'no_device_detected'
+      ? { usbBefore: counts.usb_before, usbAfter: counts.usb_after, serialBefore: counts.serial_before,
+          serialAfter: counts.serial_after, usbSerialAfter: counts.usb_serial_after }
+      : undefined;
+    const report = { ...packet, emptyScan, problem: problem || undefined, scan: scanOutcome ??
       (networkOnly ? 'network' : packet.scan) };
     const summary = JSON.stringify(report, (key, value) => selected && key === 'prefixHex' ? undefined : value);
     if (summary.length <= 10_000) return summary;
     const compact = JSON.stringify(report, (key, value) =>
       ['samples', 'priorComparison', 'featureFeedback'].includes(key) ? undefined : value);
-    return compact.length <= 10_000 ? compact : JSON.stringify({ schema: packet.schema, transport: packet.transport, scan: report.scan, problem: report.problem, truncated: true });
-  }, [manual, hasEvidence, packet, selected, problem, scanOutcome, galvoSource, networkOnly]);
+    return compact.length <= 10_000 ? compact : JSON.stringify({ schema: packet.schema, transport: packet.transport, scan: report.scan, emptyScan, serialChecks: packet.serialChecks,
+      serialOpenFailures: packet.serialOpenFailures, serialSilent: packet.serialSilent,
+      serialResponses: packet.serialResponses, problem: report.problem, truncated: true });
+  }, [manual, hasEvidence, packet, selected, problem, scanOutcome, galvoSource, networkOnly, shareCounts, counts, triage]);
 
   const reportInput = useMemo<FeedbackReportInput>(
     () => ({
@@ -230,6 +238,20 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
             galvo={dossier.motion_kind === 'galvo'} disabled={!!busyAction || saving} />
         )}
         <div className="text-bb-text-muted">{reportSummary()}</div>
+        {manual && counts && scanOutcome === 'no_device_detected' && (
+          <label className="flex items-start gap-2 text-hint text-bb-text-muted">
+            <input type="checkbox" checked={shareCounts} disabled={!!busyAction || saving}
+              data-testid="review-share-counts" onChange={event => {
+                useOnboardingStore.setState({ shareCounts: event.target.checked });
+                setPreviewOpen(false);
+              }} />
+            {t('dialog.onboarding.share_counts', {
+              usb: `${counts.usb_before} → ${counts.usb_after}`,
+              serial: `${counts.serial_before} → ${counts.serial_after}`,
+              identified: counts.usb_serial_after,
+            })}
+          </label>
+        )}
         {dossier.laser_sources && <p>{dossier.laser_sources}</p>}
         {packet.transport !== 'other' && !galvoReview && !networkOnly &&
           <p>{t(`dialog.onboarding.evidence.${packet.transport}`)}</p>}

@@ -24,7 +24,14 @@ const NON_MACHINE_SERIAL_TERMS = [
   'incoming-port',
 ];
 
-function portSearchText(port: PortInfo): string {
+type SerialCandidate = Pick<PortInfo, 'port_name'> & {
+  vid?: number | null;
+  pid?: number | null;
+  manufacturer?: string | null;
+  description?: string | null;
+};
+
+function portSearchText(port: SerialCandidate): string {
   return [
     port.port_name,
     port.description,
@@ -49,24 +56,21 @@ export function hasCuTwin(port: Pick<PortInfo, 'port_name'>, ports: readonly Pic
   return ports.some((candidate) => macSerialSuffix(candidate.port_name, '/dev/cu.') === ttySuffix);
 }
 
-export function isLikelyUsbSerialPort(port: PortInfo): boolean {
+export function isLikelyUsbSerialPort(port: SerialCandidate): boolean {
   const text = portSearchText(port);
-  return LIKELY_USB_SERIAL_TERMS.some((term) => text.includes(term));
+  return (port.vid != null && port.pid != null) || LIKELY_USB_SERIAL_TERMS.some((term) => text.includes(term));
 }
 
-export function isObviousNonMachineSerialPort(port: PortInfo): boolean {
+export function isMacSystemPort(name: string): boolean {
+  return /^\/dev\/(?:cu|tty)\.(?:blth|bluetooth-incoming-port|debug-console)$/i.test(name);
+}
+
+export function isObviousNonMachineSerialPort(port: SerialCandidate): boolean {
   const name = port.port_name.toLowerCase();
   const text = portSearchText(port);
 
-  if (isLikelyUsbSerialPort(port)) {
-    return false;
-  }
-
-  if (name.startsWith('/dev/tty.')) {
-    return true;
-  }
-
-  return NON_MACHINE_SERIAL_TERMS.some((term) => text.includes(term));
+  if (isMacSystemPort(name) || NON_MACHINE_SERIAL_TERMS.some(term => text.includes(term))) return true;
+  return name.startsWith('/dev/tty.') && !isLikelyUsbSerialPort(port);
 }
 
 export function serialPortLabel(port: PortInfo): string {
@@ -98,10 +102,18 @@ export function hiddenSerialPortCount(
   )).length;
 }
 
-export function preferredSerialPortName(ports: PortInfo[]): string | null {
-  return (
-    ports.find((port) => isLikelyUsbSerialPort(port)) ??
-    ports[0] ??
-    null
-  )?.port_name ?? null;
+export function preferredSerialPortName(ports: readonly SerialCandidate[]): string | null {
+  const candidates = ports.filter(port => !hasCuTwin(port, ports) &&
+    !isObviousNonMachineSerialPort(port) && isLikelyUsbSerialPort(port));
+  return candidates.length === 1 ? candidates[0].port_name : null;
+}
+
+// Discovery already narrowed the list to newly attached ports. macOS also
+// publishes Bluetooth services as callout devices, sometimes as PCI Serial.
+export function discoveredSerialPortName(ports: readonly SerialCandidate[]): string | null {
+  const distinct = ports.filter(port => !hasCuTwin(port, ports) && !isObviousNonMachineSerialPort(port));
+  if (distinct.length !== 1) return null;
+  const [port] = distinct;
+  if (/^\/dev\/(?:cu|tty)\./.test(port.port_name)) return preferredSerialPortName(distinct);
+  return port.port_name;
 }

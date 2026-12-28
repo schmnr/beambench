@@ -2014,6 +2014,7 @@
       "not_found": "未检测到激光机",
       "email_hint": "如希望我们联系您参与测试，请填写电子邮箱。",
       "report_scan": "报告扫描结果",
+      "share_counts": "包含扫描前后的数量。USB 设备 {usb}，串口 {serial}，其中扫描后带有 USB 标识的串口有 {identified} 个。",
       "no_device_detected": "扫描未发现新设备。",
       "none_selected": "此报告未选择设备。",
       "scan_failed": "设备扫描失败。",

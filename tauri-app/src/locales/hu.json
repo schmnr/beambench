@@ -2014,6 +2014,7 @@
       "not_found": "A lézer nem található",
       "email_hint": "Adja meg az e-mail-címét, ha felvehetjük Önnel a kapcsolatot tesztelés céljából.",
       "report_scan": "Keresési eredmény jelentése",
+      "share_counts": "A keresés előtti és utáni darabszámok csatolása. USB {usb}, soros portok {serial}, ebből a keresés után USB-azonosítóval {identified}.",
       "no_device_detected": "A keresés nem talált új eszközt.",
       "none_selected": "Nincs kiválasztott eszköz a jelentéshez.",
       "scan_failed": "Az eszközkeresés sikertelen.",

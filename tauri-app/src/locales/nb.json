@@ -2014,6 +2014,7 @@
       "not_found": "Fant ikke laseren",
       "email_hint": "Legg til en e-postadresse hvis vi kan kontakte deg om testing.",
       "report_scan": "Rapporter skanneresultat",
+      "share_counts": "Ta med antall før og etter søket. USB {usb}, serieporter {serial}, hvorav {identified} med USB-ID etter søket.",
       "no_device_detected": "Skanningen fant ingen nye enheter.",
       "none_selected": "Ingen enhet valgt for denne rapporten.",
       "scan_failed": "Skanning etter enheter mislyktes.",
