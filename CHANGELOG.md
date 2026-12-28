@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- PDFs with layers can be opened. Each layer keeps its name, and a layer that
+  is switched off in the file is left out. Before, such a file was refused.
+- Insert designs you saved in Craftgineer from the Library. Every sheet gets
+  its own layer, with a name that says what it is, and guide lines stay on a
+  layer of their own.
+
 - Device Settings leaves the port unselected when there is no clear USB
   serial candidate. On macOS it skips Bluetooth system ports such as
   `/dev/cu.BLTH`, including previously saved defaults. Manual selection

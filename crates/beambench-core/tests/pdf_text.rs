@@ -870,6 +870,67 @@ fn structure_tags_around_text_do_not_change_the_artwork() {
     ] {
         assert_eq!(latin(tagged).unwrap(), plain, "{tagged}");
     }
+    // Letters tagged one by one are still one shape.
+    let line = latin("BT /F1 10 Tf 20 30 Td (AB) Tj ET").unwrap();
+    let tagged = "BT /F1 10 Tf 20 30 Td /Span BMC (A) Tj EMC /Span BMC (B) Tj EMC ET";
+    assert_eq!(latin(tagged).unwrap(), line);
+}
+
+/// `latin`, in a file with the layers "Shown" (`/A`) and "Hidden" (`/B`).
+fn layered_latin(content: &str) -> Result<PdfArtwork, String> {
+    let mut pdf = Pdf::new();
+    latin_truetype(&mut pdf, "F1");
+    // Not embedded, so its letters cannot become outlines.
+    pdf.simple("F2", "TrueType", None, None, 32, &latin_widths());
+    let mut layer = |name: &str| {
+        pdf.doc
+            .add_object(dictionary! {"Type" => "OCG", "Name" => lopdf::text_string(name)})
+    };
+    let (shown, hidden) = (layer("Shown"), layer("Hidden"));
+    pdf.resources
+        .set("Properties", dictionary! {"A" => shown, "B" => hidden});
+    let mut doc = Document::load_mem(&pdf.finish(content)).unwrap();
+    doc.catalog_mut().unwrap().set(
+        "OCProperties",
+        dictionary! {
+            "OCGs" => vec![shown.into(), hidden.into()],
+            "D" => dictionary! {"OFF" => vec![Object::Reference(hidden)]},
+        },
+    );
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    parse_pdf_artwork(&bytes)
+}
+
+#[test]
+fn text_is_on_the_layer_it_is_written_in() {
+    // One text object writes A, then B and C on a layer, then A again.
+    let artwork = layered_latin(
+        "BT /F1 10 Tf 20 30 Td (A) Tj /OC /A BDC (B) Tj /Span BMC (C) Tj EMC EMC (A) Tj ET",
+    )
+    .unwrap();
+    let names: Vec<_> = artwork.layer_names.iter().map(Option::as_deref).collect();
+    assert_eq!(names, [None, Some("Shown"), None]);
+    // Letters on one layer are still one shape.
+    assert_eq!(glyph_bounds(&artwork, 1).len(), 2);
+
+    // Or the layer is round the whole of it.
+    let artwork = layered_latin("/OC /A BDC BT /F1 10 Tf 20 30 Td (AB) Tj ET EMC").unwrap();
+    assert_eq!(artwork.layer_names, [Some("Shown".to_string())]);
+}
+
+#[test]
+fn text_on_a_hidden_layer_only_moves_what_follows_it() {
+    let plain = layered_latin("BT /F1 10 Tf 27 30 Td (B) Tj ET").unwrap();
+    let artwork = layered_latin("BT /F1 10 Tf 20 30 Td /OC /B BDC (A) Tj EMC (B) Tj ET").unwrap();
+    assert_eq!(artwork.paths, plain.paths);
+    assert_eq!((plain.hidden_layers, artwork.hidden_layers), (0, 1));
+
+    // Notes in a font that is not in the file are left out with their layer.
+    let note = "BT /F2 10 Tf 20 30 Td (Note) Tj ET";
+    let artwork = layered_latin(&format!("/OC /B BDC {note} EMC 0 0 10 10 re f")).unwrap();
+    assert_eq!((artwork.paths.len(), artwork.hidden_layers), (1, 1));
+    assert!(layered_latin(&format!("/OC /A BDC {note} EMC")).is_err());
 }
 
 #[test]

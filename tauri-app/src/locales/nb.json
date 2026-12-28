@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "En ukjent operasjon på lag {layer} ble hoppet over. Kontroller laget før start.",
     "galvo_settings_not_imported": "Kontroller frekvens og pulsbredde på lag {layer} før merking.",
     "project_pages_not_imported": "Dette prosjektet har {count} sider. Bare «{page}» ble importert. For å importere en annen side åpner du prosjektet i appen det ble laget i, bytter til den siden, lagrer og importerer på nytt.",
+    "pdf_hidden_layers": "{count, plural, one {# skjult lag i denne PDF-en ble utelatt.} other {# skjulte lag i denne PDF-en ble utelatt.}}",
     "discard_recovery_failed": "Kunne ikke forkaste {count, plural, one {# gjenopprettingsfil} other {# gjenopprettingsfiler}}: {detail}",
     "text_baked": "Oppløst tekst bakt inn i objektet",
     "batch_failed": "Batch mislyktes: {detail}",

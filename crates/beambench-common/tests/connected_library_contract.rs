@@ -271,3 +271,17 @@ fn allows_additive_response_fields_without_accepting_unknown_media() {
     let listing: LibraryListingResponse = serde_json::from_value(response).unwrap();
     assert_eq!(listing.validate_for("account-paid"), Ok(()));
 }
+
+#[test]
+fn a_saved_design_comes_from_craftgineer_only() {
+    let mut response = fixtures()["listingResponse"].clone();
+    response["files"][0]["mimeType"] = json!("application/pdf");
+    let mut listing: LibraryListingResponse = serde_json::from_value(response).unwrap();
+    assert_eq!(listing.validate_for("account-paid"), Ok(()));
+    listing.provider = LibraryProvider::Printcutcarve;
+    assert!(
+        listing
+            .validate_for_provider(LibraryProvider::Printcutcarve, "account-paid")
+            .is_err()
+    );
+}

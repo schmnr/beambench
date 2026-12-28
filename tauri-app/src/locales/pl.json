@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Pominięto nieznaną operację na warstwie {layer}. Sprawdź warstwę przed uruchomieniem.",
     "galvo_settings_not_imported": "Przed znakowaniem sprawdź częstotliwość i szerokość impulsu na warstwie {layer}.",
     "project_pages_not_imported": "Ten projekt ma kilka stron (łącznie {count}). Zaimportowano tylko stronę „{page}”. Aby zaimportować inną stronę, otwórz projekt w aplikacji, w której powstał, przejdź do tej strony, zapisz go i zaimportuj ponownie.",
+    "pdf_hidden_layers": "Ukryte warstwy pominięte w tym pliku PDF: {count}.",
     "discard_recovery_failed": "Nie udało się odrzucić {count, plural, one {# pliku odzyskiwania} other {# plików odzyskiwania}}: {detail}",
     "text_baked": "Utrwalono rozwiązany tekst w obiekcie",
     "batch_failed": "Operacja wsadowa nie powiodła się: {detail}",

@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Neznan postopek na plasti {layer} je bil preskočen. Pred zagonom preverite plast.",
     "galvo_settings_not_imported": "Pred označevanjem preverite frekvenco in širino impulza na plasti {layer}.",
     "project_pages_not_imported": "Ta projekt ima več strani (skupaj {count}). Uvožena je bila samo stran »{page}«. Če želite uvoziti drugo stran, odprite projekt v aplikaciji, v kateri je nastal, preklopite na to stran, ga shranite in znova uvozite.",
+    "pdf_hidden_layers": "Skrite plasti v tej datoteki PDF, ki so bile izpuščene: {count}.",
     "discard_recovery_failed": "Ni bilo mogoče zavreči {count, plural, one {# datoteke za obnovitev} other {# datotek za obnovitev}}: {detail}",
     "text_baked": "Razrešeno besedilo vstavljeno v predmet",
     "batch_failed": "Paket ni uspel: {detail}",

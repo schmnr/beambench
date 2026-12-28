@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "已跳过图层 {layer} 上的未知操作。请在运行前检查该图层。",
     "galvo_settings_not_imported": "请在打标前检查图层 {layer} 的频率和脉冲宽度。",
     "project_pages_not_imported": "此项目有 {count} 个页面。仅导入了页面“{page}”。要导入其他页面，请在创建该项目的应用中打开项目，切换到该页面并保存，然后重新导入。",
+    "pdf_hidden_layers": "已跳过此 PDF 中的 {count} 个隐藏图层。",
     "discard_recovery_failed": "无法丢弃 {count, plural, other {# 个恢复文件}}：{detail}",
     "text_baked": "已将解析后的文本固化到对象中",
     "batch_failed": "批处理失败：{detail}",

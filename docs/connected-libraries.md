@@ -21,6 +21,16 @@ or use the files available through a membership. Refresh the corresponding
 Beam Bench Library tab, select a file and insert it into the current project.
 Saving a sample does not grant the full pack.
 
+A design saved in Craftgineer is a PDF with named layers. It inserts with one
+layer for each sheet, under the name it has in the file, and with guide lines
+on their own layer. Any other PDF with layers does the same, whether it comes
+from a library or from the computer: each of its layers keeps its name, with
+one Beam Bench layer for each color on it, or a single one if it has more than
+16 colors. A file with more than 256 such layers goes by color alone. A layer
+that is switched off in the file is left out. Pictures go on an image layer, as
+in any other import. Set the power and speed for each layer yourself: a name or
+a color never chooses them.
+
 Inserted artwork is embedded in the project and remains usable offline.
 Editing the inserted artwork does not update the website library. Disconnecting
 or revoking access does not delete artwork already saved in a local project.

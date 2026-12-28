@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "{layer} katmanında bilinmeyen bir işlem atlandı. Çalıştırmadan önce katmanı kontrol edin.",
     "galvo_settings_not_imported": "Markalamadan önce {layer} katmanındaki frekansı ve darbe genişliğini kontrol edin.",
     "project_pages_not_imported": "Bu projede {count} sayfa var. Yalnızca “{page}” içe aktarıldı. Başka bir sayfayı içe aktarmak için projeyi oluşturulduğu uygulamada açın, o sayfaya geçin, kaydedin ve yeniden içe aktarın.",
+    "pdf_hidden_layers": "{count, plural, one {Bu PDF’deki # gizli katman atlandı.} other {Bu PDF’deki # gizli katman atlandı.}}",
     "discard_recovery_failed": "{count, plural, one {# kurtarma dosyası} other {# kurtarma dosyası}} atılamadı: {detail}",
     "text_baked": "Çözümlenen metin nesneye işlendi",
     "batch_failed": "Toplu işlem başarısız: {detail}",

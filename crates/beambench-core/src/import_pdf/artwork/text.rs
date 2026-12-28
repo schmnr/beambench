@@ -43,7 +43,8 @@ pub(super) struct TextObject {
     /// the position is set again.
     position_known: bool,
     /// Outlines drawn so far, one path for each paint. They join the artwork
-    /// when the text object ends, so a line set letter by letter is one shape.
+    /// when the text object or its layer ends, so a line set letter by letter
+    /// is one shape.
     painted: Vec<PdfPaintedPath>,
     /// Where the paths that later glyphs may join begin.
     joinable: usize,
@@ -104,6 +105,12 @@ impl TextObject {
         self.joinable = self.painted.len();
     }
 
+    /// Hand over the outlines drawn so far. Later ones start new shapes.
+    pub(super) fn finish(&mut self) -> Vec<PdfPaintedPath> {
+        self.joinable = 0;
+        std::mem::take(&mut self.painted)
+    }
+
     fn set(&mut self, matrix: Transform2D) -> Result<(), String> {
         self.line = within_limit(matrix)?;
         self.matrix = self.line;
@@ -149,8 +156,8 @@ pub(super) fn operator<'a>(
         }
         "ET" => {
             numbers(&op.operands, 0)?;
-            let finished = object.take().ok_or("Unbalanced PDF text object")?;
-            sink.output.paths.extend(finished.painted);
+            let mut finished = object.take().ok_or("Unbalanced PDF text object")?;
+            sink.output.paths.append(&mut finished.finish());
         }
         "Tc" => text.character_spacing = numbers(&op.operands, 1)?[0],
         "Tw" => text.word_spacing = numbers(&op.operands, 1)?[0],
@@ -273,14 +280,16 @@ fn show<'a>(
     sink: Sink,
 ) -> Result<(), String> {
     let text = state.text;
-    let visible = text.render_mode != 3;
-    // Viewers disagree on whether the render mode hides glyphs that are
-    // drawing procedures. Such text is read as if it were visible, and
-    // accepted while hidden only if it draws nothing.
-    let needed = visible || text.font.is_some_and(|font| fonts::is_type3(doc, font));
     let shows_text = items
         .iter()
         .any(|item| matches!(item, Item::Text(bytes) if !bytes.is_empty()));
+    // Text on a layer that is switched off only moves what follows it.
+    let left_out = shows_text && sink.shared.layers.leave_out();
+    let visible = text.render_mode != 3 && !left_out;
+    // Viewers disagree on whether the render mode hides glyphs that are
+    // drawing procedures. Such text is read as if it were visible, and
+    // accepted while hidden only if it draws nothing.
+    let needed = !left_out && (visible || text.font.is_some_and(|font| fonts::is_type3(doc, font)));
     let font = if shows_text {
         // Modes 4 to 7 add the glyphs to the clipping path.
         if text.render_mode > 3 || (needed && !object.position_known) {
@@ -321,6 +330,8 @@ fn show<'a>(
         page_to_canvas: Transform2D::identity(),
         paths: Vec::new(),
         images: Vec::new(),
+        layer_names: Vec::new(),
+        hidden_layers: 0,
     };
     // Glyphs are clipped one at a time, then gathered by paint.
     let mut glyphs = scratch();
@@ -353,9 +364,9 @@ fn show<'a>(
                 placement = placement.compose(&procedures.matrix);
             }
             // Text of no size draws nothing, like hidden text.
-            let sized = placement.determinant() != 0.0;
+            let draws = placement.determinant() != 0.0 && !left_out;
             let found = shown.and_then(|shown| {
-                let shape = if !sized {
+                let shape = if !draws {
                     Shape::Blank
                 } else if let Some(procedures) = procedures {
                     Shape::Procedure(procedures.procedure(doc, shown.glyph, sink.budget)?)

@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Se omitió una operación desconocida en la capa {layer}. Revisa la capa antes de iniciar.",
     "galvo_settings_not_imported": "Comprueba la frecuencia y el ancho de pulso de la capa {layer} antes de marcar.",
     "project_pages_not_imported": "Este proyecto tiene {count} páginas. Solo se importó “{page}”. Para importar otra página, abre el proyecto en la aplicación con la que se creó, cambia a esa página, guárdalo y vuelve a importarlo.",
+    "pdf_hidden_layers": "{count, plural, one {Se omitió # capa oculta de este PDF.} other {Se omitieron # capas ocultas de este PDF.}}",
     "discard_recovery_failed": "No se pudieron descartar {count, plural, one {# archivo de recuperación} other {# archivos de recuperación}}: {detail}",
     "text_baked": "Texto resuelto fijado en el objeto",
     "batch_failed": "El lote falló: {detail}",

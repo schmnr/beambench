@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "レイヤー {layer} の不明な操作をスキップしました。実行前にレイヤーを確認してください。",
     "galvo_settings_not_imported": "マーキング前にレイヤー {layer} の周波数とパルス幅を確認してください。",
     "project_pages_not_imported": "このプロジェクトには{count}ページあります。ページ「{page}」だけをインポートしました。別のページをインポートするには、作成元のアプリでプロジェクトを開き、そのページに切り替えて保存してから、もう一度インポートしてください。",
+    "pdf_hidden_layers": "このPDFの非表示レイヤー{count}個をインポートしませんでした。",
     "discard_recovery_failed": "{count, plural, other {# 個の復元ファイル}}を破棄できませんでした: {detail}",
     "text_baked": "解決済みテキストをオブジェクトに焼き込みました",
     "batch_failed": "バッチが失敗しました: {detail}",

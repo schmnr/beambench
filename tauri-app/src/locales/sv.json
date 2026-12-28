@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "En okänd åtgärd på lager {layer} hoppades över. Kontrollera lagret före start.",
     "galvo_settings_not_imported": "Kontrollera frekvens och pulsbredd på lager {layer} före märkning.",
     "project_pages_not_imported": "Det här projektet har {count} sidor. Bara ”{page}” importerades. Om du vill importera en annan sida öppnar du projektet i appen som det skapades i, byter till den sidan, sparar och importerar igen.",
+    "pdf_hidden_layers": "{count, plural, one {# dolt lager i den här PDF-filen utelämnades.} other {# dolda lager i den här PDF-filen utelämnades.}}",
     "discard_recovery_failed": "Det gick inte att ta bort {count, plural, one {# återställningsfil} other {# återställningsfiler}}: {detail}",
     "text_baked": "Upplöst text inbäddad i objektet",
     "batch_failed": "Batch misslyckades: {detail}",

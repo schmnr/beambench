@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Une opération inconnue a été ignorée sur le calque {layer}. Vérifiez le calque avant de lancer le travail.",
     "galvo_settings_not_imported": "Vérifiez la fréquence et la largeur d’impulsion du calque {layer} avant le marquage.",
     "project_pages_not_imported": "Ce projet comporte {count} pages. Seule la page « {page} » a été importée. Pour importer une autre page, ouvrez le projet dans l’application qui l’a créé, passez à cette page, enregistrez-le, puis importez-le à nouveau.",
+    "pdf_hidden_layers": "{count, plural, one {# calque masqué de ce PDF n’a pas été importé.} other {# calques masqués de ce PDF n’ont pas été importés.}}",
     "discard_recovery_failed": "Impossible de supprimer {count, plural, one {# fichier de récupération} other {# fichiers de récupération}} : {detail}",
     "text_baked": "Texte résolu intégré dans l'objet",
     "batch_failed": "Échec du lot : {detail}",

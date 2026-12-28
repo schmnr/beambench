@@ -2143,7 +2143,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     const requestId = crypto.randomUUID();
     const project = get().project;
     if (!project) return;
-    const extension = { 'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[file.mimeType];
+    const extension = { 'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'application/pdf': 'pdf' }[file.mimeType];
     await importArtworkBatch([`artwork.${extension}`], undefined, (layerId, createLayer) =>
       libraryService(provider).insert(file, project.metadata.project_id, layerId, createLayer, requestId));
   },

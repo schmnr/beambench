@@ -7,7 +7,7 @@ import type { ProjectObject } from '../types/project';
 export interface LibraryFile {
   id: string;
   name: string;
-  mimeType: 'image/svg+xml' | 'image/png' | 'image/jpeg' | 'image/webp';
+  mimeType: 'image/svg+xml' | 'image/png' | 'image/jpeg' | 'image/webp' | 'application/pdf';
   sizeBytes: number;
   revision: string;
   sourceTool: string | null;

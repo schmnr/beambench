@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Ismeretlen művelet kihagyva a(z) {layer}. rétegen. Indítás előtt ellenőrizze a réteget.",
     "galvo_settings_not_imported": "Jelölés előtt ellenőrizze a(z) {layer}. réteg frekvenciáját és impulzusszélességét.",
     "project_pages_not_imported": "Ez a projekt {count} oldalból áll. Csak a(z) „{page}” oldal lett importálva. Másik oldal importálásához nyissa meg a projektet abban az alkalmazásban, amelyben készült, váltson arra az oldalra, mentse, majd importálja újra.",
+    "pdf_hidden_layers": "{count, plural, one {A PDF # rejtett rétege kimaradt.} other {A PDF # rejtett rétege kimaradt.}}",
     "discard_recovery_failed": "{count, plural, one {# helyreállítási fájlt} other {# helyreállítási fájlt}} nem sikerült elvetni: {detail}",
     "text_baked": "A feloldott szöveg beágyazva az objektumba",
     "batch_failed": "A köteg sikertelen: {detail}",

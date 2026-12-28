@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -12,7 +12,8 @@ use beambench_common::RasterAdjustments;
 use beambench_common::geometry::Transform2D;
 use beambench_common::path::{PathCommand, VecPath};
 use beambench_core::import::{
-    import_svg_with_color_layers, resolve_import_color_layer, should_auto_route_import_colors,
+    MAX_AUTO_COLOR_LAYERS, import_svg_with_color_layers, resolve_import_color_layer_apart_from,
+    resolve_import_named_layer, should_auto_route_import_colors,
 };
 use beambench_core::trace::trace_image_preview_fast_cancellable;
 use beambench_core::vector::text_to_path::intrinsic_text_bounds;
@@ -308,6 +309,8 @@ enum PendingImport {
 struct ImportedVectorPath {
     path: VecPath,
     color_tag: Option<String>,
+    /// The layer the file says this is on.
+    layer_name: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -333,10 +336,11 @@ impl ImportedVectorPath {
         Self {
             path,
             color_tag: None,
+            layer_name: None,
         }
     }
 
-    fn from_pdf(path: PdfPaintedPath) -> Self {
+    fn from_pdf(path: PdfPaintedPath, layer_name: Option<String>) -> Self {
         let color = match path.paint_mode {
             PdfPaintMode::Stroke => path.stroke_color,
             PdfPaintMode::Fill => path.fill_color,
@@ -348,6 +352,7 @@ impl ImportedVectorPath {
         Self {
             path: path.path,
             color_tag: color.map(pdf_rgb_color_tag),
+            layer_name,
         }
     }
 }
@@ -1711,19 +1716,49 @@ fn add_imported_vector_paths(
     project: &mut beambench_core::Project,
     effective_layer_id: LayerId,
     name_prefix: &str,
-    paths: Vec<ImportedVectorPath>,
+    mut paths: Vec<ImportedVectorPath>,
 ) -> ServiceResult<Vec<ProjectObject>> {
-    let route_colors = !project
+    let to_tool_layer = project
         .find_layer(effective_layer_id)
-        .is_some_and(|layer| layer.is_tool_layer)
-        && should_auto_route_import_colors(paths.iter().map(|path| path.color_tag.as_deref()));
+        .is_some_and(|layer| layer.is_tool_layer);
+    let one_color_layers = layers_in_too_many_colors(&paths);
+    let named_layers: HashSet<_> = paths
+        .iter()
+        .filter_map(|path| {
+            let name = path.layer_name.as_deref()?;
+            let color = one_color_layers.get(name).or(path.color_tag.as_ref())?;
+            Some((name, color))
+        })
+        .collect();
+    if to_tool_layer || named_layers.len() > MAX_NAMED_LAYERS {
+        for path in &mut paths {
+            path.layer_name = None;
+        }
+    }
+    let named: HashSet<&str> = paths
+        .iter()
+        .filter_map(|path| path.layer_name.as_deref())
+        .collect();
+    let named: HashSet<String> = named.into_iter().map(str::to_owned).collect();
+    let unnamed = paths.iter().filter(|path| path.layer_name.is_none());
+    let route_colors = !to_tool_layer
+        && should_auto_route_import_colors(unnamed.map(|path| path.color_tag.as_deref()));
     let total = paths.len();
     let mut imported_objects = Vec::with_capacity(total);
     for (idx, imported_path) in paths.into_iter().enumerate() {
-        let destination_layer_id = if route_colors {
+        let destination_layer_id = if let (Some(name), Some(color_tag)) = (
+            imported_path.layer_name.as_deref(),
+            imported_path.color_tag.as_deref(),
+        ) {
+            let color_tag = one_color_layers.get(name).map_or(color_tag, String::as_str);
+            resolve_import_named_layer(project, name, color_tag)
+                .ok_or_else(|| ServiceError::invalid_input("Invalid imported vector color"))?
+        } else if route_colors {
             match imported_path.color_tag.as_deref() {
-                Some(color_tag) => resolve_import_color_layer(project, color_tag)
-                    .ok_or_else(|| ServiceError::invalid_input("Invalid imported vector color"))?,
+                Some(color_tag) => resolve_import_color_layer_apart_from(
+                    project, color_tag, &named,
+                )
+                .ok_or_else(|| ServiceError::invalid_input("Invalid imported vector color"))?,
                 None => effective_layer_id,
             }
         } else {
@@ -1737,6 +1772,29 @@ fn add_imported_vector_paths(
         imported_objects.push(project.add_object(obj).clone());
     }
     Ok(imported_objects)
+}
+
+/// More layers than this in one file are no help to anyone who has to set the
+/// power and speed of each. Such a file goes by color, as one without layers.
+const MAX_NAMED_LAYERS: usize = 256;
+
+/// The file's layers that are painted in more colors than an import gives
+/// layers of their own, each with the color its one layer gets: its first.
+fn layers_in_too_many_colors(paths: &[ImportedVectorPath]) -> HashMap<String, String> {
+    let mut painted: HashMap<&str, Vec<&str>> = HashMap::new();
+    for path in paths {
+        if let (Some(name), Some(color)) = (&path.layer_name, &path.color_tag) {
+            let colors = painted.entry(name).or_default();
+            if colors.len() <= MAX_AUTO_COLOR_LAYERS && !colors.contains(&color.as_str()) {
+                colors.push(color);
+            }
+        }
+    }
+    painted
+        .into_iter()
+        .filter(|(_, colors)| colors.len() > MAX_AUTO_COLOR_LAYERS)
+        .map(|(name, colors)| (name.to_owned(), colors[0].to_owned()))
+        .collect()
 }
 
 fn vecpath_to_project_object(layer_id: LayerId, name: String, path: VecPath) -> ProjectObject {
@@ -1950,13 +2008,21 @@ fn parse_pdf_vector_import(bytes: &[u8], page: Option<u32>) -> ServiceResult<Par
         }
     })?;
     let canvas = artwork.page_to_canvas;
+    let warnings = match artwork.hidden_layers {
+        0 => Vec::new(),
+        1 => vec!["[pdf_hidden_layers] 1 hidden PDF layer was left out.".to_string()],
+        count => vec![format!(
+            "[pdf_hidden_layers] {count} hidden PDF layers were left out."
+        )],
+    };
     Ok(ParsedVectorImport {
         paths: artwork
             .paths
             .into_iter()
-            .map(|mut path| {
+            .zip(artwork.layer_names)
+            .map(|(mut path, layer_name)| {
                 path.path = bake_transform(&path.path, &canvas);
-                ImportedVectorPath::from_pdf(path)
+                ImportedVectorPath::from_pdf(path, layer_name)
             })
             .collect(),
         images: artwork
@@ -1968,7 +2034,7 @@ fn parse_pdf_vector_import(bytes: &[u8], page: Option<u32>) -> ServiceResult<Par
                 image
             })
             .collect(),
-        warnings: Vec::new(),
+        warnings,
         // The PDF parser already maps its page to the Y-down canvas.
         y_up: false,
     })
@@ -2750,7 +2816,6 @@ pub fn adjust_image_preview(
 mod tests {
     use super::*;
     use beambench_common::{Bounds, ColorTag, Id, Point2D};
-    use beambench_core::import::MAX_AUTO_COLOR_LAYERS;
     use beambench_core::{
         ObjectData, OperationType, Project, ProjectObject, ShapeKind, export_pdf,
     };
@@ -4794,12 +4859,15 @@ mod tests {
             (PdfPaintMode::FillStroke, Some("#FF0000")),
             (PdfPaintMode::Unspecified, None),
         ] {
-            let imported = ImportedVectorPath::from_pdf(PdfPaintedPath {
-                path: path.clone(),
-                stroke_color: Some(stroke),
-                fill_color: Some(fill),
-                paint_mode,
-            });
+            let imported = ImportedVectorPath::from_pdf(
+                PdfPaintedPath {
+                    path: path.clone(),
+                    stroke_color: Some(stroke),
+                    fill_color: Some(fill),
+                    paint_mode,
+                },
+                None,
+            );
             assert_eq!(imported.color_tag.as_deref(), expected);
         }
     }
@@ -4969,6 +5037,7 @@ mod tests {
             .map(|index| ImportedVectorPath {
                 path: VecPath::parse_svg_d(&format!("M{index} 0 L{index} 10")),
                 color_tag: Some(format!("#{index:06X}")),
+                layer_name: None,
             })
             .collect();
         let objects =
@@ -4980,6 +5049,307 @@ mod tests {
             ctx.project.lock().unwrap().as_ref().unwrap().layers.len(),
             1
         );
+    }
+
+    #[test]
+    fn a_saved_design_keeps_every_named_layer_and_its_guides_off_the_cuts() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Saved design");
+        let requested_id = project.ensure_default_layer();
+        let mut blue_cut = Layer::new("Cut", OperationType::Cut);
+        blue_cut.color_tag = ColorTag("#0000FF".into());
+        let blue_cut_id = project.add_layer(blue_cut).id;
+        *ctx.project.lock().unwrap() = Some(project);
+
+        let path = |name: &str, color: String| ImportedVectorPath {
+            path: VecPath::parse_svg_d("M0 0 L10 10"),
+            color_tag: Some(color),
+            layer_name: Some(name.into()),
+        };
+        let mut paths: Vec<_> = (1..=40)
+            .map(|index| path(&format!("Layer {index}"), format!("#{index:02X}0000")))
+            .collect();
+        paths.push(path("Guide lines", "#0000FF".into()));
+        let first =
+            import_vector_paths(&ctx, requested_id, 1, "Koi", paths.clone(), Vec::new()).unwrap();
+        // Inserting it again fills the same layers.
+        let again = import_vector_paths(&ctx, requested_id, 1, "Koi", paths, Vec::new()).unwrap();
+
+        let project_guard = ctx.project.lock().unwrap();
+        let project = project_guard.as_ref().unwrap();
+        assert_eq!(project.layers.len(), 2 + 41);
+        let layer_of = |object: &ProjectObject| project.find_layer(object.layer_id).unwrap();
+        assert_eq!(layer_of(&first[39]).name, "Layer 40");
+        assert_eq!(layer_of(&first[39]).color_tag.0, "#280000");
+        assert_eq!(layer_of(&first[40]).name, "Guide lines");
+        assert_ne!(first[40].layer_id, blue_cut_id);
+        assert!(
+            first
+                .iter()
+                .zip(&again)
+                .all(|(one, two)| one.layer_id == two.layer_id)
+        );
+    }
+
+    /// A one-page PDF. `drawn` is what it draws, `layers` its named layers,
+    /// which the page knows as `/L0`, `/L1` and so on, and whether each is on.
+    fn layered_pdf_bytes(layers: &[(&str, bool)], drawn: &str) -> Vec<u8> {
+        let id = |index: usize| 5 + index;
+        let list = |wanted: &dyn Fn(bool) -> bool| {
+            let ids = layers.iter().enumerate();
+            ids.filter(|(_, (_, on))| wanted(*on))
+                .map(|(index, _)| format!("{} 0 R ", id(index)))
+                .collect::<String>()
+        };
+        let known: String = (0..layers.len())
+            .map(|index| format!("/L{index} {} 0 R ", id(index)))
+            .collect();
+        let mut objects = vec![
+            format!(
+                "<</Type/Catalog/Pages 2 0 R/OCProperties<</OCGs[{}]/D<</OFF[{}]>>>>>>",
+                list(&|_| true),
+                list(&|on| !on)
+            ),
+            "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_string(),
+            format!(
+                "<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]/Contents 4 0 R\
+                 /Resources<</Properties<<{known}>>>>>>"
+            ),
+            format!("<</Length {}>>stream\n{drawn}\nendstream", drawn.len()),
+        ];
+        objects.extend(layers.iter().map(|(name, _)| {
+            format!(
+                "<</Type/OCG/Name({})>>",
+                name.replace('(', "\\(").replace(')', "\\)")
+            )
+        }));
+        let mut pdf = String::from("%PDF-1.5\n");
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(format!("{:010} 00000 n \n", pdf.len()));
+            pdf.push_str(&format!("{} 0 obj\n{object}\nendobj\n", index + 1));
+        }
+        let start = pdf.len();
+        let size = objects.len() + 1;
+        pdf.push_str(&format!(
+            "xref\n0 {size}\n0000000000 65535 f \n{}trailer\n<</Size {size}/Root 1 0 R>>\nstartxref\n{start}\n%%EOF",
+            offsets.concat()
+        ));
+        pdf.into_bytes()
+    }
+
+    fn insert_pdf(
+        ctx: &ServiceContext,
+        layer_id: LayerId,
+        name: &str,
+        bytes: &[u8],
+    ) -> Vec<ProjectObject> {
+        use base64::Engine;
+        import_files_from_data(
+            ctx,
+            ImportFilesDataInput {
+                files: vec![ImportFileData {
+                    filename: format!("{name}.pdf"),
+                    data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+                }],
+                layer_id,
+                create_layer: None,
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn two_designs_share_a_layer_only_when_name_and_color_are_the_same() {
+        let (ctx, layer_id) = art_library_import_context();
+        let before = ctx.project.lock().unwrap().as_ref().unwrap().layers.len();
+        // The same wood on the same sheet number, in two designs.
+        let design = |name: &str| {
+            layered_pdf_bytes(
+                &[(&format!("Layer 1, Walnut ({name})"), true)],
+                "0.478431 0.290196 0.168627 rg /OC /L0 BDC 10 10 20 20 re f EMC",
+            )
+        };
+        let topper = design("Birthday rays, Milo");
+        let ornament = design("Paw print, Rex");
+        for bytes in [&topper, &ornament, &topper] {
+            assert_eq!(insert_pdf(&ctx, layer_id, "design", bytes).len(), 1);
+        }
+
+        let project_guard = ctx.project.lock().unwrap();
+        let project = project_guard.as_ref().unwrap();
+        assert_eq!(project.layers.len(), before + 2);
+        for (name, objects) in [
+            ("Layer 1, Walnut (Birthday rays, Milo)", 2),
+            ("Layer 1, Walnut (Paw print, Rex)", 1),
+        ] {
+            let layer = project
+                .layers
+                .iter()
+                .find(|layer| layer.name == name)
+                .unwrap();
+            assert_eq!(layer.color_tag.0, "#7A4A2B");
+            assert_eq!(layer.primary_entry().operation, OperationType::Line);
+            let on_it = project
+                .objects
+                .iter()
+                .filter(|object| object.layer_id == layer.id);
+            assert_eq!(on_it.count(), objects, "{name}");
+        }
+        drop(project_guard);
+
+        // One step takes a design back off, with the layer it brought.
+        for expected in [2, 1, 0] {
+            super::super::project::undo_project(&ctx).unwrap();
+            let project_guard = ctx.project.lock().unwrap();
+            let project = project_guard.as_ref().unwrap();
+            assert_eq!(project.objects.len(), expected);
+            assert_eq!(project.layers.len(), before + expected.min(2));
+        }
+    }
+
+    #[test]
+    fn artwork_without_a_layer_goes_by_color_and_hidden_layers_are_reported() {
+        let (ctx, requested_id, configured_red_id) = colored_pdf_import_context();
+        let mut rx = ctx.events.subscribe();
+        let bytes = layered_pdf_bytes(
+            &[
+                ("Sheet", true),
+                ("Notes", false),
+                ("Old", false),
+                ("Empty", false),
+            ],
+            "1 0 0 rg /OC /L0 BDC 10 10 20 20 re f EMC 40 10 20 20 re f \
+             /OC /L1 BDC 70 10 20 20 re f EMC /OC /L2 BDC 70 40 20 20 re f EMC",
+        );
+        let objects = insert_pdf(&ctx, requested_id, "design", &bytes);
+
+        assert_eq!(objects.len(), 2);
+        let project_guard = ctx.project.lock().unwrap();
+        let project = project_guard.as_ref().unwrap();
+        assert_eq!(
+            project.find_layer(objects[0].layer_id).unwrap().name,
+            "Sheet"
+        );
+        assert_eq!(objects[1].layer_id, configured_red_id);
+        drop(project_guard);
+
+        let mut warnings = None;
+        while let Ok(message) = rx.try_recv() {
+            let event: serde_json::Value = serde_json::from_str(&message).unwrap();
+            if event["type"] == "project.import.completed" {
+                warnings = Some(event["payload"]["warnings"].clone());
+            }
+        }
+        assert_eq!(
+            warnings.expect("completed import event"),
+            json!(["[pdf_hidden_layers] 2 hidden PDF layers were left out."])
+        );
+    }
+
+    #[test]
+    fn artwork_without_a_layer_stays_off_the_layers_the_file_names() {
+        let guides = "/OC /L0 BDC 10 10 20 20 re f EMC";
+        let loose = "40 10 20 20 re f";
+        for drawn in [format!("{guides} {loose}"), format!("{loose} {guides}")] {
+            let (ctx, layer_id) = art_library_import_context();
+            let bytes = layered_pdf_bytes(&[("Guides", true)], &format!("1 0 0 rg {drawn}"));
+            // The second time, both layers are there already.
+            for _ in 0..2 {
+                insert_pdf(&ctx, layer_id, "drawing", &bytes);
+            }
+            let project_guard = ctx.project.lock().unwrap();
+            let project = project_guard.as_ref().unwrap();
+            for name in ["Guides", "Imported #FF0000"] {
+                let layer = project.layers.iter().find(|layer| layer.name == name);
+                let id = layer.expect(name).id;
+                let on_it = project.objects.iter().filter(|it| it.layer_id == id);
+                assert_eq!(on_it.count(), 2, "{name} in {drawn}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_layer_painted_in_too_many_colors_stays_one_layer() {
+        let (ctx, layer_id) = art_library_import_context();
+        let before = ctx.project.lock().unwrap().as_ref().unwrap().layers.len();
+        let paint = |colors: usize| {
+            (0..colors)
+                .map(|index| format!("{} 0 0 rg {} 10 2 2 re f ", index as f64 / 255.0, index * 3))
+                .collect::<String>()
+        };
+        let bytes = layered_pdf_bytes(
+            &[("Photo", true), ("Sheets", true)],
+            &format!(
+                "/OC /L0 BDC {}EMC /OC /L1 BDC {}EMC",
+                paint(MAX_AUTO_COLOR_LAYERS + 1),
+                paint(MAX_AUTO_COLOR_LAYERS)
+            ),
+        );
+        insert_pdf(&ctx, layer_id, "drawing", &bytes);
+
+        let project_guard = ctx.project.lock().unwrap();
+        let project = project_guard.as_ref().unwrap();
+        let named = |name: &str| {
+            project
+                .layers
+                .iter()
+                .filter(|layer| layer.name == name)
+                .count()
+        };
+        assert_eq!(
+            (named("Photo"), named("Sheets")),
+            (1, MAX_AUTO_COLOR_LAYERS)
+        );
+        assert_eq!(project.layers.len(), before + 1 + MAX_AUTO_COLOR_LAYERS);
+    }
+
+    #[test]
+    fn a_layer_in_many_colors_does_not_keep_the_rest_from_going_by_color() {
+        let (ctx, layer_id) = art_library_import_context();
+        let before = ctx.project.lock().unwrap().as_ref().unwrap().layers.len();
+        let photo: String = (0..=MAX_AUTO_COLOR_LAYERS)
+            .map(|index| format!("{} 0 0 rg {} 10 2 2 re f ", index as f64 / 255.0, index * 3))
+            .collect();
+        let bytes = layered_pdf_bytes(
+            &[("Photo", true)],
+            &format!("/OC /L0 BDC {photo}EMC 0 1 0 rg 0 30 5 5 re f 0 0 1 rg 20 30 5 5 re f"),
+        );
+        insert_pdf(&ctx, layer_id, "drawing", &bytes);
+
+        let project_guard = ctx.project.lock().unwrap();
+        let layers = &project_guard.as_ref().unwrap().layers;
+        assert_eq!(layers.len(), before + 3);
+        for color in ["#00FF00", "#0000FF"] {
+            assert!(layers.iter().any(|layer| layer.color_tag.0 == color));
+        }
+    }
+
+    #[test]
+    fn a_file_with_more_layers_than_a_project_can_use_goes_by_color() {
+        for (count, added) in [
+            (MAX_NAMED_LAYERS, MAX_NAMED_LAYERS),
+            (MAX_NAMED_LAYERS + 1, 1),
+        ] {
+            let (ctx, layer_id) = art_library_import_context();
+            let before = ctx.project.lock().unwrap().as_ref().unwrap().layers.len();
+            let names: Vec<String> = (0..count).map(|index| format!("Sheet {index}")).collect();
+            let layers: Vec<_> = names.iter().map(|name| (name.as_str(), true)).collect();
+            let drawn: String = (0..count)
+                .map(|index| format!("/OC /L{index} BDC 1 0 0 rg {} 0 1 1 re f EMC ", index % 90))
+                .collect();
+            let objects = insert_pdf(
+                &ctx,
+                layer_id,
+                "drawing",
+                &layered_pdf_bytes(&layers, &drawn),
+            );
+            assert_eq!(objects.len(), count);
+
+            let project_guard = ctx.project.lock().unwrap();
+            let project = project_guard.as_ref().unwrap();
+            assert_eq!(project.layers.len(), before + added, "{count}");
+        }
     }
 
     #[test]

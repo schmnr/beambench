@@ -566,6 +566,8 @@ export function localizeImportWarning(warning: string): string {
   if (skipped) return i18n.t('notifications.unsupported_sublayer', { layer: skipped[1] });
   const galvo = warning.match(/^\[galvo_settings_not_imported\] .* layer (\d+) /u);
   if (galvo) return i18n.t('notifications.galvo_settings_not_imported', { layer: galvo[1] });
+  const hidden = warning.match(/^\[pdf_hidden_layers\] (\d+) /u);
+  if (hidden) return i18n.t('notifications.pdf_hidden_layers', { count: Number(hidden[1]) });
   const pages = warning.match(PROJECT_PAGES_NOT_IMPORTED);
   if (pages) {
     return i18n.t('notifications.project_pages_not_imported', {

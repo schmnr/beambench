@@ -5390,6 +5390,7 @@
     "unsupported_sublayer": "Skipped an unknown operation on layer {layer}. Review the layer before running.",
     "galvo_settings_not_imported": "Check frequency and pulse width on layer {layer} before marking.",
     "project_pages_not_imported": "This project has {count} pages. Only “{page}” was imported. To import another page, open the project in the app that made it, switch to that page, save it, then import it again.",
+    "pdf_hidden_layers": "{count, plural, one {# hidden layer in this PDF was left out.} other {# hidden layers in this PDF were left out.}}",
     "discard_recovery_failed": "Failed to discard {count, plural, one {# recovery file} other {# recovery files}}: {detail}",
     "text_baked": "Baked resolved text into the object",
     "batch_failed": "Batch failed: {detail}",

@@ -41,22 +41,60 @@ pub fn normalize_import_color_tag(color_tag: &str) -> Option<String> {
         .then(|| format!("#{}", hex[..6].to_ascii_uppercase()))
 }
 
+fn takes_imported_vectors(layer: &Layer) -> bool {
+    !layer.is_tool_layer
+        && !layer.entries.is_empty()
+        && layer
+            .entries
+            .iter()
+            .all(|entry| entry.operation != OperationType::Image && !entry.operation.is_tool())
+}
+
 /// Reuse configured vector operations, or create an ordinary Line layer.
 /// A source color never implies a cutting or engraving operation.
 pub fn resolve_import_color_layer(project: &mut Project, color_tag: &str) -> Option<LayerId> {
+    resolve_import_color_layer_apart_from(project, color_tag, &HashSet::new())
+}
+
+/// The same for a file that also names layers of its own. Artwork that is on
+/// none of them does not land on one that happens to share its color.
+pub fn resolve_import_color_layer_apart_from(
+    project: &mut Project,
+    color_tag: &str,
+    named: &HashSet<String>,
+) -> Option<LayerId> {
     let normalized = normalize_import_color_tag(color_tag)?;
     if let Some(layer) = project.layers.iter().find(|layer| {
-        !layer.is_tool_layer
-            && !layer.entries.is_empty()
-            && layer
-                .entries
-                .iter()
-                .all(|entry| entry.operation != OperationType::Image && !entry.operation.is_tool())
+        takes_imported_vectors(layer)
+            && !named.contains(&layer.name)
             && normalize_import_color_tag(&layer.color_tag.0).as_deref() == Some(&normalized)
     }) {
         return Some(layer.id);
     }
     let mut layer = Layer::new(format!("Imported {normalized}"), OperationType::Line);
+    layer.color_tag = ColorTag(normalized);
+    let id = layer.id;
+    project.add_layer(layer);
+    Some(id)
+}
+
+/// A file can name its own layers. Only a layer with both that name and
+/// that color is the same one, so guide lines never land on a cut that happens
+/// to share their color.
+pub fn resolve_import_named_layer(
+    project: &mut Project,
+    name: &str,
+    color_tag: &str,
+) -> Option<LayerId> {
+    let normalized = normalize_import_color_tag(color_tag)?;
+    if let Some(layer) = project.layers.iter().find(|layer| {
+        layer.name == name
+            && takes_imported_vectors(layer)
+            && normalize_import_color_tag(&layer.color_tag.0).as_deref() == Some(&normalized)
+    }) {
+        return Some(layer.id);
+    }
+    let mut layer = Layer::new(name, OperationType::Line);
     layer.color_tag = ColorTag(normalized);
     let id = layer.id;
     project.add_layer(layer);

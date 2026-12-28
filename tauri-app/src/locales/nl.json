@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Onbekende bewerking op laag {layer} overgeslagen. Controleer de laag voor het starten.",
     "galvo_settings_not_imported": "Controleer de frequentie en pulsbreedte van laag {layer} vóór het markeren.",
     "project_pages_not_imported": "Dit project heeft {count} pagina’s. Alleen ‘{page}’ is geïmporteerd. Als u een andere pagina wilt importeren, opent u het project in de app waarmee het is gemaakt, gaat u naar die pagina, slaat u het op en importeert u het opnieuw.",
+    "pdf_hidden_layers": "{count, plural, one {# verborgen laag in deze pdf is weggelaten.} other {# verborgen lagen in deze pdf zijn weggelaten.}}",
     "discard_recovery_failed": "Kan {count, plural, one {# herstelbestand} other {# herstelbestanden}} niet verwijderen: {detail}",
     "text_baked": "Opgeloste tekst in het object vastgelegd",
     "batch_failed": "Batch mislukt: {detail}",

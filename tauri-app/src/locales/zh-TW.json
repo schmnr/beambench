@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "已略過圖層 {layer} 上的未知操作。請在執行前檢查該圖層。",
     "galvo_settings_not_imported": "請在標記前檢查圖層 {layer} 的頻率和脈衝寬度。",
     "project_pages_not_imported": "此專案有 {count} 個頁面。只匯入了頁面「{page}」。若要匯入其他頁面，請在建立該專案的應用程式中開啟專案，切換到該頁面並儲存，然後重新匯入。",
+    "pdf_hidden_layers": "已略過此 PDF 中 {count} 個隱藏圖層。",
     "discard_recovery_failed": "無法捨棄 {count, plural, other {# 個復原檔案}}：{detail}",
     "text_baked": "已將解析後的文字固化到物件中",
     "batch_failed": "批次處理失敗：{detail}",

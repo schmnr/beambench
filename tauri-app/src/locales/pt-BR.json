@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Uma operação desconhecida na camada {layer} foi ignorada. Revise a camada antes de iniciar.",
     "galvo_settings_not_imported": "Verifique a frequência e a largura do pulso na camada {layer} antes de marcar.",
     "project_pages_not_imported": "Este projeto tem {count} páginas. Apenas “{page}” foi importada. Para importar outra página, abra o projeto no aplicativo em que ele foi criado, mude para essa página, salve e importe novamente.",
+    "pdf_hidden_layers": "{count, plural, one {# camada oculta deste PDF foi ignorada.} other {# camadas ocultas deste PDF foram ignoradas.}}",
     "discard_recovery_failed": "Falha ao descartar {count, plural, one {# arquivo de recuperação} other {# arquivos de recuperação}}: {detail}",
     "text_baked": "Texto resolvido fixado no objeto",
     "batch_failed": "Falha no lote: {detail}",

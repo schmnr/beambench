@@ -66,6 +66,11 @@ credentials, malformed successful responses, and transport failures after sendin
 remain fail-closed: the old refresh token must not be replayed if rotation may
 have committed. This policy applies both when restoring and during a session.
 
+Every library request carries `X-Library-Reads: application/pdf`. Craftgineer
+leaves saved designs out of its answers without it, because earlier
+versions of this app refuse a listing with a type they do not know. PrintCutCarve
+ignores the header and may still serve SVG only.
+
 Downloads enforce the MIME type, size and SHA-256 revision. Insertion uses the
 existing importer, local assets and undo transaction. A native document lease,
 window and connection checks at commit, and request identifiers protect pending

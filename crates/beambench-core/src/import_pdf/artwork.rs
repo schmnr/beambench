@@ -22,6 +22,10 @@ pub struct PdfArtwork {
     pub page_to_canvas: Transform2D,
     pub paths: Vec<PdfPaintedPath>,
     pub images: Vec<PdfImage>,
+    /// The PDF layer each path is on, in step with `paths`.
+    pub layer_names: Vec<Option<String>>,
+    /// How many layers are switched off in the file and had artwork here.
+    pub hidden_layers: usize,
 }
 
 #[derive(Clone, Default)]
@@ -61,6 +65,7 @@ pub(super) struct Budget {
 struct Shared {
     active: HashSet<lopdf::ObjectId>,
     fonts: fonts::FontCache,
+    layers: layers::Layers,
 }
 
 fn refusal(operator: &str) -> String {
@@ -96,6 +101,8 @@ pub(super) fn extract(
             .compose(&Transform2D::scale(1.0, -1.0)),
         paths: Vec::new(),
         images: Vec::new(),
+        layer_names: Vec::new(),
+        hidden_layers: 0,
     };
     let clip = geo::Rect::new(
         Coord {
@@ -112,15 +119,20 @@ pub(super) fn extract(
         clip: Some(MultiPolygon(vec![clip])),
         ..Default::default()
     };
+    let mut shared = Shared {
+        layers: layers::Layers::read(doc),
+        ..Default::default()
+    };
     walk(
         doc,
         resources,
         bytes,
         initial,
-        &mut Shared::default(),
+        &mut shared,
         &mut budget,
         &mut output,
     )?;
+    output.hidden_layers = shared.layers.hidden();
     for path in &mut output.paths {
         scale_vecpath(&mut path.path, PT_TO_MM);
     }
@@ -131,6 +143,11 @@ pub(super) fn extract(
         }
     }
     if output.paths.is_empty() && output.images.is_empty() {
+        if output.hidden_layers > 0 {
+            return Err(
+                "No artwork found in PDF: every layer that has some is switched off".into(),
+            );
+        }
         return Err("No artwork found in PDF".into());
     }
     Ok(output)
@@ -220,8 +237,11 @@ fn walk<'a>(
     )?;
     let mut stack = Vec::new();
     let mut path = Vec::new();
+    // What hides the path, if any of it is made in a layer that is off.
+    let mut unseen = None;
     let mut pending_clip = None;
-    let mut text_object = None;
+    let mut text_object: Option<text::TextObject> = None;
+    let outer = shared.layers.depth();
     for op in content.operations {
         let operator = op.operator.as_str();
         if state.glyph == Some(Glyph::Start) && !matches!(operator, "d0" | "d1") {
@@ -338,6 +358,7 @@ fn walk<'a>(
                     op,
                     Operation::new("Q", vec![]),
                 ]);
+                unseen = shared.layers.hidden_by().or(unseen);
             }
             "W" | "W*" => {
                 numbers(&op.operands, 0)?;
@@ -347,6 +368,9 @@ fn walk<'a>(
                 numbers(&op.operands, 0)?;
                 if operator != "n" {
                     for painted in path_from_operations(&path, state.graphics, Some(&op))? {
+                        if shared.layers.leave_out() {
+                            break;
+                        }
                         append_path(
                             painted,
                             state.clip.as_ref(),
@@ -382,6 +406,7 @@ fn walk<'a>(
                     });
                 }
                 path.clear();
+                unseen = None;
             }
             "Do" => {
                 let [Object::Name(name)] = op.operands.as_slice() else {
@@ -396,8 +421,15 @@ fn walk<'a>(
                     .dereference(objects.get(name).map_err(|e| e.to_string())?)
                     .map_err(|e| e.to_string())?;
                 let stream = object.as_stream().map_err(|e| e.to_string())?;
+                let round = shared.layers.depth();
                 if stream.dict.has(b"OC") {
-                    return Err("PDF optional-content artwork cannot be preserved".into());
+                    shared.layers.enter(doc, stream.dict.get(b"OC").ok())?;
+                }
+                // Nothing a form or an image does reaches past it, so one that
+                // a viewer would not show is not even read.
+                if shared.layers.leave_out() {
+                    shared.layers.close(round);
+                    continue;
                 }
                 match stream
                     .dict
@@ -495,6 +527,7 @@ fn walk<'a>(
                     }
                     _ => return Err("PDF XObject subtype cannot be preserved".into()),
                 }
+                shared.layers.close(round);
             }
             "d" if matches!(op.operands.as_slice(),[Object::Array(a),p] if a.is_empty() && p.as_float().is_ok_and(|v|v.is_finite() && v>=0.0)) =>
                 {}
@@ -528,7 +561,7 @@ fn walk<'a>(
             "BMC" | "MP" | "BDC" | "DP" => {
                 // Marked content labels what artwork is (a paragraph, an
                 // artifact) without drawing anything. Optional content is the
-                // exception: it marks layers that may be switched off.
+                // exception: it says which layer the artwork is on.
                 let tag = match (operator, op.operands.as_slice()) {
                     ("BMC" | "MP", [Object::Name(tag)]) => tag,
                     (
@@ -537,12 +570,37 @@ fn walk<'a>(
                     ) => tag,
                     _ => return Err("Invalid PDF marked content".into()),
                 };
-                if tag == b"OC" {
-                    return Err("PDF optional-content artwork cannot be preserved".into());
+                match (operator, op.operands.as_slice()) {
+                    ("BDC", [_, layer]) if tag == b"OC" => {
+                        let layer = match layer {
+                            Object::Name(name) => resources
+                                .and_then(|resources| resources.as_dict().ok())
+                                .and_then(|r| doc.get_dict_in_dict(r, b"Properties").ok())
+                                .and_then(|layers| layers.get(name).ok()),
+                            layer => Some(layer),
+                        };
+                        if let Some(text) = &mut text_object {
+                            output.paths.append(&mut text.finish());
+                            shared.layers.place(output);
+                        }
+                        shared.layers.enter(doc, layer)?;
+                    }
+                    _ if tag == b"OC" => {
+                        return Err("Invalid PDF optional-content mark".into());
+                    }
+                    ("BMC" | "BDC", _) => shared.layers.enter_tag(),
+                    _ => {}
                 }
             }
             "EMC" => {
                 numbers(&op.operands, 0)?;
+                if shared.layers.ends_layer(outer)
+                    && let Some(text) = &mut text_object
+                {
+                    output.paths.append(&mut text.finish());
+                    shared.layers.place(output);
+                }
+                shared.layers.leave(outer);
             }
             "BT" | "ET" | "Tc" | "Tw" | "Tz" | "TL" | "Ts" | "Tr" | "Tf" | "Td" | "TD" | "Tm"
             | "T*" | "Tj" | "TJ" | "'" | "\"" => {
@@ -566,6 +624,7 @@ fn walk<'a>(
             }
             _ => return Err(refusal(operator)),
         }
+        shared.layers.place(output);
     }
     if !stack.is_empty() || pending_clip.is_some() {
         return Err("Unbalanced PDF graphics state or unfinished clipping path".into());
@@ -575,12 +634,19 @@ fn walk<'a>(
     }
     if state.glyph.is_some() {
         // A glyph's path that is never painted draws nothing.
-        return Ok(());
+        path.clear();
     }
     // Retain the legacy path-only fallback, including clipping within Forms.
     for painted in path_from_operations(&path, state.graphics, None)? {
+        if let Some(by) = unseen {
+            shared.layers.count_hidden(by);
+            break;
+        }
         append_path(painted, state.clip.as_ref(), false, budget, output)?;
     }
+    shared.layers.place(output);
+    // A layer left open ends with the content it is in.
+    shared.layers.close(outer);
     Ok(())
 }
 
@@ -840,5 +906,6 @@ fn cubic(
 mod colors;
 mod fonts;
 mod images;
+mod layers;
 mod text;
 use images::decode_image;

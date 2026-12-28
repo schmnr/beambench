@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 pub const LIBRARY_SCHEMA_VERSION: u32 = 1;
 pub const LIBRARY_MAX_PAGE_SIZE: usize = 50;
 pub const CRAFTGINEER_MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
+/// Names the media this app reads beyond the four types every version knows.
+pub const LIBRARY_READS_HEADER: &str = "X-Library-Reads";
+pub const LIBRARY_READS: &str = "application/pdf";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -34,6 +37,10 @@ pub enum LibraryMimeType {
     Jpeg,
     #[serde(rename = "image/webp")]
     Webp,
+    /// A design saved in Craftgineer, which lists one only for a request that
+    /// says it can be read, with [`LIBRARY_READS_HEADER`].
+    #[serde(rename = "application/pdf")]
+    Pdf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

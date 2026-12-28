@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Operazione sconosciuta ignorata sul livello {layer}. Controlla il livello prima di avviare.",
     "galvo_settings_not_imported": "Verifica frequenza e durata dell’impulso sul livello {layer} prima di marcare.",
     "project_pages_not_imported": "Questo progetto ha {count} pagine. È stata importata solo “{page}”. Per importare un’altra pagina, apri il progetto nell’app con cui è stato creato, passa a quella pagina, salvalo e importalo di nuovo.",
+    "pdf_hidden_layers": "{count, plural, one {# livello nascosto di questo PDF non è stato importato.} other {# livelli nascosti di questo PDF non sono stati importati.}}",
     "discard_recovery_failed": "Impossibile eliminare {count, plural, one {# file di ripristino} other {# file di ripristino}}: {detail}",
     "text_baked": "Testo risolto integrato nell'oggetto",
     "batch_failed": "Batch non riuscito: {detail}",

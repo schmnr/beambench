@@ -374,6 +374,13 @@ describe('wrapBackendError', () => {
     );
   });
 
+  it('says how many hidden layers of a PDF were left out', () => {
+    expect(localizeImportWarning('[pdf_hidden_layers] 1 hidden PDF layer was left out.'))
+      .toBe('1 hidden layer in this PDF was left out.');
+    expect(localizeImportWarning('[pdf_hidden_layers] 3 hidden PDF layers were left out.'))
+      .toBe('3 hidden layers in this PDF were left out.');
+  });
+
   it('explains Mac network access, but never hides an unconfirmed stop', () => {
     const cause = 'connection failed: could not connect to 192.168.1.20:23: No route to host (os error 65)';
     const help =

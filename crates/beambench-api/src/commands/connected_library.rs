@@ -4,8 +4,8 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
 use beambench_common::connected_library::{
-    LibraryAccountResponse, LibraryCollectionsResponse, LibraryFile, LibraryListingResponse,
-    LibraryMimeType, LibraryProvider, LibrarySearchResponse,
+    LIBRARY_READS, LIBRARY_READS_HEADER, LibraryAccountResponse, LibraryCollectionsResponse,
+    LibraryFile, LibraryListingResponse, LibraryMimeType, LibraryProvider, LibrarySearchResponse,
 };
 use beambench_core::ProjectObject;
 use beambench_service::{ServiceContext, ops::imports};
@@ -338,6 +338,14 @@ fn client() -> Result<reqwest::Client> {
         .build()
         .map_err(|_| error("service_unavailable"))
 }
+/// Ask a library for something. The request says what this app can read, because
+/// a library leaves out what an earlier version would refuse.
+fn library_get(url: impl reqwest::IntoUrl, access_token: &str) -> Result<reqwest::RequestBuilder> {
+    Ok(client()?
+        .get(url)
+        .bearer_auth(access_token)
+        .header(LIBRARY_READS_HEADER, LIBRARY_READS))
+}
 async fn bounded(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
     match response.status().as_u16() {
         200 => (),
@@ -445,9 +453,8 @@ async fn receive_tokens(
     Ok(tokens)
 }
 async fn account(provider: LibraryProvider, tokens: &Tokens) -> Result<LibraryAccountResponse> {
-    let response = client()?
-        .get(format!("{}{API}/account", origin(provider)))
-        .bearer_auth(&tokens.access_token)
+    let url = format!("{}{API}/account", origin(provider));
+    let response = library_get(url, &tokens.access_token)?
         .send()
         .await
         .map_err(|_| error("service_unavailable"))?;
@@ -1069,9 +1076,7 @@ async fn fetch_page<T: serde::de::DeserializeOwned>(
     auth: &Authorized,
     url: reqwest::Url,
 ) -> Result<T> {
-    let response = client()?
-        .get(url)
-        .bearer_auth(auth.access_token.as_str())
+    let response = library_get(url, auth.access_token.as_str())?
         .send()
         .await
         .map_err(|_| error("service_unavailable"))?;
@@ -1244,13 +1249,8 @@ async fn file_bytes(
     .validate_for_provider(provider, &auth.account_id)
     .map_err(error)?;
     let suffix = if thumbnail { "thumbnail" } else { "content" };
-    let response = client()?
-        .get(format!(
-            "{}{API}/files/{}/{suffix}",
-            origin(provider),
-            file.id
-        ))
-        .bearer_auth(auth.access_token.as_str())
+    let url = format!("{}{API}/files/{}/{suffix}", origin(provider), file.id);
+    let response = library_get(url, auth.access_token.as_str())?
         .header("If-Match", format!("\"{}\"", file.revision))
         .send()
         .await
@@ -1285,6 +1285,7 @@ fn mime(value: &LibraryMimeType) -> (&'static str, &'static str) {
         LibraryMimeType::Png => ("image/png", "png"),
         LibraryMimeType::Jpeg => ("image/jpeg", "jpg"),
         LibraryMimeType::Webp => ("image/webp", "webp"),
+        LibraryMimeType::Pdf => ("application/pdf", "pdf"),
     }
 }
 /// Download a connected-library file thumbnail and return it as a WebP base64 data URI.
@@ -1439,6 +1440,13 @@ mod tests {
             token_type: "Bearer".into(),
             scope: "library:read".into(),
         }
+    }
+    #[test]
+    fn every_library_request_says_that_pdfs_can_be_read() {
+        let request = library_get("https://example.com/library", "token").unwrap();
+        let request = request.build().unwrap();
+        assert_eq!(request.headers()["X-Library-Reads"], "application/pdf");
+        assert_eq!(request.headers()["Authorization"], "Bearer token");
     }
     #[test]
     fn search_requests_are_checked_and_carry_only_what_was_asked() {

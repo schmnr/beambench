@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Tuntematon toiminto ohitettiin tasolla {layer}. Tarkista taso ennen ajoa.",
     "galvo_settings_not_imported": "Tarkista tason {layer} taajuus ja pulssin leveys ennen merkintää.",
     "project_pages_not_imported": "Tässä projektissa on {count} sivua. Vain ”{page}” tuotiin. Jos haluat tuoda toisen sivun, avaa projekti sovelluksessa, jolla se on tehty, vaihda kyseiselle sivulle, tallenna ja tuo projekti uudelleen.",
+    "pdf_hidden_layers": "{count, plural, one {Tämän PDF-tiedoston # piilotettu taso jätettiin pois.} other {Tämän PDF-tiedoston # piilotettua tasoa jätettiin pois.}}",
     "discard_recovery_failed": "{count, plural, one {# palautustiedoston hylkääminen epäonnistui} other {# palautustiedoston hylkääminen epäonnistui}}: {detail}",
     "text_baked": "Ratkaistu teksti leivottu objektiin",
     "batch_failed": "Erä epäonnistui: {detail}",

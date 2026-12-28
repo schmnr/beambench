@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Unbekannter Vorgang auf Ebene {layer} übersprungen. Ebene vor dem Start prüfen.",
     "galvo_settings_not_imported": "Vor dem Markieren Frequenz und Pulsbreite auf Ebene {layer} prüfen.",
     "project_pages_not_imported": "Dieses Projekt hat {count} Seiten. Nur „{page}“ wurde importiert. Um eine andere Seite zu importieren, öffnen Sie das Projekt in der App, mit der es erstellt wurde, wechseln Sie zu dieser Seite, speichern Sie es und importieren Sie es erneut.",
+    "pdf_hidden_layers": "{count, plural, one {# ausgeblendete Ebene in dieser PDF-Datei wurde ausgelassen.} other {# ausgeblendete Ebenen in dieser PDF-Datei wurden ausgelassen.}}",
     "discard_recovery_failed": "{count, plural, one {# Wiederherstellungsdatei konnte nicht verworfen werden} other {# Wiederherstellungsdateien konnten nicht verworfen werden}}: {detail}",
     "text_baked": "Aufgelöster Text in das Objekt eingebrannt",
     "batch_failed": "Stapelverarbeitung fehlgeschlagen: {detail}",

@@ -5321,6 +5321,7 @@
     "unsupported_sublayer": "Neznámá operace ve vrstvě {layer} byla přeskočena. Před spuštěním vrstvu zkontrolujte.",
     "galvo_settings_not_imported": "Před značením zkontrolujte frekvenci a šířku pulzu ve vrstvě {layer}.",
     "project_pages_not_imported": "Tento projekt má více stránek (celkem {count}). Importována byla pouze stránka „{page}“. Chcete-li importovat jinou stránku, otevřete projekt v aplikaci, ve které vznikl, přepněte na danou stránku, uložte jej a znovu jej importujte.",
+    "pdf_hidden_layers": "Skryté vrstvy v tomto PDF, které byly vynechány: {count}.",
     "discard_recovery_failed": "Nepodařilo se zahodit {count, plural, one {# soubor obnovení} other {# souborů obnovení}}: {detail}",
     "text_baked": "Vyřešený text zapečen do objektu",
     "batch_failed": "Dávka selhala: {detail}",
