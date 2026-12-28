@@ -1164,7 +1164,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | dom-accessibility-api | 0.6.3 | MIT |
 | npm | dunder-proto | 1.0.1 | MIT |
 | npm | electron-to-chromium | 1.5.422 | ISC |
-| npm | entities | 6.0.1 | BSD-2-Clause |
+| npm | entities | 9.0.0 | BSD-2-Clause |
 | npm | es-define-property | 1.0.1 | MIT |
 | npm | es-errors | 1.3.0 | MIT |
 | npm | es-module-lexer | 2.3.2 | MIT |
@@ -1271,7 +1271,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | optionator | 0.9.4 | MIT |
 | npm | p-limit | 3.1.0 | MIT |
 | npm | p-locate | 5.0.0 | MIT |
-| npm | parse5 | 7.3.0 | MIT |
+| npm | parse5 | 8.1.1 | MIT |
 | npm | path-exists | 4.0.0 | MIT |
 | npm | path-key | 3.1.1 | MIT |
 | npm | path-parse | 1.0.7 | MIT |
@@ -1314,8 +1314,8 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | safer-buffer | 2.1.2 | MIT |
 | npm | saxes | 6.0.0 | ISC |
 | npm | scheduler | 0.27.0 | MIT |
-| npm | semver | 6.3.1 | ISC |
-| npm | semver | 7.8.5 | ISC |
+| npm | semver | 6.3.2 | ISC |
+| npm | semver | 7.8.6 | ISC |
 | npm | shebang-command | 2.0.0 | MIT |
 | npm | shebang-regex | 3.0.0 | MIT |
 | npm | source-map-js | 1.2.2 | BSD-3-Clause |
@@ -1987,7 +1987,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### 0ae52fe329cc
 
-Packages: npm:isexe@2.0.0, npm:lru-cache@5.1.1, npm:semver@6.3.1, npm:semver@7.8.5, npm:which@2.0.2, npm:yallist@3.1.1
+Packages: npm:isexe@2.0.0, npm:lru-cache@5.1.1, npm:semver@6.3.2, npm:semver@7.8.6, npm:which@2.0.2, npm:yallist@3.1.1
 
 ```text
 The ISC License
@@ -2236,7 +2236,7 @@ limitations under the License.
 
 ### 0e57eeaccc07
 
-Packages: npm:entities@6.0.1
+Packages: npm:entities@9.0.0
 
 ```text
 Copyright (c) Felix Böhm
@@ -6368,7 +6368,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### 2c01a01133de
 
-Packages: npm:parse5@7.3.0
+Packages: npm:parse5@8.1.1
 
 ```text
 Copyright (c) 2013-2019 Ivan Nikulin (ifaaan@gmail.com, https://github.com/inikulin)

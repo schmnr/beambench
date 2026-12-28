@@ -1,5 +1,17 @@
 # Dependency security
 
+## Development tooling after 0.2.68
+
+The test environment uses a scoped override for jsdom 25 to load parse5
+8.1.1 or newer in the 8.x series for
+[GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84).
+This requires the Node.js 22.12 minimum documented in the README. Remove
+the override when upgrading to a jsdom version that uses the fixed parser.
+Check pointer events in the Move panel and computed styles when upgrading.
+
+The lockfile also updates the development tools to semver 6.3.2 and 7.8.6
+for [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+
 ## 0.2.47
 
 Four open advisories are cleared. Three are in development tooling only and
