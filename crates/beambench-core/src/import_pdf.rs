@@ -210,6 +210,7 @@ fn validate_pdf_graphics_state(
     doc: &lopdf::Document,
     resources: Option<&lopdf::Object>,
     operation: &lopdf::content::Operation,
+    dash: &mut Option<artwork::Dash>,
 ) -> Result<(), String> {
     let [lopdf::Object::Name(name)] = operation.operands.as_slice() else {
         return Err("PDF gs requires one graphics state resource name".into());
@@ -240,20 +241,28 @@ fn validate_pdf_graphics_state(
             b"SMask" => name == Some(b"None"),
             b"BM" => {
                 // The first supported blend mode in an array takes precedence.
-                let mode = value.as_array().ok().and_then(|array| array.first())
+                let mode = value
+                    .as_array()
+                    .ok()
+                    .and_then(|array| array.first())
                     .map_or(Ok((None, value)), |first| doc.dereference(first))
-                    .ok().and_then(|(_, mode)| mode.as_name().ok());
+                    .ok()
+                    .and_then(|(_, mode)| mode.as_name().ok());
                 matches!(mode, Some(b"Normal" | b"Compatible"))
             }
             // Same centerline semantics as the accepted w/J/j/M operators.
             b"LW" => number.is_some_and(|v| v >= 0.0),
             b"LC" | b"LJ" => value.as_i64().is_ok_and(|v| (0..=2).contains(&v)),
             b"ML" => number.is_some_and(|v| v >= 1.0),
-            b"D" => value.as_array().is_ok_and(|array| {
-                matches!(array.as_slice(), [pattern, phase]
-                    if doc.dereference(pattern).is_ok_and(|(_, p)| p.as_array().is_ok_and(Vec::is_empty))
-                    && doc.dereference(phase).is_ok_and(|(_, p)| p.as_float().is_ok_and(|v| v.is_finite() && v >= 0.0)))
-            }),
+            b"D" => {
+                let operands = value
+                    .as_array()
+                    .map_err(|_| "Invalid PDF graphics state /D")?;
+                *dash = artwork::Dash::parse(doc, operands).map_err(|err| {
+                    format!("PDF graphics state /D: {err}. Expand or flatten the dashed strokes.")
+                })?;
+                true
+            }
             // Overprint decides how inks mix on a press. The shapes and
             // their own colours are the same either way.
             b"OP" | b"op" => value.as_bool().is_ok(),
@@ -262,7 +271,15 @@ fn validate_pdf_graphics_state(
             b"TR2" => matches!(name, Some(b"Identity" | b"Default")),
             b"BG2" | b"UCR2" | b"HT" => name == Some(b"Default"),
             // Rasterization hints do not change the extracted vector geometry.
-            b"RI" => matches!(name, Some(b"AbsoluteColorimetric" | b"RelativeColorimetric" | b"Perceptual" | b"Saturation")),
+            b"RI" => matches!(
+                name,
+                Some(
+                    b"AbsoluteColorimetric"
+                        | b"RelativeColorimetric"
+                        | b"Perceptual"
+                        | b"Saturation"
+                )
+            ),
             b"FL" => number.is_some_and(|v| (0.0..=100.0).contains(&v)),
             b"SM" => number.is_some_and(|v| (0.0..=1.0).contains(&v)),
             b"SA" | b"AIS" | b"TK" => value.as_bool().is_ok(),
@@ -301,6 +318,7 @@ fn decode_artwork_stream(stream: &lopdf::Stream, limit: usize) -> Result<Vec<u8>
 }
 
 mod artwork;
+mod colorcraft;
 mod objects;
 pub use artwork::{PdfArtwork, PdfImage};
 
@@ -489,9 +507,13 @@ pub fn parse_pdf_artwork_page(
             return Err("Invalid PDF CropBox".into());
         }
     }
-    Ok(artwork::extract(
-        &doc, resources, &decoded, remaining, shown,
-    )?)
+    let (mut artwork, remaining) = artwork::extract(&doc, resources, &decoded, remaining, shown)?;
+    if page_count == 1
+        && let Some(names) = colorcraft::labels(&doc, &artwork, remaining)
+    {
+        artwork.layer_names = names;
+    }
+    Ok(artwork)
 }
 
 /// Vector-only compatibility API. Never silently discard embedded images.
@@ -1615,7 +1637,7 @@ mod document_regressions {
             ("op", "true".into()),
             (
                 "D",
-                vec![Object::Array(vec![2.into(), 3.into()]), 0.into()].into(),
+                vec![Object::Array(vec![(-2).into(), 3.into()]), 0.into()].into(),
             ),
             ("TR", dictionary! {"FunctionType" => 2}.into()),
             ("UnknownEffect", true.into()),
@@ -1761,6 +1783,74 @@ mod document_regressions {
     }
 
     #[test]
+    fn colorcraft_names_follow_the_visible_page_or_fall_back_together() {
+        use serde_json::json;
+        let pdf = document(
+            b"1 0 0 rg 10 10 40 40 re f* 0 0 1 RG 12 12 m 40 40 l S 0 1 0 rg 15 15 20 20 re f* 12 40 m 40 12 l S",
+        );
+        let original = parse_pdf_artwork(&pdf).unwrap();
+        let read = |data: Vec<u8>| {
+            let mut doc = Document::load_mem(&pdf).unwrap();
+            let stream = doc.add_object(Stream::new(
+                dictionary! {"Type"=>"EmbeddedFile","Subtype"=>"application/json","ColorCraft"=>"design"}, data,
+            ));
+            let key = Object::string_literal("design.json");
+            let file = doc.add_object(
+                dictionary! {"Type"=>"Filespec","F"=>key.clone(),"EF"=>dictionary!{"F"=>stream}},
+            );
+            doc.catalog_mut().unwrap().set(
+                "Names",
+                dictionary! {"EmbeddedFiles"=>dictionary!{"Names"=>vec![key,file.into()]}},
+            );
+            let mut bytes = Vec::new();
+            doc.compress();
+            doc.save_to(&mut bytes).unwrap();
+            let artwork = parse_pdf_artwork(&bytes).unwrap();
+            assert_eq!(artwork.paths, original.paths);
+            artwork.layer_names
+        };
+        let design = json!({"app":"colorcraft","version":1,"page":{"layers":[
+            {"name":"Layer 1, Coral","kind":"cut","color":"#ff0000"},
+            {"name":"Layer 1, Coral (Placement lines)","kind":"score","color":"#0000FF"},
+            {"name":"Layer 2, Forêt","kind":"cut","color":"#00FF00"},
+            {"name":"Layer 1, Coral (Placement lines)","kind":"score","color":"#0000FF"}
+        ]}});
+        assert_eq!(
+            read(design.to_string().into_bytes()),
+            [
+                Some("Layer 1, Coral".into()),
+                Some("Placement lines · Layer 1, Coral".into()),
+                Some("Layer 2, Forêt".into()),
+                Some("Placement lines · Layer 1, Coral".into())
+            ]
+        );
+        for (field, value) in [
+            ("/version", json!(2)),
+            ("/page/layers/1/color", json!("#0000FE")),
+            ("/page/layers/1/kind", json!("cut")),
+            ("/page/layers/1/name", json!("Bad\nlabel")),
+            ("/page/layers", json!([])),
+        ] {
+            let mut stale = design.clone();
+            *stale.pointer_mut(field).unwrap() = value;
+            assert_eq!(read(stale.to_string().into_bytes()), original.layer_names);
+        }
+        // Large stacks reuse a generic name and one color for all guides.
+        let mut shared = design.clone();
+        shared["page"]["layers"][1]["name"] = json!("Placement lines");
+        shared["page"]["layers"][3]["name"] = json!("Placement lines");
+        assert_eq!(
+            read(shared.to_string().into_bytes())[1].as_deref(),
+            Some("Placement lines")
+        );
+
+        let mut oversized = design.to_string().into_bytes();
+        oversized.resize(512 * 1024 + 1, b' ');
+        assert_eq!(read(oversized), original.layer_names);
+        assert_eq!(read(b"{".to_vec()), original.layer_names);
+    }
+
+    #[test]
     fn pdf_page_selection_uses_page_tree_order_and_distinguishes_empty_documents() {
         let bytes = include_bytes!("../tests/fixtures/pdf/two-pages.pdf");
         assert!(matches!(
@@ -1828,12 +1918,124 @@ mod document_regressions {
             parse_pdf_painted_paths(&document(&[b"[] 0 d ".as_slice(), drawing].concat())).unwrap(),
             parse_pdf_painted_paths(&document(drawing)).unwrap(),
         );
-        for pattern in ["[2 3] 0 d", "[] -1 d", "[] /Bad d", "0 d"] {
+        for pattern in [
+            "[0 0] 0 d",
+            "[-2 1] 0 d",
+            "[/Bad] 0 d",
+            "[] -1 d",
+            "[] /Bad d",
+            "0 d",
+        ] {
             assert!(
                 parse_pdf_painted_paths(&document(format!("{pattern} 0 0 10 10 re S").as_bytes()))
                     .is_err()
             );
         }
+    }
+
+    #[test]
+    fn dash_pattern_splits_strokes_before_clipping_and_restores_on_q() {
+        let pdf = document(b"1 0 0 RG [4 2] 1 d q 2 0 0 3 0 0 cm 2 0 13 20 re W n 0 1 m 13 1 l S [] 0 d Q 1 10 m 8 10 l 1 20 m 8 20 l S [] 0 d 1 30 m 8 30 l S");
+        let paths = parse_pdf_painted_paths(&pdf).unwrap();
+        assert_eq!(paths.len(), 3);
+        let segments = |p: &PdfPaintedPath| {
+            p.path
+                .subpaths
+                .iter()
+                .map(|s| {
+                    assert!(!s.closed);
+                    let [
+                        PathCommand::MoveTo { x: x1, y },
+                        PathCommand::LineTo { x: x2, .. },
+                    ] = s.commands.as_slice()
+                    else {
+                        panic!("{s:?}")
+                    };
+                    let point = |x: f64| (x / PT_TO_MM).round() as i32;
+                    (point(*x1), point(*x2), point(*y))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(segments(&paths[0]), [(4, 6, 3), (10, 18, 3), (22, 26, 3)]);
+        assert_eq!(
+            segments(&paths[1]),
+            [(1, 4, 10), (6, 8, 10), (1, 4, 20), (6, 8, 20)]
+        );
+        assert_eq!(segments(&paths[2]), [(1, 8, 30)]);
+        assert_eq!(
+            paths[0].stroke_color,
+            Some(PdfRgbColor { r: 255, g: 0, b: 0 })
+        );
+    }
+
+    #[test]
+    fn dash_pattern_wraps_at_corners_and_leaves_fills_intact() {
+        let pdf = document(b"[5] 20 d 10 10 m 13 10 l 13 20 l S 20 10 50 50 re f");
+        let paths = parse_pdf_painted_paths(&pdf).unwrap();
+        assert_eq!(paths.len(), 2);
+        assert_eq!(paths[0].path.subpaths.len(), 2);
+        assert_eq!(paths[0].path.subpaths[0].commands.len(), 3);
+        assert_eq!(paths[1].paint_mode, PdfPaintMode::Fill);
+        assert!(paths[1].path.subpaths[0].closed);
+        let state = dictionary! {"D"=>vec![Object::Array(vec![5.into()]),20.into()]};
+        let ext = document_with_graphics_state(
+            b"/GS0 gs 10 10 m 13 10 l 13 20 l S 20 10 50 50 re f",
+            state,
+            true,
+            true,
+        );
+        assert_eq!(parse_pdf_painted_paths(&ext).unwrap(), paths);
+    }
+
+    #[test]
+    fn short_dash_lengths_advance_the_phase_even_next_to_a_long_gap() {
+        let mut lengths = vec![Object::Real(1e-15); 9];
+        lengths.push(100.into());
+        let operands = [Object::Array(lengths), 100.into()];
+        assert!(
+            artwork::Dash::parse(&Document::new(), &operands)
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn combined_dashed_outlines_do_not_add_a_solid_pass_through_the_gaps() {
+        for (op, count) in [("B", 2), ("B*", 2), ("b", 4), ("b*", 4)] {
+            let drawing = format!("1 0 0 RG 0 0 1 rg [4 2] 0 d 10 10 m 16 10 l 16 16 l {op}");
+            let paths = parse_pdf_painted_paths(&document(drawing.as_bytes())).unwrap();
+            assert_eq!(paths.len(), 1);
+            assert_eq!(paths[0].paint_mode, PdfPaintMode::Stroke);
+            assert_eq!(
+                paths[0].stroke_color,
+                Some(PdfRgbColor { r: 255, g: 0, b: 0 })
+            );
+            assert_eq!(paths[0].path.subpaths.len(), count, "{op}");
+        }
+    }
+
+    #[test]
+    fn zero_length_dots_require_outlines_but_zero_gaps_do_not_split_a_run() {
+        let dots = document(b"[0 2] 0 d 10 10 m 28 10 l S");
+        assert!(
+            parse_pdf_painted_paths(&dots)
+                .unwrap_err()
+                .contains("dotted")
+        );
+        let paths = parse_pdf_painted_paths(&document(b"[3 0 2 4] 0 d 10 10 m 28 10 l S")).unwrap();
+        assert_eq!(paths[0].path.subpaths.len(), 2);
+        assert_eq!(paths[0].path.subpaths[0].commands.len(), 3);
+    }
+
+    #[test]
+    fn dashed_curves_remain_separate_and_expansion_is_bounded() {
+        let paths =
+            parse_pdf_painted_paths(&document(b"[4 2] 0 d 5 5 m 5 90 80 90 80 5 c S")).unwrap();
+        assert!(paths[0].path.subpaths.len() > 10);
+        assert!(paths[0].path.subpaths.iter().all(|s| !s.closed));
+        let err = parse_pdf_painted_paths(&document(b"[0.000001 0.000001] 0 d 1 10 m 90 10 l S"))
+            .unwrap_err();
+        assert!(err.contains("limit"), "{err}");
     }
 
     #[test]

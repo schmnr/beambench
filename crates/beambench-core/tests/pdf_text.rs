@@ -1269,8 +1269,9 @@ fn type3_width_operators_do_not_disturb_the_dash_operator() {
         0,
         &[[21.0, 30.0, 26.0, 37.0], [28.0, 30.0, 33.0, 37.0]],
     );
-    // A dash pattern still has to be solid.
-    assert!(type3_page(&glyphs, "[2] 0 d 0 0 5 5 re f").is_err());
+    // Stroke settings never break a filled glyph into dashes.
+    let dashed = type3_page(&glyphs, "[2] 0 d BT /F1 10 Tf 20 30 Td (AB) Tj ET").unwrap();
+    assert_eq!(dashed.paths, artwork.paths);
 }
 
 #[test]

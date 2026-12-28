@@ -5166,6 +5166,41 @@ mod tests {
     }
 
     #[test]
+    fn dashed_pdf_lines_keep_their_gaps_and_layer_on_insert() {
+        let (ctx, layer_id) = art_library_import_context();
+        let bytes = layered_pdf_bytes(
+            &[("Fold", true)],
+            "/OC /L0 BDC [4 3] 0 d 10 10 m 30 10 l S EMC",
+        );
+        let objects = insert_pdf(&ctx, layer_id, "fold", &bytes);
+        assert_eq!(objects.len(), 1);
+        let guard = ctx.project.lock().unwrap();
+        let project = guard.as_ref().unwrap();
+        assert!(
+            project
+                .layers
+                .iter()
+                .any(|layer| layer.id == objects[0].layer_id && layer.name == "Fold")
+        );
+        let plan = build_plan(project).unwrap();
+        assert!(plan.failed_entries.is_empty());
+        let mut strokes = 0;
+        for segment in &plan.segments {
+            if let beambench_planner::PlanSegment::Vector {
+                polyline, closed, ..
+            } = segment
+            {
+                assert!(!closed);
+                assert_eq!(polyline.len(), 2);
+                let length = (polyline[1].x - polyline[0].x).abs();
+                assert!((length - 4.0 * 25.4 / 72.0).abs() < 0.001, "{length}");
+                strokes += 1;
+            }
+        }
+        assert_eq!(strokes, 3);
+    }
+
+    #[test]
     fn two_designs_share_a_layer_only_when_name_and_color_are_the_same() {
         let (ctx, layer_id) = art_library_import_context();
         let before = ctx.project.lock().unwrap().as_ref().unwrap().layers.len();

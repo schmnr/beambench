@@ -31,6 +31,7 @@ pub struct PdfArtwork {
 #[derive(Clone, Default)]
 struct State<'a> {
     graphics: PdfGraphicsState,
+    dash: Option<Dash>,
     clip: Option<MultiPolygon<f64>>,
     text: text::TextState<'a>,
     /// Set while a Type 3 glyph procedure runs, and in the forms it draws.
@@ -87,7 +88,7 @@ pub(super) fn extract(
     bytes: &[u8],
     remaining: usize,
     bounds: [f64; 4],
-) -> Result<PdfArtwork, String> {
+) -> Result<(PdfArtwork, usize), String> {
     let mut budget = Budget {
         bytes: remaining,
         operations: 100_000,
@@ -150,7 +151,7 @@ pub(super) fn extract(
         }
         return Err("No artwork found in PDF".into());
     }
-    Ok(output)
+    Ok((output, budget.bytes))
 }
 
 pub(super) fn numbers(values: &[Object], count: usize) -> Result<Vec<f64>, String> {
@@ -341,7 +342,7 @@ fn walk<'a>(
                     state.graphics.fill_color = space.initial;
                 }
             }
-            "gs" => validate_pdf_graphics_state(doc, resources, &op)?,
+            "gs" => validate_pdf_graphics_state(doc, resources, &op, &mut state.dash)?,
             "m" | "l" | "c" | "v" | "y" | "re" | "h" => {
                 numbers(
                     &op.operands,
@@ -367,7 +368,22 @@ fn walk<'a>(
             "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {
                 numbers(&op.operands, 0)?;
                 if operator != "n" {
-                    for painted in path_from_operations(&path, state.graphics, Some(&op))? {
+                    // A combined paint operation routes by its stroke. Keep
+                    // just that centerline for a dashed outline, or an extra
+                    // solid contour would run through every gap. B leaves
+                    // the stroke open and b closes its last subpath.
+                    let stroke;
+                    let paint_op =
+                        if state.dash.is_some() && matches!(operator, "B" | "B*" | "b" | "b*") {
+                            stroke = Operation::new(
+                                if operator.starts_with('b') { "s" } else { "S" },
+                                vec![],
+                            );
+                            &stroke
+                        } else {
+                            &op
+                        };
+                    for painted in path_from_operations(&path, state.graphics, Some(paint_op))? {
                         if let Some(by) = unseen.take() {
                             shared.layers.count_hidden(by);
                             break;
@@ -375,13 +391,7 @@ fn walk<'a>(
                         if shared.layers.leave_out() {
                             break;
                         }
-                        append_path(
-                            painted,
-                            state.clip.as_ref(),
-                            operator.ends_with('*'),
-                            budget,
-                            output,
-                        )?;
+                        paint(painted, &state, operator.ends_with('*'), budget, output)?;
                     }
                 }
                 if let Some(evenodd) = pending_clip.take() {
@@ -533,8 +543,7 @@ fn walk<'a>(
                 }
                 shared.layers.close(round);
             }
-            "d" if matches!(op.operands.as_slice(),[Object::Array(a),p] if a.is_empty() && p.as_float().is_ok_and(|v|v.is_finite() && v>=0.0)) =>
-                {}
+            "d" => state.dash = Dash::parse(doc, &op.operands)?,
             "w" | "J" | "j" | "M" => {
                 numbers(&op.operands, 1)?;
             }
@@ -707,6 +716,29 @@ fn line_path(lines: impl IntoIterator<Item = LineString<f64>>, closed: bool) -> 
             })
             .collect(),
     }
+}
+
+fn paint(
+    mut painted: PdfPaintedPath,
+    state: &State<'_>,
+    evenodd: bool,
+    budget: &mut Budget,
+    output: &mut PdfArtwork,
+) -> Result<(), String> {
+    if let Some(dash) = &state.dash
+        && painted.paint_mode != PdfPaintMode::Fill
+    {
+        // Text can also have a combined fill and stroke.
+        if painted.paint_mode == PdfPaintMode::FillStroke {
+            painted.paint_mode = PdfPaintMode::Stroke;
+            painted.fill_color = None;
+        }
+        painted.path = dash.stroke(&painted.path, state.graphics.ctm, budget)?;
+        if painted.path.is_empty() {
+            return Ok(());
+        }
+    }
+    append_path(painted, state.clip.as_ref(), evenodd, budget, output)
 }
 
 fn append_path(
@@ -908,6 +940,8 @@ fn cubic(
 }
 
 mod colors;
+mod dash;
+pub(super) use dash::Dash;
 mod fonts;
 mod images;
 mod layers;

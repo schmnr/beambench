@@ -39,6 +39,11 @@
 
 ### Imports and device setup
 
+- Saved ColorCraft PDFs now show sheet names in Beam Bench. Placement
+  lines have separate layers labeled with the sheet they belong to.
+- Dashed PDF strokes import with gaps between the dashes. Previously,
+  a dash pattern could prevent the whole PDF from opening.
+
 - PDFs with layers can be opened. Each layer keeps its name, and a layer that
   is switched off in the file is left out. Conflicting visibility rules
   no longer expose hidden artwork. Before, such a file was refused.

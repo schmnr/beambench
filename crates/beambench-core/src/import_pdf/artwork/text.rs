@@ -403,13 +403,7 @@ fn show<'a>(
                         fill_color,
                         paint_mode,
                     };
-                    append_path(
-                        painted,
-                        state.clip.as_ref(),
-                        false,
-                        sink.budget,
-                        &mut glyphs,
-                    )?;
+                    paint(painted, state, false, sink.budget, &mut glyphs)?;
                 }
                 Shape::Procedure(procedure) => {
                     // The procedure draws in glyph space with the colours of
@@ -420,6 +414,7 @@ fn show<'a>(
                             ..state.graphics
                         },
                         clip: state.clip.clone(),
+                        dash: state.dash.clone(),
                         text: TextState::default(),
                         glyph: Some(Glyph::Start),
                     };
