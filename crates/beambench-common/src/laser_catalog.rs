@@ -134,6 +134,10 @@ pub struct DeclarativeMachineProfile {
     #[serde(default)]
     pub advisory: BTreeMap<String, String>,
     pub controller_family: String,
+    /// Older clients skip individual entries with unknown fields. Keep
+    /// profiles that require a live module check off those clients.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub requires_module_check: bool,
     pub default_baud_rate: u32,
     pub bed_width_mm: f64,
     pub bed_height_mm: f64,
@@ -384,6 +388,19 @@ fn check_localized_english(field: &str, text: &BTreeMap<String, String>) -> Resu
     }
 }
 
+/// Rear-left work area for each supported Aliencell Wi-Fi head and platform.
+/// The platform cannot be queried, so saved profiles may reduce these limits.
+pub fn aliencell_wifi_area(id: &str) -> Option<[f64; 2]> {
+    Some(match id {
+        "aliencell_x1_wifi" | "aliencell_x1_lite_wifi" => [610., 465.],
+        "aliencell_x1_base_wifi" | "aliencell_x1_lite_base_wifi" => [593., 465.],
+        "aliencell_x1_60w_wifi" | "aliencell_x1_lite_60w_wifi" => [595., 455.],
+        "aliencell_x1_60w_base_wifi" | "aliencell_x1_lite_60w_base_wifi" => [581., 455.],
+        "aliencell_e1_wifi" => [305., 305.],
+        _ => return None,
+    })
+}
+
 /// Validate a declarative machine profile against all schema, range,
 /// evidence, and safe-G-code invariants.
 pub fn check_declarative_profile(profile: &DeclarativeMachineProfile) -> Result<(), String> {
@@ -415,6 +432,17 @@ pub fn check_declarative_profile(profile: &DeclarativeMachineProfile) -> Result<
             "controller_family '{}' is not a supported Beam Bench firmware type",
             profile.controller_family
         ));
+    }
+
+    if profile.requires_module_check
+        && (profile.controller_family != "aliencell_wifi"
+            || aliencell_wifi_area(&profile.id)
+                != Some([profile.bed_width_mm, profile.bed_height_mm])
+            || profile.origin != "top_left")
+    {
+        return Err(
+            "requires_module_check needs a matching Aliencell Wi-Fi work area with rear-left origin".into(),
+        );
     }
 
     if profile.default_baud_rate > MAX_BAUD_RATE {
@@ -1091,6 +1119,7 @@ mod tests {
                     "400 x 400 mm, front-left origin, S1000.".into(),
                 )]),
                 controller_family: "grbl".into(),
+                requires_module_check: false,
                 default_baud_rate: 115_200,
                 bed_width_mm: 400.0,
                 bed_height_mm: 400.0,
@@ -1380,6 +1409,29 @@ mod tests {
                 "error for {reason} ({script:?}) should name field: {err}"
             );
         }
+    }
+
+    #[test]
+    fn module_check_requires_a_supported_wifi_profile() {
+        let mut p = sample_declarative_profile();
+        p["requires_module_check"] = json!(true);
+        assert!(parse_declarative_profile(p.to_string().as_bytes()).is_err());
+        p["id"] = json!("aliencell_x1_base_wifi");
+        p["bed_width_mm"] = json!(593.);
+        p["bed_height_mm"] = json!(465.);
+        p["controller_family"] = json!("aliencell_wifi");
+        p["origin"] = json!("top_left");
+        p["preferred_default_origin"] = json!("top_left");
+        assert!(
+            parse_declarative_profile(p.to_string().as_bytes())
+                .unwrap()
+                .requires_module_check
+        );
+        p["bed_width_mm"] = json!(610.);
+        assert!(parse_declarative_profile(p.to_string().as_bytes()).is_err());
+        p["bed_width_mm"] = json!(593.);
+        p["requires_module_check"] = json!("unknown");
+        assert!(parse_declarative_profile(p.to_string().as_bytes()).is_err());
     }
 
     #[test]

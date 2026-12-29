@@ -186,7 +186,7 @@ fn send_with(
     {
         return Err("Job bounds outside the selected work area.".into());
     }
-    let submit = |file: FileTransfer<'_>| {
+    let submit = |file: FileTransfer<'_>, bounds_mm| {
         let data = match file {
             FileTransfer::Usb(data, _) | FileTransfer::Wifi(data, ..) => data,
         };
@@ -238,10 +238,9 @@ fn send_with(
             if data.len() as u64 > MAX_BYTES {
                 return Err("TopWisdom transfer exceeds 32 MiB.".into());
             }
-            submit(FileTransfer::Usb(
-                &data,
-                [profile.bed_width_mm, profile.bed_height_mm],
-            ))
+            let bed = [profile.bed_width_mm, profile.bed_height_mm];
+            let placement = dsp::topwisdom_usb_bounds(&data, bed)?;
+            submit(FileTransfer::Usb(&data, bed), placement)
         }
         "wecreat_lumos_fiber_50w" | "wecreat_lumos_diode_10w" => {
             let address = req
@@ -259,12 +258,19 @@ fn send_with(
                 return Err("Unknown Lumos head.".into());
             }
             let fiber = req.preset == "wecreat_lumos_fiber_50w";
+            if profile.use_constant_power != stock.use_constant_power
+                || profile.max_speed_mm_min > stock.max_speed_mm_min
+            {
+                return Err(
+                    "Restore the Lumos preset power mode and speed limit before sending.".into(),
+                );
+            }
             if req.frame {
                 if !fiber {
                     return Err("Wi-Fi framing requires the 50 W fiber head.".into());
                 }
                 let frame = fiber_frame(&plan)?;
-                return submit(FileTransfer::Wifi(&frame, address, true, true));
+                return submit(FileTransfer::Wifi(&frame, address, true, true), bounds_mm);
             }
             output::apply_project_gcode_metadata(&mut config, &project);
             // Explicit rapid feed and inline power avoid inheriting modal values
@@ -291,10 +297,48 @@ fn send_with(
             if data.len() as u64 > MAX_BYTES {
                 return Err("Lumos transfer exceeds 32 MiB.".into());
             }
-            submit(FileTransfer::Wifi(&data, address, false, fiber))
+            validate_lumos_job(&data, fiber)?;
+            submit(FileTransfer::Wifi(&data, address, false, fiber), bounds_mm)
         }
         _ => Err("Unsupported controller for this transfer.".into()),
     }
+}
+
+// Check the actual spool before review and again before delivery. The
+// controller identifies the chassis but cannot confirm the installed source.
+fn validate_lumos_job(data: &[u8], fiber: bool) -> Result<(), String> {
+    const INVALID: &str =
+        "Lumos file does not match the selected head. Restore the preset and review the job.";
+    let text = std::str::from_utf8(data).map_err(|_| INVALID)?;
+    let header = if fiber {
+        super::profiles::WECREAT_LUMOS_FIBER_HEADER
+    } else {
+        super::profiles::WECREAT_LUMOS_DIODE_HEADER
+    };
+    let Some((before, after)) = text.split_once(header) else {
+        return Err(INVALID.into());
+    };
+    if !before.ends_with('\n') || !after.starts_with('\n') || !after.ends_with("M5\nG90\nM6\n") {
+        return Err(INVALID.into());
+    }
+    // Scan every M word, including compact and numbered blocks. Only the
+    // stock header selects a head. Fiber jobs can repeat the frequency.
+    for (section, setup) in [(before, true), (after, false)] {
+        for line in section.lines() {
+            let code = line.split(';').next().unwrap_or_default().trim();
+            for word in code.split(['m', 'M']).skip(1) {
+                let word = word.trim_start();
+                let digits = word.bytes().take_while(u8::is_ascii_digit).count();
+                match word[..digits].trim_start_matches('0') {
+                    "18" | "59" => return Err(INVALID.into()),
+                    "3" | "4" if setup => return Err(INVALID.into()),
+                    "38" if setup || !fiber || code != "M38F48" => return Err(INVALID.into()),
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 // Planner coordinates already include the machine origin. This file goes only
@@ -679,12 +723,37 @@ mod tests {
                         assert!(!wifi);
                         assert!(bed[0] >= 400.);
                         assert!(data.len() > 100);
+                        assert_eq!(preview.bounds_mm, [bed[0] - 60., 20., bed[0] - 20., 50.]);
+                        let mut broken = data.to_vec();
+                        broken[72] ^= 1;
+                        broken[135] ^= 1;
+                        assert!(dsp::topwisdom_usb_bounds(&broken, bed).is_err());
+                        broken.copy_from_slice(data);
+                        broken[210] ^= 1;
+                        assert!(dsp::topwisdom_usb_bounds(&broken, bed).is_err());
+                        assert!(dsp::topwisdom_usb_bounds(&data[..200], bed).is_err());
+                        assert!(dsp::topwisdom_usb_bounds(data, [100., 100.]).is_err());
                     }
                     FileTransfer::Wifi(data, _, false, fiber) => {
                         assert_eq!(fiber, preset.contains("fiber"));
                         assert!(wifi);
                         let text = String::from_utf8_lossy(data);
                         assert!(text.starts_with(";wecreat"));
+                        assert!(validate_lumos_job(data, !fiber).is_err());
+                        assert!(validate_lumos_job(&data[..data.len() - 3], fiber).is_err());
+                        for line in [
+                            "M18S0",
+                            "M18S1",
+                            "M38F50",
+                            "M59A0B0C230",
+                            "N10 m018S1",
+                            "G90 M18S0",
+                            "G0X0 M38F50",
+                        ] {
+                            let altered =
+                                text.replace("G0X58Y58S0", &format!("{line}\nG0X58Y58S0"));
+                            assert!(validate_lumos_job(altered.as_bytes(), fiber).is_err());
+                        }
                         assert_eq!(text.contains("M38F48"), preset.contains("fiber"));
                         assert!(text.ends_with("M5\nG90\nM6\n"));
                         assert!(text.contains("G0X58Y58S0F15000"));

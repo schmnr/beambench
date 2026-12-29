@@ -18,15 +18,24 @@ afterEach(() => {
 
 function renderTransfer(preset_id: string) {
   render(<DeviceFileTransfer
-    profile={makeMachineProfile({ preset_id })}
+    profile={makeMachineProfile({ preset_id, bed_width_mm: 400, bed_height_mm: 300 })}
     projectId="test"
     options={{ cut_selected_graphics: false, use_selection_origin: false, selected_object_ids: [] }}
   />);
   fireEvent.click(screen.getByText(/Lumos Wi-Fi|TopWisdom USB/));
 }
 
+it('refuses to confirm USB jobs without valid bed coordinates', async () => {
+  vi.mocked(invoke).mockResolvedValue({ bytes: 256, revision: 'draft', bounds_mm: [20, 20, 401, 30] });
+  renderTransfer('monport_reno45_pro');
+  fireEvent.click(screen.getByRole('button', { name: 'Send job file' }));
+  expect((await screen.findByRole('status')).textContent).toContain('No valid placement');
+  expect(ask).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenCalledOnce();
+});
+
 it('only prepares the USB file when the operator cancels', async () => {
-  vi.mocked(invoke).mockResolvedValue({ bytes: 256, revision: 'draft' });
+  vi.mocked(invoke).mockResolvedValue({ bytes: 256, revision: 'draft', bounds_mm: [20, 20, 60, 50] });
   vi.mocked(ask).mockResolvedValue(false);
   renderTransfer('monport_reno45_pro');
   fireEvent.click(screen.getByRole('button', {name: 'Send job file'}));
@@ -35,8 +44,21 @@ it('only prepares the USB file when the operator cancels', async () => {
   expect(invoke).toHaveBeenCalledWith('send_device_file', { request: expect.objectContaining({ reviewed: null, address: null }) });
 });
 
+it('keeps the reviewed USB placement visible for comparison at the panel', async () => {
+  vi.mocked(invoke).mockResolvedValue({ bytes: 256, revision: 'file', bounds_mm: [340, 20, 380, 50] });
+  vi.mocked(ask).mockResolvedValue(true);
+  renderTransfer('monport_reno45_pro');
+  fireEvent.click(screen.getByRole('button', { name: 'Send job file' }));
+  const message = (await screen.findByRole('status')).textContent;
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining('X 340.000 – 380.000'), expect.anything());
+  expect(message).toContain('X 340.000 – 380.000');
+  expect(message).toContain('Y 20.000 – 50.000');
+  expect(message).toContain('File acceptance is unconfirmed');
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
 it('includes the reviewed revision and destination only after confirming the head', async () => {
-  vi.mocked(invoke).mockResolvedValue({ bytes: 512, revision: 'reviewed-job' });
+  vi.mocked(invoke).mockResolvedValue({ bytes: 512, revision: 'reviewed-job', bounds_mm: [20, 20, 60, 50] });
   vi.mocked(ask).mockResolvedValue(true);
   renderTransfer('wecreat_lumos_fiber_50w');
   const address = '192.168.1.9';
@@ -72,10 +94,16 @@ it('reviews the exact fiber frame before starting, then stops the preview only',
   expect(invoke).toHaveBeenLastCalledWith('lumos_monitor',{request:{token:'ticket',action:'stop'}});
 });
 
-it('keeps diode transfer experimental and does not offer fiber framing', () => {
+it('keeps diode transfer experimental and does not offer fiber framing', async () => {
   renderTransfer('wecreat_lumos_diode_10w');
   expect(screen.getByText(/Wi-Fi \(Experimental\)/)).toBeTruthy();
   expect(screen.queryByText(/Frame bounds/)).toBeNull();
+  vi.mocked(invoke).mockResolvedValue({ bytes: 256, revision: 'diode', bounds_mm: [20, 20, 60, 50] });
+  vi.mocked(ask).mockResolvedValue(false);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '192.168.1.9' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send job file' }));
+  await waitFor(() => expect(ask).toHaveBeenCalledWith(expect.stringContaining('10 W diode'), expect.anything()));
+  expect(invoke).toHaveBeenCalledOnce();
 });
 
 it('shows a pending file without offering software start or cancellation', async () => {
@@ -135,7 +163,7 @@ it('can stop during a pause request and ignores the older response', async () =>
 it.each([true, false])('keeps an uncertain receipt visible until release (stored warning %s)', async (stored) => {
   const transfer_error = 'Device changed during upload.';
   vi.mocked(invoke)
-    .mockResolvedValueOnce({ bytes: 100, revision: 'draft' })
+    .mockResolvedValueOnce({ bytes: 100, revision: 'draft', bounds_mm: [20, 20, 60, 50] })
     .mockRejectedValueOnce(transfer_error)
     .mockResolvedValueOnce({ ...monitor, phase: 'uncertain', confirmed: false, transfer_error: stored ? transfer_error : null })
     .mockResolvedValueOnce(null);

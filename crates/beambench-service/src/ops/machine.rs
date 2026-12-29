@@ -8424,13 +8424,13 @@ fn launch_preflighted_job(
     // session lock: compiling a large raster takes seconds, and Emergency Stop
     // needs that lock to reach the machine.
     let (output_plan, session_inputs) = {
-        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
         if let Some(test) = test {
             test.check(ctx)?;
         }
         let session = session_lock
-            .as_ref()
+            .as_mut()
             .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
         bind_live_gcode(&mut gcode_config, &profile, session)?;
         let output_plan = controller_output_plan(ctx, &plan, &project_for_gcode, session);
@@ -8484,9 +8484,11 @@ fn launch_preflighted_job(
             MachineSessionHandle::XToolM1(_) => JobSessionInputs::XToolM1,
             MachineSessionHandle::XToolD1(_) => JobSessionInputs::XToolD1,
             MachineSessionHandle::XToolV2(session) => JobSessionInputs::XToolV2(session.model()),
-            MachineSessionHandle::AliencellWifi(session) => {
-                JobSessionInputs::AliencellWifi(session.laser_model().to_string())
-            }
+            MachineSessionHandle::AliencellWifi(session) => JobSessionInputs::AliencellWifi(
+                session
+                    .refresh_idle_module()
+                    .map_err(ServiceError::machine)?,
+            ),
             MachineSessionHandle::Dsp(_) => JobSessionInputs::Dsp,
             MachineSessionHandle::Bsl(_) => {
                 JobSessionInputs::Bsl(Box::new(bsl_job.ok_or_else(|| {
@@ -11073,7 +11075,13 @@ fn start_frame_with_policy(
         )
         .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
     }
-    if laser_off_once {
+    let aliencell_usb = super::profiles::is_aliencell_usb(&profile);
+    if aliencell_usb && frame_power > 0. {
+        return Err(ServiceError::invalid_state(
+            "Aliencell USB framing requires laser power off.",
+        ));
+    }
+    if laser_off_once || aliencell_usb {
         frame_gcode_config.gcode_prefix.clear();
         frame_gcode_config.gcode_suffix.clear();
         frame_gcode_config.gcode_sources.clear();
@@ -11245,9 +11253,16 @@ fn start_frame_with_policy(
                 .map_err(ServiceError::machine)?,
             )
         }
-        MachineSessionHandle::AliencellWifi(_) => PreparedFrame::AliencellWifi(
-            compile_aliencell_frame(&output_plan, &profile, frame_feed_rate)
-                .map_err(ServiceError::machine)?,
+        MachineSessionHandle::AliencellWifi(session) => PreparedFrame::AliencellWifi(
+            compile_aliencell_frame(
+                &output_plan,
+                &profile,
+                frame_feed_rate,
+                &session
+                    .refresh_idle_module()
+                    .map_err(ServiceError::machine)?,
+            )
+            .map_err(ServiceError::machine)?,
         ),
         MachineSessionHandle::Dsp(_) => PreparedFrame::Dsp,
         MachineSessionHandle::Bsl(_) => {
@@ -24678,6 +24693,51 @@ pub(crate) mod tests {
             let err = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
             assert!(err.message.contains("controller_output_"), "{err:?}");
             assert!(sent_lines(&transport).is_empty());
+        }
+    }
+
+    #[test]
+    fn aliencell_usb_frame_never_runs_job_macros_or_power() {
+        for cloned in [false, true] {
+            let mut profile =
+                crate::ops::profiles::profile_from_preset_for_test("aliencell_x1_60w_usb_1074");
+            if cloned {
+                profile.preset_id = None;
+            }
+            let mut project = frame_project();
+            project.workspace.origin = profile.origin;
+            project.workspace.bed_width_mm = profile.bed_width_mm;
+            project.workspace.bed_height_mm = profile.bed_height_mm;
+            let (ctx, transport) = ready_grbl_context(profile);
+            *ctx.project.lock().unwrap() = Some(project);
+            assert!(frame_job(&ctx, "rectangular", &[], true, None).is_err());
+            frame_job(&ctx, "rectangular", &[], false, None).unwrap();
+            let pending = sent_lines(&transport).len();
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(vec!["ok".into(); pending]);
+            tick_job(&ctx).unwrap();
+            let lines = sent_lines(&transport);
+            assert!(
+                lines
+                    .iter()
+                    .any(|s| s.starts_with("G1") || s.starts_with("G0")),
+                "{lines:?}"
+            );
+            for cmd in [
+                "JOB_START",
+                "SET_PIN",
+                "M107",
+                "M109",
+                "G0Z",
+                "G28",
+                "M3 ",
+                "M4 ",
+            ] {
+                assert!(!lines.iter().any(|s| s.starts_with(cmd)), "{lines:?}");
+            }
         }
     }
 

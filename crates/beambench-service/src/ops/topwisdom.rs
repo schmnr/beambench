@@ -105,9 +105,9 @@ fn stage_blocks(
             "Check controller travel, head position and selected TopWisdom profile.".into(),
         );
     }
-    for block in data.chunks(4096) {
+    for (index, block) in data.chunks(4096).enumerate() {
         write(block).map_err(|e| {
-            format!("Incomplete TopWisdom transfer. Reset the controller before retrying. {e}")
+            format!("Incomplete TopWisdom transfer. USB write failed on block {} of {}. Reset the controller before retrying. {e}",index+1,data.len().div_ceil(4096))
         })?;
     }
     Ok(())

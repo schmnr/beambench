@@ -25,8 +25,10 @@ impl Replay<'_> {
         }
         // The source table owns switches between layers and their power scales.
         // These commands appear only in a stock header or footer.
-        if !matches!(line, "G28 Z0" | "G28" | "G4M1000" | "G22" | "T0M6" | "T1M6")
-            && !line.starts_with(['$', 'S', 'M'])
+        if !matches!(
+            line,
+            "JOB_START" | "G28 Z0" | "G28" | "G4M1000" | "G22" | "T0M6" | "T1M6"
+        ) && !line.starts_with(['$', 'S', 'M'])
         {
             return Ok(false);
         }
@@ -83,6 +85,20 @@ impl Replay<'_> {
             }
             ("xtool_f1_ultra_1064nm", "G4M1000") => {
                 "The F1 Ultra fiber selection delay is modeled as one second."
+            }
+            (
+                "aliencell_x1_20_40w_usb_1074"
+                | "aliencell_x1_60w_usb_1074"
+                | "aliencell_x1_lite_usb"
+                | "aliencell_x1_lite_60w_usb",
+                "JOB_START"
+                | "SET_PIN PIN=cross_laser VALUE=0"
+                | "SET_PIN PIN=cross_laser VALUE=1"
+                | "M400"
+                | "M107T30"
+                | "M109T30",
+            ) => {
+                "Aliencell job setup, pointer and fan commands are treated as stationary. Check firmware and Z clearance before use."
             }
             (
                 "aliencell_x1_usb"

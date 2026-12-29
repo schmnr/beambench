@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "serial": 9,
+  "serial": 10,
   "published": "2026-12-29",
   "min_app_version": "0.0.0",
   "progress": [
@@ -23,6 +23,258 @@
   "galvo_facts": [],
   "presets": [],
   "declarative_profiles": [
+    {
+      "id": "aliencell_x1_base_wifi",
+      "version": 1,
+      "name": "Aliencell X1 20W / 40W (Wi-Fi, base plate)",
+      "manufacturer": "Aliencell",
+      "model": "X1 20W / 40W (Wi-Fi, base plate)",
+      "description": {
+        "en": "Beta. X1-compatible Wi-Fi job transfer and framing. Physical testing pending."
+      },
+      "advisory": {
+        "en": "Confirm the 20W / 40W head and base plate (593 × 465 mm), rear-left zero. X1-format files only. Start, pause and stop at the machine. No software stop during a run."
+      },
+      "controller_family": "aliencell_wifi",
+      "requires_module_check": true,
+      "default_baud_rate": 0,
+      "bed_width_mm": 593.0,
+      "bed_height_mm": 465.0,
+      "max_speed_mm_min": 24000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": true,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://wiki.aliencell.com/docs/x1-series/specifications"
+        ],
+        "firmware_scope": "X1-compatible Wi-Fi controller with physical start"
+      }
+    },
+    {
+      "id": "aliencell_x1_60w_wifi",
+      "version": 1,
+      "name": "Aliencell X1 60W (Wi-Fi, slats or honeycomb)",
+      "manufacturer": "Aliencell",
+      "model": "X1 60W (Wi-Fi, slats or honeycomb)",
+      "description": {
+        "en": "Beta. X1-compatible Wi-Fi job transfer and framing. Physical testing pending."
+      },
+      "advisory": {
+        "en": "Confirm the 60W head and slats or honeycomb (595 × 455 mm), rear-left zero. X1-format files only. Start, pause and stop at the machine. No software stop during a run."
+      },
+      "controller_family": "aliencell_wifi",
+      "requires_module_check": true,
+      "default_baud_rate": 0,
+      "bed_width_mm": 595.0,
+      "bed_height_mm": 455.0,
+      "max_speed_mm_min": 24000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": true,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://wiki.aliencell.com/docs/x1-series/specifications"
+        ],
+        "firmware_scope": "X1-compatible Wi-Fi controller with physical start"
+      }
+    },
+    {
+      "id": "aliencell_x1_60w_base_wifi",
+      "version": 1,
+      "name": "Aliencell X1 60W (Wi-Fi, base plate)",
+      "manufacturer": "Aliencell",
+      "model": "X1 60W (Wi-Fi, base plate)",
+      "description": {
+        "en": "Beta. X1-compatible Wi-Fi job transfer and framing. Physical testing pending."
+      },
+      "advisory": {
+        "en": "Confirm the 60W head and base plate (581 × 455 mm), rear-left zero. X1-format files only. Start, pause and stop at the machine. No software stop during a run."
+      },
+      "controller_family": "aliencell_wifi",
+      "requires_module_check": true,
+      "default_baud_rate": 0,
+      "bed_width_mm": 581.0,
+      "bed_height_mm": 455.0,
+      "max_speed_mm_min": 24000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": true,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://wiki.aliencell.com/docs/x1-series/specifications"
+        ],
+        "firmware_scope": "X1-compatible Wi-Fi controller with physical start"
+      }
+    },
+    {
+      "id": "aliencell_x1_lite_base_wifi",
+      "version": 1,
+      "name": "Aliencell X1 Lite 20W / 40W (Wi-Fi, base plate)",
+      "manufacturer": "Aliencell",
+      "model": "X1 Lite 20W / 40W (Wi-Fi, base plate)",
+      "description": {
+        "en": "Beta. X1-compatible Wi-Fi job transfer and framing. Physical testing pending."
+      },
+      "advisory": {
+        "en": "Confirm the 20W / 40W head and base plate (593 × 465 mm), rear-left zero. X1-format files only. Start, pause and stop at the machine. No software stop during a run."
+      },
+      "controller_family": "aliencell_wifi",
+      "requires_module_check": true,
+      "default_baud_rate": 0,
+      "bed_width_mm": 593.0,
+      "bed_height_mm": 465.0,
+      "max_speed_mm_min": 24000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": true,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://wiki.aliencell.com/docs/x1l-series/specifications"
+        ],
+        "firmware_scope": "X1-compatible Wi-Fi controller with physical start"
+      }
+    },
+    {
+      "id": "aliencell_x1_lite_60w_wifi",
+      "version": 1,
+      "name": "Aliencell X1 Lite 60W (Wi-Fi, slats or honeycomb)",
+      "manufacturer": "Aliencell",
+      "model": "X1 Lite 60W (Wi-Fi, slats or honeycomb)",
+      "description": {
+        "en": "Beta. X1-compatible Wi-Fi job transfer and framing. Physical testing pending."
+      },
+      "advisory": {
+        "en": "Confirm the 60W head and slats or honeycomb (595 × 455 mm), rear-left zero. X1-format files only. Start, pause and stop at the machine. No software stop during a run."
+      },
+      "controller_family": "aliencell_wifi",
+      "requires_module_check": true,
+      "default_baud_rate": 0,
+      "bed_width_mm": 595.0,
+      "bed_height_mm": 455.0,
+      "max_speed_mm_min": 24000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": true,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://wiki.aliencell.com/docs/x1l-series/specifications"
+        ],
+        "firmware_scope": "X1-compatible Wi-Fi controller with physical start"
+      }
+    },
+    {
+      "id": "aliencell_x1_lite_60w_base_wifi",
+      "version": 1,
+      "name": "Aliencell X1 Lite 60W (Wi-Fi, base plate)",
+      "manufacturer": "Aliencell",
+      "model": "X1 Lite 60W (Wi-Fi, base plate)",
+      "description": {
+        "en": "Beta. X1-compatible Wi-Fi job transfer and framing. Physical testing pending."
+      },
+      "advisory": {
+        "en": "Confirm the 60W head and base plate (581 × 455 mm), rear-left zero. X1-format files only. Start, pause and stop at the machine. No software stop during a run."
+      },
+      "controller_family": "aliencell_wifi",
+      "requires_module_check": true,
+      "default_baud_rate": 0,
+      "bed_width_mm": 581.0,
+      "bed_height_mm": 455.0,
+      "max_speed_mm_min": 24000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": true,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://wiki.aliencell.com/docs/x1l-series/specifications"
+        ],
+        "firmware_scope": "X1-compatible Wi-Fi controller with physical start"
+      }
+    },
     {
       "id": "aeon_mira_5",
       "version": 1,

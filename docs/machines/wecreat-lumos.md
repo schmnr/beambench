@@ -115,7 +115,9 @@ is unencrypted.
    scanning offsets, custom commands or Z motion.
 2. Open **Lumos Wi-Fi** in the desktop Laser panel. Enter the laser's
    private IPv4 address and choose **Send job file**. Review the head,
-   address and machine coordinates. Sending replaces the pending file.
+   address and machine coordinates. Beam Bench checks the job header,
+   head selection and frequency commands against the stock preset.
+   Confirm that the physical head matches. Sending replaces the pending file.
 3. Beam Bench checks device identity and idle state before and after
    upload, then submits the file checksum. If receipt is uncertain,
    **do not start the file**. Check and clear the pending job at the

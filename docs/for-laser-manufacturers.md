@@ -46,6 +46,7 @@ entry to be rejected.
 | `description` | `object` (`lang -> string`) | Yes | Localized short summary. English (`"en"`) is required and non-empty. |
 | `advisory` | `object` (`lang -> string`) | No | Optional localized setup guidance (workspace, origin, verification steps, safety reminders). If present and non-empty, `"en"` is required. |
 | `controller_family` | `string` | Yes | Must match a Beam Bench firmware type: `"grbl"`, `"marlin"`, `"smoothieware"`, `"ruida"`, `"jcz"`, `"bsl"`, `"xtool_d1"`, `"xtool_v2"`, `"xtool_m1"`, `"laser_pecker"`, `"lihuiyu"`, or `"aliencell_wifi"`. |
+| `requires_module_check` | `boolean` | No | Set `true` for Aliencell Wi-Fi presets that require a live module check. The preset ID, rear-left origin and work area must match a supported configuration. Older apps skip this entry and keep reading the other profiles. |
 | `default_baud_rate` | `integer` | Yes | Serial baud rate (`<= 10000000`). Must be `> 0` for serial controllers (`grbl`, `marlin`, `smoothieware`, `xtool_d1`, `xtool_m1`, `laser_pecker`). May be `0` for network or direct-USB controllers (`ruida`, `jcz`, `bsl`, `xtool_v2`, `lihuiyu`, `aliencell_wifi`). |
 | `bed_width_mm` | `number` | Yes | Effective X work area in mm (finite, `> 0.0`, `<= 10000.0`). |
 | `bed_height_mm` | `number` | Yes | Effective Y work area in mm (finite, `> 0.0`, `<= 10000.0`). |

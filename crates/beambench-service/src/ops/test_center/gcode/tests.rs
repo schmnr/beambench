@@ -523,6 +523,20 @@ fn nano_duo_replay_rejects_the_other_source_and_unrelated_tool_changes() {
 }
 
 #[test]
+fn aliencell_saved_v1_usb_profiles_replay_the_original_home_sequence() {
+    let (project, plan) = line_job();
+    for id in ["aliencell_e1_usb", "aliencell_x1_lite_usb"] {
+        let mut profile = crate::ops::profiles::profile_from_preset_for_test(id);
+        profile.job_header_gcode.clear();
+        profile.job_footer_gcode = "G90\r\nG28 Z0\r\nG0 Z1\r\nG28\r\nM84".into();
+        let trace = compile("grbl", &profile, &project, &plan, None).unwrap();
+        assert_eq!(trace.motions.last().unwrap().command, "G28");
+        profile.preset_id = None;
+        assert!(crate::ops::profiles::is_aliencell_usb(&profile));
+    }
+}
+
+#[test]
 fn bundled_vendor_macros_only_apply_on_matching_profiles() {
     use crate::ops::profiles::{apply_preset_fields, release_presets};
     let presets = release_presets();
@@ -544,7 +558,9 @@ fn bundled_vendor_macros_only_apply_on_matching_profiles() {
         "aliencell_x1_usb",
         "aliencell_x1_60w_usb",
         "aliencell_x1_lite_usb",
-        "aliencell_e1_usb",
+        "aliencell_x1_lite_60w_usb",
+        "aliencell_x1_20_40w_usb_1074",
+        "aliencell_x1_60w_usb_1074",
     ] {
         let mut profile = MachineProfile::default();
         let preset = presets.iter().find(|p| p.id == id).unwrap();
@@ -555,7 +571,7 @@ fn bundled_vendor_macros_only_apply_on_matching_profiles() {
         let burns: Vec<_> = trace.motions.iter().filter(|p| p.power > 0.).collect();
         assert_eq!(burns.len(), 1, "{id}");
         assert_eq!((burns[0].x, burns[0].y), (9., 12.));
-        if id.starts_with("aliencell_") {
+        if matches!(id, "aliencell_x1_usb" | "aliencell_x1_60w_usb") {
             let [z_home, clearance, home] = &trace.motions[2..] else {
                 panic!("{trace:?}")
             };
@@ -563,6 +579,22 @@ fn bundled_vendor_macros_only_apply_on_matching_profiles() {
             assert_eq!((clearance.x, clearance.y, clearance.z), (9., 12., 1.));
             assert_eq!((home.x, home.y, home.z, home.power), (0., 0., 0., 0.));
             assert!(home.ms > 0.);
+        } else if id.ends_with("_usb_1074") {
+            assert!(profile.job_footer_gcode.ends_with("G0Z0F1800"));
+            assert!(
+                trace
+                    .motions
+                    .iter()
+                    .all(|motion| !motion.command.starts_with("G28"))
+            );
+        } else if id.starts_with("aliencell_x1_lite_") {
+            assert!(
+                trace
+                    .motions
+                    .iter()
+                    .all(|motion| !motion.command.contains('Z')
+                        && !motion.command.starts_with("G28"))
+            );
         } else if id == "xtool_f1_ultra_1064nm" {
             assert_eq!((trace.motions[0].power, trace.motions[0].ms), (0., 1000.));
         }

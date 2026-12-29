@@ -329,8 +329,11 @@ fn assert_al_archive_matches_golden(fixture_name: &str, instructions: &[AlInstru
     );
 
     let actual_work = work_gcode(instructions, &bounds);
+    // Leave the lid interlock under controller control, including during parking.
+    assert!(!actual_work.contains("DISABLE_LID_DETECTION"));
     assert_eq!(
-        actual_work, expected["WORK_GCODE"],
+        actual_work,
+        expected["WORK_GCODE"].replace("DISABLE_LID_DETECTION\n", ""),
         "{fixture_name} WORK_GCODE"
     );
 

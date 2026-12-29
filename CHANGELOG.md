@@ -4,6 +4,20 @@
 
 ### Machine setup and connections
 
+- Aliencell X1 Lite joins X1 in Beta for X1-compatible Wi-Fi job transfer
+  and framing. Choose the preset for your head and platform. The catalog
+  adds base plate and 60 W presets for both machines. Beam Bench checks
+  the reported module and idle state before upload and leaves lid detection
+  under controller control.
+- Aliencell X1 USB has separate presets for firmware 1.0.74 and later.
+  The new X1 Lite USB presets remain Experimental. Aliencell USB framing
+  keeps the laser off and skips job setup and parking. The Experimental
+  E1 USB preset no longer requests automatic homing at the end of a job.
+- Lumos Wi-Fi checks the generated job against the selected head. Verify
+  the installed head before sending. Reno45 Pro and Reno65 Pro USB
+  transfers check the file and show its encoded placement for comparison
+  at the controller panel. A failed write identifies the affected block.
+
 - Powered GRBL frames now clear programmed laser power when they finish.
   If the controller still reports output enabled at zero power, Beam Bench
   blocks movement and explains how to check the laser before trying again.

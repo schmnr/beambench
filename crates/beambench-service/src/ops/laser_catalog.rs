@@ -588,7 +588,14 @@ mod tests {
     fn the_embedded_catalog_parses_with_nothing_skipped() {
         let catalog = parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).unwrap();
         assert!(catalog.skipped.is_empty(), "{:?}", catalog.skipped);
-        assert_eq!(catalog.serial, 9);
+        assert_eq!(catalog.serial, 10);
+        let aliencell: Vec<_> = catalog
+            .declarative_profiles
+            .iter()
+            .filter(|p| p.controller_family == "aliencell_wifi")
+            .collect();
+        assert_eq!(aliencell.len(), 6);
+        assert!(aliencell.iter().all(|p| p.requires_module_check));
         assert_eq!(catalog.published, "2026-12-29");
         assert!(
             !catalog.declarative_profiles.is_empty(),

@@ -1143,6 +1143,98 @@ fn reno_pro(id: &'static str, name: &'static str, width: f64, height: f64) -> St
     }
 }
 
+fn aliencell_wifi(
+    id: &'static str,
+    name: &'static str,
+    width: f64,
+    height: f64,
+    description: &'static str,
+) -> StaticProfilePreset {
+    StaticProfilePreset {
+        version: 2,
+        firmware_type: "aliencell_wifi",
+        description,
+        ..aliencell_defaults(
+            id,
+            name,
+            width,
+            height,
+            "Verify the module and platform before framing. Jobs use X1-format files and wait for the physical button. Software Stop, Pause, and Jog are NOT supported over Wi-Fi. Use the controls on the machine.",
+        )
+    }
+}
+
+fn aliencell_defaults(
+    id: &'static str,
+    name: &'static str,
+    width: f64,
+    height: f64,
+    advisory: &'static str,
+) -> StaticProfilePreset {
+    StaticProfilePreset {
+        max_speed_mm_min: 24000.,
+        origin: WorkspaceOrigin::TopLeft,
+        preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        use_g0_for_overscan: true,
+        ..documented_grbl_usb_preset(id, name, width, height, advisory)
+    }
+}
+
+fn aliencell_legacy(
+    id: &'static str,
+    name: &'static str,
+    width: f64,
+    height: f64,
+) -> StaticProfilePreset {
+    StaticProfilePreset {
+        version: 2,
+        description: "X1 USB before firmware 1.0.74. Physical testing pending.",
+        job_footer_gcode: "G90\nG28 Z0\nG0 Z1\nG28\nM84",
+        ..aliencell_defaults(
+            id,
+            name,
+            width,
+            height,
+            "Legacy firmware only. Check rear-left zero and travel with the platform installed. The job ends with Z motion, homing and motors off. For 1.0.74 or later choose the newer USB preset.",
+        )
+    }
+}
+
+fn aliencell_usb(
+    id: &'static str,
+    name: &'static str,
+    width: f64,
+    height: f64,
+    lite: bool,
+) -> StaticProfilePreset {
+    StaticProfilePreset {
+        version: 2,
+        description: if lite {
+            "Experimental. X1 Lite USB, firmware 1.0.74 or later. Check the commands against the factory profile before use."
+        } else {
+            "Beta. X1 USB, firmware 1.0.74 or later. Physical testing pending."
+        },
+        use_g0_for_overscan: false,
+        job_header_gcode: "JOB_START\nSET_PIN PIN=cross_laser VALUE=0",
+        job_footer_gcode: if lite {
+            "M5\nM400\nM9\nM107T30\nM109T30\nSET_PIN PIN=cross_laser VALUE=1\nG90"
+        } else {
+            "M5\nM400\nM9\nM107T30\nM109T30\nSET_PIN PIN=cross_laser VALUE=1\nG90\nG0Z0F1800"
+        },
+        ..aliencell_defaults(
+            id,
+            name,
+            width,
+            height,
+            if lite {
+                "Based on the X1 job commands with manual focus and no automatic Z return. Verify the module, base plate dimensions and rear-left origin. Use the machine controls for homing and focus."
+            } else {
+                "Uses the factory base plate dimensions and rear-left origin. Home and focus at the machine before starting. Jobs return Z to zero. Check clearance first."
+            },
+        )
+    }
+}
+
 fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
     vec![
         mega_preset("monport_mega_s", "Monport Mega S"),
@@ -4871,208 +4963,77 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: None,
         },
+        aliencell_wifi(
+            "aliencell_x1_wifi",
+            "Aliencell X1 20W / 40W (Wi-Fi, slats or honeycomb)",
+            610.,
+            465.,
+            "Beta. X1 Wi-Fi job transfer and framing. Physical testing pending.",
+        ),
+        aliencell_wifi(
+            "aliencell_x1_lite_wifi",
+            "Aliencell X1 Lite 20W / 40W (Wi-Fi, slats or honeycomb)",
+            610.,
+            465.,
+            "Beta. X1-compatible Wi-Fi job transfer and framing. Physical testing pending.",
+        ),
+        aliencell_wifi(
+            "aliencell_e1_wifi",
+            "Aliencell E1 10W / 20W (Wi-Fi)",
+            305.,
+            305.,
+            "Experimental. E1 blue diode only. Acceptance of X1-format job files is unconfirmed. Do not use with the IR module.",
+        ),
+        aliencell_legacy(
+            "aliencell_x1_usb",
+            "Aliencell X1 20W / 40W (legacy USB)",
+            610.,
+            465.,
+        ),
+        aliencell_legacy(
+            "aliencell_x1_60w_usb",
+            "Aliencell X1 60W (legacy USB)",
+            595.,
+            455.,
+        ),
+        aliencell_usb(
+            "aliencell_x1_20_40w_usb_1074",
+            "Aliencell X1 20W / 40W (USB 1.0.74+)",
+            593.,
+            465.,
+            false,
+        ),
+        aliencell_usb(
+            "aliencell_x1_60w_usb_1074",
+            "Aliencell X1 60W (USB 1.0.74+)",
+            581.,
+            455.,
+            false,
+        ),
+        aliencell_usb(
+            "aliencell_x1_lite_usb",
+            "Aliencell X1 Lite 20W / 40W (USB 1.0.74+)",
+            593.,
+            465.,
+            true,
+        ),
+        aliencell_usb(
+            "aliencell_x1_lite_60w_usb",
+            "Aliencell X1 Lite 60W (USB 1.0.74+)",
+            581.,
+            455.,
+            true,
+        ),
         StaticProfilePreset {
-            id: "aliencell_x1_wifi",
-            version: 1,
-            name: "Aliencell X1 (Wi-Fi)",
-            description: "Aliencell X1 Wi-Fi defaults (610 × 465 mm, rear-left origin).",
-            guidance_key: None,
-            advisory_text: Some(
-                "Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
-            ),
-            firmware_type: "aliencell_wifi",
-            default_baud_rate: 115200,
-            bed_width_mm: 610.0,
-            bed_height_mm: 465.0,
-            max_speed_mm_min: 24000.0,
-            max_power_percent: 100.0,
-            s_value_max: 1000,
-            homing_enabled: false,
-            origin: WorkspaceOrigin::TopLeft,
-            use_constant_power: false,
-            emit_s_every_g1: false,
-            use_g0_for_overscan: true,
-            air_assist_on_gcode: "",
-            air_assist_off_gcode: "",
-            air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
-            job_footer_gcode: "",
-            transfer_mode: TransferMode::Buffered,
-            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
-        },
-        StaticProfilePreset {
-            id: "aliencell_x1_lite_wifi",
-            version: 1,
-            name: "Aliencell X1 Lite (Wi-Fi)",
-            description: "Experimental Aliencell X1 Lite Wi-Fi defaults (610 × 465 mm, rear-left origin).",
-            guidance_key: None,
-            advisory_text: Some(
-                "Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
-            ),
-            firmware_type: "aliencell_wifi",
-            default_baud_rate: 115200,
-            bed_width_mm: 610.0,
-            bed_height_mm: 465.0,
-            max_speed_mm_min: 24000.0,
-            max_power_percent: 100.0,
-            s_value_max: 1000,
-            homing_enabled: false,
-            origin: WorkspaceOrigin::TopLeft,
-            use_constant_power: false,
-            emit_s_every_g1: false,
-            use_g0_for_overscan: true,
-            air_assist_on_gcode: "",
-            air_assist_off_gcode: "",
-            air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
-            job_footer_gcode: "",
-            transfer_mode: TransferMode::Buffered,
-            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
-        },
-        StaticProfilePreset {
-            id: "aliencell_e1_wifi",
-            version: 1,
-            name: "Aliencell E1 (Wi-Fi)",
-            description: "Experimental Aliencell E1 Wi-Fi defaults (305 × 305 mm, rear-left origin).",
-            guidance_key: None,
-            advisory_text: Some(
-                "Wi-Fi adapter (physical testing pending). Jobs wait for the machine's physical button; software Stop, Pause, and Jog are NOT supported over Wi-Fi — always stop or pause directly at the laser's button or power switch.",
-            ),
-            firmware_type: "aliencell_wifi",
-            default_baud_rate: 115200,
-            bed_width_mm: 305.0,
-            bed_height_mm: 305.0,
-            max_speed_mm_min: 24000.0,
-            max_power_percent: 100.0,
-            s_value_max: 1000,
-            homing_enabled: false,
-            origin: WorkspaceOrigin::TopLeft,
-            use_constant_power: false,
-            emit_s_every_g1: false,
-            use_g0_for_overscan: true,
-            air_assist_on_gcode: "",
-            air_assist_off_gcode: "",
-            air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
-            job_footer_gcode: "",
-            transfer_mode: TransferMode::Buffered,
-            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
-        },
-        StaticProfilePreset {
-            id: "aliencell_x1_usb",
-            version: 1,
-            name: "Aliencell X1 (20W / 40W, USB)",
-            description: "Aliencell X1 USB serial GRBL defaults (610 × 465 mm, rear-left origin).",
-            guidance_key: None,
-            advisory_text: Some(
-                "USB serial GRBL preset based on Aliencell's published X1 configuration (20W / 40W: 610 × 465 mm, rear-left origin, park-and-disable-motors end G-code). Physical validation in Beam Bench is pending; Beam Bench will recheck compatible GRBL settings when the machine connects.",
-            ),
-            firmware_type: "grbl",
-            default_baud_rate: 115200,
-            bed_width_mm: 610.0,
-            bed_height_mm: 465.0,
-            max_speed_mm_min: 24000.0,
-            max_power_percent: 100.0,
-            s_value_max: 1000,
-            homing_enabled: false,
-            origin: WorkspaceOrigin::TopLeft,
-            use_constant_power: false,
-            emit_s_every_g1: false,
-            use_g0_for_overscan: true,
-            air_assist_on_gcode: "",
-            air_assist_off_gcode: "",
-            air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
-            job_footer_gcode: "G90\nG28 Z0\nG0 Z1\nG28\nM84",
-            transfer_mode: TransferMode::Buffered,
-            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
-        },
-        StaticProfilePreset {
-            id: "aliencell_x1_60w_usb",
-            version: 1,
-            name: "Aliencell X1 (60W, USB)",
-            description: "Aliencell X1 60W USB serial GRBL defaults (595 × 455 mm, rear-left origin).",
-            guidance_key: None,
-            advisory_text: Some(
-                "USB serial GRBL preset based on Aliencell's published X1 60W configuration (595 × 455 mm work area, rear-left origin, park-and-disable-motors end G-code). Physical validation in Beam Bench is pending; Beam Bench will recheck compatible GRBL settings when the machine connects.",
-            ),
-            firmware_type: "grbl",
-            default_baud_rate: 115200,
-            bed_width_mm: 595.0,
-            bed_height_mm: 455.0,
-            max_speed_mm_min: 24000.0,
-            max_power_percent: 100.0,
-            s_value_max: 1000,
-            homing_enabled: false,
-            origin: WorkspaceOrigin::TopLeft,
-            use_constant_power: false,
-            emit_s_every_g1: false,
-            use_g0_for_overscan: true,
-            air_assist_on_gcode: "",
-            air_assist_off_gcode: "",
-            air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
-            job_footer_gcode: "G90\nG28 Z0\nG0 Z1\nG28\nM84",
-            transfer_mode: TransferMode::Buffered,
-            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
-        },
-        StaticProfilePreset {
-            id: "aliencell_x1_lite_usb",
-            version: 1,
-            name: "Aliencell X1 Lite (20W / 40W, USB)",
-            description: "Experimental Aliencell X1 Lite USB serial GRBL defaults (610 × 465 mm, rear-left origin).",
-            guidance_key: None,
-            advisory_text: Some(
-                "Experimental USB serial GRBL preset derived from Aliencell's published X1 Lite dimensions (610 × 465 mm; 595 × 455 mm with the 60W head) and X1 USB end G-code. Not yet validated on physical X1 Lite hardware.",
-            ),
-            firmware_type: "grbl",
-            default_baud_rate: 115200,
-            bed_width_mm: 610.0,
-            bed_height_mm: 465.0,
-            max_speed_mm_min: 24000.0,
-            max_power_percent: 100.0,
-            s_value_max: 1000,
-            homing_enabled: false,
-            origin: WorkspaceOrigin::TopLeft,
-            use_constant_power: false,
-            emit_s_every_g1: false,
-            use_g0_for_overscan: true,
-            air_assist_on_gcode: "",
-            air_assist_off_gcode: "",
-            air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
-            job_footer_gcode: "G90\nG28 Z0\nG0 Z1\nG28\nM84",
-            transfer_mode: TransferMode::Buffered,
-            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
-        },
-        StaticProfilePreset {
-            id: "aliencell_e1_usb",
-            version: 1,
-            name: "Aliencell E1 (10W / 20W, USB)",
-            description: "Experimental Aliencell E1 USB serial GRBL defaults (305 × 305 mm, rear-left origin).",
-            guidance_key: None,
-            advisory_text: Some(
-                "Experimental USB serial GRBL preset derived from Aliencell's published E1 dimensions (305 × 305 mm) and X1 USB end G-code. Not yet validated on physical E1 hardware.",
-            ),
-            firmware_type: "grbl",
-            default_baud_rate: 115200,
-            bed_width_mm: 305.0,
-            bed_height_mm: 305.0,
-            max_speed_mm_min: 24000.0,
-            max_power_percent: 100.0,
-            s_value_max: 1000,
-            homing_enabled: false,
-            origin: WorkspaceOrigin::TopLeft,
-            use_constant_power: false,
-            emit_s_every_g1: false,
-            use_g0_for_overscan: true,
-            air_assist_on_gcode: "",
-            air_assist_off_gcode: "",
-            air_assist_on_delay_ms: 0,
-            job_header_gcode: "",
-            job_footer_gcode: "G90\nG28 Z0\nG0 Z1\nG28\nM84",
-            transfer_mode: TransferMode::Buffered,
-            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+            version: 2,
+            description: "Experimental E1 USB. A compatible GRBL job protocol is unconfirmed.",
+            ..aliencell_defaults(
+                "aliencell_e1_usb",
+                "Aliencell E1 10W / 20W (USB)",
+                305.,
+                305.,
+                "Blue diode only. Verify GRBL support and rear-left origin before use. No automatic Z or parking commands. Use the manufacturer software for setup and calibration.",
+            )
         },
     ]
 }
@@ -5338,16 +5299,52 @@ fn is_stock_snapmaker(preset: &MachineProfilePreset) -> bool {
     preset.firmware_type == "snapmaker" && preset.id.starts_with("snapmaker_2_")
 }
 
-fn safe_frame_defaults(preset: &MachineProfilePreset) -> bool {
+pub(super) fn is_aliencell_usb(profile: &MachineProfile) -> bool {
+    profile.preset_id.as_deref().is_some_and(aliencell_usb_id)
+        || profile
+            .job_header_gcode
+            .lines()
+            .chain(profile.job_footer_gcode.lines())
+            .any(|line| {
+                matches!(
+                    line.trim(),
+                    "JOB_START"
+                        | "SET_PIN PIN=cross_laser VALUE=0"
+                        | "SET_PIN PIN=cross_laser VALUE=1"
+                )
+            })
+        || profile
+            .job_footer_gcode
+            .trim()
+            .lines()
+            .map(str::trim)
+            .eq(["G90", "G28 Z0", "G0 Z1", "G28", "M84"])
+}
+
+fn aliencell_usb_id(id: &str) -> bool {
     matches!(
-        preset.id.as_ref(),
-        "monport_mega"
-            | "monport_mega_s"
-            | "monport_mega_lite"
-            | "flux_beambox"
-            | "wecreat_lumos_fiber_50w"
-            | "wecreat_lumos_diode_10w"
+        id,
+        "aliencell_x1_usb"
+            | "aliencell_x1_60w_usb"
+            | "aliencell_x1_lite_usb"
+            | "aliencell_e1_usb"
+            | "aliencell_x1_20_40w_usb_1074"
+            | "aliencell_x1_60w_usb_1074"
+            | "aliencell_x1_lite_60w_usb"
     )
+}
+
+fn safe_frame_defaults(preset: &MachineProfilePreset) -> bool {
+    aliencell_usb_id(&preset.id)
+        || matches!(
+            preset.id.as_ref(),
+            "monport_mega"
+                | "monport_mega_s"
+                | "monport_mega_lite"
+                | "flux_beambox"
+                | "wecreat_lumos_fiber_50w"
+                | "wecreat_lumos_diode_10w"
+        )
 }
 
 fn resets_accessories(preset: &MachineProfilePreset) -> bool {
@@ -12543,8 +12540,6 @@ mod tests {
         for (id, bed_w, bed_h) in [
             ("aliencell_x1_usb", 610.0, 465.0),
             ("aliencell_x1_60w_usb", 595.0, 455.0),
-            ("aliencell_x1_lite_usb", 610.0, 465.0),
-            ("aliencell_e1_usb", 305.0, 305.0),
         ] {
             let preset = find(id);
             assert_eq!(preset.firmware_type, "grbl", "{id}");
@@ -12557,6 +12552,21 @@ mod tests {
             );
         }
 
+        for (id, width, height, lite) in [
+            ("aliencell_x1_20_40w_usb_1074", 593., 465., false),
+            ("aliencell_x1_60w_usb_1074", 581., 455., false),
+            ("aliencell_x1_lite_usb", 593., 465., true),
+            ("aliencell_x1_lite_60w_usb", 581., 455., true),
+        ] {
+            let p = find(id);
+            assert_eq!((p.bed_width_mm, p.bed_height_mm), (width, height));
+            assert!(p.job_header_gcode.starts_with("JOB_START\nSET_PIN"));
+            assert!(!p.use_g0_for_overscan);
+            assert_eq!(p.description.starts_with("Experimental"), lite);
+            assert_eq!(p.job_footer_gcode.ends_with("G0Z0F1800"), !lite);
+            assert!(safe_frame_defaults(p));
+        }
+        assert!(find("aliencell_e1_usb").job_footer_gcode.is_empty());
         for id in [
             "aliencell_x1_wifi",
             "aliencell_x1_lite_wifi",
@@ -12564,11 +12574,9 @@ mod tests {
         ] {
             let preset = find(id);
             assert_eq!(preset.firmware_type, "aliencell_wifi", "{id}");
-            // The X1 is Beta like its connection. The sizes of the other two
-            // come from published figures only.
             assert_eq!(
                 preset.description.starts_with("Experimental"),
-                id != "aliencell_x1_wifi",
+                id == "aliencell_e1_wifi",
                 "{id}"
             );
             assert!(
@@ -12576,7 +12584,7 @@ mod tests {
                     .advisory_text
                     .as_deref()
                     .unwrap_or("")
-                    .contains("software Stop, Pause, and Jog are NOT supported over Wi-Fi"),
+                    .contains("Software Stop, Pause, and Jog are NOT supported over Wi-Fi"),
                 "{id}"
             );
         }

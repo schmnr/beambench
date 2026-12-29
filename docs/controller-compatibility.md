@@ -70,7 +70,10 @@ support; these entries do not establish brand-wide compatibility.
 | xTool D1 5W/10W, D1 Pro 5W/10W/20W/40W blue diode and 1064 nm IR | USB serial at 230400 baud, or Wi-Fi HTTP 8080 and status WebSocket 8081 | Beta | Native acknowledged USB streaming (strict one-line pacing with `[MSG:Pgm End]` tail-completion handling) or verified Wi-Fi file upload, physical-button start, vector/raster, required laser-off frame and confirmed stop. USB resumes with the physical button after Resume. Current Position with laser spot or calibrated crosshair offset. The IR presets start with offsets disabled. Physical validation pending. No extension, rotary, jog/home/fire or automatic air. |
 | xTool S1 10W/20W/40W blue diode and 2W IR | USB serial (GRBL, 115200 baud, synchronous one-line streaming) | Beta. Experimental for the 2W IR module | **Never run on a physical machine by the project.** Blue presets use 498 x 319 mm and M4, and start each job with the S1's startup commands. The 2W 1064 nm IR preset uses 470 x 305 mm and M3. All use rear-left origin and S0-1000. No Wi-Fi/V2, rotary, or conveyor setup. See the [S1 record](machines/xtool-s1.md). |
 | xTool M1 (original 5W/10W, not M1 Ultra) | Network (HTTP port 8080 over Wi-Fi or the USB network interface) | Beta | Native M1 file upload with vector and raster jobs, material-thickness focus calculation, physical-button start, status polling, pause/resume, cancel, and emergency stop. Physical validation pending. Framing, camera alignment, blade mode, rotary mode, riser/open-plane focusing, jogging, homing, and raw G-code are not exposed. |
-| Aliencell X1, X1 Lite, E1 | Network (Wi-Fi ZMTP 3.1 ports 6688/6699 + HTTP port 3661) or USB serial (GRBL, 115200 baud presets) | Beta | **Never run on a physical machine by the project. Verified for byte-for-byte golden wire, `.al` archive, HTTP multipart upload, and dual-camera stitching parity against an open-source MIT reference and tested against a virtual Aliencell controller; physical validation is pending.** Over Wi-Fi, framing (`WalkBorder`), `.al` archive job upload (`/ALFile/upload` + `ExecFile`), and bed camera snapshots (`TakePhoto` with dual-camera stitching for wide beds and single-camera fallback) are supported; jobs wait for the machine's physical start button. **Software Stop, Pause, Resume, and Jog are NOT supported over Wi-Fi** — while armed before firing, Stop cancels the ready task (`CancelReadyTask`); once running or paused, Beam Bench refuses software Stop (`PhysicalStopRequired`) and instructs you to stop or pause directly at the laser's physical button or power switch. X1 has USB serial GRBL presets for 20W/40W and 60W. The X1 Lite and E1 machine presets remain Experimental. |
+| Aliencell X1 and X1 Lite | Wi-Fi | Beta for X1-compatible job transfer and framing | Choose the [matching head and platform](#aliencell-setup). Start, pause and stop at the laser. Physical testing pending. |
+| Aliencell X1 | USB serial, 115200 baud | Beta | Choose the preset for the installed firmware and head. Home and focus at the machine. Check clearance for Z motion at job end. |
+| Aliencell X1 Lite | USB serial, 115200 baud | Experimental | The 1.0.74+ presets use X1 commands without the Z return. Verify against the factory profile before use. |
+| Aliencell E1 | Wi-Fi or USB serial | Experimental | 10 W and 20 W blue diode only, 305 × 305 mm. X1 archive acceptance and USB job commands remain unconfirmed. The IR head is unsupported. |
 | Generic GRBL-compatible | Serial or Network (TCP) | Beta | Explicit fallback for unidentified or rebranded GRBL-compatible firmware. Job, frame, jog, unlock, origin, and pause/resume are available; homing remains hidden. |
 | Standard Marlin | Serial | Beta | Requires a standard Marlin `M115` identity with `Cap:EMERGENCY_PARSER:1`. Supports vector, raster, perforation, frame, custom G-code, air-assist, Z-offset, finish-position, optional profile-selected `M106`/`M107` fan-PWM laser mode, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` / `G28 X Y` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`, or `M107` + `M400` in fan-PWM mode), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. |
 | Snapmaker 2.0 | Serial | Beta | Requires an exact Snapmaker 2.0 firmware identity and uses its documented 0–255 PWM laser-power commands. Supports jobs, framing, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. Artisan is not included in this row. |
@@ -196,6 +199,38 @@ For Ruida Ethernet controllers, including RDC6442S and RDC6445G, use the
 controller's IP address and UDP port 50200. For a
 stock K40/Lihuiyu board, choose USB; Beam Bench lists only matching CH341
 `1a86:5512` devices and validates the controller before entering Ready.
+
+### Aliencell setup
+
+Check the platform yourself. The controller reports the fitted module,
+but cannot tell Beam Bench which surface is in use. Both the
+[X1](https://wiki.aliencell.com/docs/x1-series/specifications) and
+[X1 Lite](https://wiki.aliencell.com/docs/x1l-series/specifications)
+use rear-left zero. These are the maximum Wi-Fi work areas.
+
+| Head | Slats or honeycomb | Base plate |
+| --- | --- | --- |
+| 20 W or 40 W | 610 × 465 mm | 593 × 465 mm |
+| 60 W | 595 × 455 mm | 581 × 455 mm |
+
+**Wi-Fi** uses ports 6688, 6699 and 3661. Beam Bench checks the module
+and waits for confirmation of idle before sending a frame or an X1-format
+`.al` job. After a head change, select the matching preset and prepare
+the job again. Jobs wait for the physical button. Stop can cancel a
+pending job while armed. **Once a job starts, use the machine controls
+to pause, resume or stop.** Software jog is unavailable. Camera snapshots
+use two views on wide beds or a single view where available. Physical
+camera alignment, rotary and automatic focus are outside the Beta scope.
+
+**USB** uses GRBL at 115200 baud. For X1, check the
+[firmware guide](https://wiki.aliencell.com/docs/x1-series/usage/firmware-update).
+From 1.0.74, use the preset with that version in its name. It uses the
+smaller base plate dimensions on either platform and returns Z to zero
+after a job. Earlier X1 firmware uses the legacy preset, which homes and
+disables the motors at the end of a job. Verify travel and Z clearance
+before running. Frames skip these commands and keep laser power off.
+Saved machines keep their existing commands. Apply the matching preset
+to use the new settings.
 
 ### GRBL And Acknowledged G-Code Rotary Notes
 
@@ -932,12 +967,14 @@ flat, absolute-coordinate job on the stock bed. Use vectors or binary
 raster rows. Grayscale, dots, focus moves and rotary jobs are unsupported.
 In the Laser panel, open
 **TopWisdom USB** and choose **Read bed and head position** to check the
-machine. Choose **Send job file** to review the job bounds in machine
-coordinates before confirming. Beam Bench checks for a matching bed and
+machine. Choose **Send job file** to review the bounds encoded in the
+USB file, including any overscan. X increases to the left and Y toward
+the front. Beam Bench checks the file length, USB mode and checksum
+before transfer. Beam Bench checks for a matching bed and
 stationary head before writing and reads them again after the write.
-Unchanged readings cannot confirm file acceptance. Check the stored
-`beambench` file, origin, bounds, speed and power
-at the panel before use. If transfer fails, check for a partial file before
+Unchanged readings cannot confirm file acceptance. An older job may have
+the same name. Verify the new `beambench` file, origin, bounds, speed
+and power at the panel before use. If transfer fails, check for a partial file before
 retrying. Offline `.out` export remains available.
 
 ## Not Included In This Release

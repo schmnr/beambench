@@ -64,13 +64,25 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
       }
       const preview = await transfer(null);
       const head = fiber ? t('transfer.fiber', '50 W fiber') : t('transfer.diode', '10 W diode');
-      const [x, y, right, bottom] = preview.bounds_mm?.map(n => n.toFixed(3)) ?? [];
+      const bounds = preview.bounds_mm;
+      if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) ||
+        bounds[0] < 0 || bounds[1] < 0 || bounds[0] > bounds[2] || bounds[1] > bounds[3] ||
+        bounds[2] > profile.bed_width_mm || bounds[3] > profile.bed_height_mm) {
+        setResult(t('transfer.invalid_bounds', 'No valid placement for this bed. Review the job before sending.'));
+        return;
+      }
+      const [x, y, right, bottom] = bounds.map(n => n.toFixed(3));
+      const placement = [t('transfer.bounds', 'Machine coordinates in mm'), 'X ' + x + ' – ' + right, 'Y ' + y + ' – ' + bottom].join(' · ');
+      const bed = profile.bed_width_mm + ' × ' + profile.bed_height_mm + ' mm';
       const prompt = [
-        profile.name, wifi ? head : t('transfer.usb_origin', 'Job “beambench” uses absolute coordinates from the rear right.'), address,
+        profile.name, wifi ? head : t('transfer.usb_origin_check', 'Job “beambench” measures X leftward and Y forward from the rear right. Check for an older file with the same name.'),
+        bed, request.address,
         t('transfer.size', 'Job file size in bytes {{bytes}}', { bytes: preview.bytes }),
-        x && [t('transfer.bounds', 'Machine coordinates in mm'), 'X ' + x + ' – ' + right, 'Y ' + y + ' – ' + bottom].join(' · '),
+        placement,
         frame ? t('transfer.frame_check', 'Framing starts immediately over unencrypted Wi-Fi. Check the 50 W head, 116 × 116 mm field, clear bed, enclosure and eye protection. Stay at the physical stop. Start experimental pointer framing?')
-          : [warning, t('transfer.confirm', 'Is the laser idle and ready to receive this job?')].join('\n'),
+          : [warning, wifi
+            ? t('transfer.confirm_head', 'Have you checked that the {{head}} head is installed and the laser is idle?', { head })
+            : t('transfer.confirm', 'Is the laser idle and ready to receive this job?')].join('\n'),
       ].filter(Boolean).join('\n');
       if (!await ask(prompt, { kind: 'warning' })) return;
       if (useLumos.getState().view) return;
@@ -79,8 +91,12 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
         useLumos.setState({ view: monitor });
         return;
       }
-      setResult(wifi ? t('transfer.sent', '{{bytes}} bytes sent. Check the machine panel.', { bytes })
-        : t('transfer.usb_check', 'USB write completed. Bed and head readings are unchanged. Confirm “beambench” and its placement at the panel before starting.'));
+      setResult(wifi ? [t('transfer.sent', '{{bytes}} bytes sent. Check the machine panel.', { bytes }), head, placement].join(' · ')
+        : [
+          t('transfer.usb_check_panel', 'USB write completed. File acceptance is unconfirmed. Check that “beambench” is the new file and verify its placement at the panel before starting.'),
+          bed,
+          placement,
+        ].filter(Boolean).join(' · '));
     } catch (error) {
       if (wifi) await restoreLumos();
       const active = useLumos.getState().view;

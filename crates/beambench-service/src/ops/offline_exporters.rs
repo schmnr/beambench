@@ -1010,6 +1010,55 @@ pub(crate) fn encode_topwisdom_out(
     encode_topwisdom(parts, profile, false)
 }
 
+/// Read the placement from the final USB file so the operator reviews the
+/// coordinates sent to the panel, including any raster overscan.
+pub(super) fn topwisdom_usb_bounds(file: &[u8], bed: [f64; 2]) -> Result<[f64; 4], String> {
+    // Length and name records, program setup, travel, then four E0 registers.
+    const SETTINGS: usize = 20 + 45 + 4;
+    const MODE: usize = SETTINGS + 63 + 3;
+    const EXTENTS: usize = MODE + 4 + 22 + 16;
+    const INVALID: &str = "Invalid TopWisdom USB file. Check the job and placement.";
+    let mut header = [0u8; EXTENTS + 28];
+    if file.len() < header.len() + 7 || !bed.iter().all(|v| v.is_finite() && *v > 0.) {
+        return Err(INVALID.into());
+    }
+    for (out, byte) in header.iter_mut().zip(file) {
+        *out = byte ^ TOPWISDOM_KEY;
+    }
+    let checksum = file[20..file.len() - 4]
+        .iter()
+        .fold(TOPWISDOM_CHECKSUM_SEED, |acc, b| acc ^ b ^ TOPWISDOM_KEY);
+    if header[..2] != [0xe2, 0]
+        || header[2..6] != encode_num35(file.len() as i64 - 20)[1..]
+        || header[6..8] != [0xe2, 1]
+        || &header[8..17] != TOPWISDOM_JOB_NAME
+        || header[17..20] != [0xc5, 0, 0]
+        || header[SETTINGS..SETTINGS + 5] != [0xe0, 0x12, 0, 0x22, 0x0e]
+        || header[MODE..MODE + 4] != [0xd1, 0x19, 0xd1, 0]
+        || header[EXTENTS - 16..EXTENTS - 10] != [0xe0, 4, 0, 1, 0, 1]
+        || !file.ends_with(
+            &[0xe0, 0, 0xd0, 0xe3, 2, checksum >> 7, checksum & 127].map(|b| b ^ TOPWISDOM_KEY),
+        )
+    {
+        return Err(INVALID.into());
+    }
+    let mut coords = [0.; 4];
+    for (i, record) in header[EXTENTS..].as_chunks::<7>().0.iter().enumerate() {
+        if record[..2] != [0xe0, 6 + i as u8] || record[2..].iter().any(|b| *b > 127) {
+            return Err(INVALID.into());
+        }
+        let um = record[2..]
+            .iter()
+            .fold(0u64, |n, b| (n << 7) + u64::from(*b));
+        coords[i] = um as f64 / 1000.;
+    }
+    let [left, right, top, bottom] = coords;
+    if left > right || top > bottom || right > bed[0] || bottom > bed[1] {
+        return Err(INVALID.into());
+    }
+    Ok([left, top, right, bottom])
+}
+
 pub(super) fn encode_topwisdom(
     parts: &[OfflinePart],
     profile: &MachineProfile,

@@ -37,26 +37,15 @@ const WORK_START: &[&str] = &[
 ];
 /// ...and after them: beam off, back to absolute, air and fans off after 30 s, park and home.
 const WORK_END: &[&str] = &[
-    "M4S0",
-    "M888S0",
-    "G90",
-    "M5",
-    "M400",
-    "DISABLE_LID_DETECTION",
-    "M9",
-    "M107T30",
-    "M109T30",
-    "G0Z0",
-    "G0X0Y0",
-    "G28",
+    "M4S0", "M888S0", "G90", "M5", "M400", "M9", "M107T30", "M109T30", "G0Z0", "G0X0Y0", "G28",
     "M2",
 ];
 /// Frame trace speed in mm/min, as Aliencell's software uses.
 pub const FRAME_FEED_MM_PER_MIN: f64 = 9000.0;
 /// Aliencell's software draws its pictures at this many pixels per mm (1729 px for the 610 mm bed).
 const PX_PER_MM: f64 = 1729.0 / 610.0;
-/// Machine model written into `al_info.json`. Only `X1` has been recorded from the vendor
-/// software; the X1 Lite and E1 share its protocol.
+/// X1-format archives use a fixed machine family tag. The actual laser
+/// module and work area are separate fields. Never use a user-set device name.
 const AL_MACHINE_MODEL: &str = "X1";
 /// Feed assumed for rapid moves when estimating duration, mm/min.
 const DEFAULT_RAPID_FEED_MM_PER_MIN: f64 = 6000.0;
@@ -650,7 +639,7 @@ mod tests {
         let g = work_gcode(&job, &b);
         let recorded = "G00 G17 G40 G21 G54 G90\nG91\nM888S1\nM4L15\nM106S500\nM108S300\nM8S130\nG4P800\nM4S0\n\
             G1X47.033S273F24000\nY36.771\nX-47.033\nY-36.771\n\
-            M4S0\nM888S0\nG90\nM5\nM400\nDISABLE_LID_DETECTION\nM9\nM107T30\nM109T30\nG0Z0\nG0X0Y0\nG28\nM2\n";
+            M4S0\nM888S0\nG90\nM5\nM400\nM9\nM107T30\nM109T30\nG0Z0\nG0X0Y0\nG28\nM2\n";
         let ours = g
             .replace("G1Y36.771", "Y36.771")
             .replace("G1X-47.033", "X-47.033")

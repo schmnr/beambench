@@ -1092,8 +1092,11 @@ mod tests {
                     && crate::aliencell_runtime::compile_aliencell_job(
                         plan,
                         &GcodeConfig::default(),
-                        &profile,
-                        "X1",
+                        &MachineProfile {
+                            origin: beambench_core::WorkspaceOrigin::TopLeft,
+                            ..profile.clone()
+                        },
+                        "X1-PW20-01",
                     )
                     .is_ok(),
             ]

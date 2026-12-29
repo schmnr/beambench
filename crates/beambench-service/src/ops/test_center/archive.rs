@@ -70,7 +70,11 @@ pub(super) fn compile(
             plan,
             &config,
             profile,
-            "X1-PW20-01",
+            match profile.preset_id.as_deref() {
+                Some("aliencell_e1_wifi") => "E1-PW20-01",
+                Some(id) if id.contains("60w") => "X1-PW60-01",
+                _ => "X1-PW20-01",
+            },
         )?;
         return packed::aliencell(&file.al_bytes, &instructions, profile.max_speed_mm_min);
     }

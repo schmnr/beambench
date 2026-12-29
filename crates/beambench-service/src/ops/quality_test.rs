@@ -2206,6 +2206,17 @@ pub fn quality_test_frame(
         return Err(error);
     }
     let mut gcode_config = quality_test_frame_gcode_config(&synthetic, &profile, request);
+    if super::profiles::is_aliencell_usb(&profile) {
+        if profile.laser_on_when_framing {
+            return Err(refused(ServiceError::invalid_state(
+                "Aliencell USB framing requires laser power off.",
+            )));
+        }
+        gcode_config.gcode_prefix.clear();
+        gcode_config.gcode_suffix.clear();
+        gcode_config.gcode_sources.clear();
+        gcode_config.frame_gcode_source_id = None;
+    }
     machine::check_frame_output(profile.laser_on_when_framing, &mut gcode_config)
         .map_err(refused)?;
     stream_job(
@@ -2520,11 +2531,15 @@ fn stream_job(
             }
         }
         MachineSessionHandle::AliencellWifi(session) => {
+            let module = session
+                .refresh_idle_module()
+                .map_err(ServiceError::machine)?;
             if event_name == "job.frame.started" {
                 let frame = compile_aliencell_frame(
                     &plan,
                     profile,
                     9000.0_f64.min(profile.max_speed_mm_min.max(1.0)),
+                    &module,
                 )
                 .map_err(ServiceError::machine)?;
                 launch.check(ctx)?;
@@ -2540,9 +2555,8 @@ fn stream_job(
                     .map_err(ServiceError::invalid_state)?;
                 let gcode_config =
                     super::output::build_gcode_config(&project.optimization, profile);
-                let compiled =
-                    compile_aliencell_job(&plan, &gcode_config, profile, session.laser_model())
-                        .map_err(ServiceError::machine)?;
+                let compiled = compile_aliencell_job(&plan, &gcode_config, profile, &module)
+                    .map_err(ServiceError::machine)?;
                 launch.check(ctx)?;
                 ActiveJobHandle::AliencellWifi(
                     AliencellRuntimeJob::start_job(

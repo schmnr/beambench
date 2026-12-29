@@ -45,19 +45,70 @@ fn format_aliencell_error(err: AliencellError) -> String {
 /// Compiled `.al` ZIP job payload ready for HTTP upload to `/ALFile/upload` + `ExecFile`.
 #[derive(Debug, Clone)]
 pub struct AliencellCompiledJob {
+    laser_model: String,
     pub al_bytes: Vec<u8>,
     pub line_count: usize,
     pub estimated_secs: f64,
 }
 
 /// Bounding box frame trace parameters for `/Gcode/upload` (`border.gcode`) + `WalkBorder`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct AliencellCompiledFrame {
+    laser_model: String,
     pub start_x: f64,
     pub start_y: f64,
     pub width_mm: f64,
     pub height_mm: f64,
     pub feed_mm_per_min: f64,
+}
+
+// A module can be changed without replacing the machine. The controller
+// reports the fitted module, not which platform the operator installed.
+fn check_module(model: &str, [w, h]: [f64; 2]) -> Result<(), String> {
+    let upper = model.trim().to_ascii_uppercase();
+    let mut parts = upper.split('-');
+    let family = parts.next().unwrap_or_default();
+    let power = parts.next().unwrap_or_default();
+    let (max_w, max_h) = match (family, power) {
+        ("E1", "PW10" | "PW20") => (305., 305.),
+        ("X1" | "X1L" | "X1LITE", "PW20" | "PW40") => (610., 465.),
+        ("X1" | "X1L" | "X1LITE", "PW60") => (595., 455.),
+        _ => {
+            return Err(
+                "Unknown Aliencell laser module. Check the fitted diode and reconnect.".into(),
+            );
+        }
+    };
+    if !(w > 0. && h > 0. && w <= max_w && h <= max_h) {
+        return Err(format!(
+            "Aliencell work area exceeds {max_w} × {max_h} mm for the detected module. Select the matching head and platform."
+        ));
+    }
+    Ok(())
+}
+
+fn check_wifi_profile(profile: &MachineProfile, model: &str) -> Result<(), String> {
+    check_module(model, [profile.bed_width_mm, profile.bed_height_mm])?;
+    if profile.rotary_enabled {
+        return Err("Turn off rotary mode before using Aliencell Wi-Fi.".into());
+    }
+    if profile.origin != beambench_core::WorkspaceOrigin::TopLeft {
+        return Err("Aliencell Wi-Fi requires a rear-left origin.".into());
+    }
+    let id = profile.preset_id.as_deref().unwrap_or_default();
+    let Some([width, height]) = beambench_common::laser_catalog::aliencell_wifi_area(id) else {
+        return Ok(());
+    };
+    let e1 = id == "aliencell_e1_wifi";
+    let sixty = id.contains("_60w_");
+    if e1 != model.trim().to_ascii_uppercase().starts_with("E1-")
+        || sixty != (AlJobMeta::watts_from_laser_model(model) == 60.)
+        || profile.bed_width_mm > width
+        || profile.bed_height_mm > height
+    {
+        return Err("Aliencell module or platform does not match the preset. Select the matching head and bed.".into());
+    }
+    Ok(())
 }
 
 /// Compiles a Beam Bench [`ExecutionPlan`] into an Aliencell `.al` ZIP archive for Wi-Fi upload.
@@ -86,6 +137,7 @@ pub(crate) fn compile_aliencell_with_instructions(
     ),
     String,
 > {
+    check_wifi_profile(profile, laser_model)?;
     if !plan.failed_entries.is_empty() {
         return Err("Cannot prepare an Aliencell job with failed operations.".into());
     }
@@ -126,6 +178,7 @@ pub(crate) fn compile_aliencell_with_instructions(
     let al_bytes = build_al(&instructions, &meta)?;
     Ok((
         AliencellCompiledJob {
+            laser_model: laser_model.to_owned(),
             al_bytes,
             line_count,
             estimated_secs: plan.estimated_duration_secs.max(0.0),
@@ -139,7 +192,9 @@ pub fn compile_aliencell_frame(
     plan: &ExecutionPlan,
     profile: &MachineProfile,
     feed_mm_per_min: f64,
+    laser_model: &str,
 ) -> Result<AliencellCompiledFrame, String> {
+    check_wifi_profile(profile, laser_model)?;
     let bounds = &plan.bounds;
     if !bounds.min.x.is_finite()
         || !bounds.min.y.is_finite()
@@ -166,6 +221,7 @@ pub fn compile_aliencell_frame(
         ));
     }
     Ok(AliencellCompiledFrame {
+        laser_model: laser_model.to_owned(),
         start_x: bounds.min.x.max(0.0),
         start_y: bounds.min.y.max(0.0),
         width_mm,
@@ -317,7 +373,36 @@ impl AliencellRuntimeSession {
         Ok(())
     }
 
+    pub(crate) fn refresh_idle_module(&mut self) -> Result<String, String> {
+        if self.session.job_phase() == AliencellJobPhase::Unsure {
+            return Err("Previous Aliencell job receipt is uncertain. Check the machine before reconnecting.".into());
+        }
+        let info = self
+            .session
+            .refresh_info()
+            .map_err(format_aliencell_error)?;
+        self.refresh_machine_status();
+        if info.raw_state != 2 {
+            return Err(
+                "The Aliencell controller did not confirm idle. Check the machine before sending."
+                    .into(),
+            );
+        }
+        Ok(info.laser_model)
+    }
+
+    fn confirm_idle_module(&mut self, expected: &str) -> Result<(), String> {
+        if expected.trim().is_empty() || self.refresh_idle_module()? != expected {
+            return Err(
+                "The Aliencell laser module changed. Check the preset and prepare the job again."
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
     pub fn frame(&mut self, frame: &AliencellCompiledFrame) -> Result<String, String> {
+        self.confirm_idle_module(&frame.laser_model)?;
         let path = self
             .session
             .frame_bounds(
@@ -459,6 +544,7 @@ impl AliencellRuntimeJob {
         session: &mut AliencellRuntimeSession,
         planned_duration_secs: Option<f64>,
     ) -> Result<Self, String> {
+        session.confirm_idle_module(&compiled.laser_model)?;
         session.upload_al_job("BeamBench.al", &compiled.al_bytes)?;
         Ok(Self {
             is_frame: false,
@@ -669,6 +755,7 @@ mod tests {
 
         // Frame using WalkBorder, then return mock to Idle.
         let frame = AliencellCompiledFrame {
+            laser_model: session.laser_model().to_owned(),
             start_x: 10.0,
             start_y: 10.0,
             width_mm: 30.0,
@@ -779,11 +866,111 @@ mod tests {
         assert_eq!(session.machine_status().run_state, MachineRunState::Run);
     }
 
+    #[test]
+    fn aliencell_module_change_invalidates_both_prepared_transfers() {
+        let mock = beambench_aliencell::mock::VirtualAliencell::start().unwrap();
+        let mut session =
+            AliencellRuntimeSession::connect_with_config(mock.host(), mock.config()).unwrap();
+        let job = compile_test_al_job(session.laser_model());
+        let frame = AliencellCompiledFrame {
+            laser_model: session.laser_model().to_owned(),
+            start_x: 1.,
+            start_y: 1.,
+            width_mm: 10.,
+            height_mm: 10.,
+            feed_mm_per_min: 9000.,
+        };
+        mock.state().lock().unwrap().laser_model = "X1-PW60-01".into();
+        assert!(session.frame(&frame).is_err());
+        assert!(session.frame(&frame).is_err());
+        assert!(AliencellRuntimeJob::start_job(&job, &mut session, None).is_err());
+        assert!(mock.uploaded_files().is_empty());
+    }
+
+    #[test]
+    fn aliencell_presets_guard_head_platform_and_origin() {
+        for (id, w, h, model, wrong) in [
+            (
+                "aliencell_x1_lite_wifi",
+                610.,
+                465.,
+                "X1-PW40-01",
+                "E1-PW20-01",
+            ),
+            (
+                "aliencell_x1_base_wifi",
+                593.,
+                465.,
+                "X1-PW20-01",
+                "X1-PW60-01",
+            ),
+            (
+                "aliencell_x1_lite_60w_base_wifi",
+                581.,
+                455.,
+                "X1L-PW60-01",
+                "X1L-PW40-01",
+            ),
+            (
+                "aliencell_x1_60w_wifi",
+                595.,
+                455.,
+                "X1-PW60-01",
+                "X1-PW20-01",
+            ),
+            ("aliencell_e1_wifi", 305., 305., "E1-PW10-01", "E1-PW3-01"),
+        ] {
+            let mut p = MachineProfile {
+                preset_id: Some(id.into()),
+                bed_width_mm: w,
+                bed_height_mm: h,
+                origin: beambench_core::WorkspaceOrigin::TopLeft,
+                ..Default::default()
+            };
+            check_wifi_profile(&p, model).unwrap();
+            assert!(check_wifi_profile(&p, wrong).is_err());
+            p.bed_width_mm += 1.;
+            assert!(check_wifi_profile(&p, model).is_err());
+            p.bed_width_mm = w;
+            p.rotary_enabled = true;
+            assert!(check_wifi_profile(&p, model).is_err());
+            p.rotary_enabled = false;
+            p.origin = beambench_core::WorkspaceOrigin::BottomLeft;
+            assert!(check_wifi_profile(&p, model).is_err());
+            p.preset_id = None;
+            assert!(check_wifi_profile(&p, model).is_err());
+        }
+    }
+
+    #[test]
+    fn aliencell_module_limits_guard_jobs_and_frames() {
+        for (model, bed) in [
+            ("X1-PW60-01", [595., 455.]),
+            ("X1-PW20-01", [610., 465.]),
+            ("E1-PW20-01", [305., 305.]),
+        ] {
+            check_module(model, bed).unwrap();
+            assert!(check_module(model, [bed[0] + 1., bed[1]]).is_err());
+            assert!(check_module(model, [bed[0], bed[1] + 1.]).is_err());
+        }
+        for model in [
+            "",
+            "Other-PW20",
+            "X1-PW20x",
+            "E1-PW3-01",
+            "E1-PW60-01",
+            "X1-PW10-01",
+        ] {
+            assert!(check_module(model, [610., 465.]).is_err());
+        }
+    }
+
     fn compile_test_al_job(laser_model: &str) -> AliencellCompiledJob {
         use beambench_common::geometry::{Bounds, Point2D};
         use beambench_planner::PlanSegment;
 
         let mut profile = MachineProfile::default();
+        profile.origin = beambench_core::WorkspaceOrigin::TopLeft;
         profile.bed_width_mm = 610.0;
         profile.bed_height_mm = 465.0;
         let polyline = vec![
