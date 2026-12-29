@@ -1,4 +1,6 @@
 export const usbFlatbedPresetCases = [
+  { presetId: 'longer_ray5_mini', name: 'Longer Ray5 mini / Ray5 miniS (2.5W / 3.5W)', width: 130, height: 140, maxSpeed: 6000, airOn: '', baud: 115200, scale: 1000 },
+  { presetId: 'longer_ray5_minis_5_5w_10w', name: 'Longer Ray5 miniS (5.5W / 10W)', width: 130, height: 120, maxSpeed: 6000, airOn: '', baud: 115200, scale: 1000 },
   { presetId: 'wainlux_x2_12w', name: 'Wainlux X2 (12W module)', width: 200, height: 150, maxSpeed: 6000, airOn: '' },
   { presetId: 'carverall_k15_pro_5w', name: 'Carverall K15 Pro 5W', width: 200, height: 300, maxSpeed: 6000, airOn: '' },
   { presetId: 'carverall_k15_pro_7w', name: 'Carverall K15 Pro 7W', width: 200, height: 300, maxSpeed: 6000, airOn: '' },

@@ -1114,7 +1114,7 @@ fn mega_preset(id: &'static str, name: &'static str) -> StaticProfilePreset {
         origin: WorkspaceOrigin::TopLeft,
         preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         version: 2,
-        description: "Experimental Monport GRBL USB with manual focus. Physical testing pending.",
+        description: "Beta. Monport GRBL USB with manual focus. Physical testing pending.",
         transfer_mode: TransferMode::Synchronous,
         ..documented_grbl_usb_preset(
             id,
@@ -1145,11 +1145,7 @@ fn reno_pro(id: &'static str, name: &'static str, width: f64, height: f64) -> St
 
 fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
     vec![
-        StaticProfilePreset {
-            version: 2,
-            description: "Beta. Monport Mega S GRBL USB with manual focus. Physical testing pending.",
-            ..mega_preset("monport_mega_s", "Monport Mega S")
-        },
+        mega_preset("monport_mega_s", "Monport Mega S"),
         mega_preset("monport_mega", "Monport Mega"),
         mega_preset("monport_mega_lite", "Monport Mega Lite"),
         reno_pro("monport_reno45_pro", "Monport Reno45 Pro", 400., 300.),
@@ -10273,11 +10269,8 @@ mod tests {
                 );
             }
             if id.starts_with("monport_mega") {
-                assert_eq!(
-                    preset.description.starts_with("Beta."),
-                    id == "monport_mega_s",
-                    "{id}"
-                );
+                assert!(preset.description.starts_with("Beta."), "{id}");
+                assert!(preset.description.contains("USB with manual focus"));
                 assert_eq!(preset.origin, WorkspaceOrigin::TopLeft);
                 assert_eq!(preset.transfer_mode, TransferMode::Synchronous);
                 assert_eq!(preset.s_value_max, 1000);
@@ -10297,6 +10290,32 @@ mod tests {
                 assert_eq!(profile.default_baud_rate, 230400);
                 assert!(!profile.home_on_connect);
             }
+        }
+    }
+
+    #[test]
+    fn ray5_mini_modules_use_their_own_travel_limits() {
+        let presets = super::super::laser_catalog::embedded_catalog().declarative_profiles;
+        for (id, version, height, modules) in [
+            ("longer_ray5_mini", 2, 140., ["2.5W", "3.5W"]),
+            ("longer_ray5_minis_5_5w_10w", 1, 120., ["5.5W", "10W"]),
+        ] {
+            let entry = presets.iter().find(|p| p.id == id).unwrap();
+            let preset = declarative_profile_to_preset(entry.clone()).unwrap();
+            for module in modules {
+                assert!(preset.name.contains(module));
+            }
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, &preset);
+            validate_profile(&profile).unwrap();
+            assert_eq!(profile.preset_version, Some(version));
+            assert_eq!(
+                (profile.bed_width_mm, profile.bed_height_mm),
+                (130., height)
+            );
+            assert_eq!(profile.default_baud_rate, 115200);
+            assert_eq!(profile.s_value_max, 1000);
+            assert!(!profile.home_on_connect && !profile.homing_enabled);
         }
     }
 

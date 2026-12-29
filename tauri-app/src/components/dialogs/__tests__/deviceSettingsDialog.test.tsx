@@ -1701,7 +1701,7 @@ describe('DeviceSettingsDialog', () => {
   });
 
   it.each([
-    ['longer_ray5_mini', '8847'], ['longer_ray5_5w', '8080'], ['longer_ray5_10w', '8080'],
+    ['longer_ray5_mini', '8847'], ['longer_ray5_minis_5_5w_10w', '8847'], ['longer_ray5_5w', '8080'], ['longer_ray5_10w', '8080'],
     ['longer_ray5_20w', '23'], ['longer_b1_30w', '23'],
   ])('suggests the %s port only after selecting Wi-Fi', async (preset_id, port) => {
     const profile = makeProfile({ firmware_type: 'grbl', preset_id });

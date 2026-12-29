@@ -37,7 +37,7 @@ export const LONGER_RAY5_MINI_PORT = 8847;
 
 /** The network port a G-code laser listens on, where its maker doesn't use Telnet. */
 export function gcodePortForPreset(presetId: string | null | undefined): number {
-  if (presetId === 'longer_ray5_mini') return LONGER_RAY5_MINI_PORT;
+  if (presetId === 'longer_ray5_mini' || presetId === 'longer_ray5_minis_5_5w_10w') return LONGER_RAY5_MINI_PORT;
   if (presetId === 'longer_ray5_5w' || presetId === 'longer_ray5_10w') return LONGER_RAY5_PORT;
   return GCODE_DEFAULT_PORT;
 }

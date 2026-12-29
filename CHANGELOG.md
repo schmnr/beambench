@@ -44,8 +44,11 @@
 
 ### New machine presets and file transfers
 
-- The new Monport Mega S preset is Beta over USB with manual focus. Monport
-  Mega, Mega Lite and the original FLUX Beambox have new Experimental USB presets.
+- Monport Mega, Mega Lite and Mega S are Beta over USB with manual focus.
+  The original FLUX Beambox has a new Experimental USB preset.
+- Find the Longer Ray5 Mini and MiniS by wattage. Use the 130 × 140 mm
+  preset for 2.5 W and 3.5 W modules, or the 130 × 120 mm MiniS preset
+  for 5.5 W and 10 W modules. Check the bed size on existing profiles.
 - Monport Reno45 Pro and Reno65 Pro have separate TopWisdom presets
   with offline export and Experimental USB file transfer. Review the
   job bounds, read the bed and head position, and check the file at

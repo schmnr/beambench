@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "serial": 8,
+  "serial": 9,
   "published": "2026-12-29",
   "min_app_version": "0.0.0",
   "progress": [
@@ -3630,15 +3630,15 @@
     },
     {
       "id": "longer_ray5_mini",
-      "version": 1,
-      "name": "Longer Ray5 mini / Ray5 miniS",
+      "version": 2,
+      "name": "Longer Ray5 mini / Ray5 miniS (2.5W / 3.5W)",
       "manufacturer": "Longer",
-      "model": "Ray5 mini / Ray5 miniS",
+      "model": "Ray5 mini / Ray5 miniS (2.5W / 3.5W)",
       "description": {
         "en": "Documentation-based GRBL 1.1 USB profile. Physical testing pending."
       },
       "advisory": {
-        "en": "130 x 140 mm, front-left origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
+        "en": "Check the fitted module (2.5W / 3.5W) and working area. 130 x 140 mm, front-left origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
       },
       "controller_family": "grbl",
       "default_baud_rate": 115200,
@@ -3667,8 +3667,51 @@
       "evidence": {
         "level": "documentation_based",
         "sources": [
-          "https://www.longer3d.com/",
-          "Manufacturer published specifications for Longer Ray5 mini / Ray5 miniS"
+          "https://www.longer3d.com/products/longer-ray5-minis-laser-engraver"
+        ],
+        "firmware_scope": "GRBL 1.1 compatible USB firmware"
+      }
+    },
+    {
+      "id": "longer_ray5_minis_5_5w_10w",
+      "version": 1,
+      "name": "Longer Ray5 miniS (5.5W / 10W)",
+      "manufacturer": "Longer",
+      "model": "Ray5 miniS (5.5W / 10W)",
+      "description": {
+        "en": "Documentation-based GRBL 1.1 USB profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "Check the fitted module (5.5W / 10W) and working area. 130 x 120 mm, front-left origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 115200,
+      "bed_width_mm": 130.0,
+      "bed_height_mm": 120.0,
+      "max_speed_mm_min": 6000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "bottom_left",
+      "preferred_default_origin": "bottom_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "diode"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.longer3d.com/products/longer-ray5-minis-laser-engraver"
         ],
         "firmware_scope": "GRBL 1.1 compatible USB firmware"
       }
