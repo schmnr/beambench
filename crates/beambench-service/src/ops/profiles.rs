@@ -1144,7 +1144,11 @@ fn reno_pro(id: &'static str, name: &'static str, width: f64, height: f64) -> St
 
 fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
     vec![
-        mega_preset("monport_mega_s", "Monport Mega S"),
+        StaticProfilePreset {
+            version: 2,
+            description: "Beta. Monport Mega S GRBL USB with manual focus. Physical testing pending.",
+            ..mega_preset("monport_mega_s", "Monport Mega S")
+        },
         mega_preset("monport_mega", "Monport Mega"),
         mega_preset("monport_mega_lite", "Monport Mega Lite"),
         reno_pro("monport_reno45_pro", "Monport Reno45 Pro", 400., 300.),
@@ -5175,8 +5179,10 @@ fn merge_profile_presets(
         short.id = "commarker_omni_1_70mm".into();
         short.name = "ComMarker Omni 1 UV (70 mm lens)".into();
         short.description =
-            "JCZ LMC UV galvo with the 70 mm lens. Physical testing pending.".into();
-        short.advisory_text=Some("Use the factory correction for the installed 70 mm lens. Check scale and axis orientation by framing with the beam off.".into());
+            "Beta. JCZ LMC UV galvo with the 70 mm lens. Physical testing pending.".into();
+        short.advisory_text = Some(
+            "Import the factory correction file for the installed 70 mm lens. Check scale and axis orientation with laser-off framing before marking.".into(),
+        );
         short.bed_width_mm = 70.;
         short.bed_height_mm = 70.;
         merged.push(short);
@@ -10147,7 +10153,49 @@ mod tests {
     }
 
     #[test]
+    fn pronto_beta_profiles_keep_model_specific_dimensions_speeds_and_origins() {
+        use WorkspaceOrigin::{TopLeft, TopRight};
+        let presets = release_presets();
+        for (model, width, height, speed, corner) in [
+            ("35", 700., 500., 60_000., TopRight),
+            ("40", 900., 600., 48_000., TopRight),
+            ("45", 1000., 600., 60_000., TopRight),
+            ("60", 1300., 900., 48_000., TopRight),
+            ("75", 1600., 1000., 60_000., TopLeft),
+            ("u1_40", 900., 600., 72_000., TopRight),
+            ("u1_45", 1000., 600., 72_000., TopRight),
+            ("u1_60", 1300., 900., 72_000., TopRight),
+            ("u1_75", 1600., 1000., 72_000., TopRight),
+        ] {
+            let id = format!("omtech_pronto_{model}");
+            let preset = presets
+                .iter()
+                .find(|p| p.id == id)
+                .unwrap_or_else(|| panic!("missing {id}"));
+            assert!(preset.description.starts_with("Beta."), "{id}");
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, preset);
+            validate_profile(&profile).unwrap();
+            assert_eq!(profile.firmware_type, "ruida", "{id}");
+            assert_eq!(
+                profile.preset_version,
+                Some(if model == "75" { 3 } else { 2 }),
+                "{id}"
+            );
+            assert_eq!(
+                (profile.bed_width_mm, profile.bed_height_mm),
+                (width, height),
+                "{id}"
+            );
+            assert_eq!(profile.max_speed_mm_min, speed, "{id}");
+            assert_eq!(profile.origin, corner, "{id}");
+            assert_eq!(profile.preferred_default_origin, Some(corner), "{id}");
+        }
+    }
+
+    #[test]
     fn new_lasers_keep_their_controller_and_lens_dimensions() {
+        let presets = release_presets();
         for (id, fw, w, h) in [
             ("monport_mega_s", "grbl", 690., 350.),
             ("monport_mega", "grbl", 690., 350.),
@@ -10156,16 +10204,58 @@ mod tests {
             ("monport_reno45_pro", "topwisdom", 400., 300.),
             ("monport_reno65_pro", "topwisdom", 600., 400.),
             ("wecreat_lumos_diode_10w", "grbl", 116., 116.),
+            ("commarker_omni_1", "jcz", 150., 150.),
             ("commarker_omni_1_70mm", "jcz", 70., 70.),
         ] {
-            let preset = profile_presets().into_iter().find(|p| p.id == id).unwrap();
+            let preset = presets.iter().find(|p| p.id == id).unwrap();
             assert_eq!(preset.firmware_type, fw);
             assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (w, h));
             let mut profile = MachineProfile::default();
-            apply_preset_fields(&mut profile, &preset);
+            if id.starts_with("monport_mega") {
+                profile.supports_z_moves = true;
+                profile.rotary_enabled = true;
+                profile.home_on_connect = true;
+                profile.enable_laser_offset = true;
+                profile.enable_scanning_offset = true;
+            }
+            apply_preset_fields(&mut profile, preset);
             validate_profile(&profile).unwrap();
-            if id.contains("omni") {
+            if id.starts_with("commarker_omni_1") {
+                assert_eq!(profile.preset_version, Some(2), "{id}");
+                assert_eq!(profile.origin, WorkspaceOrigin::TopLeft);
                 assert!(profile.galvo.is_some() && profile.swap_xy);
+                assert!(preset.description.starts_with("Beta."), "{id}");
+                let uv = preset.source_capabilities.as_ref().unwrap();
+                assert_eq!(uv.source_kind, "uv");
+                assert_eq!(uv.frequency_min_khz, Some(20.0));
+                assert_eq!(uv.frequency_max_khz, Some(40.0));
+                assert!(
+                    preset
+                        .advisory_text
+                        .as_deref()
+                        .unwrap()
+                        .contains("correction file")
+                );
+            }
+            if id.starts_with("monport_mega") {
+                assert_eq!(
+                    preset.description.starts_with("Beta."),
+                    id == "monport_mega_s",
+                    "{id}"
+                );
+                assert_eq!(preset.origin, WorkspaceOrigin::TopLeft);
+                assert_eq!(preset.transfer_mode, TransferMode::Synchronous);
+                assert_eq!(preset.s_value_max, 1000);
+                assert_eq!(preset.max_speed_mm_min, 30_000.);
+                assert!(preset.job_header_gcode.is_empty() && preset.job_footer_gcode.is_empty());
+                assert_eq!(
+                    profile.preset_version,
+                    Some(if id == "monport_mega_s" { 2 } else { 1 })
+                );
+                assert!(!profile.supports_z_moves);
+                assert!(!profile.rotary_enabled);
+                assert!(!profile.enable_laser_offset);
+                assert!(!profile.enable_scanning_offset);
             }
             if id.contains("mega") || id == "flux_beambox" {
                 assert_eq!(profile.default_baud_rate, 230400);

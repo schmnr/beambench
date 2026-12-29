@@ -4,6 +4,12 @@
 
 ### Machine setup and connections
 
+- OMTech Pronto 35, 40, 45, 60 and the Pronto U1 series (40, 45, 60, 75)
+  are now Beta on Ruida USB and Ethernet. Check the home corner against
+  the controller panel before framing.
+- ComMarker Omni 1 UV now supports the 70 mm lens alongside the 150 mm
+  lens. Both presets are Beta on JCZ USB. Import the factory correction
+  file for the installed lens.
 - Comgrow Z1 USB is now Beta. Check the travel limits for your machine.
 - GRBL hides missing work and machine positions independently. Rotary jobs
   require a live work position. WeCreat Vision, Vision Pro and Vista setup
@@ -27,8 +33,8 @@
 
 ### New machine presets and file transfers
 
-- Added Experimental presets for Monport Mega, Mega S and Mega Lite,
-  the original FLUX Beambox, and the ComMarker Omni 1 UV with a 70 mm lens.
+- The new Monport Mega S preset is Beta over USB with manual focus. Monport
+  Mega, Mega Lite and the original FLUX Beambox have new Experimental USB presets.
 - Monport Reno45 Pro and Reno65 Pro have separate TopWisdom presets
   with offline export and Experimental local USB file transfer. Check
   receipt at the controller. Beam Bench does not start the file.
