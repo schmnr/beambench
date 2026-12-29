@@ -64,6 +64,40 @@ export const VERIFICATION_CHECKS: readonly VerificationCheckDefinition[] = [
   },
 ] as const;
 
+// Preserve the checklist IDs so owner reports stay comparable across controllers.
+export const ALIENCELL_WIFI_CHECKS: readonly VerificationCheckDefinition[] = [
+  {
+    id: 'connect_identity',
+    reportLabel: 'Wi-Fi connection and status',
+    titleKey: 'dialog.feedback.checklist.aliencell_connect',
+    hintKey: 'dialog.feedback.checklist.aliencell_connect_hint',
+  },
+  {
+    id: 'zero_power_frame',
+    reportLabel: 'Wi-Fi frame placement',
+    titleKey: 'dialog.feedback.checklist.aliencell_frame',
+    hintKey: 'dialog.feedback.checklist.aliencell_frame_hint',
+  },
+  {
+    id: 'low_power_test_mark',
+    reportLabel: 'Job transfer, physical start and mark',
+    titleKey: 'dialog.feedback.checklist.aliencell_mark',
+    hintKey: 'dialog.feedback.checklist.aliencell_mark_hint',
+  },
+  {
+    id: 'pause_resume',
+    reportLabel: 'Pause and resume at the machine',
+    titleKey: 'dialog.feedback.checklist.aliencell_pause',
+    hintKey: 'dialog.feedback.checklist.aliencell_pause_hint',
+  },
+  {
+    id: 'hardware_stop',
+    reportLabel: 'Stop at the machine',
+    titleKey: 'dialog.feedback.checklist.aliencell_stop',
+    hintKey: 'dialog.feedback.checklist.aliencell_stop_hint',
+  },
+];
+
 const REPORT_STATUS_TOKEN: Record<VerificationCheckStatus, string> = {
   pass: 'PASS',
   fail: 'FAIL',
@@ -118,6 +152,7 @@ function normalizeInlineText(value: string): string {
 export function formatVerificationChecklistReport(
   state: HardwareVerificationChecklistState,
   freeformNotes = '',
+  checks: readonly VerificationCheckDefinition[] = VERIFICATION_CHECKS,
 ): string {
   if (!hasVerificationChecklistInput(state)) {
     return freeformNotes;
@@ -129,7 +164,7 @@ export function formatVerificationChecklistReport(
     lines.push(`Firmware / modifications: ${firmware}`);
   }
 
-  for (const check of VERIFICATION_CHECKS) {
+  for (const check of checks) {
     const entry = state.checks[check.id];
     const token = REPORT_STATUS_TOKEN[entry.status];
     const note = normalizeInlineText(entry.note);

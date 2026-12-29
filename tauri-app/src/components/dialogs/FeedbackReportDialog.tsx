@@ -22,6 +22,7 @@ import {
   type SubmitFeedbackResponse,
 } from '../../types/feedback';
 import { useNotificationStore } from '../../stores/notificationStore';
+import { ALIENCELL_WIFI_CHECKS } from './hardwareVerificationFormat';
 import type { FeedbackReportOpenDetail } from '../../feedbackEvents';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
@@ -43,6 +44,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([
 export interface FeedbackReportDialogProps {
   kind: FeedbackKind;
   presentation?: FeedbackReportOpenDetail['presentation'];
+  machineTestController?: FeedbackReportOpenDetail['machineTestController'];
   title?: string;
   description?: string;
   notes?: string;
@@ -66,6 +68,7 @@ function byteLabel(bytes: number): string {
 export function FeedbackReportDialog({
   kind,
   presentation = 'default',
+  machineTestController,
   title: initialTitle = '',
   description: initialDescription = '',
   notes: initialNotes = '',
@@ -92,6 +95,8 @@ export function FeedbackReportDialog({
 
   const isJobCompatibility = presentation === 'job_compatibility';
   const isMachineTest = presentation === 'machine_test';
+  const aliencellWifi = isMachineTest && machineTestController === 'aliencell_wifi';
+  const checks = aliencellWifi ? ALIENCELL_WIFI_CHECKS : VERIFICATION_CHECKS;
   const isMachineReport = presentation === 'machine_request' || isMachineTest;
 
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -104,8 +109,8 @@ export function FeedbackReportDialog({
     [checklist, isMachineTest],
   );
   const composedNotes = useMemo(
-    () => (isMachineTest ? formatVerificationChecklistReport(checklist, notes) : notes),
-    [checklist, isMachineTest, notes],
+    () => (isMachineTest ? formatVerificationChecklistReport(checklist, notes, checks) : notes),
+    [checklist, checks, isMachineTest, notes],
   );
 
   const input = useMemo(() => ({
@@ -350,9 +355,11 @@ export function FeedbackReportDialog({
       <div className="grid gap-3">
         {isMachineReport && (
           <DialogNotice role="none">
-            {t(presentation === 'machine_request'
-              ? 'dialog.feedback.machine_request_help'
-              : 'dialog.feedback.machine_test_help')}
+            {t(aliencellWifi
+              ? 'dialog.feedback.aliencell_test_help'
+              : presentation === 'machine_request'
+                ? 'dialog.feedback.machine_request_help'
+                : 'dialog.feedback.machine_test_help')}
           </DialogNotice>
         )}
         {isJobCompatibility && (
@@ -385,6 +392,7 @@ export function FeedbackReportDialog({
 
         {isMachineTest && (
           <HardwareVerificationChecklist
+            checks={checks}
             value={checklist}
             onChange={setChecklist}
             disabled={busy}
@@ -479,7 +487,7 @@ export function FeedbackReportDialog({
   if (isMachineTest) {
     checkFields.firmwareAndMods = '';
     checkChanges.firmwareAndMods = value => setChecklist(prev => ({ ...prev, firmwareAndMods: value.slice(0, MAX_FIRMWARE_MODS_CHARS) }));
-    for (const { id } of VERIFICATION_CHECKS) {
+    for (const { id } of checks) {
       const statusKey = id + '.status';
       const noteKey = id + '.note';
       checkFields[statusKey] = checklist.checks[id].status;

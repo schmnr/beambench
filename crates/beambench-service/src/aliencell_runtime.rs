@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use beambench_aliencell::{
     AlJobMeta, AliencellBedPhoto, AliencellError, AliencellJobPhase, AliencellMachineState,
-    AliencellNetConfig, AliencellSession, AliencellStopOutcome, DEFAULT_BED_PHOTO_PPM,
-    PHOTO_CAPTURE_TIMEOUT, build_al, instructions_from_absolute_gcode,
+    AliencellNetConfig, AliencellSession, AliencellSessionEvent, AliencellStopOutcome,
+    DEFAULT_BED_PHOTO_PPM, PHOTO_CAPTURE_TIMEOUT, build_al, instructions_from_absolute_gcode,
 };
 use beambench_common::controller_choice::{
     ControllerDriverId, ExplicitControllerSelection, PositiveControllerIdentity,
@@ -21,7 +21,7 @@ use beambench_common::machine::{
     DeviceCapabilities, JobProgress, JobState, MachinePosition, MachineRunState, MachineStatus,
     SessionState,
 };
-use beambench_core::{FinishPosition, MachineProfile};
+use beambench_core::{FinishPosition, MachineProfile, MachineProfileId};
 use beambench_grbl::{GcodeConfig, generate_gcode};
 use beambench_planner::ExecutionPlan;
 
@@ -54,6 +54,7 @@ pub struct AliencellCompiledJob {
 /// Bounding box frame trace parameters for `/Gcode/upload` (`border.gcode`) + `WalkBorder`.
 #[derive(Debug, Clone)]
 pub struct AliencellCompiledFrame {
+    profile_id: MachineProfileId,
     laser_model: String,
     pub start_x: f64,
     pub start_y: f64,
@@ -64,7 +65,7 @@ pub struct AliencellCompiledFrame {
 
 // A module can be changed without replacing the machine. The controller
 // reports the fitted module, not which platform the operator installed.
-fn check_module(model: &str, [w, h]: [f64; 2]) -> Result<(), String> {
+fn module_area(model: &str) -> Result<(f64, f64), String> {
     let upper = model.trim().to_ascii_uppercase();
     let mut parts = upper.split('-');
     let family = parts.next().unwrap_or_default();
@@ -79,6 +80,11 @@ fn check_module(model: &str, [w, h]: [f64; 2]) -> Result<(), String> {
             );
         }
     };
+    Ok((max_w, max_h))
+}
+
+fn check_module(model: &str, [w, h]: [f64; 2]) -> Result<(), String> {
+    let (max_w, max_h) = module_area(model)?;
     if !(w > 0. && h > 0. && w <= max_w && h <= max_h) {
         return Err(format!(
             "Aliencell work area exceeds {max_w} × {max_h} mm for the detected module. Select the matching head and platform."
@@ -221,6 +227,7 @@ pub fn compile_aliencell_frame(
         ));
     }
     Ok(AliencellCompiledFrame {
+        profile_id: profile.id,
         laser_model: laser_model.to_owned(),
         start_x: bounds.min.x.max(0.0),
         start_y: bounds.min.y.max(0.0),
@@ -230,12 +237,61 @@ pub fn compile_aliencell_frame(
     })
 }
 
+// WalkBorder acknowledges a request. Only a later status transition
+// establishes that the controller entered framing and returned to idle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum FrameObservation {
+    #[default]
+    None,
+    Unconfirmed,
+    Accepted,
+    Framing,
+    ReturnedIdle,
+    Refused,
+    Cancelled,
+}
+
+impl FrameObservation {
+    fn observe(&mut self, event: AliencellSessionEvent) {
+        use AliencellMachineState::{Framing, Idle};
+        use AliencellSessionEvent::{StateChanged, TaskRefused};
+        *self = match (*self, event) {
+            (Self::Accepted, StateChanged { state: Framing, .. }) => Self::Framing,
+            (Self::Framing, StateChanged { state: Idle, .. }) => Self::ReturnedIdle,
+            (Self::Accepted | Self::Framing, TaskRefused) => Self::Refused,
+            (
+                Self::Accepted,
+                StateChanged {
+                    state: Idle | AliencellMachineState::Uploading,
+                    ..
+                },
+            ) => Self::Accepted,
+            (Self::Accepted | Self::Framing, StateChanged { .. }) => Self::Unconfirmed,
+            _ => *self,
+        };
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::None => "not requested",
+            Self::Unconfirmed => "unconfirmed",
+            Self::Accepted => "WalkBorder acknowledged, awaiting motion",
+            Self::Framing => "framing state observed",
+            Self::ReturnedIdle => "framing then idle observed",
+            Self::Refused => "refused",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
 /// Live service-layer session wrapping [`beambench_aliencell::AliencellSession`].
 pub struct AliencellRuntimeSession {
     session: AliencellSession,
     host: String,
     port: u16,
     machine_status: MachineStatus,
+    frame_profile: Option<MachineProfileId>,
+    last_frame: FrameObservation,
 }
 
 impl AliencellRuntimeSession {
@@ -254,6 +310,8 @@ impl AliencellRuntimeSession {
             port: config.cmd_port,
             session,
             machine_status: MachineStatus::default(),
+            frame_profile: None,
+            last_frame: FrameObservation::None,
         };
         runtime.refresh_machine_status();
         Ok(runtime)
@@ -267,8 +325,21 @@ impl AliencellRuntimeSession {
         ControllerModel::AliencellWifi
     }
 
-    pub const fn product_tier(&self) -> ControllerProductTier {
-        ControllerProductTier::Beta
+    pub fn product_tier(&self) -> ControllerProductTier {
+        let model = self.laser_model();
+        if model.trim().to_ascii_uppercase().starts_with("X1") && module_area(model).is_ok() {
+            ControllerProductTier::Beta
+        } else {
+            ControllerProductTier::Experimental
+        }
+    }
+
+    pub(crate) fn frame_observation(&self, profile_id: Option<MachineProfileId>) -> &'static str {
+        if self.frame_profile.is_some() && self.frame_profile == profile_id {
+            self.last_frame.label()
+        } else {
+            FrameObservation::None.label()
+        }
     }
 
     pub const fn evidence_state(&self) -> ControllerEvidenceState {
@@ -308,6 +379,9 @@ impl AliencellRuntimeSession {
     }
 
     pub fn session_state(&self) -> SessionState {
+        if !self.session.snapshot().connected {
+            return SessionState::Disconnected;
+        }
         match self.session.machine_state() {
             AliencellMachineState::Idle
             | AliencellMachineState::Uploading
@@ -359,6 +433,10 @@ impl AliencellRuntimeSession {
         &self.machine_status
     }
 
+    pub(crate) fn raw_state(&self) -> i32 {
+        self.session.raw_state()
+    }
+
     pub fn machine_state(&self) -> AliencellMachineState {
         self.session.machine_state()
     }
@@ -368,7 +446,10 @@ impl AliencellRuntimeSession {
     }
 
     pub fn poll(&mut self) -> Result<(), String> {
-        self.session.poll().map_err(format_aliencell_error)?;
+        let events = self.session.poll().map_err(format_aliencell_error)?;
+        for event in events {
+            self.last_frame.observe(event);
+        }
         self.refresh_machine_status();
         Ok(())
     }
@@ -377,11 +458,16 @@ impl AliencellRuntimeSession {
         if self.session.job_phase() == AliencellJobPhase::Unsure {
             return Err("Previous Aliencell job receipt is uncertain. Check the machine before reconnecting.".into());
         }
+        let previous = self.laser_model().to_owned();
         let info = self
             .session
             .refresh_info()
             .map_err(format_aliencell_error)?;
         self.refresh_machine_status();
+        if previous != info.laser_model {
+            self.frame_profile = None;
+            self.last_frame = FrameObservation::None;
+        }
         if info.raw_state != 2 {
             return Err(
                 "The Aliencell controller did not confirm idle. Check the machine before sending."
@@ -402,7 +488,11 @@ impl AliencellRuntimeSession {
     }
 
     pub fn frame(&mut self, frame: &AliencellCompiledFrame) -> Result<String, String> {
+        self.frame_profile = None;
+        self.last_frame = FrameObservation::None;
         self.confirm_idle_module(&frame.laser_model)?;
+        self.frame_profile = Some(frame.profile_id);
+        self.last_frame = FrameObservation::Unconfirmed;
         let path = self
             .session
             .frame_bounds(
@@ -412,7 +502,13 @@ impl AliencellRuntimeSession {
                 frame.height_mm,
                 frame.feed_mm_per_min,
             )
-            .map_err(format_aliencell_error)?;
+            .map_err(|err| {
+                if matches!(err, AliencellError::DeviceRefused { .. }) {
+                    self.last_frame = FrameObservation::Refused;
+                }
+                format_aliencell_error(err)
+            })?;
+        self.last_frame = FrameObservation::Accepted;
         self.refresh_machine_status();
         Ok(path)
     }
@@ -569,9 +665,11 @@ impl AliencellRuntimeJob {
             total_lines: 1,
             started_at: Instant::now(),
             state: JobState::Running,
-            seen_active: true,
+            seen_active: false,
             error_message: None,
-            planned_duration_secs: None,
+            planned_duration_secs: Some(
+                120.0 * (frame.width_mm + frame.height_mm) / frame.feed_mm_per_min.max(1.0),
+            ),
         })
     }
 
@@ -616,19 +714,43 @@ impl AliencellRuntimeJob {
             return self.progress();
         }
         if let Err(err) = session.poll() {
+            if self.is_frame {
+                session.last_frame = FrameObservation::Unconfirmed;
+            }
             self.state = JobState::Failed;
             self.error_message = Some(err);
             return self.progress();
         }
 
         if self.is_frame {
-            match session.machine_state() {
-                AliencellMachineState::Framing => {
-                    self.seen_active = true;
-                    self.state = JobState::Running;
-                }
-                AliencellMachineState::Idle if self.seen_active => {
+            match session.last_frame {
+                FrameObservation::ReturnedIdle => {
                     self.state = JobState::Completed;
+                }
+                FrameObservation::Refused => {
+                    self.state = JobState::Failed;
+                    self.error_message = Some("The Aliencell controller refused the frame.".into());
+                }
+                FrameObservation::Accepted
+                    if self.started_at.elapsed() >= Duration::from_secs(15) =>
+                {
+                    session.last_frame = FrameObservation::Unconfirmed;
+                    self.state = JobState::Failed;
+                    self.error_message = Some("The laser acknowledged framing but did not report motion. Check the laser before retrying.".into());
+                }
+                // Allow for positioning and acceleration. A lost idle event
+                // must never imply completion or keep the job running forever.
+                FrameObservation::Framing
+                    if self.started_at.elapsed().as_secs_f64()
+                        > 60.0 + 2.0 * self.planned_duration_secs.unwrap_or_default() =>
+                {
+                    session.last_frame = FrameObservation::Unconfirmed;
+                    self.state = JobState::Failed;
+                    self.error_message = Some("The laser did not report idle after framing. Check the laser before continuing.".into());
+                }
+                FrameObservation::None | FrameObservation::Unconfirmed => {
+                    self.state = JobState::Failed;
+                    self.error_message = Some("Aliencell framing could not be confirmed. Check the laser before continuing.".into());
                 }
                 _ => {}
             }
@@ -677,6 +799,9 @@ impl AliencellRuntimeJob {
                 _ => {}
             }
             return Err(err);
+        }
+        if self.is_frame {
+            session.last_frame = FrameObservation::Cancelled;
         }
         self.state = JobState::Cancelled;
         Ok(self.progress())
@@ -755,6 +880,7 @@ mod tests {
 
         // Frame using WalkBorder, then return mock to Idle.
         let frame = AliencellCompiledFrame {
+            profile_id: MachineProfileId::new(),
             laser_model: session.laser_model().to_owned(),
             start_x: 10.0,
             start_y: 10.0,
@@ -765,6 +891,12 @@ mod tests {
         let mut frame_job =
             AliencellRuntimeJob::start_frame(&frame, &mut session).expect("start frame");
         assert_eq!(frame_job.progress().state, JobState::Running);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while session.last_frame != FrameObservation::Framing {
+            frame_job.tick(&mut session);
+            assert!(Instant::now() < deadline, "frame status missing");
+            std::thread::sleep(Duration::from_millis(15));
+        }
         mock.set_raw_state(2);
         wait_for_tick(&mut frame_job, &mut session, JobState::Completed);
 
@@ -867,12 +999,103 @@ mod tests {
     }
 
     #[test]
+    fn frame_status_must_follow_the_current_request_even_when_batched() {
+        let mut evidence = FrameObservation::None;
+        let start = AliencellSessionEvent::StateChanged {
+            previous_raw: 2,
+            raw: 11,
+            state: AliencellMachineState::Framing,
+        };
+        let idle = AliencellSessionEvent::StateChanged {
+            previous_raw: 11,
+            raw: 2,
+            state: AliencellMachineState::Idle,
+        };
+        evidence.observe(start.clone());
+        assert_eq!(evidence, FrameObservation::None);
+        evidence = FrameObservation::Accepted;
+        evidence.observe(idle.clone());
+        assert_eq!(evidence, FrameObservation::Accepted);
+        for event in [start.clone(), idle] {
+            evidence.observe(event);
+        }
+        assert_eq!(evidence, FrameObservation::ReturnedIdle);
+        evidence = FrameObservation::Accepted;
+        evidence.observe(AliencellSessionEvent::TaskRefused);
+        evidence.observe(start);
+        assert_eq!(evidence, FrameObservation::Refused);
+    }
+
+    #[test]
+    fn e1_frame_needs_observed_motion_and_never_executes_a_job() {
+        let mock = VirtualAliencell::start().unwrap();
+        {
+            let state = mock.state();
+            let mut state = state.lock().unwrap();
+            state.laser_model = "E1-PW10-01".into();
+            state.suppress_feed_status = true;
+        }
+        let mut session =
+            AliencellRuntimeSession::connect_with_config(mock.host(), mock.config()).unwrap();
+        assert_eq!(session.product_tier(), ControllerProductTier::Experimental);
+        let profile = crate::ops::profiles::profile_from_preset_for_test("aliencell_e1_wifi");
+        let plan = beambench_planner::build_frame_plan(
+            &beambench_common::geometry::Bounds::new(
+                beambench_common::geometry::Point2D::new(2., 4.),
+                beambench_common::geometry::Point2D::new(8., 12.),
+            ),
+            0.,
+            600.,
+        );
+        let frame = compile_aliencell_frame(&plan, &profile, 600., session.laser_model()).unwrap();
+        assert!(mock.uploaded_files().is_empty());
+        let mut job = AliencellRuntimeJob::start_frame(&frame, &mut session).unwrap();
+        assert_eq!(job.tick(&mut session).state, JobState::Running);
+        assert!(
+            session
+                .frame_observation(Some(profile.id))
+                .contains("acknowledged")
+        );
+        assert_eq!(
+            session.frame_observation(Some(MachineProfileId::new())),
+            "not requested"
+        );
+        job.started_at -= Duration::from_secs(20);
+        assert_eq!(job.tick(&mut session).state, JobState::Failed);
+        assert_eq!(session.frame_observation(Some(profile.id)), "unconfirmed");
+        assert_eq!(mock.uploaded_files().len(), 1);
+        assert_eq!(mock.uploaded_files()[0].endpoint, "/Gcode/upload");
+        assert_eq!(mock.asked_commands(), ["WalkBorder"]);
+        mock.set_raw_state(2);
+        mock.state().lock().unwrap().suppress_feed_status = false;
+        let mut job = AliencellRuntimeJob::start_frame(&frame, &mut session).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while session.last_frame != FrameObservation::Framing {
+            job.tick(&mut session);
+            assert!(Instant::now() < deadline, "frame status missing");
+        }
+        assert!(job.cancel(&mut session).is_err());
+        assert_eq!(job.progress().state, JobState::Running);
+        job.started_at -= Duration::from_secs(120);
+        assert_eq!(job.tick(&mut session).state, JobState::Failed);
+        assert_eq!(session.frame_observation(Some(profile.id)), "unconfirmed");
+        assert!(AliencellRuntimeJob::start_frame(&frame, &mut session).is_err());
+        assert_eq!(session.frame_observation(Some(profile.id)), "not requested");
+        mock.set_raw_state(2);
+        mock.state().lock().unwrap().refuse_command = Some("WalkBorder".into());
+        assert!(AliencellRuntimeJob::start_frame(&frame, &mut session).is_err());
+        assert_eq!(session.frame_observation(Some(profile.id)), "refused");
+        assert!(!mock.asked_commands().iter().any(|cmd| cmd == "ExecFile"));
+    }
+
+    #[test]
     fn aliencell_module_change_invalidates_both_prepared_transfers() {
         let mock = beambench_aliencell::mock::VirtualAliencell::start().unwrap();
         let mut session =
             AliencellRuntimeSession::connect_with_config(mock.host(), mock.config()).unwrap();
         let job = compile_test_al_job(session.laser_model());
         let frame = AliencellCompiledFrame {
+            profile_id: MachineProfileId::new(),
             laser_model: session.laser_model().to_owned(),
             start_x: 1.,
             start_y: 1.,

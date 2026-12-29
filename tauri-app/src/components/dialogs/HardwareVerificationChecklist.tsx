@@ -60,12 +60,14 @@ function statusButtonClassName(status: VerificationCheckStatus, active: boolean)
 }
 
 export interface HardwareVerificationChecklistProps {
+  checks?: readonly VerificationCheckDefinition[];
   value: HardwareVerificationChecklistState;
   onChange: (next: HardwareVerificationChecklistState) => void;
   disabled?: boolean;
 }
 
 export function HardwareVerificationChecklist({
+  checks = VERIFICATION_CHECKS,
   value,
   onChange,
   disabled = false,
@@ -74,7 +76,7 @@ export function HardwareVerificationChecklist({
   const [expandedNotes, setExpandedNotes] = useState<Partial<Record<VerificationCheckId, boolean>>>({});
 
   const recordedCount = countRecordedVerificationChecks(value);
-  const totalCount = VERIFICATION_CHECKS.length;
+  const totalCount = checks.length;
 
   const updateFirmwareAndMods = (firmwareAndMods: string) => {
     onChange({
@@ -152,7 +154,7 @@ export function HardwareVerificationChecklist({
         />
 
         <div className="divide-y divide-bb-border overflow-hidden rounded-bb-control border border-bb-border bg-bb-bg/50">
-          {VERIFICATION_CHECKS.map((check) => {
+          {checks.map((check) => {
             const entry = value.checks[check.id];
             const checkTitle = t(check.titleKey);
             const showNoteInput =

@@ -72,7 +72,7 @@ support; these entries do not establish brand-wide compatibility.
 | xTool M1 (original 5W/10W, not M1 Ultra) | Network (HTTP port 8080 over Wi-Fi or the USB network interface) | Beta | Native M1 file upload with vector and raster jobs, material-thickness focus calculation, physical-button start, status polling, pause/resume, cancel, and emergency stop. Physical validation pending. Framing, camera alignment, blade mode, rotary mode, riser/open-plane focusing, jogging, homing, and raw G-code are not exposed. |
 | Aliencell X1 and X1 Lite | Wi-Fi | Beta for X1-compatible job transfer and framing | Choose the [matching head and platform](#aliencell-setup). Start, pause and stop at the laser. Physical testing pending. |
 | Aliencell X1 | USB serial, 115200 baud | Beta | Choose the preset for the installed firmware and head. Home and focus at the machine. Check clearance for Z motion at job end. |
-| Aliencell X1 Lite | USB serial, 115200 baud | Experimental | The 1.0.74+ presets use X1 commands without the Z return. Verify against the factory profile before use. |
+| Aliencell X1 Lite | USB serial, 115200 baud | Experimental | Firmware requirements are unconfirmed. The presets use X1 commands without the Z return. Check the factory profile for your head before use. |
 | Aliencell E1 | Wi-Fi or USB serial | Experimental | 10 W and 20 W blue diode only, 305 × 305 mm. X1 archive acceptance and USB job commands remain unconfirmed. The IR head is unsupported. |
 | Generic GRBL-compatible | Serial or Network (TCP) | Beta | Explicit fallback for unidentified or rebranded GRBL-compatible firmware. Job, frame, jog, unlock, origin, and pause/resume are available; homing remains hidden. |
 | Standard Marlin | Serial | Beta | Requires a standard Marlin `M115` identity with `Cap:EMERGENCY_PARSER:1`. Supports vector, raster, perforation, frame, custom G-code, air-assist, Z-offset, finish-position, optional profile-selected `M106`/`M107` fan-PWM laser mode, finite acknowledged `G91`/`G0`/`G90`/`M400` jogging (no continuous hold-to-jog), profile-gated `G28` / `G28 X Y` homing, idle `M114` position readback, `G92 X0 Y0` user origin, host-boundary pause/resume (`M5` + `M400`, or `M107` + `M400` in fan-PWM mode), deadman manual fire, and emission-time rotary mode. Cancel (`M112`) requires reconnecting. |
@@ -231,6 +231,19 @@ disables the motors at the end of a job. Verify travel and Z clearance
 before running. Frames skip these commands and keep laser power off.
 Saved machines keep their existing commands. Apply the matching preset
 to use the new settings.
+
+**X1 Lite and E1 USB** require separate verification. The X1 firmware
+threshold applies only to X1. Check the origin, work area and job commands
+against the factory profile for your head. Home and focus at the machine.
+
+**Share machine test results** lets you report a connection without running
+a job. While connected, you can preview the available firmware and driver
+details. USB reports include cached power scale and laser mode settings
+when available. Wi-Fi reports include the module, controller state and
+last frame status for the selected profile. A completed frame means the
+controller reported framing and then idle. Mark frame placement as passed
+only if you saw the expected outline in the right place. Leave any checks
+you skipped as **Not run**.
 
 ### GRBL And Acknowledged G-Code Rotary Notes
 

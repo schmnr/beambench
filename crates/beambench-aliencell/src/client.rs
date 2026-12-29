@@ -412,6 +412,10 @@ impl AliencellFeed {
         Ok(Self { sub })
     }
 
+    pub(crate) fn set_poll_timeout(&self, timeout: Duration) {
+        self.sub.set_read_timeout(Some(timeout));
+    }
+
     /// Reads the next raw telemetry message, returning `Ok(None)` when the poll timeout elapses.
     pub fn next_raw(&mut self) -> AliencellResult<Option<(String, Fields)>> {
         match self.sub.read_message() {

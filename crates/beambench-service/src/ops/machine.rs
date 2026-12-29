@@ -4207,7 +4207,7 @@ fn register_machine_session(
     let model = session.controller_model();
     let driver = session.controller_driver();
     let experimental_mode = session.experimental_mode();
-    let product_tier = session.controller_product_tier();
+    let product_tier = profile_tier(ctx, driver, session.controller_product_tier());
     let evidence_state = session.controller_evidence_state();
     let transport = session.transport_kind();
     let capabilities = session.capabilities();
@@ -5701,6 +5701,34 @@ pub fn expire_controller_connection(ctx: &ServiceContext, attempt_id: &str) -> S
     Ok(true)
 }
 
+// Shared drivers can support presets with different levels of verification.
+// Evaluate the current preset outside the session lock, including after a switch.
+fn profile_tier(
+    ctx: &ServiceContext,
+    driver: Option<ControllerDriverId>,
+    tier: Option<ControllerProductTier>,
+) -> Option<ControllerProductTier> {
+    use ControllerDriverId::{AliencellWifi, Grbl};
+    let Some(driver @ (AliencellWifi | Grbl)) = driver else {
+        return tier;
+    };
+    let Ok(settings) = ctx.settings.lock() else {
+        return tier;
+    };
+    let preset = settings
+        .active_profile_id
+        .and_then(|id| settings.machine_profiles.iter().find(|p| p.id == id))
+        .and_then(|p| p.preset_id.as_deref());
+    match (driver, preset) {
+        (AliencellWifi, Some("aliencell_e1_wifi"))
+        | (
+            Grbl,
+            Some("aliencell_e1_usb" | "aliencell_x1_lite_usb" | "aliencell_x1_lite_60w_usb"),
+        ) => Some(ControllerProductTier::Experimental),
+        _ => tier,
+    }
+}
+
 fn runtime_summary(
     session: Option<&MachineSessionHandle>,
     job_progress: Option<JobProgress>,
@@ -6007,6 +6035,7 @@ pub fn runtime_state(ctx: &ServiceContext) -> ServiceResult<MachineRuntimeState>
     state.job_tick_error = job_tick_error;
     let run_state = state.machine_status.as_ref().map(|status| status.run_state);
     drop(session_guard);
+    state.product_tier = profile_tier(ctx, state.controller_driver, state.product_tier);
     if run_state.is_some_and(|state| state != MachineRunState::Idle) {
         let _ = force_laser_fire_stop(ctx, "run_state_change");
     }
@@ -24693,6 +24722,46 @@ pub(crate) mod tests {
             let err = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
             assert!(err.message.contains("controller_output_"), "{err:?}");
             assert!(sent_lines(&transport).is_empty());
+        }
+    }
+
+    #[test]
+    fn aliencell_tier_follows_the_active_preset_on_shared_drivers() {
+        use crate::ops::profiles::profile_from_preset_for_test;
+        let (ctx, _) = ready_grbl_context(profile_from_preset_for_test("aliencell_e1_usb"));
+        let session = ctx.session.lock().unwrap().take().unwrap();
+        register_machine_session(&ctx, session, json!({}), None, None).unwrap();
+        let experimental = Some(ControllerProductTier::Experimental);
+        let beta = Some(ControllerProductTier::Beta);
+        assert_eq!(runtime_state(&ctx).unwrap().product_tier, experimental);
+        for preset in [
+            "aliencell_x1_lite_usb",
+            "aliencell_x1_lite_60w_usb",
+            "aliencell_x1_usb",
+            "aliencell_e1_wifi",
+        ] {
+            let profile = profile_from_preset_for_test(preset);
+            {
+                let mut settings = ctx.settings.lock().unwrap();
+                settings.active_profile_id = Some(profile.id);
+                settings.machine_profiles.push(profile);
+            }
+            assert_eq!(
+                runtime_state(&ctx).unwrap().product_tier,
+                if preset.contains("lite") {
+                    experimental
+                } else {
+                    None
+                }
+            );
+            assert_eq!(
+                profile_tier(&ctx, Some(ControllerDriverId::AliencellWifi), beta),
+                if preset == "aliencell_e1_wifi" {
+                    experimental
+                } else {
+                    beta
+                }
+            );
         }
     }
 

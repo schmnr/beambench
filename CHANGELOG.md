@@ -4,6 +4,12 @@
 
 ### Machine setup and connections
 
+- Aliencell Wi-Fi now waits for the controller to report framing and
+  return to idle before showing a completed frame. You can share connection
+  and frame results separately, even without running a job. Connected
+  Aliencell reports include available firmware and controller details.
+  E1 Wi-Fi shows Experimental, and X1 Lite USB presets no longer assume
+  the X1 firmware requirement.
 - Aliencell X1 Lite joins X1 in Beta for X1-compatible Wi-Fi job transfer
   and framing. Choose the preset for your head and platform. The catalog
   adds base plate and 60 W presets for both machines. Beam Bench checks

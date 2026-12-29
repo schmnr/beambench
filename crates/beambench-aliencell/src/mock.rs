@@ -544,6 +544,34 @@ mod tests {
     }
 
     #[test]
+    fn a_busy_status_during_border_upload_prevents_walk_border() {
+        let mock = VirtualAliencell::start().unwrap();
+        let mut config = mock.config();
+        config.post_upload_delay = Duration::from_millis(250);
+        let mut session = AliencellSession::connect_with_config(mock.host(), config).unwrap();
+        let state = mock.state();
+        let update = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                {
+                    let mut current = state.lock().unwrap();
+                    if !current.uploaded_files.is_empty() {
+                        current.raw_state = 6;
+                        return;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            panic!("missing border upload");
+        });
+        let result = session.frame_bounds(20., 30., 40., 25., 9000.);
+        update.join().unwrap();
+        assert!(matches!(result, Err(AliencellError::NotReady(_))));
+        assert_eq!(session.machine_state(), AliencellMachineState::Running);
+        assert!(mock.asked_commands().is_empty());
+    }
+
+    #[test]
     fn walk_border_framing_and_gcode_job_upload() {
         let mock = VirtualAliencell::start().expect("start mock server");
         let mut session = AliencellSession::connect_with_config(mock.host(), mock.config())

@@ -2334,6 +2334,7 @@ function App() {
         <FeedbackReportDialog
           kind={feedbackDialog.kind}
           presentation={feedbackDialog.presentation}
+          machineTestController={feedbackDialog.machineTestController}
           title={feedbackDialog.title}
           description={feedbackDialog.description}
           notes={feedbackDialog.notes}

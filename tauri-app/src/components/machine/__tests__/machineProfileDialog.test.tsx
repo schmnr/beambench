@@ -886,6 +886,9 @@ describe('Machine preset community reports', () => {
         kind: 'connectivity', presentation: 'machine_test', title: 'Sculpfun S9',
         sourceContext: { source: 'machine_preset_panel', feature: 'machine_test_report' },
       });
+      rerender(<MachinePresetPanel profile={{ ...profile, firmware_type: 'aliencell_wifi' }} profileExists dirty={false} onApplied={vi.fn()} />);
+      fireEvent.click(share());
+      expect(listener.mock.calls[2][0].detail.machineTestController).toBe('aliencell_wifi');
       rerender(<MachinePresetPanel profile={profile} profileExists dirty onApplied={vi.fn()} />);
       expect(share().disabled).toBe(true);
     } finally {

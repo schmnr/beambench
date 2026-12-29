@@ -298,6 +298,7 @@ export function MachinePresetPanel({
                 openFeedbackReport({
                   kind: 'connectivity',
                   presentation: 'machine_test',
+                  machineTestController: profile.firmware_type === 'aliencell_wifi' ? 'aliencell_wifi' : undefined,
                   title: profile.name,
                   sourceContext: { source: 'machine_preset_panel', feature: 'machine_test_report' },
                 });

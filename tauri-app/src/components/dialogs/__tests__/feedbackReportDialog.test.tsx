@@ -356,6 +356,27 @@ describe('FeedbackReportDialog', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
+  it('reports an E1 Wi-Fi frame separately from job and physical control tests', async () => {
+    render(<FeedbackReportDialog kind="connectivity" presentation="machine_test"
+      machineTestController="aliencell_wifi" title="Aliencell E1"
+      sourceContext={{ source: 'machine_preset_panel', feature: 'machine_test_report' }}
+      onClose={vi.fn()} />);
+    expect(screen.getByText(/No job is required/)).toBeDefined();
+    expect(screen.queryByText('Zero-power jog & frame')).toBeNull();
+    expect(screen.getByText('Wi-Fi frame placement')).toBeDefined();
+    fireEvent.click(screen.getByTestId('checklist-connect_identity-pass'));
+    fireEvent.click(screen.getByTestId('checklist-zero_power_frame-pass'));
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Beam Bench' }));
+    await waitFor(() => expect(feedbackService.submitReport).toHaveBeenCalledOnce());
+    const report = vi.mocked(feedbackService.submitReport).mock.calls[0][0];
+    expect(report.notes).toContain('[PASS] Wi-Fi connection and status (connect_identity)');
+    expect(report.notes).toContain('[PASS] Wi-Fi frame placement (zero_power_frame)');
+    expect(report.notes).toContain('[NOT_RUN] Job transfer, physical start and mark');
+    expect(report.notes).toContain('[NOT_RUN] Pause and resume at the machine');
+    expect(report.notes).not.toContain('jog');
+    expect(report.include_project_file).toBe(false);
+  });
+
   it('submits a machine_test report using only the interactive checklist with blank freeform notes', async () => {
     render(
       <FeedbackReportDialog

@@ -156,7 +156,7 @@ pub fn build_bundle(
         .map(|project| build_project_metadata(ctx, project));
     let connection_events = ctx.recent_connection_events();
     let ports_detected = detect_ports(ctx);
-    let machine = build_machine_diagnostics(ctx, &ports_detected, &connection_events);
+    let (machine, test_summary) = machine_snapshot(ctx, &ports_detected, &connection_events);
     let known_issues = known_issues_for(&machine, &connection_events);
     let locale = ctx
         .settings
@@ -238,6 +238,9 @@ pub fn build_bundle(
         if feature == "machine_preset_request" {
             // The requested model may be unrelated to the active machine.
             bundle.machine = Default::default();
+        } else if feature == "machine_test_report" {
+            // Never restore a banner, endpoint, or free-form handshake after minimization.
+            bundle.machine.handshake_message = test_summary;
         }
     }
     Ok(bundle)
@@ -990,11 +993,67 @@ fn galvo_profile_entry(ctx: &ServiceContext) -> Option<DiagnosticLogEntry> {
     })
 }
 
+// Model and firmware strings come from the controller. Report only short
+// version numbers and module codes, never the device name or a raw reply.
+fn aliencell_version(value: &str) -> Option<String> {
+    static VERSION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^(?:grbl(?:hal)?\s+|(?:E1|X1(?:[-_ ]?L(?:ITE)?)?)[-_ ])?v?([0-9]{1,3}\.[0-9]{1,3}[a-z]?(?:\.[0-9]{1,8})?)(?:$|[ :_-])").unwrap()
+    });
+    VERSION
+        .captures(value.trim())
+        .map(|caps| caps[1].to_owned())
+}
+
+fn aliencell_module(value: &str) -> String {
+    static MODULE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)^(?:X1(?:[-_ ]?L(?:ITE)?)?|E1)[-_](?:PW|IR|UV|D|L)?[0-9]{1,3}W?(?:[-_][0-9]{1,2})?$",
+        )
+        .unwrap()
+    });
+    let value = value.trim();
+    if MODULE.is_match(value) {
+        value.to_ascii_uppercase()
+    } else if value.is_empty() {
+        "missing".into()
+    } else {
+        "unrecognized".into()
+    }
+}
+
+fn aliencell_usb_settings(settings: &std::collections::HashMap<String, String>) -> String {
+    let number = |key: &str| {
+        settings
+            .get(key)
+            .and_then(|s| s.parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v >= 0. && *v <= 1_000_000.)
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "unknown".into())
+    };
+    format!(
+        "GRBL USB. Module not reported. Controller settings $30={} $32={}.",
+        number("$30"),
+        number("$32")
+    )
+}
+
+#[cfg(test)]
 fn build_machine_diagnostics(
     ctx: &ServiceContext,
     ports: &[DiagnosticPort],
     connection_events: &[DiagnosticConnectionEvent],
 ) -> DiagnosticMachine {
+    machine_snapshot(ctx, ports, connection_events).0
+}
+
+// Build both views under the same session lock. The optional summary is
+// suitable for an owner test report even when full diagnostics are omitted.
+fn machine_snapshot(
+    ctx: &ServiceContext,
+    ports: &[DiagnosticPort],
+    connection_events: &[DiagnosticConnectionEvent],
+) -> (DiagnosticMachine, Option<String>) {
+    use crate::runtime::MachineSessionHandle;
     let profile = ctx.settings.lock().ok().and_then(|settings| {
         settings.active_profile_id.and_then(|id| {
             settings
@@ -1045,7 +1104,7 @@ fn build_machine_diagnostics(
             .and_then(|attempted| ports.iter().find(|port| port.name == attempted));
         let failure = latest_connection_failure(connection_events);
         let waiting_for_choice = pending_endpoint.is_some();
-        return DiagnosticMachine {
+        let machine = DiagnosticMachine {
             connected: false,
             // A profile label is not a controller model. This remains unknown
             // until a live protocol identity has been established.
@@ -1128,10 +1187,11 @@ fn build_machine_diagnostics(
                     .or_else(|| Some("Disconnected".to_owned()))
             },
         };
+        return (machine, None);
     };
 
     let controller_info = session.controller_info().unwrap_or_default();
-    let firmware_version = controller_info
+    let mut firmware_version = controller_info
         .get("VER")
         .or_else(|| controller_info.get("Banner"))
         .cloned();
@@ -1146,9 +1206,33 @@ fn build_machine_diagnostics(
             event.baud_rate.is_some() && (port_name.is_none() || event.port_name == port_name)
         })
         .and_then(|event| event.baud_rate);
-    let state = session_state_to_diagnostic(session.session_state());
+    let session_state = session.session_state();
+    let state = session_state_to_diagnostic(session_state);
     let status = session.machine_status();
-    let controller_settings = session.controller_settings().unwrap_or_default();
+    let aliencell_usb = matches!(session, MachineSessionHandle::Grbl(_))
+        && session.transport_kind() == beambench_common::machine::TransportKind::Serial
+        && profile_fields
+            .profile_preset_id
+            .as_deref()
+            .is_some_and(super::profiles::aliencell_usb_id);
+    let aliencell = aliencell_usb || matches!(session, MachineSessionHandle::AliencellWifi(_));
+    let connected = if aliencell {
+        matches!(
+            session_state,
+            SessionState::Ready
+                | SessionState::Running
+                | SessionState::Paused
+                | SessionState::Alarm
+        )
+    } else {
+        session_state != SessionState::Disconnected
+    };
+    let controller_settings = if aliencell && !connected {
+        firmware_version = None;
+        Default::default()
+    } else {
+        session.controller_settings().unwrap_or_default()
+    };
     let controller_travel_x_mm = controller_settings
         .get("$130")
         .and_then(|value| value.parse::<f64>().ok());
@@ -1156,8 +1240,34 @@ fn build_machine_diagnostics(
         .get("$131")
         .and_then(|value| value.parse::<f64>().ok());
 
-    DiagnosticMachine {
-        connected: !matches!(session.session_state(), SessionState::Disconnected),
+    let summary = match session {
+        MachineSessionHandle::AliencellWifi(wifi) if connected => {
+            firmware_version = controller_info
+                .get("firmware_version")
+                .and_then(|v| aliencell_version(v));
+            Some(format!(
+                "Wi-Fi GetAllInfo. Module {}. State {}. Last frame {}.",
+                aliencell_module(wifi.laser_model()),
+                wifi.raw_state(),
+                wifi.frame_observation(profile.as_ref().map(|p| p.id))
+            ))
+        }
+        MachineSessionHandle::Grbl(_) if connected && aliencell_usb => {
+            firmware_version = firmware_version.as_deref().and_then(aliencell_version);
+            Some(aliencell_usb_settings(&controller_settings))
+        }
+        _ => None,
+    }
+    .map(|details| {
+        let caps = session.capabilities();
+        format!(
+            "{details} Driver controls frame={}, jog={}, pause/resume={}, home={}.",
+            caps.can_frame, caps.can_jog, caps.can_pause_resume, caps.can_home
+        )
+    });
+
+    let machine = DiagnosticMachine {
+        connected,
         model: serialized_enum_string(session.controller_model()),
         profile_id: profile_fields.profile_id,
         profile_name: profile_fields.profile_name,
@@ -1201,8 +1311,11 @@ fn build_machine_diagnostics(
         port_vendor_id: port.and_then(|port| port.vendor_id.clone()),
         port_product_id: port.and_then(|port| port.product_id.clone()),
         session_state: state,
-        handshake_message: handshake_message(session.session_state(), &controller_info),
-    }
+        handshake_message: summary
+            .clone()
+            .or_else(|| handshake_message(session.session_state(), &controller_info)),
+    };
+    (machine, summary)
 }
 
 #[derive(Default)]
@@ -3995,6 +4108,147 @@ mod tests {
         for entry in transport.bundle.recent_logs {
             serde_json::from_str::<serde_json::Value>(&entry.message).unwrap();
         }
+    }
+
+    fn aliencell_test_input() -> FeedbackReportInput {
+        let mut input = successful_job_compatibility_input();
+        input.title = Some("Aliencell E1".into());
+        input.notes = Some("Connection only".into());
+        input.source_context = Some(FeedbackSourceContext {
+            feature: Some("machine_test_report".into()),
+            source: "machine_preset_panel".into(),
+            ..Default::default()
+        });
+        input
+    }
+
+    #[test]
+    fn aliencell_wifi_report_uses_cached_controller_facts_without_a_job_or_device_identifiers() {
+        use crate::aliencell_runtime::AliencellRuntimeSession;
+        let mock = beambench_aliencell::mock::VirtualAliencell::start().unwrap();
+        {
+            let state = mock.state();
+            let mut state = state.lock().unwrap();
+            state.name = "private-name-123".into();
+            state.firmware_version = "v1.1.4-private-build".into();
+            state.laser_model = "E1-PW20-01".into();
+        }
+        let session =
+            AliencellRuntimeSession::connect_with_config(mock.host(), mock.config()).unwrap();
+        let profile = crate::ops::profiles::profile_from_preset_for_test("aliencell_e1_wifi");
+        let ctx = ServiceContext::with_settings(beambench_core::AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..Default::default()
+        });
+        *ctx.session.lock().unwrap() = Some(crate::runtime::MachineSessionHandle::AliencellWifi(
+            Box::new(session),
+        ));
+        mock.state().lock().unwrap().refuse_command = Some("GetAllInfo".into());
+        let preview = get_connection_diagnostics(&ctx).unwrap();
+        let report = build_submit_request_for_transport(&ctx, aliencell_test_input()).unwrap();
+        assert_eq!(preview.machine.firmware_version.as_deref(), Some("1.1.4"));
+        assert_eq!(
+            preview.machine.handshake_message,
+            report.bundle.machine.handshake_message
+        );
+        assert!(report.bundle.terminal_job.is_none());
+        let body = String::from_utf8(report.body).unwrap();
+        for expected in [
+            "1.1.4",
+            "E1-PW20-01",
+            "Last frame not requested",
+            "frame=true",
+            "jog=false",
+            "pause/resume=false",
+        ] {
+            assert!(body.contains(expected), "{expected}");
+        }
+        for private in [
+            "private-name-123",
+            "private-build",
+            "127.0.0.1",
+            "BeamBench.al",
+        ] {
+            assert!(!body.contains(private), "{private}");
+        }
+        let successful =
+            preview_feedback_report(&ctx, successful_job_compatibility_input()).unwrap();
+        assert!(successful.machine.handshake_message.is_none());
+        assert!(mock.uploaded_files().is_empty());
+        assert!(mock.asked_commands().is_empty());
+        if let Some(crate::runtime::MachineSessionHandle::AliencellWifi(session)) =
+            ctx.session.lock().unwrap().as_mut()
+        {
+            let _ = session.disconnect();
+        }
+        let disconnected = preview_feedback_report(&ctx, aliencell_test_input()).unwrap();
+        assert!(!disconnected.machine.connected);
+        assert!(disconnected.machine.firmware_version.is_none());
+        assert!(disconnected.machine.handshake_message.is_none());
+    }
+
+    #[test]
+    fn aliencell_test_summary_excludes_freeform_module_and_usb_data() {
+        assert_eq!(
+            aliencell_version("Grbl 1.1h [help]").as_deref(),
+            Some("1.1h")
+        );
+        assert_eq!(aliencell_version("192.168.2.10"), None);
+        assert_eq!(aliencell_version("E1_V1.1.4").as_deref(), Some("1.1.4"));
+        assert_eq!(aliencell_module("X1-Lite-PW40-01"), "X1-LITE-PW40-01");
+        assert_eq!(aliencell_module("E1-PW10-personal"), "unrecognized");
+        assert_eq!(aliencell_module("E1-IR3-01"), "E1-IR3-01");
+        let settings = std::collections::HashMap::from([
+            ("$30".into(), "1000.000".into()),
+            ("$32".into(), "1".into()),
+            ("id".into(), "secret".into()),
+        ]);
+        let summary = aliencell_usb_settings(&settings);
+        assert!(summary.contains("$30=1000 $32=1"));
+        assert!(!summary.contains("secret"));
+    }
+
+    #[test]
+    fn aliencell_usb_test_report_only_includes_settings_after_handshake() {
+        let profile = crate::ops::profiles::profile_from_preset_for_test("aliencell_e1_usb");
+        let ctx = ServiceContext::with_settings(beambench_core::AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..Default::default()
+        });
+        let mut transport = beambench_serial::MockSerialTransport::new("COM3");
+        transport.enqueue_response("Grbl 1.1h ['$' for help]");
+        transport.enqueue_response("$30=1000.000");
+        transport.enqueue_response("$32=1");
+        let mut session = beambench_grbl::GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.poll().unwrap();
+        *ctx.session.lock().unwrap() =
+            Some(crate::runtime::MachineSessionHandle::Grbl(session.into()));
+        let report = || {
+            preview_feedback_report(&ctx, aliencell_test_input())
+                .unwrap()
+                .machine
+        };
+        let pending = report();
+        assert!(!pending.connected);
+        assert!(pending.firmware_version.is_none());
+        assert!(pending.handshake_message.is_none());
+        if let Some(crate::runtime::MachineSessionHandle::Grbl(session)) =
+            ctx.session.lock().unwrap().as_mut()
+        {
+            session.mark_ready().unwrap();
+        }
+        let machine = report();
+        assert_eq!(machine.firmware_version.as_deref(), Some("1.1h"));
+        assert!(
+            machine
+                .handshake_message
+                .unwrap()
+                .contains("$30=1000 $32=1")
+        );
+        assert!(machine.port_name.is_none());
     }
 
     #[test]

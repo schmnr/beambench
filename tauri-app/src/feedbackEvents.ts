@@ -11,6 +11,7 @@ export interface FeedbackReportOpenDetail {
     | 'machine_request'
     | 'machine_test'
     | 'machine_onboarding';
+  machineTestController?: 'aliencell_wifi';
   title?: string;
   description?: string;
   notes?: string;

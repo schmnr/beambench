@@ -1210,7 +1210,7 @@ fn aliencell_usb(
     StaticProfilePreset {
         version: 2,
         description: if lite {
-            "Experimental. X1 Lite USB, firmware 1.0.74 or later. Check the commands against the factory profile before use."
+            "Experimental. X1 Lite USB firmware requirements are unconfirmed. Check the commands against the factory profile for your head."
         } else {
             "Beta. X1 USB, firmware 1.0.74 or later. Physical testing pending."
         },
@@ -1227,7 +1227,7 @@ fn aliencell_usb(
             width,
             height,
             if lite {
-                "Based on the X1 job commands with manual focus and no automatic Z return. Verify the module, base plate dimensions and rear-left origin. Use the machine controls for homing and focus."
+                "Based on the X1 job commands with manual focus and no automatic Z return. Verify the module, base plate dimensions and rear-left origin. Home and focus at the machine. Check the job origin before repeating a frame or job."
             } else {
                 "Uses the factory base plate dimensions and rear-left origin. Home and focus at the machine before starting. Jobs return Z to zero. Check clearance first."
             },
@@ -4982,7 +4982,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             "Aliencell E1 10W / 20W (Wi-Fi)",
             305.,
             305.,
-            "Experimental. E1 blue diode only. Acceptance of X1-format job files is unconfirmed. Do not use with the IR module.",
+            "Experimental. E1 blue diode only. Check the connection and frame separately. X1-format job acceptance is unconfirmed. Do not use with the IR module.",
         ),
         aliencell_legacy(
             "aliencell_x1_usb",
@@ -5012,14 +5012,14 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         ),
         aliencell_usb(
             "aliencell_x1_lite_usb",
-            "Aliencell X1 Lite 20W / 40W (USB 1.0.74+)",
+            "Aliencell X1 Lite 20W / 40W (USB)",
             593.,
             465.,
             true,
         ),
         aliencell_usb(
             "aliencell_x1_lite_60w_usb",
-            "Aliencell X1 Lite 60W (USB 1.0.74+)",
+            "Aliencell X1 Lite 60W (USB)",
             581.,
             455.,
             true,
@@ -5321,7 +5321,7 @@ pub(super) fn is_aliencell_usb(profile: &MachineProfile) -> bool {
             .eq(["G90", "G28 Z0", "G0 Z1", "G28", "M84"])
 }
 
-fn aliencell_usb_id(id: &str) -> bool {
+pub(super) fn aliencell_usb_id(id: &str) -> bool {
     matches!(
         id,
         "aliencell_x1_usb"
@@ -12563,6 +12563,8 @@ mod tests {
             assert!(p.job_header_gcode.starts_with("JOB_START\nSET_PIN"));
             assert!(!p.use_g0_for_overscan);
             assert_eq!(p.description.starts_with("Experimental"), lite);
+            assert_eq!(p.name.contains("1.0.74"), !lite);
+            assert_eq!(p.description.contains("1.0.74"), !lite);
             assert_eq!(p.job_footer_gcode.ends_with("G0Z0F1800"), !lite);
             assert!(safe_frame_defaults(p));
         }

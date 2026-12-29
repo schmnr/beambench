@@ -227,12 +227,16 @@ impl AliencellSession {
 
     /// Drains pending telemetry reports from the PUB feed (port 6699) and advances the state machine.
     pub fn poll(&mut self) -> AliencellResult<Vec<AliencellSessionEvent>> {
-        self.poll_inner(true)
+        self.poll_inner(true, false)
     }
 
-    fn poll_inner(&mut self, allow_auto_ack: bool) -> AliencellResult<Vec<AliencellSessionEvent>> {
+    fn poll_inner(
+        &mut self,
+        allow_auto_ack: bool,
+        drain: bool,
+    ) -> AliencellResult<Vec<AliencellSessionEvent>> {
         let mut events = Vec::new();
-        for _ in 0..32 {
+        for _ in 0..if drain { 128 } else { 32 } {
             match self.feed.next_event(self.info.cross_offset) {
                 Ok(Some(event)) => {
                     self.last_report = Instant::now();
@@ -262,12 +266,17 @@ impl AliencellSession {
                         AliencellFeedEvent::Other { .. } => {}
                     }
                 }
-                Ok(None) => break,
+                Ok(None) => return Ok(events),
                 Err(err) => {
                     self.connected = false;
                     return Err(err);
                 }
             }
+        }
+        if drain {
+            return Err(AliencellError::NotReady(
+                "Waiting for current Aliencell status. Check the machine before framing.".into(),
+            ));
         }
         Ok(events)
     }
@@ -364,7 +373,7 @@ impl AliencellSession {
         height_mm: f64,
         feed_mm_per_min: f64,
     ) -> AliencellResult<String> {
-        let _ = self.poll();
+        self.poll()?;
         if let Some(reason) = self.not_ready() {
             return Err(AliencellError::NotReady(reason));
         }
@@ -373,6 +382,21 @@ impl AliencellSession {
         let delay = self.client.config().post_upload_delay;
         if !delay.is_zero() {
             std::thread::sleep(delay);
+        }
+        // Discard pending status transitions from earlier frames before
+        // attributing any observations to this WalkBorder request.
+        self.feed.set_poll_timeout(Duration::from_millis(2));
+        let drained = self.poll_inner(false, true);
+        self.feed
+            .set_poll_timeout(self.client.config().feed_poll_timeout);
+        drained?;
+        if !matches!(
+            self.state,
+            AliencellMachineState::Idle | AliencellMachineState::Uploading
+        ) {
+            return Err(AliencellError::NotReady(
+                "Aliencell state changed before framing. Check the machine.".into(),
+            ));
         }
         self.client.walk_border(start_x, start_y, &remote_path)?;
         Ok(remote_path)
@@ -465,7 +489,7 @@ impl AliencellSession {
     /// NEVER falsely claims the laser stopped.
     pub fn stop(&mut self) -> AliencellResult<AliencellStopOutcome> {
         // Drain queued feed events without auto-acknowledging state 5.
-        let _ = self.poll_inner(false);
+        let _ = self.poll_inner(false, false);
 
         // Always verify live controller state directly over port 6688 before deciding.
         let live_info = match self.client.get_all_info() {
