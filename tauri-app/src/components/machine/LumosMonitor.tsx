@@ -99,7 +99,7 @@ function Monitor({ view }: { view: LumosView }) {
   const resume = run('resume');
   const dismiss = run('dismiss');
   return (
-    <section className="mx-2 my-1 space-y-1 rounded border border-bb-border p-2 text-label" aria-label={t('lumos.title', 'Lumos Wi-Fi')}>
+    <section className="mx-2 my-1 space-y-1 rounded-bb-control border border-bb-border p-2 text-label" aria-label={t('lumos.title', 'Lumos Wi-Fi')}>
       <strong>{t('lumos.title', 'Lumos Wi-Fi')} · {view.fiber ? t('transfer.fiber', '50 W fiber') : t('transfer.diode', '10 W diode')} · {view.address}</strong>
       <p role="status">{error ? t('lumos.unknown', 'State unknown. Check the laser now.') : labels[phase]}</p>
       {transferError && <p role="alert">{transferError}</p>}
