@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.69
+
 ### Machine setup and connections
 
 - GRBL profiles can opt into experimental grayscale clustering for
@@ -12,7 +14,6 @@
 - The Move panel can show work or controller coordinates. On rear-right
   Ruida machines, switch between home and top-left distances. The display
   setting leaves jog, saved position and job coordinates unchanged.
-
 - Aliencell Wi-Fi now waits for the controller to report framing and
   return to idle before showing a completed frame. You can share connection
   and frame results separately, even without running a job. Connected
@@ -32,18 +33,15 @@
   the installed head before sending. Reno45 Pro and Reno65 Pro USB
   transfers check the file and show its encoded placement for comparison
   at the controller panel. A failed write identifies the affected block.
-
 - Powered GRBL frames now clear programmed laser power when they finish.
   If the controller still reports output enabled at zero power, Beam Bench
   blocks movement and explains how to check the laser before trying again.
-
 - The xTool F1 and F1 Ultra preset names now distinguish current V2 firmware
   from legacy USB firmware on port 8780.
 - The original FLUX Beambox preset enables manual homing. If the machine
   reports no position, Beam Bench explains how to check the bridge cable and
   use Absolute Coordinates. Applying a Beambox, Monport Mega series or Lumos
   interchangeable-head preset clears powered and repeating frame settings.
-
 - OMTech Pronto 35, 40, 45, 60 and the Pronto U1 series (40, 45, 60, 75)
   are now Beta on Ruida USB and Ethernet. Check the home corner against
   the controller panel before framing.
@@ -58,7 +56,6 @@
   the first stream line still awaiting a reply, when available.
 - Ruida laser-off frames skip redundant points on straight runs. Pronto 75
   setup now explains how to check the home corner against the panel.
-
 - xTool V2 checks machine identity and the selected model before enabling
   controls. Failed identification no longer defaults to X1 commands.
 - Ruida keeps the original during a named replacement. Replacement needs
@@ -97,10 +94,8 @@
   Reimport the color image after reopening a grayscale project.
 - Manual camera alignment shows a magnified crosshair when picking marks.
 - Choose a toolbar icon for each macro in the macro editor.
-
 - Paste PDF artwork at the cursor, including vector artwork copied from
   design apps on macOS and Windows. Choose a page for multi-page PDFs.
-
 - In supported numeric fields, type `=` to enter arithmetic such as
   `=(25.4*3)/2`. Press Enter to apply or Escape to cancel.
 - Set an exhaust direction per machine to guide the order of default
