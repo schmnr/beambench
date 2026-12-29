@@ -62,18 +62,18 @@ and is not used for travel or origin defaults.
 
 ## Mega and Reno presets
 
-The Mega S is Beta for manual-focus GRBL jobs over USB. The [Mega S
+The Mega, Mega Lite and Mega S are Beta for manual-focus GRBL jobs over USB. The [Mega S
 specifications](https://monportlaser.com/products/monport-70w-megas-desktop-co2-laser-engraver-cutter)
 recommend a 690 × 350 mm working area within the 700 × 350 mm bed.
-The Mega and Mega Lite use the same defaults but remain Experimental
-pending confirmation of their USB workflow. All three use 230400 baud,
+All three use 230400 baud,
 rear-left zero, S1000 and synchronous transfer.
 Check travel and set focus manually after any material change. The presets
 do not measure thickness or move Z. Physical testing is pending.
 
-For Reno45 Pro and Reno65 Pro, choose the dedicated TopWisdom preset.
+For Reno45 and Reno65 Pro or Pro Vision, confirm the machine has a
+TopWisdom controller and select the preset for its bed size. USB file
+transfer is Beta. Check the file and start it at the panel.
 See [USB inspection and transfer](../controller-compatibility.md#topwisdom-usb-inspection-and-file-transfer).
-These settings do not establish support for Pro Vision.
 
 ## Other Monport models reviewed
 

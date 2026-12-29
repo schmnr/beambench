@@ -8478,6 +8478,32 @@ fn launch_preflighted_job(
                     session.last_status(),
                 )
                 .map_err(ServiceError::invalid_state)?;
+                if profile.grbl_raster_clustering
+                    && !gcode_config.use_relative_coords
+                    && gcode_config.laser_mode
+                    && !gcode_config.use_constant_power
+                    && output_plan.segments.iter().any(|s| {
+                        matches!(
+                            s,
+                            beambench_planner::PlanSegment::Raster {
+                                power_mode: beambench_planner::PowerMode::Grayscale,
+                                ..
+                            }
+                        )
+                    })
+                    && profile.firmware_type == "grbl"
+                    && session.driver() == ControllerDriverId::Grbl
+                    && !session.experimental_mode()
+                    && gcode_config.transfer_mode == beambench_core::TransferMode::Buffered
+                    && gcode_config.custom_dialect.is_none()
+                    && gcode_config.rotary.is_none()
+                    && gcode_config.gcode_sources.is_empty()
+                    && !profile.cnc_machine
+                    && gcode_config.gcode_prefix.trim().is_empty()
+                    && gcode_config.gcode_suffix.trim().is_empty()
+                {
+                    gcode_config.raster_cluster_limit = session.raster_cluster_limit();
+                }
                 JobSessionInputs::Grbl(Box::new(job_recovery::GrblRecoveryFacts::read(
                     session,
                     ctx.machine_coordinates_valid.load(Ordering::Acquire),
@@ -8548,6 +8574,7 @@ fn launch_preflighted_job(
             };
             let (job, new_recording) = job_recovery::prepare_grbl_job(&new_job, *facts)?;
             recording = new_recording;
+            recording.raster_cluster_limit = gcode_config.raster_cluster_limit;
             BuiltJob::Grbl(Box::new(job))
         }
         JobSessionInputs::Marlin(driver) => BuiltJob::Marlin(
@@ -8861,6 +8888,14 @@ pub(crate) fn launch_grbl_job(
         check_pending_grbl_replies(ctx, session)?;
         require_idle_ready_for_motion(session, "Start")?;
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    }
+    if recording.raster_cluster_limit != 0
+        && (!profile.grbl_raster_clustering
+            || !matches!(session_lock.as_ref(),Some(MachineSessionHandle::Grbl(s)) if s.driver()==ControllerDriverId::Grbl && !s.experimental_mode() && s.raster_cluster_limit()==recording.raster_cluster_limit))
+    {
+        return Err(ServiceError::invalid_state(
+            "Raster clustering support changed. Reconnect and prepare the job again.",
+        ));
     }
     if recording.is_continuation() {
         crate::ops::job_recovery::continue_job::recheck_at_launch(ctx, session_lock.as_ref())?;
@@ -13627,6 +13662,7 @@ pub fn save_profile(
             cnc_machine: profile.cnc_machine,
             use_constant_power: profile.use_constant_power,
             emit_s_every_g1: profile.emit_s_every_g1,
+            grbl_raster_clustering: profile.grbl_raster_clustering,
             use_g0_for_overscan: profile.use_g0_for_overscan,
             air_assist_on_gcode: profile.air_assist_on_gcode,
             air_assist_off_gcode: profile.air_assist_off_gcode,

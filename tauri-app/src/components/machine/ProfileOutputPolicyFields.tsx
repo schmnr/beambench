@@ -75,6 +75,13 @@ export function ProfileOutputPolicyFields({
         checked={profile.emit_s_every_g1 ?? false}
         onChange={(v) => updateField('emit_s_every_g1', v)}
       />
+      {profile.firmware_type === 'grbl' && (
+        <Toggle
+          label={t('dialog.device_settings.grbl_raster_clustering', 'Experimental grayscale clustering on supported GRBL controllers (buffered jobs only)')}
+          checked={profile.grbl_raster_clustering ?? false}
+          onChange={(v) => updateField('grbl_raster_clustering', v)}
+        />
+      )}
       <NumberInput
         label={t('dialog.device_settings.s_value_max')}
         value={profile.s_value_max ?? 1000}

@@ -82,6 +82,7 @@ pub struct SaveProfileInput {
     pub cnc_machine: bool,
     pub use_constant_power: bool,
     pub emit_s_every_g1: bool,
+    pub grbl_raster_clustering: bool,
     pub use_g0_for_overscan: bool,
     pub air_assist_on_gcode: String,
     pub air_assist_off_gcode: String,
@@ -1132,13 +1133,13 @@ fn reno_pro(id: &'static str, name: &'static str, width: f64, height: f64) -> St
         max_speed_mm_min: 36_000.,
         origin: WorkspaceOrigin::TopRight,
         preferred_default_origin: Some(WorkspaceOrigin::TopRight),
-        description: "TopWisdom CO₂ controller. Beta .out export and Experimental USB.",
+        description: "Beta. TopWisdom USB file transfer with panel start and .out export. Physical testing pending.",
         ..documented_grbl_usb_preset(
             id,
             name,
             width,
             height,
-            "Only for the TopWisdom Pro controller. Verify rear-right work zero and panel origin. A saved .out job uses the panel origin.",
+            "Pro and Pro Vision with TopWisdom only. Verify rear-right zero. USB uses absolute placement. A saved .out job uses the panel origin. Check the file and start at the panel.",
         )
     }
 }
@@ -1240,8 +1241,18 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         mega_preset("monport_mega_s", "Monport Mega S"),
         mega_preset("monport_mega", "Monport Mega"),
         mega_preset("monport_mega_lite", "Monport Mega Lite"),
-        reno_pro("monport_reno45_pro", "Monport Reno45 Pro", 400., 300.),
-        reno_pro("monport_reno65_pro", "Monport Reno65 Pro", 600., 400.),
+        reno_pro(
+            "monport_reno45_pro",
+            "Monport Reno45 Pro / Pro Vision",
+            400.,
+            300.,
+        ),
+        reno_pro(
+            "monport_reno65_pro",
+            "Monport Reno65 Pro / Pro Vision",
+            600.,
+            400.,
+        ),
         StaticProfilePreset {
             default_baud_rate: 230_400,
             max_speed_mm_min: 18_000.,
@@ -5735,6 +5746,7 @@ pub(super) fn apply_preset_fields(profile: &mut MachineProfile, preset: &Machine
     profile.firmware_type = preset.firmware_type.to_string();
     profile.use_constant_power = preset.use_constant_power;
     profile.emit_s_every_g1 = preset.emit_s_every_g1;
+    profile.grbl_raster_clustering = false;
     profile.use_g0_for_overscan = preset.use_g0_for_overscan;
     profile.air_assist_on_gcode = preset.air_assist_on_gcode.to_string();
     profile.air_assist_off_gcode = preset.air_assist_off_gcode.to_string();
@@ -6240,6 +6252,7 @@ pub fn save_profile(
         cnc_machine: input.cnc_machine,
         use_constant_power: input.use_constant_power,
         emit_s_every_g1: input.emit_s_every_g1,
+        grbl_raster_clustering: input.grbl_raster_clustering,
         use_g0_for_overscan: input.use_g0_for_overscan,
         air_assist_on_gcode: input.air_assist_on_gcode,
         air_assist_off_gcode: input.air_assist_off_gcode,
@@ -8237,6 +8250,7 @@ mod tests {
             tab_pulse_width_ms: 0.0,
             cnc_machine: false,
             use_constant_power: false,
+            grbl_raster_clustering: false,
             emit_s_every_g1: false,
             use_g0_for_overscan: true,
             air_assist_on_gcode: "M7".to_string(),
@@ -10264,6 +10278,15 @@ mod tests {
                         .unwrap()
                         .contains("correction file")
                 );
+            }
+            if id.starts_with("monport_reno") {
+                assert!(
+                    preset
+                        .description
+                        .starts_with("Beta. TopWisdom USB file transfer")
+                );
+                assert_eq!(profile.origin, WorkspaceOrigin::TopRight);
+                assert!(preset.name.ends_with("/ Pro Vision"));
             }
             if id.starts_with("monport_mega") {
                 assert!(preset.description.starts_with("Beta."), "{id}");

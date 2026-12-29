@@ -4107,6 +4107,29 @@ fn place_tab_inner(
     world_x: f64,
     world_y: f64,
 ) -> Result<ProjectObject, String> {
+    set_tab_anchor(svc, oid, world_x, world_y, None)
+}
+
+pub fn move_tab(
+    svc: &Arc<ServiceContext>,
+    object_id: String,
+    world_x: f64,
+    world_y: f64,
+    previous: (usize, f64),
+) -> Result<ProjectObject, String> {
+    set_tab_anchor(svc, parse_id(&object_id)?, world_x, world_y, Some(previous))
+}
+
+fn set_tab_anchor(
+    svc: &ServiceContext,
+    oid: ObjectId,
+    world_x: f64,
+    world_y: f64,
+    previous: Option<(usize, f64)>,
+) -> Result<ProjectObject, String> {
+    if !world_x.is_finite() || !world_y.is_finite() {
+        return Err("Invalid tab position".into());
+    }
     svc.atomic_edit(|| {
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
         let project = guard.as_mut().ok_or("No project open")?;
@@ -4126,7 +4149,31 @@ fn place_tab_inner(
 
         // Reject duplicate or near-duplicate anchors (within 1% of perimeter on same subpath)
         let dup_tolerance = 0.01;
-        let has_duplicate = source.tabs.iter().any(|existing| {
+        let moving = previous
+            .map(|(subpath, position)| {
+                source
+                    .tabs
+                    .iter()
+                    .position(|t| {
+                        t.subpath_index == subpath && (t.position - position).abs() < 1e-10
+                    })
+                    .ok_or("Tab changed. Select it again.")
+            })
+            .transpose()?;
+        if let Some(index) = moving {
+            let old = &source.tabs[index];
+            if old.subpath_index != anchor.subpath_index {
+                return Err("Move the tab along the same contour.".into());
+            }
+            let delta = (old.position - anchor.position).abs();
+            if delta.min(1. - delta) < 1e-10 {
+                return Ok(source);
+            }
+        }
+        let has_duplicate = source.tabs.iter().enumerate().any(|(index, existing)| {
+            if moving == Some(index) {
+                return false;
+            }
             existing.subpath_index == anchor.subpath_index && {
                 let diff = (existing.position - anchor.position).abs();
                 let circular_dist = diff.min(1.0 - diff);
@@ -4142,7 +4189,11 @@ fn place_tab_inner(
         project.ensure_resolved(oid).map_err(|e| e.to_string())?;
 
         let obj = project.find_object_mut(oid).ok_or("Object not found")?;
-        obj.tabs.push(anchor);
+        if let Some(index) = moving {
+            obj.tabs[index] = anchor;
+        } else {
+            obj.tabs.push(anchor);
+        }
         obj.tabs.sort_by(|a, b| {
             a.subpath_index
                 .cmp(&b.subpath_index)
@@ -4543,6 +4594,7 @@ close_and_join { object_ids : Vec < String > , tolerance : Option < f64 > } => c
 cut_shapes_apply { object_ids : Vec < String > } => cut_shapes_apply (svc , object_ids);
 cut_shapes { object_ids : Vec < String > } => cut_shapes (svc , object_ids);
 generate_barcode { barcode_type : BarcodeType , data : String , width : f64 , height : f64 , options : Option < BarcodeOptions > } => generate_barcode (svc , barcode_type , data , width , height , options);
+move_tab { object_id : String , world_x : f64 , world_y : f64 , previous : (usize, f64) } => move_tab (svc , object_id , world_x , world_y , previous);
 place_tab { object_id : String , world_x : f64 , world_y : f64 } => place_tab (svc , object_id , world_x , world_y);
 remove_tab { object_id : String , world_x : f64 , world_y : f64 } => remove_tab (svc , object_id , world_x , world_y);
 clear_tabs { object_id : String } => clear_tabs (svc , object_id);
@@ -6298,6 +6350,34 @@ mod tests {
         let project = guard.as_ref().unwrap();
         assert!(project.find_object(object_id).unwrap().tabs.is_empty());
         assert!(!svc.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn tab_drag_preserves_the_original_on_invalid_drops_and_replaces_it_once() {
+        let (mut project, layer) = test_project();
+        let id = add_vecpath(&mut project, layer, "closed", "M0 0 L10 0 L10 10 L0 10 Z");
+        let path = object_to_world_vecpath(project.find_object(id).unwrap()).unwrap();
+        let tabs = &mut project.find_object_mut(id).unwrap().tabs;
+        for x in [3., 8.] {
+            tabs.push(
+                beambench_core::vector::tabs::project_point_to_tab_anchor(
+                    &path,
+                    Point2D::new(x, 0.),
+                )
+                .unwrap()
+                .0,
+            );
+        }
+        let previous = Some((0, tabs[0].position));
+        let svc = svc_with_project(project);
+        for (x, y) in [(8., 0.), (100., 100.)] {
+            assert!(set_tab_anchor(&svc, id, x, y, previous).is_err());
+        }
+        assert!(!svc.undo_state().unwrap().can_undo);
+        let changed = set_tab_anchor(&svc, id, 5., 0., previous).unwrap();
+        assert_eq!(changed.tabs.len(), 2);
+        assert!(svc.undo_state().unwrap().can_undo);
+        assert!(set_tab_anchor(&svc, id, 4., 0., previous).is_err());
     }
 
     #[test]

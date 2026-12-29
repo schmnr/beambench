@@ -53,6 +53,7 @@ it('keeps the reviewed USB placement visible for comparison at the panel', async
   expect(ask).toHaveBeenCalledWith(expect.stringContaining('X 340.000 – 380.000'), expect.anything());
   expect(message).toContain('X 340.000 – 380.000');
   expect(message).toContain('Y 20.000 – 50.000');
+  expect(message).toContain('40.000 × 30.000 mm');
   expect(message).toContain('File acceptance is unconfirmed');
   expect(invoke).toHaveBeenCalledTimes(2);
 });

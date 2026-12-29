@@ -28,6 +28,7 @@ import type { StateTone } from '../machine/stateColors';
 // New and Open go through the app commands so they ask about unsaved changes.
 import { executeAppCommand } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
+import { macroIconName, macroIcons } from '../machine/macroIcons';
 import { useMacroStore } from '../../stores/macroStore';
 import {
   FilePlus, FolderOpen, Save, SaveAll, Import,
@@ -38,7 +39,6 @@ import {
   Camera,
   Settings,
   FlipHorizontal2, FlipVertical2,
-  Play,
   PenLine, Zap, MapPin,
 } from '../../icons';
 import {
@@ -53,10 +53,11 @@ function Separator() {
   return <div className="w-px h-4 bg-bb-border mx-1.5" />;
 }
 
-function MacroToolbarIcon({ number }: { number: number }) {
+function MacroToolbarIcon({ number, icon }: { number: number; icon?: string | null }) {
+  const Icon = macroIcons[macroIconName(icon)];
   return (
     <span className="relative flex h-6 w-6 items-center justify-center" aria-hidden="true">
-      <Play size={17} />
+      <Icon size={17} />
       <span className="absolute -bottom-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-bb-panel bg-bb-accent px-0.5 text-[9px] font-bold leading-none text-bb-on-accent tabular-nums">
         {number}
       </span>
@@ -387,7 +388,7 @@ export function MainToolbar() {
             return (
               <IconButton size={TOOLBAR_BUTTON_SIZE}
                 key={macro.id}
-                icon={<MacroToolbarIcon number={number} />}
+                icon={<MacroToolbarIcon number={number} icon={macro.toolbar_icon} />}
                 label={`${number}. ${macro.name}`}
                 onClick={() => void runMacro(macro.id)}
                 data-testid={`toolbar-macro-${macro.id}`}

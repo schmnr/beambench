@@ -61,6 +61,22 @@ describe('TabTool', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it('moves a tab on release without removing it first', async () => {
+    vi.spyOn(vectorService, 'resolveTabMarkers').mockResolvedValue([{ subpathIndex: 0, position: 0.5, worldX: 50, worldY: 0 }]);
+    const place = vi.spyOn(useProjectStore.getState(), 'placeTab').mockResolvedValue(undefined);
+    const remove = vi.spyOn(useProjectStore.getState(), 'removeTab').mockResolvedValue(undefined);
+    const ctx = makeToolContext({ selectedObjectIds: ['obj1'] });
+    await tool.refreshMarkers('obj1');
+    tool.onMouseDown(makeMouseEvent({ worldX: 50, worldY: 0, screenX: 1 }), ctx);
+    const end = makeMouseEvent({ worldX: 60, worldY: 0, screenX: 30 });
+    tool.onMouseMove(end, ctx);
+    expect(tool.getOverlay()).toMatchObject({ markers: [{ worldX: 60 }] });
+    expect(place).not.toHaveBeenCalled();
+    tool.onMouseUp(end, ctx);
+    expect(place).toHaveBeenCalledWith('obj1', 60, 0, [0, 0.5]);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
   it.each([10, 20, 100, 800])('removes a marker on the first click at %s%% zoom without a prior hover event', async (zoom) => {
     const markers = [{ subpathIndex: 0, position: 0.5, worldX: 50, worldY: 0 }];
     vi.spyOn(vectorService, 'resolveTabMarkers').mockResolvedValue(markers);
@@ -68,6 +84,8 @@ describe('TabTool', () => {
     const remove = vi.spyOn(useProjectStore.getState(), 'removeTab').mockResolvedValue(undefined);
     await tool.refreshMarkers('obj1');
     tool.onMouseDown(makeMouseEvent({ worldX: 50 + screenToWorldDist(4, zoom), worldY: 0 }),
+      makeToolContext({ selectedObjectIds: ['obj1'], vp: { ...defaultVp, zoom } }));
+    tool.onMouseUp(makeMouseEvent({ worldX: 50 + screenToWorldDist(4, zoom), worldY: 0 }),
       makeToolContext({ selectedObjectIds: ['obj1'], vp: { ...defaultVp, zoom } }));
     await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('obj1', 50, 0));
     expect(place).not.toHaveBeenCalled();
@@ -130,6 +148,7 @@ describe('TabTool', () => {
     finish([{ subpathIndex: 0, position: 0.5, worldX: 50, worldY: 0 }]);
     await pending;
     tool.onMouseDown(click, ctx);
+    tool.onMouseUp(click, ctx);
     await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('obj1', 50, 0));
     expect(place).not.toHaveBeenCalled();
   });
@@ -181,6 +200,7 @@ describe('TabTool', () => {
     tool.onMouseMove(click, ctx);
     expect(tool.getCursor()).toBe('pointer');
     tool.onMouseDown(click, ctx);
+    tool.onMouseUp(click, ctx);
     await new Promise(r => setTimeout(r, 0));
     // The highlighted marker is within the 8px hit target. Sending the raw
     // click instead is 6 mm off the path and the backend rejects removal.
@@ -222,6 +242,21 @@ describe('TabTool', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('cancels a lost drag and never commits a stale marker on a fresh click', async () => {
+    const place = vi.spyOn(useProjectStore.getState(), 'placeTab').mockResolvedValue(undefined);
+    const remove = vi.spyOn(useProjectStore.getState(), 'removeTab').mockResolvedValue(undefined);
+    // @ts-expect-error simulate resolved anchors
+    tool.tabMarkers = { objectId: 'obj1', markers: [{ subpathIndex: 0, position: 0.5, worldX: 50, worldY: 0 }] };
+    const ctx = makeToolContext({ selectedObjectIds: ['obj1'] });
+    tool.onMouseDown(makeMouseEvent({ worldX: 50, worldY: 0 }), ctx);
+    const next = makeMouseEvent({ worldX: 80, worldY: 0, buttons: 0 });
+    tool.onMouseMove(next, ctx);
+    tool.onMouseDown(next, ctx);
+    tool.onMouseUp(next, ctx);
+    expect(place).toHaveBeenCalledWith('obj1', 80, 0);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
   it('click near existing marker calls remove_tab', async () => {
     const { invoke } = await import('@tauri-apps/api/core');
     vi.mocked(invoke).mockResolvedValue({
@@ -243,8 +278,9 @@ describe('TabTool', () => {
     tool.hoveredTabIndex = 0;
 
     const ctx = makeToolContext({ selectedObjectIds: ['obj1'] });
-    tool.onMouseDown(makeMouseEvent({ worldX: 50, worldY: 0 }), ctx);
-
+    const click = makeMouseEvent({ worldX: 50, worldY: 0 });
+    tool.onMouseDown(click, ctx);
+    tool.onMouseUp(click, ctx);
     await new Promise(r => setTimeout(r, 10));
 
     expect(invoke).toHaveBeenCalledWith('remove_tab', {

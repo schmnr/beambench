@@ -359,8 +359,8 @@ export const vectorService = {
   addTabs: (objectId: string, count: number, widthMm: number): Promise<ProjectObject> =>
     invoke('add_tabs', { objectId, count, widthMm }),
 
-  placeTab: (objectId: string, worldX: number, worldY: number): Promise<ProjectObject> =>
-    invoke('place_tab', { objectId, worldX, worldY }),
+  placeTab: (objectId: string, worldX: number, worldY: number, previous?: [number, number]): Promise<ProjectObject> =>
+    previous ? invoke('move_tab', { objectId, worldX, worldY, previous }) : invoke('place_tab', { objectId, worldX, worldY }),
 
   removeTab: (objectId: string, worldX: number, worldY: number): Promise<ProjectObject> =>
     invoke('remove_tab', { objectId, worldX, worldY }),

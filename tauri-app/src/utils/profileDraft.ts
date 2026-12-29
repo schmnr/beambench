@@ -115,6 +115,7 @@ export function createNewProfileDraft(name: string): MachineProfile {
     cnc_machine: false,
     use_constant_power: false,
     emit_s_every_g1: false,
+    grbl_raster_clustering: false,
     use_g0_for_overscan: true,
     air_assist_on_gcode: 'M7',
     air_assist_off_gcode: 'M9',

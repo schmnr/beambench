@@ -4,6 +4,15 @@
 
 ### Machine setup and connections
 
+- GRBL profiles can opt into experimental grayscale clustering for
+  buffered jobs when the connected controller advertises support.
+  Recovery checks the controller capability before continuing a job.
+  Continuous cuts skip redundant points that produce the same coordinates
+  while retaining short moves that change position.
+- The Move panel can show work or controller coordinates. On rear-right
+  Ruida machines, switch between home and top-left distances. The display
+  setting leaves jog, saved position and job coordinates unchanged.
+
 - Aliencell Wi-Fi now waits for the controller to report framing and
   return to idle before showing a completed frame. You can share connection
   and frame results separately, even without running a job. Connected
@@ -69,10 +78,10 @@
 - Find the Longer Ray5 Mini and MiniS by wattage. Use the 130 × 140 mm
   preset for 2.5 W and 3.5 W modules, or the 130 × 120 mm MiniS preset
   for 5.5 W and 10 W modules. Check the bed size on existing profiles.
-- Monport Reno45 Pro and Reno65 Pro have separate TopWisdom presets
-  with offline export and Experimental USB file transfer. Review the
-  job bounds, read the bed and head position, and check the file at
-  the panel. Beam Bench checks the readings again after transfer.
+- Monport Reno45 and Reno65 Pro and Pro Vision with TopWisdom now have
+  Beta USB file transfer. Beam Bench checks the encoded path and shows
+  job dimensions including travel. Verify the file and start at the panel.
+  Physical testing is pending.
 - WeCreat Lumos Fiber 50W Wi-Fi job transfer is Beta. Start at the
   machine. Pointer framing is Experimental on the 50 W head. The
   replacement 10 W diode has Experimental Wi-Fi transfer without framing.
@@ -80,6 +89,14 @@
   shows job state and offers pause, resume and stop on identified devices.
 
 ### Editing and engraving
+
+- Drag a holding tab along its contour. Click to remove it or press
+  Escape to cancel a drag.
+- In Trace Image, separate up to 16 flat colors from a recently imported
+  bitmap into fill layers with output off. The original stays in place.
+  Reimport the color image after reopening a grayscale project.
+- Manual camera alignment shows a magnified crosshair when picking marks.
+- Choose a toolbar icon for each macro in the macro editor.
 
 - Paste PDF artwork at the cursor, including vector artwork copied from
   design apps on macOS and Windows. Choose a page for multi-page PDFs.

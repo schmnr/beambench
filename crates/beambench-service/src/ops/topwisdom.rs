@@ -173,7 +173,7 @@ fn exchange_with_board(job: Option<(&[u8], [f64; 2])>) -> Result<TopWisdomSnapsh
             );
         }
         stage_blocks(bytes, bed, &second, |block| {
-            let result = output.transfer_blocking(Buffer::from(block), Duration::from_secs(5));
+            let result = output.transfer_blocking(Buffer::from(block), Duration::from_secs(10));
             result.status.map_err(|e| e.to_string())?;
             if result.actual_len != block.len() {
                 return Err("Short USB write.".into());

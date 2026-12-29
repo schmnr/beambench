@@ -22,6 +22,9 @@ pub enum LumosHead {
 /// Configuration for G-code generation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GcodeConfig {
+    /// Live GRBL identity capability only. Never accepted from saved settings.
+    #[serde(skip)]
+    pub raster_cluster_limit: u8,
     /// Only set by the stock Nano Duo profile. These M codes have other
     /// meanings on unrelated controllers.
     #[serde(skip)]
@@ -197,6 +200,7 @@ impl Default for GcodeConfig {
             lumos_head: None,
             dwell_milliseconds: false,
             laser_mode: true,
+            raster_cluster_limit: 0,
             use_relative_coords: false,
             gcode_prefix: String::new(),
             gcode_suffix: String::new(),
@@ -1389,6 +1393,73 @@ impl RasterLineGeometry {
     }
 }
 
+// Group only adjacent pixels from the same grayscale run. A physical line
+// still consumes one acknowledgement and has the normal spool byte budget.
+#[allow(clippy::too_many_arguments)]
+fn emit_clustered_pixels(
+    lines: &mut LineSink<'_>,
+    geometry: RasterLineGeometry,
+    start: f64,
+    step: f64,
+    powers: &[u8],
+    min_s: u32,
+    max_s: u32,
+    speed: f64,
+    need_feed: &mut bool,
+    config: &GcodeConfig,
+) -> bool {
+    let limit = usize::from(config.raster_cluster_limit);
+    let pixel_um = step.abs() * 1000.;
+    if !(2..=16).contains(&limit)
+        || config.use_relative_coords
+        || !config.laser_mode
+        || config.use_constant_power
+        || powers.len() < 2
+        || config.rotary.is_some()
+        || !matches!(geometry, RasterLineGeometry::Orthogonal { .. })
+        || !(1.0..=1000.0).contains(&pixel_um)
+        || (pixel_um - pixel_um.round()).abs() > 1e-7
+        || powers.windows(2).all(|w| w[0] == w[1])
+    {
+        return false;
+    }
+    let end = |n: usize| start + n as f64 * step;
+    let power = |i: usize| power_to_s_value(powers[i], min_s, max_s);
+    let mut i = 0;
+    while i < powers.len() {
+        let mut next = i + 1;
+        // Preserve the ordinary single-word encoding for long flat areas.
+        while next < powers.len() && power(next) == power(i) {
+            next += 1;
+        }
+        let mut extra = String::new();
+        if next == i + 1 && !*need_feed {
+            use std::fmt::Write;
+            // Reserve space for the longest endpoint, first power and newline.
+            let prefix_len = |n| geometry.feed_move(end(n), None, power(i), config).len();
+            let prefix = prefix_len((i + limit).min(powers.len())).max(prefix_len(next));
+            while next < powers.len() && next - i < limit {
+                if next + 1 < powers.len() && power(next + 1) == power(next) {
+                    break;
+                }
+                let prev = extra.len();
+                let _ = write!(extra, ":{}", power(next));
+                if prefix + extra.len() > 77 {
+                    extra.truncate(prev);
+                    break;
+                }
+                next += 1;
+            }
+        }
+        let mut line = geometry.feed_move(end(next), need_feed.then_some(speed), power(i), config);
+        line.push_str(&extra);
+        lines.push(line);
+        *need_feed = false;
+        i = next;
+    }
+    true
+}
+
 fn emit_raster_power_move(
     lines: &mut LineSink<'_>,
     geometry: RasterLineGeometry,
@@ -1409,6 +1480,7 @@ fn emit_raster_scanline(
     scanline: &Scanline,
     geometry: RasterLineGeometry,
     power_mode: PowerMode,
+    use_constant_power: bool,
     speed_mm_min: f64,
     min_s: u32,
     max_s: u32,
@@ -1505,6 +1577,23 @@ fn emit_raster_scanline(
                     powers.reverse();
                 }
                 let pixel_width = (run_end - run_start) / powers.len() as f64;
+                if !use_constant_power
+                    && emit_clustered_pixels(
+                        lines,
+                        geometry,
+                        run_start,
+                        pixel_width,
+                        &powers,
+                        min_s,
+                        max_s,
+                        speed_mm_min,
+                        &mut need_feed,
+                        config,
+                    )
+                {
+                    current_pos = run_end;
+                    continue;
+                }
                 let mut group_power = powers[0];
                 for index in 1..=powers.len() {
                     if index == powers.len() || powers[index] != group_power {
@@ -1753,9 +1842,20 @@ fn generate_segment(
                     lines.push(laser_on_command(use_constant_power, s_value));
                 }
 
-                for pair in emission_polyline.windows(2) {
+                for (index, pair) in emission_polyline.windows(2).enumerate() {
                     let start = pair[0];
                     let end = pair[1];
+                    // Skip only a redundant planar vertex within this continuous cut.
+                    // Keep the first feed command, small real moves and all rotary axes.
+                    if config.rotary.is_none()
+                        && !config.use_relative_coords
+                        && index > 0
+                        && (end.x - start.x).abs() < 0.001
+                        && (end.y - start.y).abs() < 0.001
+                        && map_point(start, config).words() == map_point(end, config).words()
+                    {
+                        continue;
+                    }
                     let feed = mapped_feed(start, end, *speed_mm_min, config);
                     let suffix = if config.emit_s_every_g1 {
                         format!(" S{s_value}")
@@ -1922,6 +2022,7 @@ fn generate_segment(
                     scanline,
                     geometry,
                     *power_mode,
+                    use_constant_power,
                     *speed_mm_min,
                     min_s,
                     max_s,
@@ -3090,6 +3191,93 @@ mod tests {
         // One M4 S0 mode selection only, no per-power M4 commands.
         let m4_lines = gcode.iter().filter(|l| l.starts_with("M4 ")).count();
         assert_eq!(m4_lines, 1, "non-ramped binary should emit a single M4");
+    }
+
+    #[test]
+    fn continuous_cut_skips_only_vertices_with_the_same_encoded_endpoint() {
+        let mut segment = z_test_vector("tiny", 1.);
+        if let PlanSegment::Vector { polyline, .. } = &mut segment {
+            *polyline = vec![0., 1., 1.0003, 1.001, 2.]
+                .into_iter()
+                .map(|x| Point2D::new(x, 1.))
+                .collect();
+        }
+        let lines = generate_gcode(&make_plan(vec![segment]), &GcodeConfig::default()).unwrap();
+        let cuts = lines
+            .iter()
+            .filter(|s| s.starts_with("G1 X"))
+            .collect::<Vec<_>>();
+        assert_eq!(cuts.len(), 3, "{lines:?}");
+        assert!(cuts[1].contains("X1.001"));
+    }
+
+    #[test]
+    fn clustered_rows_keep_direction_limits_feed_and_endpoints() {
+        for direction in [ScanDirection::LeftToRight, ScanDirection::RightToLeft] {
+            let plan = make_plan(vec![raster_segment_with_runs(
+                vec![ScanRun {
+                    start_x_mm: 5.,
+                    end_x_mm: 5.5,
+                    power_values: vec![0, 51, 102, 153, 255],
+                }],
+                direction,
+                PowerMode::Grayscale,
+                ScanAxis::Horizontal,
+                0.,
+                0.,
+            )]);
+            let mut config = GcodeConfig::default();
+            assert!(
+                generate_gcode(&plan, &config)
+                    .unwrap()
+                    .iter()
+                    .all(|s| !s.contains(':'))
+            );
+            config.raster_cluster_limit = 3;
+            let lines = generate_gcode(&plan, &config).unwrap();
+            let clustered = lines.iter().filter(|s| s.contains(':')).collect::<Vec<_>>();
+            assert_eq!(clustered.len(), 1, "{lines:?}");
+            assert_eq!(
+                clustered[0],
+                if matches!(direction, ScanDirection::LeftToRight) {
+                    "G1 X5.400 S200:400:600"
+                } else {
+                    "G1 X5.100 S600:400:200"
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn clustering_bounds_serial_lines_and_excludes_constant_power() {
+        let plan = make_plan(vec![raster_segment_with_runs(
+            vec![ScanRun {
+                start_x_mm: 5.,
+                end_x_mm: 9.,
+                power_values: (80..120).collect(),
+            }],
+            ScanDirection::LeftToRight,
+            PowerMode::Grayscale,
+            ScanAxis::Horizontal,
+            0.,
+            0.,
+        )]);
+        let mut config = GcodeConfig {
+            raster_cluster_limit: 16,
+            s_value_max: 1_000_000,
+            ..Default::default()
+        };
+        let rows = generate_gcode(&plan, &config).unwrap();
+        let clustered: Vec<_> = rows.iter().filter(|s| s.contains(':')).collect();
+        assert!(clustered.len() > 1);
+        assert!(clustered.iter().all(|s| s.len() <= 77));
+        config.use_constant_power = true;
+        assert!(
+            generate_gcode(&plan, &config)
+                .unwrap()
+                .iter()
+                .all(|s| !s.contains(':'))
+        );
     }
 
     #[test]

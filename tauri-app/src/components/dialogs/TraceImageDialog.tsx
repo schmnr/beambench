@@ -504,7 +504,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
   const actualZoomPercent = Math.round(actualScale * 100);
   const oneToOneZoom = fitScale > 0 ? 1 / fitScale : 1;
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (colors = false) => {
     if (submitting) return;
     setSubmitting(true);
     try {
@@ -520,7 +520,9 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
       setBoundary(committedBoundary);
       setDraftBoundary(null);
       boundaryDragRef.current = null;
-      const traced = await importService.traceImage(
+      const traced = colors
+        ? await importService.traceImageColors(objectId, committedBoundary)
+        : await importService.traceImage(
         objectId,
         threshold,
         cutoff,
@@ -928,6 +930,14 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
               label={t('dialog.trace_image.sketch_trace')}
               disabled={submitting}
             />
+          </Section>
+          <Section>
+            <Button disabled={submitting} onClick={() => void handleSubmit(true)}>
+              {t('dialog.trace_image.colors', 'Separate flat colors')}
+            </Button>
+            <p className="text-hint text-bb-text-muted">
+              {t('dialog.trace_image.colors_hint', 'Use a recently imported bitmap (up to 32 MiB). Separate up to 16 solid colors in the selected area, skipping white and transparency. This keeps the original and creates fill layers with output off. Reimport after reopening a project.')}
+            </p>
           </Section>
         </aside>
       </div>

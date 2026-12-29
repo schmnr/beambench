@@ -394,6 +394,8 @@ pub struct MachineProfile {
     /// Repeat S value on every G1 line (for GRBL clones).
     #[serde(default)]
     pub emit_s_every_g1: bool,
+    #[serde(default)]
+    pub grbl_raster_clustering: bool,
     /// Use rapid G0 moves for overscan approach moves.
     #[serde(default = "default_use_g0_for_overscan")]
     pub use_g0_for_overscan: bool,
@@ -594,6 +596,7 @@ impl Default for MachineProfile {
             cnc_machine: false,
             use_constant_power: false,
             emit_s_every_g1: false,
+            grbl_raster_clustering: false,
             use_g0_for_overscan: true,
             air_assist_on_gcode: default_air_assist_on_gcode(),
             air_assist_off_gcode: default_air_assist_off_gcode(),

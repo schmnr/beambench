@@ -66,8 +66,14 @@ pub struct TracePreviewSourceKey {
     pub trace_alpha: bool,
 }
 
+struct ColorTraceSource {
+    grayscale: std::sync::Weak<Vec<u8>>,
+    original: Arc<Vec<u8>>,
+}
+
 #[derive(Default)]
 pub struct TracePreviewSourceCache {
+    color_sources: VecDeque<ColorTraceSource>,
     order: VecDeque<TracePreviewSourceKey>,
     entries: HashMap<TracePreviewSourceKey, Arc<GrayImage>>,
 }
@@ -100,6 +106,38 @@ pub struct LaserFireState {
 }
 
 impl TracePreviewSourceCache {
+    // The project stores engraving grayscale only. Keep a small, session-local
+    // cache bound to the exact imported bytes so replacements cannot reuse it.
+    pub(crate) fn remember_colors(&mut self, gray: &Arc<Vec<u8>>, original: Vec<u8>) {
+        const BUDGET: usize = 32 * 1024 * 1024;
+        if original.len() > BUDGET {
+            return;
+        }
+        self.color_sources
+            .retain(|s| s.grayscale.strong_count() > 0);
+        self.color_sources.push_back(ColorTraceSource {
+            grayscale: Arc::downgrade(gray),
+            original: Arc::new(original),
+        });
+        while self.color_sources.len() > TRACE_PREVIEW_SOURCE_CACHE_CAP
+            || self
+                .color_sources
+                .iter()
+                .map(|s| s.original.len())
+                .sum::<usize>()
+                > BUDGET
+        {
+            self.color_sources.pop_front();
+        }
+    }
+
+    pub(crate) fn original_colors(&self, gray: &Arc<Vec<u8>>) -> Option<Arc<Vec<u8>>> {
+        self.color_sources
+            .iter()
+            .find(|s| s.grayscale.ptr_eq(&Arc::downgrade(gray)))
+            .map(|s| Arc::clone(&s.original))
+    }
+
     pub fn get(&mut self, key: &TracePreviewSourceKey) -> Option<Arc<GrayImage>> {
         let image = self.entries.get(key)?.clone();
         self.touch(key.clone());
@@ -2275,6 +2313,7 @@ mod tests {
             commands: vec!["$H".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         };
         let id = macro_def.id;
 
@@ -2297,6 +2336,7 @@ mod tests {
             commands: vec!["G0 X0".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         };
 
         ctx.save_macro(macro1).unwrap();
@@ -2308,6 +2348,7 @@ mod tests {
             commands: vec!["G0 X10".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         };
 
         ctx.save_macro(macro2).unwrap();

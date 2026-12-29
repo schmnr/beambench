@@ -828,6 +828,16 @@ pub fn place_tab(
     beambench_service::ops::workflows::vector::place_tab(&svc, object_id, world_x, world_y)
 }
 #[tauri::command]
+pub fn move_tab(
+    svc: State<'_, Arc<ServiceContext>>,
+    object_id: String,
+    world_x: f64,
+    world_y: f64,
+    previous: (usize, f64),
+) -> Result<ProjectObject, String> {
+    beambench_service::ops::workflows::vector::move_tab(&svc, object_id, world_x, world_y, previous)
+}
+#[tauri::command]
 pub fn remove_tab(
     svc: State<'_, Arc<ServiceContext>>,
     object_id: String,

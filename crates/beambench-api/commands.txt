@@ -85,6 +85,7 @@ import::render_dither_sample run
 import::replace_image edit
 import::replace_image_to_fit edit
 import::trace_image edit
+import::trace_image_colors edit
 import::trace_image_preview run
 machine::add_basic_bsl run
 machine::align_bsl_camera run motion laser_on

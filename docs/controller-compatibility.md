@@ -84,7 +84,8 @@ support; these entries do not establish brand-wide compatibility.
 | JCZ LMC galvo board | USB (`9588:9899`) | Beta | **Never run on a physical machine by the project. Tested with reference transcripts and a virtual board. Physical testing is pending.** Fiber, CO2, or UV source. Vector marking, timed dots on non-rotary jobs, binary fills as hatch lines, pointer framing, pause/resume, stop, completion status, experimental split-by-width rotary marking, and DIY field calibration exporting `.cor` lens correction tables. Height pictures as 3D Sliced (Experimental). Grayscale image marking and optional motorized Z focus steps are available. XY jogging and homing are unavailable. Disconnect before changing a lens slot and reconnect to load its correction table. One safety notice is shown before the first connection to each board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on Windows, macOS and Linux (not yet run from Linux) | Supported | Run on one Gweike G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. Experimental split-by-width galvo rotary and DIY lens-map field calibration are software-tested, with physical testing pending. **Setup can import a galvo laser's own factory values on 64-bit Windows and on macOS through the software that came with the laser, and on Windows, macOS and Linux from the laser itself. On Windows it goes directly over USB, which needs a USB driver for the board (see [Windows USB driver for the laser](#windows-usb-driver-for-the-laser)). On macOS and Linux jobs, framing, the lift and the work light go directly over USB, and so does autofocus on macOS.** See [Gweike G3 Notes](#gweike-g3-notes). |
 | Other lasers with a BSL galvo board, such as the Gweike G2 | USB (`04b4:1004`, under any board name) | Beta. Experimental for the ACMER PM (older board, no jobs yet) | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the BSL board driver: **Set up galvo laser** reads the laser and saves one that is not a Gweike G3 as another laser. Fiber, UV and CO₂ lasers added from a preset can frame and run jobs with standard values; setup replaces them with the laser's own settings. A laser with two sources needs setup first. A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
-| TopWisdom work area and head position | Local USB (`1fc9:201e`) | Experimental | Read-only snapshot on request. Reno45 Pro and Reno65 Pro also support manual file transfer. No live motion, run state, start or stop controls. Physical testing pending. |
+| TopWisdom work area and head position | Local USB (`1fc9:201e`) | Experimental | Read-only snapshot on request. |
+| Monport Reno45 and Reno65 Pro / Pro Vision with TopWisdom | Local USB (`1fc9:201e`) | Beta for file transfer | Verify the file and start at the panel. No live motion, run state, start or stop controls. Physical testing pending. |
 | TopWisdom (`.out`), Trocen (`.ud5`) | **Offline file export only** (no live controller connection) | Beta Offline Export | **Never run on physical hardware by the project. Byte-for-byte golden parity against open-source reference encoders matching AutoLaser V3.5.4 and LaserCAD V8.29.6; physical validation is pending.** Exposed strictly as offline machine-file exporters (`beambench export machine-file --format topwisdom\|trocen`, Laser panel **Save .out** / **Save .ud5**, and File / Laser Tools menus), not as live controllers. Refuses rotary, Z moves/offsets, and grayscale modulation; older Trocen AWC608/AWC708 compatibility is unconfirmed on hardware. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
 | HPGL (`.plt`) | **Offline file export only** (no live controller connection) | Experimental Offline Export | **Never run on physical hardware by the project.** Exposed strictly as an offline machine-file exporter (`beambench export machine-file --format hpgl`, Laser panel **Save .plt (Experimental)**, and File / Laser Tools menus), not as a live controller. Vector-only (40 plotter units/mm) and ignores laser power modulation. Dot Mode, powered pauses and per-pass Z movement are unavailable. |
 
@@ -244,6 +245,23 @@ last frame status for the selected profile. A completed frame means the
 controller reported framing and then idle. Mark frame placement as passed
 only if you saw the expected outline in the right place. Leave any checks
 you skipped as **Not run**.
+
+### GRBL grayscale clustering
+
+**Experimental, off by default.** In a GRBL profile, choose buffered
+transfer and enable grayscale clustering only for a controller whose
+firmware supports multiple power samples per move. During connection,
+Beam Bench looks for a single `[CLUSTER:n]` reply to `$I` followed by
+`ok`, with a limit from 2 to 16. A missing or ambiguous reply leaves
+the ordinary output in use. Reconnect after a controller reset.
+
+Clustering groups equally spaced pixels on horizontal or vertical
+grayscale rows with dynamic power and absolute coordinates. It keeps
+the direction, feed, overscan and row endpoints. Rotary jobs, constant
+power, custom dialects and standalone exports use ordinary moves.
+A stopped clustered job needs the same profile option and controller
+capability before it can continue. Check a small sample before using
+clustering for production.
 
 ### GRBL And Acknowledged G-Code Rotary Notes
 
@@ -974,21 +992,27 @@ and choose **Read from the laser**. The local CLI equivalent is
 `beambench-cli machine read-topwisdom-usb --json`. The snapshot displays the
 reported work area and head position without changing profile limits or
 sending motion commands. A position reading cannot confirm a job has stopped.
-For the Reno45 Pro (400 × 300 mm) or Reno65 Pro (600 × 400 mm) only, select
-the matching preset and check the rear-right origin at the panel. Use a
+
+**Beta USB file transfer** covers the Reno45 Pro and Pro Vision
+(400 × 300 mm) and Reno65 Pro and Pro Vision (600 × 400 mm) with
+TopWisdom. Check the controller, stock bed and rear-right origin at
+the panel. The Beta scope is based on matching controller settings
+and transfer protocol. Physical testing is pending for both sizes.
+Basic and SE variants are outside this scope. Use a
 flat, absolute-coordinate job on the stock bed. Use vectors or binary
 raster rows. Grayscale, dots, focus moves and rotary jobs are unsupported.
 In the Laser panel, open
 **TopWisdom USB** and choose **Read bed and head position** to check the
 machine. Choose **Send job file** to review the bounds encoded in the
 USB file, including any overscan. X increases to the left and Y toward
-the front. Beam Bench checks the file length, USB mode and checksum
-before transfer. Beam Bench checks for a matching bed and
+the front. Beam Bench checks the file length, USB mode, layer records,
+checksum and decoded path against the displayed bounds. It checks for a matching bed and
 stationary head before writing and reads them again after the write.
 Unchanged readings cannot confirm file acceptance. An older job may have
 the same name. Verify the new `beambench` file, origin, bounds, speed
-and power at the panel before use. If transfer fails, check for a partial file before
-retrying. Offline `.out` export remains available.
+and power at the panel before use. If a write fails, reset the controller and check for
+a partial file before retrying. Offline `.out` export uses the panel origin.
+Always verify positioning when switching between these workflows.
 
 ## Not Included In This Release
 

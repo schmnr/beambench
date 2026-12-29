@@ -67,6 +67,7 @@ pub struct GrblSession {
     controller_info: HashMap<String, String>,
     identity_detector: GrblFamilyIdentityDetector,
     last_identity_probe: Option<GrblFamilyIdentityProbeResult>,
+    raster_cluster_limit: u8,
     last_status: MachineStatus,
     // ALARM:n normally arrives once, followed by unnumbered Alarm reports.
     active_alarm_code: Option<u8>,
@@ -125,6 +126,7 @@ impl GrblSession {
             controller_info: HashMap::new(),
             identity_detector: GrblFamilyIdentityDetector::default(),
             last_identity_probe: None,
+            raster_cluster_limit: 0,
             last_status: MachineStatus {
                 position_unavailable: true,
                 work_position_unavailable: true,
@@ -300,8 +302,12 @@ impl GrblSession {
         self.identity_detector.identity()
     }
 
-    /// Most recent explicit read-only identity-probe result for this
-    /// connection, if one has been run.
+    /// Number of power samples accepted per raster move on this connection.
+    pub fn raster_cluster_limit(&self) -> u8 {
+        self.raster_cluster_limit
+    }
+
+    /// Most recent explicit read-only identity probe on this connection.
     pub fn last_identity_probe(&self) -> Option<&GrblFamilyIdentityProbeResult> {
         self.last_identity_probe.as_ref()
     }
@@ -322,6 +328,7 @@ impl GrblSession {
         // attempts.
         self.identity_detector = GrblFamilyIdentityDetector::default();
         self.last_identity_probe = None;
+        self.raster_cluster_limit = 0;
         self.last_status = MachineStatus {
             position_unavailable: true,
             work_position_unavailable: true,
@@ -517,6 +524,8 @@ impl GrblSession {
 
         match response {
             GrblResponse::Banner(_) => {
+                self.raster_cluster_limit = 0;
+                self.last_identity_probe = None;
                 self.active_alarm_code = None;
                 self.forget_pre_reset_output();
                 // The restart dropped any status query sent before it.
@@ -853,6 +862,7 @@ impl GrblSession {
         }
         self.identity_detector = GrblFamilyIdentityDetector::default();
         self.last_identity_probe = None;
+        self.raster_cluster_limit = 0;
         self.unanswered_status_since = None;
         self.clear_pending_homing();
         self.homing_completed = false;
@@ -1105,6 +1115,7 @@ impl GrblSession {
         self.forget_help_requests();
         self.identity_detector = GrblFamilyIdentityDetector::default();
         self.last_identity_probe = None;
+        self.raster_cluster_limit = 0;
         // Silence is normal during homing, which this ends. Any other
         // unanswered status query keeps its age: a silent controller must not
         // look freshly asked each time a stop is sent to it.
@@ -1210,7 +1221,9 @@ impl GrblSession {
         // A failed retry must not leave a prior successful result looking
         // current for this connection.
         self.last_identity_probe = None;
+        self.raster_cluster_limit = 0;
         let mut sequence = GrblFamilyIdentityProbeSequence::default();
+        let mut cluster = None;
         let mut next_command = sequence.begin();
 
         while let Some(command) = next_command.take() {
@@ -1221,8 +1234,28 @@ impl GrblSession {
             loop {
                 let responses = self.poll()?;
                 let identity = self.grbl_family_identity();
+                // poll() can return a reset banner in the same batch as the
+                // acknowledgement. Invalidate the entire probe in that case.
+                if responses
+                    .iter()
+                    .any(|response| matches!(response, GrblResponse::Banner(_)))
+                {
+                    cluster = Some(0);
+                }
 
                 for response in &responses {
+                    // Only trust an unambiguous capability in the bounded $I reply.
+                    if wire_command == "$I"
+                        && let GrblResponse::Feedback(line) = response
+                        && let Some(value) = line.strip_prefix("CLUSTER:")
+                    {
+                        let limit = value
+                            .parse::<u8>()
+                            .ok()
+                            .filter(|n| (2..=16).contains(n) && n.to_string() == value)
+                            .unwrap_or(0);
+                        cluster = Some(if cluster.is_some() { 0 } else { limit });
+                    }
                     if let Some(command) = sequence.observe_response(response, &identity) {
                         next_command = Some(command);
                         break;
@@ -1248,6 +1281,9 @@ impl GrblSession {
         let result = sequence
             .finish(self.grbl_family_identity())
             .expect("identity probe sequence must finish before returning");
+        if result.controller_info == crate::GrblFamilyIdentityProbeOutcome::Succeeded {
+            self.raster_cluster_limit = cluster.unwrap_or(0);
+        }
         self.last_identity_probe = Some(result.clone());
         Ok(result)
     }
@@ -1846,6 +1882,27 @@ mod tests {
     fn make_session() -> GrblSession {
         let transport = MockSerialTransport::new("mock");
         GrblSession::new(Box::new(transport))
+    }
+
+    #[test]
+    fn raster_clustering_requires_an_acknowledged_identity_response() {
+        for (lines, expected) in [
+            (vec!["[CLUSTER:16]", "ok"], 16),
+            (vec!["[CLUSTER:4]", "ok"], 4),
+            (vec!["[CLUSTER:16]", "error:2"], 0),
+            (vec!["[CLUSTER:16]", "Grbl 1.1h ['$' for help]", "ok"], 0),
+            (vec!["[MSG:CLUSTER:16]", "ok"], 0),
+            (vec!["[CLUSTER:16]", "[CLUSTER:2]", "ok"], 0),
+            (vec!["[CLUSTER:0]", "ok"], 0),
+            (vec!["[CLUSTER:17]", "ok"], 0),
+        ] {
+            let mut session =
+                scripted_identity_session("Grbl 1.1h ['$' for help]", &lines, &["ok"]);
+            session
+                .probe_grbl_family_identity(GrblFamilyIdentityProbeConfig::default())
+                .unwrap();
+            assert_eq!(session.raster_cluster_limit(), expected, "{lines:?}");
+        }
     }
 
     fn scripted_identity_session(

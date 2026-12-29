@@ -723,7 +723,7 @@ interface ProjectStoreState {
     textIncrement?: number;
   }) => Promise<void>;
   addTabs: (objectId: string, count: number, widthMm: number) => Promise<void>;
-  placeTab: (objectId: string, worldX: number, worldY: number) => Promise<void>;
+  placeTab: (objectId: string, worldX: number, worldY: number, previous?: [number, number]) => Promise<void>;
   removeTab: (objectId: string, worldX: number, worldY: number) => Promise<void>;
   clearTabs: (objectId: string) => Promise<void>;
   autoPlaceTabs: (objectIds: string[], mode: AutoTabMode, avoidCorners?: boolean) => Promise<void>;
@@ -3822,10 +3822,10 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     }
   },
 
-  placeTab: async (objectId, worldX, worldY) => {
+  placeTab: async (objectId, worldX, worldY, previous) => {
     const generation = documentGeneration;
     try {
-      const updated = requireCurrentDocument(generation, await vectorService.placeTab(objectId, worldX, worldY));
+      const updated = requireCurrentDocument(generation, await vectorService.placeTab(objectId, worldX, worldY, previous));
       const { project } = get();
       if (project) {
         set({

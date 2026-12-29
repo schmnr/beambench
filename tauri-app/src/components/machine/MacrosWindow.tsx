@@ -13,6 +13,7 @@ import { usePanelHost } from '../../panels';
 import { Download, Upload, Command, Pencil, Play, Trash2, TriangleAlert } from '../../icons';
 import { Button } from '../shared/Button';
 import { EmptyState } from '../shared/EmptyState';
+import { macroIconName, macroIcons } from './macroIcons';
 import { IconButton } from '../shared/IconButton';
 import { TextArea } from '../shared/TextArea';
 import { TextInput } from '../shared/TextInput';
@@ -42,6 +43,7 @@ export function MacrosWindow(): React.ReactElement {
   const [editCommands, setEditCommands] = useState('');
   const [editHotkey, setEditHotkey] = useState('');
   const [editToolbar, setEditToolbar] = useState(false);
+  const [editIcon, setEditIcon] = useState<keyof typeof macroIcons>('Play');
   const [pendingEditMacro, setPendingEditMacro] = useState<MacroDefinition | null>(null);
 
   const getHotkeyConflict = (hotkey: string): string | null => {
@@ -67,6 +69,7 @@ export function MacrosWindow(): React.ReactElement {
     editDesc !== (editingMacro.description ?? '') ||
     editCommands !== (editingMacro.commands ?? []).join('\n') ||
     editHotkey !== (editingMacro.hotkey ?? '') ||
+    editIcon !== macroIconName(editingMacro.toolbar_icon) ||
     editToolbar !== (editingMacro.show_in_toolbar ?? false)
   );
 
@@ -88,6 +91,7 @@ export function MacrosWindow(): React.ReactElement {
     setEditCommands((macro.commands ?? []).join('\n'));
     setEditHotkey(macro.hotkey ?? '');
     setEditToolbar(macro.show_in_toolbar ?? false);
+    setEditIcon(macroIconName(macro.toolbar_icon));
   }
 
   function handleEdit(macro: MacroDefinition): void {
@@ -112,6 +116,7 @@ export function MacrosWindow(): React.ReactElement {
       description: editDesc,
       hotkey: editHotkey.trim() || undefined,
       show_in_toolbar: editToolbar,
+      toolbar_icon: editIcon === 'Play' ? undefined : editIcon,
     });
     if (saved) {
       setEditingId(null);
@@ -244,6 +249,15 @@ export function MacrosWindow(): React.ReactElement {
                 onChange={setEditToolbar}
                 testId="toolbar-checkbox"
               />
+              {editToolbar && (
+                <div className="flex flex-wrap gap-1" role="group" aria-label={t('panels.machine.macros.icon', 'Toolbar icon')}>
+                  {Object.entries(macroIcons).map(([name, Icon]) => (
+                    <IconButton key={name} label={t('panels.machine.macros.icons.' + name, name)}
+                      pressed={editIcon === name} icon={<Icon size={16} aria-hidden />}
+                      onClick={() => setEditIcon(macroIconName(name))} />
+                  ))}
+                </div>
+              )}
               <div className="flex flex-wrap gap-1.5 pb-1">
                 <Button tone="primary" fill onClick={() => void handleSave()}>
                   {t('common.save')}

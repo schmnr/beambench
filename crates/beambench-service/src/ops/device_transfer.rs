@@ -225,6 +225,13 @@ fn send_with(
             if req.frame {
                 return Err("USB frame unavailable.".into());
             }
+            if profile.max_speed_mm_min != stock.max_speed_mm_min
+                || profile.max_power_percent != stock.max_power_percent
+            {
+                return Err(
+                    "Restore the TopWisdom preset speed and power limits before sending.".into(),
+                );
+            }
             let (parts, warnings) = dsp::extract_offline_parts(
                 &plan,
                 &profile,
@@ -725,6 +732,26 @@ mod tests {
                         assert!(data.len() > 100);
                         assert_eq!(preview.bounds_mm, [bed[0] - 60., 20., bed[0] - 20., 50.]);
                         let mut broken = data.to_vec();
+                        // Paired high bits can turn data into apparent commands.
+                        broken[211 + 5] ^= 0x80;
+                        broken[211 + 6] ^= 0x80;
+                        assert!(dsp::topwisdom_usb_bounds(&broken, bed).is_err());
+                        broken.copy_from_slice(data);
+                        // A matching XOR checksum alone cannot validate accessory values.
+                        let air = 211 + 3 + 24 + 4 * 4;
+                        assert_eq!(broken[air + 1] ^ 0x63, 4);
+                        broken[air + 2] ^= 2;
+                        broken[air + 3] ^= 2;
+                        assert!(dsp::topwisdom_usb_bounds(&broken, bed).is_err());
+                        broken.copy_from_slice(data);
+                        // Keep the checksum intact while corrupting a move coordinate.
+                        let first = 211 + 59;
+                        assert_eq!(broken[first] ^ 0x63, 0x80);
+                        broken[first + 1] ^= 1;
+                        broken[first + 2] ^= 1;
+                        assert!(dsp::topwisdom_usb_bounds(&broken, bed).is_err());
+                        broken.copy_from_slice(data);
+
                         broken[72] ^= 1;
                         broken[135] ^= 1;
                         assert!(dsp::topwisdom_usb_bounds(&broken, bed).is_err());

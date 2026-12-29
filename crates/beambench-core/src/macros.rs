@@ -14,6 +14,8 @@ pub struct MacroDefinition {
     pub hotkey: Option<String>,
     #[serde(default)]
     pub show_in_toolbar: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolbar_icon: Option<String>,
 }
 
 impl Default for MacroDefinition {
@@ -25,6 +27,7 @@ impl Default for MacroDefinition {
             commands: Vec::new(),
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         }
     }
 }
@@ -50,6 +53,7 @@ mod tests {
             commands: vec!["$H".to_string(), "$J=G91 X100 F1000".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         };
         let json = serde_json::to_string(&macro_def).unwrap();
         let restored: MacroDefinition = serde_json::from_str(&json).unwrap();
@@ -72,6 +76,7 @@ mod tests {
             commands: vec!["M106 S255".to_string(), "G4 P0.5".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         };
         assert_eq!(macro_def.commands.len(), 2);
         assert_eq!(macro_def.commands[0], "M106 S255");
@@ -87,6 +92,7 @@ mod tests {
             commands: Vec::new(),
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         };
         let json = serde_json::to_string(&macro_def).unwrap();
         let restored: MacroDefinition = serde_json::from_str(&json).unwrap();
@@ -115,6 +121,7 @@ mod tests {
             commands: vec!["$H".to_string()],
             hotkey: Some("Ctrl+1".to_string()),
             show_in_toolbar: true,
+            toolbar_icon: None,
         };
         let json = serde_json::to_string(&macro_def).unwrap();
         let restored: MacroDefinition = serde_json::from_str(&json).unwrap();

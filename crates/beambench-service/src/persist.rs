@@ -1491,6 +1491,7 @@ mod tests {
                 commands: vec!["$H".to_string()],
                 hotkey: None,
                 show_in_toolbar: false,
+                toolbar_icon: None,
             },
             MacroDefinition {
                 id: Uuid::new_v4(),
@@ -1499,6 +1500,7 @@ mod tests {
                 commands: vec!["M106 S255".to_string(), "G4 P0.5".to_string()],
                 hotkey: None,
                 show_in_toolbar: false,
+                toolbar_icon: None,
             },
         ];
 

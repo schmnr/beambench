@@ -105,6 +105,7 @@ mod tests {
             commands: vec!["$H".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         }];
 
         export_preferences(&settings, &material_presets, &macros, &path).unwrap();

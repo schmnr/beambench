@@ -313,6 +313,16 @@ pub async fn trace_image(
 }
 
 #[tauri::command]
+pub async fn trace_image_colors(
+    svc: State<'_, Arc<ServiceContext>>,
+    object_id: String,
+    boundary: Option<imports::TraceBoundaryPx>,
+) -> Result<Vec<ProjectObject>, String> {
+    beambench_api::commands::import::trace_image_colors(svc.inner().clone(), object_id, boundary)
+        .await
+}
+
+#[tauri::command]
 pub fn refresh_image(
     svc: State<'_, Arc<ServiceContext>>,
     object_id: String,

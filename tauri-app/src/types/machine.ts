@@ -1033,6 +1033,7 @@ export interface MachineProfile {
   cnc_machine: boolean;
   use_constant_power: boolean;
   emit_s_every_g1: boolean;
+  grbl_raster_clustering?: boolean;
   use_g0_for_overscan: boolean;
   air_assist_on_gcode?: string;
   air_assist_off_gcode?: string;

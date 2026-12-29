@@ -180,6 +180,8 @@ export function MovePanel(): React.ReactElement {
   const sessionState = useMachineStore((s) => s.sessionState);
   const machineStatus = useMachineStore((s) => s.machineStatus);
   const workPosition = useMachineStore((s) => reportedPosition(s, 'work_position'));
+  const controllerPosition = useMachineStore((s) => reportedPosition(s, 'machine_position'));
+  const [alternateReadout, setAlternateReadout] = useState(false);
   const machineCoordinatesValid = useMachineStore((s) => s.machineCoordinatesValid);
   const connectionPreview = useMachineStore((s) => s.connectionPreview);
   const capabilities = useMachineStore((s) => s.capabilities);
@@ -207,6 +209,27 @@ export function MovePanel(): React.ReactElement {
   const activeProfile =
     profileList.find((profile) => profile.id === activeProfileId) ?? profileList[0];
   const isRuidaProfile = activeProfile?.firmware_type.trim().toLowerCase() === 'ruida';
+  // Ruida already reports from its home corner. Offer an alternate drawing
+  // readout from the top left. Keep every motion and saved position in work units.
+  const bedReadout = isRuidaProfile && activeProfile && controllerPosition && activeProfile.origin !== 'top_left'
+    ? {
+      x: activeProfile.origin === 'top_right' ? activeProfile.bed_width_mm - controllerPosition.x : controllerPosition.x,
+      y: activeProfile.origin === 'bottom_left' ? activeProfile.bed_height_mm - controllerPosition.y : controllerPosition.y,
+    }
+    : null;
+  const canSwitch = isRuidaProfile ? !!bedReadout : !!controllerPosition && !!workPosition;
+  const alternate = canSwitch && alternateReadout;
+  const controllerOrWork = alternate ? controllerPosition : workPosition;
+  const readout = isRuidaProfile
+    ? (alternate ? bedReadout : controllerPosition)
+    : controllerOrWork;
+  const controllerLabel = t('panels.move.controller_readout', 'Controller zero');
+  const workLabel = t('panels.move.work_readout', 'Work zero');
+  const bedLabel = t('panels.move.bed_readout', 'Bed top left');
+  const readoutOptions = [
+    { value: 'default', label: isRuidaProfile ? controllerLabel : workLabel },
+    { value: 'alternate', label: isRuidaProfile ? bedLabel : controllerLabel },
+  ];
   const supportsZ = !isRuidaProfile && activeProfile?.supports_z_moves === true;
   const supportsManualZJog = supportsZ && activeProfile?.rotary_enabled !== true;
   const ruidaTableAxis = activeProfile?.ruida_table_axis ?? 'disabled';
@@ -815,17 +838,25 @@ export function MovePanel(): React.ReactElement {
             />
           </span>
         </div>
+        {canSwitch && (
+          <SegmentedControl
+            label={t('panels.move.readout', 'Display only')}
+            options={readoutOptions}
+            value={alternate ? 'alternate' : 'default'}
+            onChange={(value) => setAlternateReadout(value === 'alternate')}
+          />
+        )}
         <div
           role="group"
           aria-label={t('panels.move.current_position', {
-            position: positionText(workPosition, supportsZ, displayUnit),
+            position: positionText(readout, supportsZ, displayUnit),
           })}
         >
           <Readout
             items={[
-              { label: 'X', value: axisReadout(workPosition?.x, displayUnit) },
-              { label: 'Y', value: axisReadout(workPosition?.y, displayUnit) },
-              ...(supportsZ ? [{ label: 'Z', value: axisReadout(workPosition?.z, displayUnit) }] : []),
+              { label: 'X', value: axisReadout(readout?.x, displayUnit) },
+              { label: 'Y', value: axisReadout(readout?.y, displayUnit) },
+              ...(supportsZ ? [{ label: 'Z', value: axisReadout(controllerOrWork?.z, displayUnit) }] : []),
             ]}
           />
         </div>

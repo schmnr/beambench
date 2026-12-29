@@ -50,14 +50,34 @@ impl ModalState {
     }
 
     /// Execute one G-code line against this state.
-    fn apply(&mut self, line: &str) {
+    fn apply(&mut self, line: &str) -> usize {
+        let mut samples = 0;
         let code = line.split([';', '(']).next().unwrap_or("");
         let mut new_x = None;
         let mut new_y = None;
         for word in code.split_whitespace().flat_map(split_gcode_words) {
             let mut chars = word.chars();
             let Some(letter) = chars.next() else { continue };
-            let Ok(value) = chars.as_str().parse::<f64>() else {
+            let numeric = chars.as_str();
+            let value = if letter.eq_ignore_ascii_case(&'S') && numeric.contains(':') {
+                // Only the final sample can be inherited by the next motion.
+                // A malformed or oversized group cannot be resumed.
+                let mut count = 0;
+                let mut last = 0;
+                for item in numeric.split(':') {
+                    let Ok(power) = item.parse::<u32>() else {
+                        samples = usize::MAX;
+                        break;
+                    };
+                    last = power;
+                    count += 1;
+                }
+                samples = samples.max(count);
+                Ok(f64::from(last))
+            } else {
+                numeric.parse::<f64>()
+            };
+            let Ok(value) = value else {
                 continue;
             };
             match letter.to_ascii_uppercase() {
@@ -90,6 +110,7 @@ impl ModalState {
                 self.y.map(|y| y + v)
             };
         }
+        samples
     }
 
     fn xy(&self) -> Option<(f64, f64)> {
@@ -143,6 +164,7 @@ pub struct ResumeScan {
     state: ModalState,
     /// Lines fed so far, which is also the index of the next one.
     seen: usize,
+    max_cluster: usize,
     acked_line: usize,
     /// The line acknowledged when `target` was reported, when known.
     position_line: Option<usize>,
@@ -162,6 +184,7 @@ impl ResumeScan {
         Self {
             state: ModalState::initial(),
             seen: 0,
+            max_cluster: 0,
             acked_line,
             position_line: None,
             target: last_work_xy,
@@ -199,7 +222,7 @@ impl ResumeScan {
         let index = self.seen;
         self.seen += 1;
         let before = self.state.xy();
-        self.state.apply(line);
+        self.max_cluster = self.max_cluster.max(self.state.apply(line));
         let after = self.state.xy();
         if let Some(target) = self.target
             && self.first_match.is_none()
@@ -219,6 +242,11 @@ impl ResumeScan {
             include_point(&mut self.bounds, before);
             include_point(&mut self.bounds, after);
         }
+    }
+
+    /// Largest inline power group in the saved stream, zero for ordinary G-code.
+    pub fn max_cluster_samples(&self) -> usize {
+        self.max_cluster
     }
 
     /// How many lines were fed.
@@ -466,6 +494,20 @@ mod tests {
             "G0 X67.972 Y28.326",
             "G1 X70.000 S600",
         ])
+    }
+
+    #[test]
+    fn recovery_requires_the_group_size_but_only_inherits_the_final_power() {
+        let mut scan = ResumeScan::new(0, None)
+            .keep_state_after(1)
+            .keep_move_bounds(0, 2);
+        scan.feed("G90 G0 X1 Y2");
+        scan.feed("M4 G1 X2 S200:400:0");
+        assert_eq!(scan.max_cluster_samples(), 3);
+        assert_eq!(scan.state_after().unwrap().s, Some(0.0));
+        assert_eq!(scan.move_bounds(), Some((1., 2., 2., 2.)));
+        scan.feed("G1 X3 s0:bad:1");
+        assert!(scan.max_cluster_samples() > 16);
     }
 
     #[test]

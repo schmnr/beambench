@@ -74,11 +74,15 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
       const [x, y, right, bottom] = bounds.map(n => n.toFixed(3));
       const placement = [t('transfer.bounds', 'Machine coordinates in mm'), 'X ' + x + ' – ' + right, 'Y ' + y + ' – ' + bottom].join(' · ');
       const bed = profile.bed_width_mm + ' × ' + profile.bed_height_mm + ' mm';
+      const dimensions = wifi ? '' : [
+        t('transfer.panel_size', 'Job size including travel'),
+        (bounds[2] - bounds[0]).toFixed(3) + ' × ' + (bounds[3] - bounds[1]).toFixed(3) + ' mm',
+      ].join(' ');
       const prompt = [
         profile.name, wifi ? head : t('transfer.usb_origin_check', 'Job “beambench” measures X leftward and Y forward from the rear right. Check for an older file with the same name.'),
         bed, request.address,
         t('transfer.size', 'Job file size in bytes {{bytes}}', { bytes: preview.bytes }),
-        placement,
+        placement, dimensions,
         frame ? t('transfer.frame_check', 'Framing starts immediately over unencrypted Wi-Fi. Check the 50 W head, 116 × 116 mm field, clear bed, enclosure and eye protection. Stay at the physical stop. Start experimental pointer framing?')
           : [warning, wifi
             ? t('transfer.confirm_head', 'Have you checked that the {{head}} head is installed and the laser is idle?', { head })
@@ -95,7 +99,7 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
         : [
           t('transfer.usb_check_panel', 'USB write completed. File acceptance is unconfirmed. Check that “beambench” is the new file and verify its placement at the panel before starting.'),
           bed,
-          placement,
+          placement, dimensions,
         ].filter(Boolean).join(' · '));
     } catch (error) {
       if (wifi) await restoreLumos();
@@ -111,7 +115,7 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
   }
   return (
     <details className="col-span-full space-y-2 text-label">
-      <summary className="cursor-pointer">{fiber ? t('transfer.fiber_wifi', 'Lumos Wi-Fi · Job transfer (Beta)') : wifi ? t('transfer.wifi', 'Lumos Wi-Fi (Experimental)') : t('transfer.usb', 'TopWisdom USB (Experimental)')}</summary>
+      <summary className="cursor-pointer">{fiber ? t('transfer.fiber_wifi', 'Lumos Wi-Fi · Job transfer (Beta)') : wifi ? t('transfer.wifi', 'Lumos Wi-Fi (Experimental)') : t('transfer.usb_staging', 'TopWisdom USB file transfer (Beta)')}</summary>
       <p>{warning}</p>
       {wifi && (
         <TextInput

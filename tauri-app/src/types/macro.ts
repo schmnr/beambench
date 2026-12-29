@@ -7,4 +7,5 @@ export interface MacroDefinition {
   commands: string[];
   hotkey?: string | null;
   show_in_toolbar?: boolean;
+  toolbar_icon?: string | null;
 }

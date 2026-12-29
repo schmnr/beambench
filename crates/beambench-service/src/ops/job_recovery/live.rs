@@ -32,7 +32,8 @@ const RECORDED_SETTINGS: [GrblSettingId; 14] =
 
 /// The recorded settings as the controller reported them. A setting it
 /// never reported is left out.
-pub(crate) fn controller_settings_snapshot(settings: &GrblSettings) -> BTreeMap<String, String> {
+pub(crate) fn controller_settings_snapshot(session: &GrblSession) -> BTreeMap<String, String> {
+    let settings = session.settings();
     RECORDED_SETTINGS
         .iter()
         .filter_map(|&id| {
@@ -40,6 +41,10 @@ pub(crate) fn controller_settings_snapshot(settings: &GrblSettings) -> BTreeMap<
                 .get(id)
                 .map(|value| (format!("${id}"), value.to_string()))
         })
+        .chain(
+            (session.raster_cluster_limit() != 0)
+                .then(|| ("CLUSTER".into(), session.raster_cluster_limit().to_string())),
+        )
         .collect()
 }
 
@@ -89,7 +94,7 @@ impl GrblRecoveryFacts {
             work_offset: report_scale_mm(session.settings())
                 .zip(session.last_work_coordinate_offset())
                 .map(|(scale, offset)| position_in_mm(offset, scale)),
-            controller_settings: controller_settings_snapshot(session.settings()),
+            controller_settings: controller_settings_snapshot(session),
             work_to_machine_offset,
         }
     }
@@ -112,6 +117,7 @@ pub(crate) struct NewGrblJob<'a> {
 /// is installed removes the set of a new job, which is only kept for a job
 /// that started. A continuation never removes the set it continues.
 pub(crate) struct NewJobRecording {
+    pub(crate) raster_cluster_limit: u8,
     recorder: Option<JobRecoveryRecorder>,
     discard_on_drop: bool,
     /// The job continues the saved set from a restart point, at the feed and
@@ -124,6 +130,7 @@ pub(crate) struct NewJobRecording {
 impl NewJobRecording {
     pub(crate) fn none() -> Self {
         Self {
+            raster_cluster_limit: 0,
             recorder: None,
             discard_on_drop: false,
             continuation: None,
@@ -134,6 +141,7 @@ impl NewJobRecording {
     /// A job that is not recorded because it cannot be continued.
     fn refused(blocker: ContinueBlocker) -> Self {
         Self {
+            raster_cluster_limit: 0,
             recorder: None,
             discard_on_drop: false,
             continuation: None,
@@ -143,6 +151,7 @@ impl NewJobRecording {
 
     fn new_job(recorder: JobRecoveryRecorder) -> Self {
         Self {
+            raster_cluster_limit: 0,
             recorder: Some(recorder),
             discard_on_drop: true,
             continuation: None,
@@ -154,6 +163,7 @@ impl NewJobRecording {
     /// job does not start, the set stays as it was.
     pub(crate) fn continuation(recorder: JobRecoveryRecorder, overrides: (u8, u8)) -> Self {
         Self {
+            raster_cluster_limit: 0,
             recorder: Some(recorder),
             discard_on_drop: false,
             continuation: Some(overrides),
@@ -274,6 +284,10 @@ fn prepare_recorded(
             .map_err(|e| ServiceError::machine(format!("Job prepare failed: {e}")))?;
 
     let job_id = Uuid::new_v4();
+    let mut controller_settings = facts.controller_settings;
+    if job.config.raster_cluster_limit == 0 {
+        controller_settings.remove("CLUSTER");
+    }
     let record = JobRecoveryRecord {
         format_version: FORMAT_VERSION,
         job_id,
@@ -281,7 +295,7 @@ fn prepare_recorded(
         project_id: *job.project.metadata.project_id.as_uuid(),
         project_name: job.project.metadata.project_name.clone(),
         profile_id: job.profile.id.to_string(),
-        controller_settings: facts.controller_settings,
+        controller_settings,
         homed_position: [homed.x, homed.y, homed.z],
         work_offset: [offset.x, offset.y, offset.z],
         gcode_sha256: saved.sha256,

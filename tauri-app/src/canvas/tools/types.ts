@@ -13,6 +13,7 @@ export interface CanvasMouseEvent {
   snappedX: number;
   snappedY: number;
   button: number;
+  buttons?: number;
   shiftKey: boolean;
   ctrlKey: boolean;
   altKey: boolean;

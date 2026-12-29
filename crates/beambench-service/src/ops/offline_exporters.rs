@@ -1012,6 +1012,104 @@ pub(crate) fn encode_topwisdom_out(
 
 /// Read the placement from the final USB file so the operator reviews the
 /// coordinates sent to the panel, including any raster overscan.
+fn verify_usb_path(mut bytes: &[u8], bounds: [i64; 4]) -> Option<()> {
+    // Read independently of the writer. Coordinates in an absolute USB program
+    // must stay inside the exact rectangle shown for review, including travel.
+    fn take(data: &mut &[u8], n: usize) -> Option<i64> {
+        let (part, tail) = data.split_at_checked(n)?;
+        *data = tail;
+        let raw = part.iter().try_fold(0i64, |v, b| {
+            let digit = b ^ TOPWISDOM_KEY;
+            (digit < 128).then_some((v << 7) + i64::from(digit))
+        })?;
+        let shift = 64 - 7 * n;
+        Some((raw << shift) >> shift)
+    }
+    let [left, top, right, bottom] = bounds;
+    let mut actual = UmBox::EMPTY;
+    let mut point = None;
+    let mut powered = false;
+    let mut in_layer = false;
+    while let Some((&command, rest)) = bytes.split_first() {
+        bytes = rest;
+        let op = command ^ TOPWISDOM_KEY;
+        match op {
+            0xcd => {
+                if in_layer || take(&mut bytes, 1)? != 1 || !(0..=4).contains(&take(&mut bytes, 1)?)
+                {
+                    return None;
+                }
+                // Color, two speed records and eight power / accessory records.
+                let layer = bytes.get(..56)?;
+                if layer[..10]
+                    != [0xe0, 0x11, 0, 0, 0, 40, 0, 0, 0, 40].map(|byte| byte ^ TOPWISDOM_KEY)
+                {
+                    return None;
+                }
+                for (i, kind) in [2, 4].into_iter().enumerate() {
+                    let start = 10 + 7 * i;
+                    if layer[start] ^ TOPWISDOM_KEY != 0xc5
+                        || layer[start + 1] ^ TOPWISDOM_KEY != kind
+                    {
+                        return None;
+                    }
+                    let speed = take(&mut &layer[start + 2..], 5)?;
+                    if !(1..=600_000).contains(&speed) {
+                        return None;
+                    }
+                }
+                let mut minimum = 0;
+                for (record, index) in layer[24..]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip([1, 2, 8, 3, 4, 5, 6, 9])
+                {
+                    let [op, kind, high, low] = record.map(|b| b ^ TOPWISDOM_KEY);
+                    if op != 0xc0 || kind != index || high >= 128 || low >= 128 {
+                        return None;
+                    }
+                    // Power is unsigned 14-bit. Only the air flag can be set
+                    // among the remaining accessory records in a USB job.
+                    let value = (u16::from(high) << 7) | u16::from(low);
+                    match kind {
+                        1 => minimum = value,
+                        2 if value >= minimum => (),
+                        4 if high <= 1 && low == 0 => (),
+                        3 | 5 | 6 | 8 | 9 if value == 0 => (),
+                        _ => return None,
+                    }
+                }
+                bytes = &bytes[56..];
+                in_layer = true;
+                continue;
+            }
+            0xe2 if point.is_some() && take(&mut bytes, 1)? == 2 => {
+                in_layer = false;
+                point = None;
+                continue;
+            }
+            0x80..=0x83 | 0xa0..=0xa3 if in_layer && (point.is_some() || op == 0x80) => {}
+            _ => return None,
+        }
+        let (x, y) = point.unwrap_or((0, 0));
+        let pos = match op & 3 {
+            0 => (take(&mut bytes, 5)?, take(&mut bytes, 5)?),
+            1 => (x + take(&mut bytes, 2)?, y + take(&mut bytes, 2)?),
+            2 => (x + take(&mut bytes, 2)?, y),
+            _ => (x, y + take(&mut bytes, 2)?),
+        };
+        if !(left..=right).contains(&pos.0) || !(top..=bottom).contains(&pos.1) {
+            return None;
+        }
+        powered |= op >= 0xa0 && point != Some(pos);
+        actual.add(pos.0, pos.1);
+        point = Some(pos);
+    }
+    (point.is_some() && powered && [actual.x0, actual.y0, actual.x1, actual.y1] == bounds)
+        .then_some(())
+}
+
 pub(super) fn topwisdom_usb_bounds(file: &[u8], bed: [f64; 2]) -> Result<[f64; 4], String> {
     // Length and name records, program setup, travel, then four E0 registers.
     const SETTINGS: usize = 20 + 45 + 4;
@@ -1056,6 +1154,19 @@ pub(super) fn topwisdom_usb_bounds(file: &[u8], bed: [f64; 2]) -> Result<[f64; 4
     if left > right || top > bottom || right > bed[0] || bottom > bed[1] {
         return Err(INVALID.into());
     }
+    let extent = [left, top, right, bottom].map(|mm| (mm * 1000.).round() as i64);
+    let width = encode_num35(extent[2] - extent[0]);
+    let height = encode_num35(extent[3] - extent[1]);
+    if header[EXTENTS - 10..EXTENTS - 5] != width
+        || header[EXTENTS - 5..EXTENTS] != height
+        || header[24..29] != width
+        || header[33..38] != height
+    {
+        return Err(INVALID.into());
+    }
+    let body = file.get(header.len()..file.len() - 7).ok_or(INVALID)?;
+    let setup = [0xe0, 0x0a, 0, 0xe0, 0x0b, 2].map(|b| b ^ TOPWISDOM_KEY);
+    verify_usb_path(body.strip_prefix(&setup).ok_or(INVALID)?, extent).ok_or(INVALID)?;
     Ok([left, top, right, bottom])
 }
 

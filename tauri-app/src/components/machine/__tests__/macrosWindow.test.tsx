@@ -28,6 +28,17 @@ const sampleMacros: MacroDefinition[] = [
 ];
 
 describe('MacrosWindow', () => {
+  it('selects a toolbar icon without changing the macro commands', async () => {
+    const saveMacro = vi.fn().mockResolvedValue(true);
+    useMacroStore.setState({ macros: [{ ...sampleMacros[0], show_in_toolbar: true }], saveMacro });
+    render(<MacrosWindow />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+    fireEvent.click(screen.getByText('Save'));
+    await screen.findByRole('button', { name: 'Edit' });
+    expect(saveMacro).toHaveBeenCalledWith(expect.objectContaining({ toolbar_icon: 'Home', commands: ['G28'] }));
+  });
+
   it('renders macro list with names', () => {
     useMacroStore.setState({ macros: sampleMacros });
     render(<MacrosWindow />);

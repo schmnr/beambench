@@ -1615,6 +1615,7 @@ mod tests {
             commands: vec!["G0 X0 Y0".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         }
     }
 

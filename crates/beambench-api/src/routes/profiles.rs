@@ -126,6 +126,7 @@ struct SaveProfileRequest {
     use_constant_power: Option<bool>,
     #[serde(default)]
     emit_s_every_g1: Option<bool>,
+    grbl_raster_clustering: Option<bool>,
     s_value_max: Option<u32>,
     #[serde(default)]
     use_g0_for_overscan: Option<bool>,
@@ -306,6 +307,9 @@ fn create_save_input(
             .use_constant_power
             .unwrap_or(defaults.use_constant_power),
         emit_s_every_g1: body.emit_s_every_g1.unwrap_or(defaults.emit_s_every_g1),
+        grbl_raster_clustering: body
+            .grbl_raster_clustering
+            .unwrap_or(defaults.grbl_raster_clustering),
         s_value_max: body.s_value_max.unwrap_or(defaults.s_value_max),
         use_g0_for_overscan: body
             .use_g0_for_overscan
@@ -467,6 +471,9 @@ fn merge_save_input(
             .use_constant_power
             .unwrap_or(existing.use_constant_power),
         emit_s_every_g1: body.emit_s_every_g1.unwrap_or(existing.emit_s_every_g1),
+        grbl_raster_clustering: body
+            .grbl_raster_clustering
+            .unwrap_or(existing.grbl_raster_clustering),
         s_value_max: body.s_value_max.unwrap_or(existing.s_value_max),
         use_g0_for_overscan: body
             .use_g0_for_overscan

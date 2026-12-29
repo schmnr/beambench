@@ -1336,6 +1336,7 @@ pub fn save_machine_profile(
             cnc_machine: profile.cnc_machine,
             use_constant_power: profile.use_constant_power,
             emit_s_every_g1: profile.emit_s_every_g1,
+            grbl_raster_clustering: profile.grbl_raster_clustering,
             use_g0_for_overscan: profile.use_g0_for_overscan,
             air_assist_on_gcode: profile.air_assist_on_gcode,
             air_assist_off_gcode: profile.air_assist_off_gcode,

@@ -137,6 +137,10 @@ export const importService = {
     return invoke<void>('cancel_trace_image_preview', { requestId });
   },
 
+  async traceImageColors(objectId: string, boundary: TraceBoundaryPx | null): Promise<ProjectObject[]> {
+    return invoke<ProjectObject[]>('trace_image_colors', { objectId, boundary });
+  },
+
   async traceImage(
     objectId: string, threshold = 128, cutoff = 0, turdsize = 2,
     alphamax = 1.0, opttolerance = 0.2, traceAlpha = false, sketchTrace = false, deleteSource = false,

@@ -344,6 +344,20 @@ describe('MovePanel', () => {
     expect(machineService.returnToHomedXY).not.toHaveBeenCalled();
   });
 
+  it('shows the Ruida home and top-left distances without changing the controller', async () => {
+    connectMachine();
+    useMachineStore.setState({
+      machineStatus: makeMachineStatus({ machine_position: { x: 125, y: 90, z: 0 }, work_position: { x: 125, y: 90, z: 0 } }),
+      profiles: [makeMachineProfile({ firmware_type: 'ruida', origin: 'top_right', bed_width_mm: 700 })],
+    });
+    render(<MovePanel />);
+    const picker = await screen.findByRole('radio', { name: 'Bed top left' });
+    expect(screen.getByText('125.00')).toBeDefined();
+    fireEvent.click(picker);
+    expect(screen.getByText('575.00')).toBeDefined();
+    expect(machineService.moveLaserToMachine).not.toHaveBeenCalled();
+  });
+
   it('returns to the backend homing endpoint without supplying zero or Z coordinates', async () => {
     connectMachine();
     useMachineStore.setState({

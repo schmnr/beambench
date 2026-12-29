@@ -1404,6 +1404,7 @@ fn import_pending_guarded(
             .allow_importing_to_tool_layers;
 
         let mut imported_objects = Vec::new();
+        let mut color_sources = Vec::new();
         let mut routing_notices: Vec<RoutingNotice> = Vec::new();
         let mut import_warnings: Vec<String> = Vec::new();
         for item in pending {
@@ -1499,6 +1500,12 @@ fn import_pending_guarded(
                         .find_object(obj_id)
                         .ok_or_else(|| ServiceError::internal("Failed to find imported object"))?
                         .clone();
+                    if let ObjectData::RasterImage { asset_key, .. } = &obj.data
+                        && let Ok(uuid) = Uuid::parse_str(asset_key)
+                        && let Some(gray) = project.asset_data.get(&AssetId::from_uuid(uuid))
+                    {
+                        color_sources.push((Arc::clone(gray), bytes));
+                    }
                     imported_objects.push(obj);
                 }
                 PendingImport::Vector {
@@ -1706,6 +1713,11 @@ fn import_pending_guarded(
             .map_err(ServiceError::internal)?;
         *project_guard = Some(working);
         drop(project_guard);
+        if !color_sources.is_empty() && let Ok(mut cache) = ctx.trace_preview_source_cache.lock() {
+            for (gray, bytes) in color_sources {
+                cache.remember_colors(&gray, bytes);
+            }
+        }
         planning::invalidate_plan_cache(ctx)?;
         emit_routing_notices(ctx, &routing_notices);
         ctx.emit_event(
@@ -2352,6 +2364,9 @@ pub fn import_gcode_from_path(
     }
     import_vector_paths(ctx, input.layer_id, 1, name_prefix, paths, Vec::new())
 }
+
+mod color_trace;
+pub use color_trace::trace_image_colors;
 
 pub fn trace_raster_image(
     ctx: &ServiceContext,

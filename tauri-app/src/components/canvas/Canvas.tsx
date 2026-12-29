@@ -1073,6 +1073,7 @@ export function Canvas() {
         snappedX: snapResult.snapped.x,
         snappedY: snapResult.snapped.y,
         button: e.button,
+        buttons: e.buttons,
         shiftKey: e.shiftKey,
         ctrlKey,
         altKey: e.altKey,

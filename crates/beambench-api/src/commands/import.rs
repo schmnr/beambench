@@ -614,6 +614,18 @@ pub fn replace_image_to_fit(
     replace_image_inner(&svc, parse_id(&object_id)?, file_path, true)
 }
 
+pub async fn trace_image_colors(
+    svc: Arc<ServiceContext>,
+    object_id: String,
+    boundary: Option<imports::TraceBoundaryPx>,
+) -> Result<Vec<ProjectObject>, String> {
+    let id = parse_id(&object_id)?;
+    tokio::task::spawn_blocking(move || imports::trace_image_colors(&svc, id, boundary))
+        .await
+        .map_err(|e| format!("Color trace task failed: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
 /// Trace a raster image object into vector paths, optionally deleting the source, and return the created objects.
 #[allow(clippy::too_many_arguments)]
 pub async fn trace_image(

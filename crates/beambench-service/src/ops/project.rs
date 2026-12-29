@@ -1303,6 +1303,9 @@ pub fn close_project_checked(ctx: &ServiceContext, discard: DiscardChanges) -> S
             (project_guard.take(), path_guard.take())
         }
     };
+    if let Ok(mut cache) = ctx.trace_preview_source_cache.lock() {
+        *cache = Default::default();
+    }
     super::print_and_cut::clear_for_context_change(ctx, "project_closed");
     invalidate_plan(ctx)?;
     if let Some(project) = closed_project {

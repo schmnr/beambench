@@ -198,6 +198,7 @@ mod tests {
             commands: vec!["G0 X10".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         };
 
         let response = router
@@ -230,6 +231,7 @@ mod tests {
             commands: vec!["$H".to_string()],
             hotkey: None,
             show_in_toolbar: false,
+            toolbar_icon: None,
         };
         ctx.save_macro(macro_def.clone()).unwrap();
 
@@ -268,6 +270,7 @@ mod tests {
                 commands: vec!["G0 X10".into(), "M3 S10".into()],
                 hotkey: None,
                 show_in_toolbar: false,
+                toolbar_icon: None,
             };
             ctx.replace_macros(vec![macro_def.clone()]).unwrap();
             let response = crate::routes::build_router(ctx.clone())

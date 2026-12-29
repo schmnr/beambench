@@ -299,7 +299,15 @@ fn read_session(ctx: &ServiceContext) -> ServiceResult<SessionFacts> {
         offset: report_scale_mm(grbl.settings())
             .zip(grbl.work_offset_since_homing())
             .map(|(scale, offset)| position_in_mm(offset, scale)),
-        settings: controller_settings_snapshot(grbl.settings()),
+        settings: {
+            let mut settings = controller_settings_snapshot(grbl);
+            if grbl.experimental_mode()
+                || grbl.driver() != beambench_common::controller_choice::ControllerDriverId::Grbl
+            {
+                settings.remove("CLUSTER");
+            }
+            settings
+        },
     })
 }
 
@@ -339,6 +347,7 @@ struct Verified {
     /// the restart line and the box still to burn when one was asked for.
     scan: ResumeScan,
     epoch: u64,
+    cluster_limit: u8,
     profile: MachineProfile,
     lower_bound: usize,
 }
@@ -365,7 +374,10 @@ fn verify(
         Err(blocker) => return Err(refuse_loaded(blocker)),
     };
     let record = &loaded.record;
-    let facts = read_session(ctx)?;
+    let mut facts = read_session(ctx)?;
+    if !record.controller_settings.contains_key("CLUSTER") {
+        facts.settings.remove("CLUSTER");
+    }
 
     let profile = machine::active_profile(ctx)?;
     if profile.id.to_string() != record.profile_id {
@@ -378,6 +390,14 @@ fn verify(
         return Err(refuse(
             ContinueBlocker::JobContent,
             "The controller refused this job, so continuing it would stop it again.",
+        ));
+    }
+    if record.controller_settings.contains_key("CLUSTER")
+        && (!profile.grbl_raster_clustering || profile.firmware_type != "grbl")
+    {
+        return Err(refuse(
+            ContinueBlocker::SettingsChanged,
+            "This job requires GRBL raster clustering on the original profile.",
         ));
     }
     if facts.settings != record.controller_settings {
@@ -432,6 +452,17 @@ fn verify(
         return Err(damaged());
     }
     let scan = scanned.scan;
+    let cluster_limit = match record.controller_settings.get("CLUSTER") {
+        Some(limit) => limit
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (2..=16).contains(n))
+            .ok_or_else(damaged)?,
+        None => 0,
+    };
+    if scan.max_cluster_samples() > usize::from(cluster_limit) {
+        return Err(damaged());
+    }
     let lower_bound = scan.lower_bound();
     if lower_bound >= record.index.body_end_line {
         // Everything that burns was already done.
@@ -443,6 +474,7 @@ fn verify(
     }
     Ok(Verified {
         epoch: facts.epoch,
+        cluster_limit,
         loaded,
         scan,
         profile,
@@ -603,11 +635,12 @@ fn start_job_continue_with(
         store::recovery_dir()?,
     );
     let bookmark = &verified.loaded.bookmark;
-    let recording = NewJobRecording::continuation(
+    let mut recording = NewJobRecording::continuation(
         recorder,
         (bookmark.feed_override, bookmark.spindle_override),
     );
 
+    recording.raster_cluster_limit = verified.cluster_limit;
     between();
     let gate = machine::begin_job_launch(ctx, estop_generation)?;
     machine::launch_grbl_job(
