@@ -626,17 +626,22 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
                 | MachineSessionHandle::Marlin(_)
                 | MachineSessionHandle::Smoothieware(_)),
             ) => {
+                let hint = if profile.preset_id.as_deref() == Some("flux_beambox") {
+                    " Check the Beambox USB icon and bridge cable. Home the machine and verify the work zero before using Absolute Coordinates."
+                } else {
+                    ""
+                };
                 let position = session
                     .fresh_work_position(Duration::from_secs(1), &ctx.emergency_stop_generation)
                     .map_err(|error| {
                         ServiceError::machine(format!(
-                            "Could not capture Current Position: {error}"
+                            "Could not capture Current Position: {error}{hint}"
                         ))
                     })?
                     .ok_or_else(|| {
-                        ServiceError::invalid_state(
-                            "The connected controller does not report a current position",
-                        )
+                        ServiceError::invalid_state(format!(
+                            "The connected controller does not report a current position.{hint}"
+                        ))
                     })?;
                 (
                     Some((position.x, position.y)),

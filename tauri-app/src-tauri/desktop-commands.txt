@@ -77,6 +77,7 @@ machine::laser_fire_keepalive interactive
 machine::laser_fire_start interactive
 machine::list_lihuiyu_usb_devices existing
 machine::list_serial_ports existing
+machine::lumos_monitor interactive
 machine::machine_home existing
 machine::machine_unlock existing
 machine::pause_job existing

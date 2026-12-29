@@ -13,6 +13,10 @@ use std::{
     time::Duration,
 };
 
+mod monitor;
+pub(crate) use monitor::Monitor;
+pub use monitor::{MonitorRequest, MonitorView, monitor_lumos};
+
 const WAIT: Duration = Duration::from_secs(6);
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -23,6 +27,8 @@ pub struct TransferRequest {
     preset: String,
     address: Option<String>,
     reviewed: Option<String>,
+    #[serde(default)]
+    frame: bool,
     options: planning::SessionJobOptions,
 }
 
@@ -30,25 +36,61 @@ pub struct TransferRequest {
 pub struct TransferSummary {
     bytes: usize,
     revision: String,
+    monitor: Option<MonitorView>,
+    bounds_mm: [f64; 4],
+}
+
+pub(super) fn require_no_monitor(ctx: &ServiceContext) -> crate::error::ServiceResult<()> {
+    if ctx
+        .lumos_monitor
+        .try_lock()
+        .map_err(|_| crate::error::ServiceError::conflict("Lumos monitor busy."))?
+        .is_some()
+    {
+        return Err(crate::error::ServiceError::conflict(
+            "Check the Lumos and close its Wi-Fi monitor before connecting or transferring another job.",
+        ));
+    }
+    Ok(())
 }
 
 /// No arbitrary file or command can be supplied by the frontend.
 pub fn send(ctx: &ServiceContext, req: TransferRequest) -> Result<TransferSummary, String> {
     send_with(ctx, req, |transfer| match transfer {
-        FileTransfer::Usb(bytes, bed) => topwisdom::stage(bytes, bed).map(|_| ()),
-        FileTransfer::Wifi(bytes, address) => Lumos::new(address)?.transfer(bytes),
+        FileTransfer::Usb(bytes, bed) => topwisdom::stage(bytes, bed).map(|_| None),
+        FileTransfer::Wifi(bytes, address, frame, fiber) => {
+            let mut active = ctx
+                .lumos_monitor
+                .try_lock()
+                .map_err(|_| "Lumos monitor busy.")?;
+            if active.is_some() {
+                return Err("Finish monitoring the previous Lumos operation first.".into());
+            }
+            let device = Lumos::new(address)?;
+            if let Err(error) = device.transfer(bytes, frame, |identity| {
+                *active = Some(Monitor::new(address, identity, frame, fiber));
+            }) {
+                if let Some(session) = active.as_mut() {
+                    session.receipt_error(error.clone());
+                }
+                return Err(error);
+            }
+            let session = active.as_mut().ok_or("Missing Lumos monitor.")?;
+            session.confirm();
+            Ok(Some(session.view()))
+        }
     })
 }
 
 enum FileTransfer<'a> {
     Usb(&'a [u8], [f64; 2]),
-    Wifi(&'a [u8], Ipv4Addr),
+    Wifi(&'a [u8], Ipv4Addr, bool, bool),
 }
 
 fn send_with(
     ctx: &ServiceContext,
     req: TransferRequest,
-    deliver: impl FnOnce(FileTransfer<'_>) -> Result<(), String>,
+    deliver: impl FnOnce(FileTransfer<'_>) -> Result<Option<MonitorView>, String>,
 ) -> Result<TransferSummary, String> {
     let _gate = ctx
         .controller_connection_gate
@@ -59,10 +101,16 @@ fn send_with(
         .try_lock()
         .map_err(|_| "Controller busy.")?
         .is_some()
+        || ctx
+            .pending_controller_connection
+            .try_lock()
+            .map_err(|_| "Controller busy.")?
+            .is_some()
         || ctx.job.try_lock().map_err(|_| "Job busy.")?.is_some()
     {
         return Err("Disconnect the controller and confirm that the laser is idle.".into());
     }
+    require_no_monitor(ctx)?;
     let (plan, project, profile) = planning::prepare_job_snapshot(ctx, &req.options)?;
     if profile.id.to_string() != req.profile_id
         || plan.project_id.to_string() != req.project_id
@@ -73,8 +121,10 @@ fn send_with(
     if project.start_from != StartFromMode::AbsoluteCoords
         || req.options.use_selection_origin
         || req.options.pause_between_layers
+        || profile.swap_xy
         || profile.rotary_enabled
         || profile.enable_laser_offset
+        || profile.enable_scanning_offset
         || profile.supports_z_moves
         || profile
             .custom_gcode_dialect
@@ -124,32 +174,57 @@ fn send_with(
     }
     // The first call only compiles. Confirming cannot change the destination,
     // power or geometry the operator was asked to review.
+    let b = beambench_planner::calculate_work_bounds(&plan.segments);
+    let bounds_mm = [b.min.x, b.min.y, b.max.x, b.max.y];
+    if !bounds_mm.iter().all(|v| v.is_finite())
+        || b.min.x > b.max.x
+        || b.min.y > b.max.y
+        || b.min.x < 0.
+        || b.min.y < 0.
+        || b.max.x > profile.bed_width_mm
+        || b.max.y > profile.bed_height_mm
+    {
+        return Err("Job bounds outside the selected work area.".into());
+    }
     let submit = |file: FileTransfer<'_>| {
         let data = match file {
-            FileTransfer::Usb(data, _) | FileTransfer::Wifi(data, _) => data,
+            FileTransfer::Usb(data, _) | FileTransfer::Wifi(data, ..) => data,
         };
         let mut digest = sha2::Sha256::new();
         digest.update(
-            serde_json::to_vec(&(&req.profile_id, &req.project_id, &req.preset, &req.address))
-                .map_err(|e| e.to_string())?,
+            serde_json::to_vec(&(
+                &req.profile_id,
+                &req.project_id,
+                &req.preset,
+                &req.address,
+                req.frame,
+            ))
+            .map_err(|e| e.to_string())?,
         );
         digest.update(data);
         let revision = format!("{:x}", digest.finalize());
-        if let Some(expected) = &req.reviewed {
+        let monitor = if let Some(expected) = &req.reviewed {
             if expected != &revision {
                 return Err("File or destination changed. Review again before sending.".to_owned());
             }
-            deliver(file)?;
-        }
+            deliver(file)?
+        } else {
+            None
+        };
         Ok(TransferSummary {
             bytes: data.len(),
             revision,
+            monitor,
+            bounds_mm,
         })
     };
     match req.preset.as_str() {
         "monport_reno45_pro" | "monport_reno65_pro"
             if req.address.is_none() && profile.origin == WorkspaceOrigin::TopRight =>
         {
+            if req.frame {
+                return Err("USB frame unavailable.".into());
+            }
             let (parts, warnings) = dsp::extract_offline_parts(
                 &plan,
                 &profile,
@@ -176,10 +251,27 @@ fn send_with(
                 .filter(Ipv4Addr::is_private)
                 .ok_or("Use the Lumos private IPv4 address on your trusted local network.")?;
             let mut config = output::build_gcode_config(&project.optimization, &profile);
-            if config.lumos_head.is_none() {
+            if profile.bed_width_mm != 116.
+                || profile.bed_height_mm != 116.
+                || profile.origin != WorkspaceOrigin::TopLeft
+                || config.lumos_head.is_none()
+            {
                 return Err("Unknown Lumos head.".into());
             }
+            let fiber = req.preset == "wecreat_lumos_fiber_50w";
+            if req.frame {
+                if !fiber {
+                    return Err("Wi-Fi framing requires the 50 W fiber head.".into());
+                }
+                let frame = fiber_frame(&plan)?;
+                return submit(FileTransfer::Wifi(&frame, address, true, true));
+            }
             output::apply_project_gcode_metadata(&mut config, &project);
+            // Explicit rapid feed and inline power avoid inheriting modal values
+            // from a previous file. Keep travel at the slower outline rate.
+            config.gcode_prefix = format!("G0F15000\n{}", config.gcode_prefix);
+            config.emit_s_every_g1 = true;
+            config.use_g0_for_overscan = false;
             let mut spool =
                 GcodeSpool::generate_for_file(&plan, &config).map_err(|e| e.to_string())?;
             if spool.bytes() > MAX_BYTES {
@@ -191,7 +283,7 @@ fn send_with(
             spool.copy_to(&mut data).map_err(|e| e.to_string())?;
             write!(
                 data,
-                "\nM5\nG90\nG0X{}Y{}\nM9\nG1S0\nM5\nM6\n",
+                "\nM5\nG90\nG0X{}Y{}S0F15000\nM9\nG1S0\nM5\nG90\nM6\n",
                 width / 2.,
                 height / 2.
             )
@@ -199,14 +291,60 @@ fn send_with(
             if data.len() as u64 > MAX_BYTES {
                 return Err("Lumos transfer exceeds 32 MiB.".into());
             }
-            submit(FileTransfer::Wifi(&data, address))
+            submit(FileTransfer::Wifi(&data, address, false, fiber))
         }
         _ => Err("Unsupported controller for this transfer.".into()),
     }
 }
 
+// Planner coordinates already include the machine origin. This file goes only
+// to the pointer preview endpoint, never to the job queue.
+fn fiber_frame(plan: &beambench_planner::ExecutionPlan) -> Result<Vec<u8>, String> {
+    let bounds = beambench_planner::calculate_work_bounds(&plan.segments);
+    let (x, y, right, bottom) = (bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y);
+    if ![x, y, right, bottom]
+        .iter()
+        .all(|n| (0.0..=116.).contains(n))
+        || x > right
+        || y > bottom
+        || (right - x).max(bottom - y) < 0.001
+    {
+        return Err("No valid Lumos frame inside the 116 mm field.".into());
+    }
+    let mut file = b";wecreat 3.0.8\n;canvas border: 0 0 116 116\nM5\nM15S0\nM107X-58Y-58\nM19S1\nM18S0\nM11S0.2\nG90\n#headed\n".to_vec();
+    for (i, (px, py)) in [(x, y), (right, y), (right, bottom), (x, bottom), (x, y)]
+        .into_iter()
+        .enumerate()
+    {
+        let motion = if i == 0 { "G0" } else { "G1" };
+        writeln!(file, "{motion}X{px:.3}Y{py:.3}S0F15000").map_err(|e| e.to_string())?;
+    }
+    Ok(file)
+}
+
+fn body_is_command(path: &str) -> bool {
+    !matches!(
+        path,
+        "/device/info" | "/process/status" | "/error/get_error_status"
+    )
+}
+
+fn identified(identity: &Value) -> bool {
+    ["sn", "mac", "id"].iter().any(|key| {
+        let v = &identity[*key];
+        v.as_u64().is_some_and(|n| n > 0)
+            || v.as_str().is_some_and(|s| {
+                !matches!(
+                    s.trim().to_ascii_lowercase().as_str(),
+                    "" | "0" | "unknown" | "null" | "00:00:00:00:00:00"
+                )
+            })
+    })
+}
+
 struct Lumos {
     address: Ipv4Addr,
+    monitoring: bool,
     http_port: u16,
     ftp_port: u16,
     client: reqwest::blocking::Client,
@@ -222,17 +360,30 @@ impl Lumos {
         Ok(Self {
             address,
             client,
+            monitoring: false,
             http_port: 8080,
             ftp_port: 21,
         })
     }
     fn request(&self, path: &str, body: Option<Value>) -> Result<Value, String> {
         let url = format!("http://{}:{}{path}", self.address, self.http_port);
-        let mut request = if path == "/device/info" {
+        let mut request = if matches!(path, "/device/info" | "/lumos/dev/framing_preview_stop") {
             self.client.get(url)
         } else {
             self.client.post(url)
         };
+        if self.monitoring {
+            // Bound an outstanding write ahead of Stop on the local network.
+            let ms = if matches!(
+                path,
+                "/process/control?action=0" | "/process/control?action=3"
+            ) {
+                500
+            } else {
+                1500
+            };
+            request = request.timeout(Duration::from_millis(ms));
+        }
         if let Some(body) = body {
             request = request
                 .header("Content-Type", "application/json")
@@ -257,31 +408,40 @@ impl Lumos {
         {
             return Err("Lumos reported an error.".into());
         }
+        if body_is_command(path) && message.get("result").is_some_and(|r| r != "ok") {
+            return Err("Lumos receipt uncertain. Check the laser.".into());
+        }
         Ok(message)
     }
-    fn idle(&self) -> Result<Value, String> {
+    fn identity(&self) -> Result<Value, String> {
         let identity = self.request("/device/info", None)?;
         if identity["dev_type"] != "PL2650"
             || identity["app_version"].as_str().is_none_or(str::is_empty)
         {
             return Err("Unrecognized Lumos identity. No job submitted.".into());
         }
+        Ok(
+            json!({"dev_type":identity["dev_type"],"app_version":identity["app_version"],
+                  "name":identity["name"],"sn":identity["sn"],"mac":identity["mac"],"id":identity["id"]}),
+        )
+    }
+    fn idle(&self) -> Result<Value, String> {
+        let identity = self.identity()?;
         if self.request("/process/status", None)?["status"] != 4
             || self.request("/error/get_error_status", None)?["status"] != 0
         {
             return Err("Lumos is not idle or reports an error. Check the machine.".into());
         }
-        Ok(json!([
-            identity["dev_type"],
-            identity["app_version"],
-            identity["name"],
-            identity["sn"],
-            identity["mac"],
-            identity["id"]
-        ]))
+        Ok(identity)
     }
-    fn transfer(&self, data: &[u8]) -> Result<(), String> {
+    fn transfer(&self, data: &[u8], frame: bool, track: impl FnOnce(Value)) -> Result<(), String> {
         let identity = self.idle()?;
+        if frame && !identified(&identity) {
+            return Err(
+                "Lumos framing requires a stable hardware ID. Confirm the device at the laser."
+                    .into(),
+            );
+        }
         let checksum = Md5::digest(data)
             .iter()
             .fold(String::with_capacity(32), |mut s, b| {
@@ -289,8 +449,10 @@ impl Lumos {
                 write!(&mut s, "{b:02X}").unwrap();
                 s
             });
-        store(self.address, self.ftp_port, data)
-            .map_err(|err| format!("{err} The pending file may be incomplete. Do not start it."))?;
+        store(self.address, self.ftp_port, data, frame, || {
+            track(identity.clone())
+        })
+        .map_err(|err| format!("{err} The pending file may be incomplete. Do not start it."))?;
         if self
             .idle()
             .map_err(|e| format!("{e} Pending file replaced. Do not start it."))?
@@ -300,18 +462,21 @@ impl Lumos {
                 "Lumos identity changed during upload. Do not start the pending file.".into(),
             );
         }
-        let ack = self
-            .request(
-                "/process/fileupload_via_ftp",
-                Some(json!({
-                    "filepath": "/mnt/SDCARD/data/printing/gcode.gc",
-                    "md5": checksum,
-                    "action_type": 1
-                })),
+        let (route, body) = if frame {
+            (
+                "/lumos/dev/framing_preview_start",
+                json!({"framing_file":"/mnt/SDCARD/data/framing/gcode.gc","md5":checksum}),
             )
-            .map_err(|_| "Job receipt uncertain. Check the machine before sending again.")?;
-        if ack.get("result").map_or(ack["code"] != 0, |v| v != "ok") {
-            return Err("Job receipt uncertain. Check the machine before sending again.".into());
+        } else {
+            (
+                "/process/fileupload_via_ftp",
+                json!({"filepath":"/mnt/SDCARD/data/printing/gcode.gc","md5":checksum,"action_type":1}),
+            )
+        };
+        let ack = self.request(route, Some(body))
+            .map_err(|_| "Receipt uncertain. Check the machine immediately. Use its physical stop if moving.")?;
+        if ack["result"] != "ok" && ack["code"] != 0 {
+            return Err("Receipt uncertain. Check the machine immediately. Use its physical stop if moving.".into());
         }
         Ok(())
     }
@@ -369,14 +534,20 @@ fn exchange(
     Err("Too many lines in Lumos response.".into())
 }
 
-fn store(ip: Ipv4Addr, port: u16, data: &[u8]) -> Result<(), String> {
+fn store(
+    ip: Ipv4Addr,
+    port: u16,
+    data: &[u8],
+    frame: bool,
+    before_write: impl FnOnce(),
+) -> Result<(), String> {
     let mut control = BufReader::new(socket(ip, port)?);
     exchange(&mut control, "", &[220])?;
     if exchange(&mut control, "USER mbtc", &[230, 331])?.starts_with("331") {
         exchange(&mut control, "PASS mbtc", &[230])?;
     }
     exchange(&mut control, "TYPE I", &[200])?;
-    for dir in ["data", "printing"] {
+    for dir in ["data", if frame { "framing" } else { "printing" }] {
         exchange(&mut control, &format!("MKD {dir}"), &[257, 250, 550, 521])?;
         exchange(&mut control, &format!("CWD {dir}"), &[250])?;
     }
@@ -388,6 +559,8 @@ fn store(ip: Ipv4Addr, port: u16, data: &[u8]) -> Result<(), String> {
         .filter(|p| *p >= 1024)
         .ok_or("Invalid passive data port.")?;
     let mut stream = socket(ip, port)?;
+    // A failed STOR may still truncate or replace the pending file.
+    before_write();
     exchange(&mut control, "STOR gcode.gc", &[125, 150])?;
     stream
         .write_all(data)
@@ -451,6 +624,7 @@ mod tests {
                 preset: preset.to_owned(),
                 address: wifi.then(|| "192.168.2.2".to_owned()),
                 reviewed,
+                frame: false,
                 options: Default::default(),
             };
             let ctx = ServiceContext::with_settings(AppSettings {
@@ -472,6 +646,33 @@ mod tests {
                 public.address = Some("203.0.113.1".into());
                 assert!(send_with(&ctx, public, |_| panic!()).is_err());
             }
+            let mut frame = request(None);
+            frame.frame = true;
+            if preset == "wecreat_lumos_fiber_50w" {
+                let check = send_with(&ctx, request(None), |_| panic!()).unwrap();
+                let frame_preview = send_with(&ctx, frame, |_| panic!()).unwrap();
+                assert_ne!(frame_preview.revision, check.revision);
+                let mut frame = request(Some(frame_preview.revision));
+                frame.frame = true;
+                send_with(&ctx, frame, |file| {
+                    let FileTransfer::Wifi(file, _, true, true) = file else {
+                        panic!()
+                    };
+                    let text = std::str::from_utf8(file).unwrap();
+                    assert!(!text.contains("M3") && !text.contains("M4"));
+                    let moves: Vec<_> = text
+                        .lines()
+                        .filter(|l| l.starts_with("G0") || l.starts_with("G1"))
+                        .collect();
+                    assert_eq!(moves.len(), 5);
+                    assert!(moves.iter().all(|l| l.ends_with("S0F15000")));
+                    assert_eq!(&moves[0][2..], &moves[4][2..]);
+                    Ok(None)
+                })
+                .unwrap();
+            } else {
+                assert!(send_with(&ctx, frame, |_| panic!()).is_err());
+            }
             let size = send_with(&ctx, request(Some(preview.revision)), |file| {
                 match file {
                     FileTransfer::Usb(data, bed) => {
@@ -479,19 +680,63 @@ mod tests {
                         assert!(bed[0] >= 400.);
                         assert!(data.len() > 100);
                     }
-                    FileTransfer::Wifi(data, _) => {
+                    FileTransfer::Wifi(data, _, false, fiber) => {
+                        assert_eq!(fiber, preset.contains("fiber"));
                         assert!(wifi);
                         let text = String::from_utf8_lossy(data);
                         assert!(text.starts_with(";wecreat"));
                         assert_eq!(text.contains("M38F48"), preset.contains("fiber"));
-                        assert!(text.ends_with("M5\nM6\n"));
+                        assert!(text.ends_with("M5\nG90\nM6\n"));
+                        assert!(text.contains("G0X58Y58S0F15000"));
+                        assert!(text.contains("G0F15000"));
+                        assert_eq!(text.contains("M18S0"), fiber);
+                        assert_eq!(text.contains("M18S1"), !fiber);
+                        assert!(text.contains("M1S1"));
+                        assert!(text.lines().any(|line| line.starts_with("M3 ")));
+                        assert!(
+                            text.lines()
+                                .any(|line| line.starts_with("G1 ") && line.contains('S'))
+                        );
                     }
+                    _ => panic!(),
                 }
-                Ok(())
+                Ok(None)
             })
             .unwrap_or_else(|e| panic!("{preset}: {e}"));
             assert!(size.bytes > 100);
             assert_eq!(size.bytes, preview.bytes);
+            if wifi {
+                let layer = Layer::new("Fill", OperationType::Fill);
+                let id = layer.id;
+                {
+                    let mut lock = ctx.project.lock().unwrap();
+                    let project = lock.as_mut().unwrap();
+                    project.layers.push(layer);
+                    project.add_object(ProjectObject::new(
+                        "Fill box",
+                        id,
+                        Bounds::new(Point2D::new(70., 70.), Point2D::new(75., 75.)),
+                        ObjectData::Shape {
+                            kind: ShapeKind::Rectangle,
+                            width: 5.,
+                            height: 5.,
+                            corner_radius: 0.,
+                        },
+                    ));
+                }
+                let mixed = send_with(&ctx, request(None), |_| panic!()).unwrap();
+                send_with(&ctx, request(Some(mixed.revision)), |file| {
+                    let FileTransfer::Wifi(bytes, _, false, fiber) = file else {
+                        panic!()
+                    };
+                    let gcode = std::str::from_utf8(bytes).unwrap();
+                    assert!(gcode.contains("M1S1") && gcode.contains("M1S0"));
+                    assert!(gcode.lines().any(|l| l.starts_with("M4 ")));
+                    assert_eq!(gcode.contains("M38F48"), fiber);
+                    Ok(None)
+                })
+                .unwrap();
+            }
         }
     }
 
@@ -505,12 +750,22 @@ mod tests {
         final_status: u16,
         ack: Value,
     ) -> Result<(), String> {
+        mock_upload(status, changed, final_status, ack, false)
+    }
+
+    fn mock_upload(
+        status: i32,
+        changed: bool,
+        final_status: u16,
+        ack: Value,
+        frame: bool,
+    ) -> Result<(), String> {
         let http = listener();
         let ftp = listener();
         let mut device = Lumos::new(Ipv4Addr::LOCALHOST).unwrap();
         device.http_port = http.local_addr().unwrap().port();
         device.ftp_port = ftp.local_addr().unwrap().port();
-        let worker = std::thread::spawn(move || device.transfer(b"abc"));
+        let worker = std::thread::spawn(move || device.transfer(b"abc", frame, |_| {}));
         let reply = |route: &str, body: Value| {
             let mut stream = BufReader::new(http.accept().unwrap().0);
             let mut line = String::new();
@@ -529,6 +784,12 @@ mod tests {
             }
             let mut payload = vec![0; size];
             stream.read_exact(&mut payload).unwrap();
+            if route.contains("framing_preview_start") {
+                let v: Value = serde_json::from_slice(&payload).unwrap();
+                assert_eq!(v["framing_file"], "/mnt/SDCARD/data/framing/gcode.gc");
+                assert_eq!(v["md5"], "900150983CD24FB0D6963F7D28E17F72");
+                assert!(v.get("action_type").is_none());
+            }
             if route.contains("fileupload") {
                 let v: Value = serde_json::from_slice(&payload).unwrap();
                 assert_eq!(v["md5"], "900150983CD24FB0D6963F7D28E17F72");
@@ -546,7 +807,7 @@ mod tests {
         for pass in 0..2 {
             reply(
                 "GET /device/info ",
-                json!({"dev_type":"PL2650","app_version":"1","id":changed && pass==1}),
+                json!({"dev_type":"PL2650","app_version":"1","id":if changed && pass==1 {2} else {1}}),
             );
             reply("POST /process/status ", json!({"status":status}));
             if status != 4 {
@@ -555,7 +816,14 @@ mod tests {
             reply("POST /error/get_error_status ", json!({"status":0}));
             if pass == 1 {
                 if !changed {
-                    reply("POST /process/fileupload_via_ftp ", ack.clone());
+                    reply(
+                        if frame {
+                            "POST /lumos/dev/framing_preview_start "
+                        } else {
+                            "POST /process/fileupload_via_ftp "
+                        },
+                        ack.clone(),
+                    );
                 }
                 break;
             }
@@ -568,8 +836,8 @@ mod tests {
                 ("TYPE I", "200"),
                 ("MKD data", "550"),
                 ("CWD data", "250"),
-                ("MKD printing", "257"),
-                ("CWD printing", "250"),
+                (if frame { "MKD framing" } else { "MKD printing" }, "257"),
+                (if frame { "CWD framing" } else { "CWD printing" }, "250"),
                 ("EPSV", "229"),
                 ("STOR gcode.gc", "150"),
             ] {
@@ -598,6 +866,7 @@ mod tests {
 
     #[test]
     fn lumos_requires_idle_complete_file_same_device_and_positive_receipt() {
+        assert!(mock_upload(4, false, 226, json!({"result":"ok"}), true).is_ok());
         assert!(mock_transfer(4, false, 226, json!({"code":0})).is_ok());
         assert!(mock_transfer(4, false, 226, json!({"result":"ok"})).is_ok());
         assert!(

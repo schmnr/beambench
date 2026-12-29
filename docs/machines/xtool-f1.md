@@ -2,7 +2,7 @@
 
 ## Current firmware (Beta)
 
-Choose **xTool F1 (V2)** for the 115 × 115 mm field or **xTool F1 Ultra (V2)**
+Choose **xTool F1 (V2, current firmware)** for the 115 × 115 mm field or **xTool F1 Ultra (V2, current firmware)**
 for the 220 × 220 mm field. Both use the [xTool V2 adapter](../controller-compatibility.md#current-compatibility).
 
 1. In **Device Settings**, choose **Network**. A USB cable creates a network

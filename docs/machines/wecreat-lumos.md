@@ -1,19 +1,19 @@
-# WeCreat Lumos presets (Experimental)
+# WeCreat Lumos presets
 
-- Evidence level: Documentation-based and labelled Experimental. The project
+- The 50 W fiber head has Beta Wi-Fi job transfer. USB and all other workflows remain Experimental. The project
   has never run these presets on a physical machine.
 - Sources checked: December 10, 2026. Flex and Fiber 50W: December 25, 2026.
 - Scope: the original Lumos (10 W blue diode and 3 W infrared), the Lumos Flex
   (15 W blue diode and 15 W fiber) and the Lumos with the 50 W fiber module
   or its replacement 10 W diode head. All have presets for
   USB serial with a 116 × 116 mm field and no accessories. The last two
-  also have Experimental Wi-Fi file transfer. The Lumos Ultra is not covered.
+  also support local Wi-Fi file transfer. The Lumos Ultra is not covered.
 - Read [Known limits](#known-limits) before using any preset. This
   controller departs from standard GRBL in ways that matter.
 
 ## Models and defaults
 
-| Model | Preset ID, version 1 | Workspace X × Y | Baud | Power | Laser selection |
+| Model | Preset ID | Workspace X × Y | Baud | Power | Laser selection |
 | --- | --- | --- | --- | --- | --- |
 | Lumos, 455 nm Blue + 1064 nm IR (unified) | `wecreat_lumos` | 116 × 116 mm | 1000000 | S1000 | Per-layer `M18S1` (455 nm) / `M18S0` (1064 nm); framing uses visible `455 nm` |
 | Lumos, 455 nm blue (legacy) | `wecreat_lumos_455nm` | 116 × 116 mm | 1000000 | S1000 | `M18S1` |
@@ -29,7 +29,7 @@ maximum: 240000 mm/min (4000 mm/s) for the Lumos, 600000 mm/min (10000 mm/s)
 for the Flex and 900000 mm/min (15000 mm/s) for the Fiber 50W. It is an upper
 limit, not a material recommendation.
 
-Every Lumos job starts with the manufacturer's own start commands, then the laser
+An original Lumos job starts with the manufacturer's own start commands, then the laser
 selection:
 
 ```
@@ -102,18 +102,47 @@ checked on an original Lumos.
 
 ## Local Wi-Fi file transfer
 
-On the desktop, disconnect the serial session. Choose the stock Fiber 50W
-or replacement 10 W diode preset. Check the installed head yourself.
-The controller identity cannot confirm it. Use Absolute Coordinates on
-a flat 116 × 116 mm bed. Open **Lumos Wi-Fi** in the Laser panel, enter
-the private IPv4 address and choose **Send job file**.
+### Sending a job
 
-Transfer uses unencrypted HTTP and FTP on the local network. Use only a
-trusted network. This replaces the pending file. Beam Bench checks identity
-and idle state before and after upload and submits a checksum. If the
-receipt is uncertain, do not run the file. Verify the head, job, focus and
-work area at the machine before using its start button. The desktop cannot
-monitor, pause or stop this job. Physical testing is pending.
+Wi-Fi job transfer is **Beta for the 50 W fiber head** and **Experimental
+for the replacement 10 W diode**. The laser cannot confirm which head is
+installed. Check the head, focus, enclosure, material and protective
+eyewear before sending. Use a trusted local network. HTTP and FTP traffic
+is unencrypted.
+
+1. Disconnect the serial session and select the matching stock preset.
+   Use Absolute Coordinates on a flat 116 × 116 mm bed with no rotary,
+   scanning offsets, custom commands or Z motion.
+2. Open **Lumos Wi-Fi** in the desktop Laser panel. Enter the laser's
+   private IPv4 address and choose **Send job file**. Review the head,
+   address and machine coordinates. Sending replaces the pending file.
+3. Beam Bench checks device identity and idle state before and after
+   upload, then submits the file checksum. If receipt is uncertain,
+   **do not start the file**. Check and clear the pending job at the
+   laser before retrying.
+4. Verify the job at the machine and press its physical start button.
+   Closing the monitor or quitting Beam Bench leaves the file on the laser.
+
+### Experimental framing and controls
+
+**Frame bounds** on the 50 W head sends a separate pointer preview.
+Confirming starts the preview immediately. Every move requests zero marking
+power. Stay at the laser and use **Stop** to end preview. There is no
+Wi-Fi framing for the replacement diode.
+
+The monitor distinguishes waiting for the button, running, paused and
+finished. A return to idle alone cannot confirm completion. Pause and Stop
+require a matching live state. Resume requires a confirmed upload and a
+previously observed run. A pending file cannot be cancelled over Wi-Fi.
+The monitor follows the uploaded file even if you change documents.
+The controller reports no job identifier. Do not operate the same laser
+from other software during monitoring.
+
+Framing and software controls require a stable device identifier.
+If the ID is missing, use the controls on the laser. On a lost connection
+or an unconfirmed command, check the laser immediately and use its physical
+stop if necessary. Never rely on a network command for emergency stopping.
+Close the monitor only after checking the machine.
 
 ## Not covered
 

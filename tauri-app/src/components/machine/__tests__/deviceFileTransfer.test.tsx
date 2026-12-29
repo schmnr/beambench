@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ask } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { makeMachineProfile } from '../../../test-utils/projectFixtures';
+import { LumosMonitor, useLumos, type LumosView } from '../LumosMonitor';
 import { DeviceFileTransfer } from '../DeviceFileTransfer';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -11,6 +12,7 @@ vi.mock('../../../stores/remoteHostStore', () => ({ useRemoteHostStore: () => fa
 
 afterEach(() => {
   cleanup();
+  useLumos.setState({ view: null, notice: undefined });
   vi.resetAllMocks();
 });
 
@@ -20,14 +22,14 @@ function renderTransfer(preset_id: string) {
     projectId="test"
     options={{ cut_selected_graphics: false, use_selection_origin: false, selected_object_ids: [] }}
   />);
-  fireEvent.click(screen.getByText(/Experimental/));
+  fireEvent.click(screen.getByText(/Lumos Wi-Fi|TopWisdom USB/));
 }
 
 it('only prepares the USB file when the operator cancels', async () => {
   vi.mocked(invoke).mockResolvedValue({ bytes: 256, revision: 'draft' });
   vi.mocked(ask).mockResolvedValue(false);
   renderTransfer('monport_reno45_pro');
-  fireEvent.click(screen.getByRole('button'));
+  fireEvent.click(screen.getByRole('button', {name: 'Send job file'}));
   await waitFor(() => expect(ask).toHaveBeenCalledOnce());
   expect(invoke).toHaveBeenCalledOnce();
   expect(invoke).toHaveBeenCalledWith('send_device_file', { request: expect.objectContaining({ reviewed: null, address: null }) });
@@ -39,9 +41,113 @@ it('includes the reviewed revision and destination only after confirming the hea
   renderTransfer('wecreat_lumos_fiber_50w');
   const address = '192.168.1.9';
   fireEvent.change(screen.getByRole('textbox'), { target: { value: address } });
-  fireEvent.click(screen.getByRole('button'));
+  fireEvent.click(screen.getByRole('button', {name: 'Send job file'}));
   await screen.findByRole('status');
   expect(ask).toHaveBeenCalledWith(expect.stringContaining('50 W fiber'), expect.anything());
   expect(invoke).toHaveBeenCalledTimes(2);
   expect(invoke).toHaveBeenLastCalledWith('send_device_file', { request: expect.objectContaining({ reviewed: 'reviewed-job', address }) });
+});
+
+
+const monitor: LumosView = {
+  token: 'ticket', address: '192.168.0.7', confirmed: true, controls: true,
+  fiber: true, frame: false, started: false, phase: 'waiting',
+};
+
+it('reviews the exact fiber frame before starting, then stops the preview only', async () => {
+  vi.mocked(invoke)
+    .mockResolvedValueOnce({ bytes: 110, revision: 'frame', bounds_mm: [2, 4, 80, 88] })
+    .mockResolvedValueOnce({ bytes: 110, monitor: { ...monitor, frame: true, phase: 'framing' } })
+    .mockResolvedValueOnce({ ...monitor, frame: true, phase: 'stopped' });
+  vi.mocked(ask).mockResolvedValue(true);
+  render(<LumosMonitor />);
+  renderTransfer('wecreat_lumos_fiber_50w');
+  fireEvent.change(screen.getByRole('textbox'), {target:{value:monitor.address}});
+  fireEvent.click(screen.getByText(/Frame bounds/));
+  await screen.findByText('Framing');
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining('X 2.000 – 80.000'), expect.anything());
+  expect(invoke).toHaveBeenNthCalledWith(2,'send_device_file',{request:expect.objectContaining({frame:true,reviewed:'frame'})});
+  fireEvent.click(screen.getByText('Stop'));
+  await screen.findByText('Stopped');
+  expect(invoke).toHaveBeenLastCalledWith('lumos_monitor',{request:{token:'ticket',action:'stop'}});
+});
+
+it('keeps diode transfer experimental and does not offer fiber framing', () => {
+  renderTransfer('wecreat_lumos_diode_10w');
+  expect(screen.getByText(/Wi-Fi \(Experimental\)/)).toBeTruthy();
+  expect(screen.queryByText(/Frame bounds/)).toBeNull();
+});
+
+it('shows a pending file without offering software start or cancellation', async () => {
+  useLumos.setState({view:monitor});
+  vi.mocked(ask).mockResolvedValue(false);
+  render(<LumosMonitor />);
+  expect(screen.getByText(/physical start button/)).toBeTruthy();
+  expect(screen.queryByText(/^(Resume|Stop)$/)).toBeNull();
+  fireEvent.click(screen.getByText('Close monitor'));
+  await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it('only offers resume after an observed run and operator confirmation',async()=>{
+  useLumos.setState({view:{...monitor,phase:'paused',started:true}});
+  vi.mocked(ask).mockResolvedValue(true);
+  vi.mocked(invoke).mockRejectedValue(new Error('Connection lost'));
+  render(<LumosMonitor />);
+  fireEvent.click(screen.getByText('Resume'));
+  await screen.findByRole('alert');
+  expect(invoke).toHaveBeenCalledWith('lumos_monitor',{request:{token:'ticket',action:'resume'}});
+  expect(screen.queryByText('Resume')).toBeNull();
+  expect(screen.getByText('Stop')).toBeTruthy();
+});
+
+it('disables remote commands for anonymous controllers',()=>{
+  useLumos.setState({view:{...monitor,phase:'running',controls:false}});
+  render(<LumosMonitor />);
+  expect(screen.queryByText(/^(Pause|Stop)$/)).toBeNull();
+  expect(screen.getByText(/No unique device ID/)).toBeTruthy();
+});
+
+it('reports a mismatched TopWisdom bed without staging any job', async () => {
+  vi.mocked(invoke).mockResolvedValue({width_mm: 41, height_mm: 31, x_mm: 99, y_mm: 10});
+  renderTransfer('monport_reno65_pro');
+  fireEvent.click(screen.getByText('Read bed and head position'));
+  expect((await screen.findByRole('status')).textContent).toContain('Check the selected profile');
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(invoke).toHaveBeenCalledWith('read_topwisdom_usb');
+});
+
+it('can stop during a pause request and ignores the older response', async () => {
+  useLumos.setState({ view: { ...monitor, phase: 'running', started: true } });
+  let paused!: (value: LumosView) => void;
+  vi.mocked(invoke)
+    .mockImplementationOnce(() => new Promise<LumosView>((resolve) => { paused = resolve; }))
+    .mockResolvedValueOnce({ ...monitor, phase: 'stopped' });
+  render(<LumosMonitor />);
+  fireEvent.click(screen.getByText('Pause'));
+  fireEvent.click(screen.getByText('Stop'));
+  await screen.findByText('Stopped');
+  paused({ ...monitor, phase: 'paused', started: true });
+  await waitFor(() => expect(useLumos.getState().view?.phase).toBe('stopped'));
+  expect(invoke).toHaveBeenLastCalledWith('lumos_monitor', { request: { token: 'ticket', action: 'stop' } });
+});
+
+it.each([true, false])('keeps an uncertain receipt visible until release (stored warning %s)', async (stored) => {
+  const transfer_error = 'Device changed during upload.';
+  vi.mocked(invoke)
+    .mockResolvedValueOnce({ bytes: 100, revision: 'draft' })
+    .mockRejectedValueOnce(transfer_error)
+    .mockResolvedValueOnce({ ...monitor, phase: 'uncertain', confirmed: false, transfer_error: stored ? transfer_error : null })
+    .mockResolvedValueOnce(null);
+  vi.mocked(ask).mockResolvedValue(true);
+  render(<LumosMonitor />);
+  renderTransfer('wecreat_lumos_fiber_50w');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: monitor.address } });
+  fireEvent.click(screen.getByText('Send job file'));
+  await screen.findByText(transfer_error);
+  expect(screen.queryByText('Send job file')).toBeNull();
+  fireEvent.click(screen.getByText('Close monitor'));
+  await screen.findByText('Send job file');
+  expect(screen.queryByText(transfer_error)).toBeNull();
+  expect(invoke).toHaveBeenLastCalledWith('lumos_monitor', { request: { token: 'ticket', action: 'release_after_check' } });
 });

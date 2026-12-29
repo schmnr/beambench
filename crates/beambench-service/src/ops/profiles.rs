@@ -1113,14 +1113,15 @@ fn mega_preset(id: &'static str, name: &'static str) -> StaticProfilePreset {
         max_speed_mm_min: 30_000.,
         origin: WorkspaceOrigin::TopLeft,
         preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
-        description: "Experimental Monport GRBL USB profile. Physical testing pending.",
+        version: 2,
+        description: "Experimental Monport GRBL USB with manual focus. Physical testing pending.",
         transfer_mode: TransferMode::Synchronous,
         ..documented_grbl_usb_preset(
             id,
             name,
             690.,
             350.,
-            "Check the 690 × 350 mm usable field, rear-left work zero and focus at the machine before every job. No automatic Z movement or thickness measurement.",
+            "Verify the 690 × 350 mm usable field and rear-left work zero. Set focus at the machine before each job and after changing material thickness. No automatic Z movement or thickness measurement.",
         )
     }
 }
@@ -1158,6 +1159,8 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             max_speed_mm_min: 18_000.,
             origin: WorkspaceOrigin::TopLeft,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+            version: 2,
+            homing_enabled: true,
             description: "Experimental FLUX Beambox USB profile. Position reporting and framing unverified.",
             job_header_gcode: "M171\nB1\nB5",
             job_footer_gcode: "M172\nB34\nB2\nB6",
@@ -1167,15 +1170,19 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
                 "FLUX Beambox (40W)",
                 400.,
                 375.,
-                "Original Beambox with the FTDI cable only. Check work zero on the machine. Do not rely on Current Position without a valid position report. No automatic homing.",
+                "Original Beambox with the FLUX bridge cable and firmware 4.2.1 or later. Verify the USB icon on the panel. Home the machine, check rear-left work zero and use Absolute Coordinates. No automatic homing.",
             )
         },
-        wecreat_lumos_preset(SelectableSource {
-            id: "wecreat_lumos_diode_10w",
-            name: "WeCreat Lumos 10W diode head",
-            advisory: "Only for the 10W blue head fitted instead of the fiber module. Verify the installed source. No accessories or automatic homing.",
-            job_header_gcode: WECREAT_LUMOS_DIODE_HEADER,
-        }),
+        StaticProfilePreset {
+            version: 2,
+            description: "Experimental USB and Wi-Fi job transfer. Verify the fitted 10 W diode. Physical testing pending.",
+            ..wecreat_lumos_preset(SelectableSource {
+                id: "wecreat_lumos_diode_10w",
+                name: "WeCreat Lumos 10W diode head",
+                advisory: "Only for the 10W blue head fitted instead of the fiber module. Verify the installed source. No accessories or automatic homing.",
+                job_header_gcode: WECREAT_LUMOS_DIODE_HEADER,
+            })
+        },
         snapmaker_2_preset(
             "snapmaker_2_a250_20w",
             "Snapmaker 2.0 A250 / A250T / F250 (20W)",
@@ -3593,11 +3600,13 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         },
         StaticProfilePreset {
             max_speed_mm_min: 900_000.0,
-            guidance_key: Some("wecreat_lumos_1064nm"),
+            version: 2,
+            description: "Experimental USB. Beta Wi-Fi job transfer with physical start. Wi-Fi framing and controls are Experimental. Physical testing pending.",
+            guidance_key: None,
             ..wecreat_lumos_preset(SelectableSource {
                 id: "wecreat_lumos_fiber_50w",
                 name: "WeCreat Lumos Fiber 50W",
-                advisory: "116 x 116 mm, rear-left origin, S1000, 1000000 baud. Every job first sends the manufacturer's start commands and then M18S0 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Jobs are sent one line at a time. Homing and automatic air assist are off. Accessories need separate setup.",
+                advisory: "Verify the 50 W fiber head. The 1064 nm beam is invisible. Wear rated eye protection. Check the 116 × 116 mm field and rear-left zero. Use the Lumos Wi-Fi panel while disconnected for file transfer. USB uses 1000000 baud, S1000 and one line at a time. Homing and automatic air assist are off.",
                 job_header_gcode: WECREAT_LUMOS_FIBER_HEADER,
             })
         },
@@ -3628,7 +3637,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         xtool_f1_preset(
             SelectableSource {
                 id: "xtool_f1_455nm",
-                name: "xTool F1 - 455 nm",
+                name: "xTool F1 - 455 nm (legacy USB, port 8780)",
                 advisory: "115 x 115 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends M114S1 to select the 455 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
                 job_header_gcode: XTOOL_F1_BLUE_HEADER,
             },
@@ -3638,7 +3647,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         xtool_f1_preset(
             SelectableSource {
                 id: "xtool_f1_1064nm",
-                name: "xTool F1 - 1064 nm",
+                name: "xTool F1 - 1064 nm (legacy USB, port 8780)",
                 advisory: "115 x 115 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends M114S2 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
                 job_header_gcode: XTOOL_F1_INFRARED_HEADER,
             },
@@ -3648,7 +3657,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         xtool_f1_preset(
             SelectableSource {
                 id: "xtool_f1_ultra_455nm",
-                name: "xTool F1 Ultra - 455 nm",
+                name: "xTool F1 Ultra - 455 nm (legacy USB, port 8780)",
                 advisory: "220 x 220 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends the manufacturer's start commands and then G21 to select the 455 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
                 job_header_gcode: XTOOL_F1_ULTRA_BLUE_HEADER,
             },
@@ -3658,7 +3667,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         xtool_f1_preset(
             SelectableSource {
                 id: "xtool_f1_ultra_1064nm",
-                name: "xTool F1 Ultra - 1064 nm",
+                name: "xTool F1 Ultra - 1064 nm (legacy USB, port 8780)",
                 advisory: "220 x 220 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends the manufacturer's start commands and then G22 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
                 job_header_gcode: XTOOL_F1_ULTRA_INFRARED_HEADER,
             },
@@ -4281,7 +4290,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         StaticProfilePreset {
             id: "xtool_v2_f1",
             version: 1,
-            name: "xTool F1 (V2)",
+            name: "xTool F1 (V2, current firmware)",
             description: "xTool V2 TLS-WebSocket profile (115 × 115 mm). Physical Beam Bench testing pending.",
             guidance_key: None,
             advisory_text: Some(
@@ -4310,7 +4319,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         StaticProfilePreset {
             id: "xtool_v2_f1_ultra",
             version: 1,
-            name: "xTool F1 Ultra (V2)",
+            name: "xTool F1 Ultra (V2, current firmware)",
             description: "xTool V2 TLS-WebSocket profile (220 × 220 mm). Physical Beam Bench testing pending.",
             guidance_key: None,
             advisory_text: Some(
@@ -5333,20 +5342,28 @@ fn is_stock_snapmaker(preset: &MachineProfilePreset) -> bool {
     preset.firmware_type == "snapmaker" && preset.id.starts_with("snapmaker_2_")
 }
 
-fn resets_accessories(preset: &MachineProfilePreset) -> bool {
+fn safe_frame_defaults(preset: &MachineProfilePreset) -> bool {
     matches!(
-        preset.firmware_type.as_ref(),
-        "xtool_d1" | "xtool_v2" | "lihuiyu" | "smoothieware" | "laser_pecker" | "aliencell_wifi"
-    ) || matches!(
         preset.id.as_ref(),
         "monport_mega"
             | "monport_mega_s"
             | "monport_mega_lite"
             | "flux_beambox"
-            | "monport_reno45_pro"
-            | "monport_reno65_pro"
+            | "wecreat_lumos_fiber_50w"
             | "wecreat_lumos_diode_10w"
-    ) || is_stock_k1(preset)
+    )
+}
+
+fn resets_accessories(preset: &MachineProfilePreset) -> bool {
+    matches!(
+        preset.firmware_type.as_ref(),
+        "xtool_d1" | "xtool_v2" | "lihuiyu" | "smoothieware" | "laser_pecker" | "aliencell_wifi"
+    ) || safe_frame_defaults(preset)
+        || matches!(
+            preset.id.as_ref(),
+            "monport_reno45_pro" | "monport_reno65_pro"
+        )
+        || is_stock_k1(preset)
         || is_stock_snapmaker(preset)
 }
 
@@ -5433,9 +5450,7 @@ fn incompatible_saved_driver(profile: &MachineProfile, preset: &MachineProfilePr
     }
     let expected = if is_stock_snapmaker(preset) {
         Driver::Snapmaker
-    } else if is_stock_k1(preset)
-        || (preset.firmware_type == "grbl" && resets_accessories(preset))
-        || preset.id == "wecreat_lumos_fiber_50w"
+    } else if is_stock_k1(preset) || (preset.firmware_type == "grbl" && resets_accessories(preset))
     {
         Driver::Grbl
     } else {
@@ -5638,6 +5653,20 @@ fn diff_for_profile(
         &profile.gcode_sources,
         &preset.gcode_sources,
     );
+    if safe_frame_defaults(preset) {
+        push_diff(
+            &mut diff,
+            "laser_on_when_framing",
+            &profile.laser_on_when_framing,
+            &false,
+        );
+        push_diff(
+            &mut diff,
+            "frame_continuously",
+            &profile.frame_continuously,
+            &false,
+        );
+    }
     if resets_accessories(preset) {
         push_diff(
             &mut diff,
@@ -5676,6 +5705,10 @@ pub(super) fn apply_preset_fields(profile: &mut MachineProfile, preset: &Machine
         profile.galvo = Some(galvo);
     } else if !preset_uses_galvo(preset) && profile.galvo.take().is_some() {
         profile.swap_xy = false;
+    }
+    if safe_frame_defaults(preset) {
+        profile.laser_on_when_framing = false;
+        profile.frame_continuously = false;
     }
     if resets_accessories(preset) {
         profile.enable_laser_offset = false;
@@ -10211,7 +10244,9 @@ mod tests {
             assert_eq!(preset.firmware_type, fw);
             assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (w, h));
             let mut profile = MachineProfile::default();
-            if id.starts_with("monport_mega") {
+            if safe_frame_defaults(preset) {
+                profile.laser_on_when_framing = true;
+                profile.frame_continuously = true;
                 profile.supports_z_moves = true;
                 profile.rotary_enabled = true;
                 profile.home_on_connect = true;
@@ -10248,14 +10283,15 @@ mod tests {
                 assert_eq!(preset.s_value_max, 1000);
                 assert_eq!(preset.max_speed_mm_min, 30_000.);
                 assert!(preset.job_header_gcode.is_empty() && preset.job_footer_gcode.is_empty());
-                assert_eq!(
-                    profile.preset_version,
-                    Some(if id == "monport_mega_s" { 2 } else { 1 })
-                );
+                assert_eq!(profile.preset_version, Some(2));
                 assert!(!profile.supports_z_moves);
                 assert!(!profile.rotary_enabled);
                 assert!(!profile.enable_laser_offset);
                 assert!(!profile.enable_scanning_offset);
+            }
+            if safe_frame_defaults(preset) {
+                assert!(!profile.laser_on_when_framing && !profile.frame_continuously);
+                assert!(!profile.supports_z_moves && !profile.rotary_enabled);
             }
             if id.contains("mega") || id == "flux_beambox" {
                 assert_eq!(profile.default_baud_rate, 230400);
@@ -11441,7 +11477,7 @@ mod tests {
     const XTOOL_F1_CASES: &[(&str, &str, f64, f64, &[&str], &str)] = &[
         (
             "xtool_f1_455nm",
-            "xTool F1 - 455 nm",
+            "xTool F1 - 455 nm (legacy USB, port 8780)",
             115.0,
             240_000.0,
             &["M114S1", "$L", "G90", "G0 F240000"],
@@ -11449,7 +11485,7 @@ mod tests {
         ),
         (
             "xtool_f1_1064nm",
-            "xTool F1 - 1064 nm",
+            "xTool F1 - 1064 nm (legacy USB, port 8780)",
             115.0,
             240_000.0,
             &["M114S2", "$L", "G90", "G0 F240000"],
@@ -11457,7 +11493,7 @@ mod tests {
         ),
         (
             "xtool_f1_ultra_455nm",
-            "xTool F1 Ultra - 455 nm",
+            "xTool F1 Ultra - 455 nm (legacy USB, port 8780)",
             220.0,
             600_000.0,
             &["$L", "G90", "G0 F180000", "G21"],
@@ -11465,7 +11501,7 @@ mod tests {
         ),
         (
             "xtool_f1_ultra_1064nm",
-            "xTool F1 Ultra - 1064 nm",
+            "xTool F1 Ultra - 1064 nm (legacy USB, port 8780)",
             220.0,
             600_000.0,
             &["$L", "G90", "G0 F180000", "G4M1000", "G22"],
@@ -13237,6 +13273,8 @@ mod tests {
         };
         let flex = find("wecreat_lumos_flex");
         let fiber = find("wecreat_lumos_fiber_50w");
+        assert!(fiber.description.contains("Beta Wi-Fi job transfer"));
+        assert!(!flex.description.contains("Beta"));
         for preset in [flex, fiber] {
             assert!(preset.description.starts_with("Experimental"));
             assert_eq!(preset.default_baud_rate, 1_000_000);

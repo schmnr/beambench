@@ -698,6 +698,7 @@ fn main() {
             commands::machine::list_lihuiyu_usb_devices,
             commands::machine::list_jcz_usb_devices,
             commands::machine::send_device_file,
+            commands::machine::lumos_monitor,
             commands::machine::read_topwisdom_usb,
             commands::machine::inspect_bsl_usb,
             commands::machine::bsl_status_available,

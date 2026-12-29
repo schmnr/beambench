@@ -6,6 +6,7 @@ import type { SessionJobOptions } from '../../types/jobOptions';
 import type { MachineProfile } from '../../types/machine';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { TextInput } from '../shared/TextInput';
+import { restoreLumos, useLumos, type LumosView } from './LumosMonitor';
 import { Button } from '../shared/Button';
 
 interface Props {
@@ -21,42 +22,80 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const preset = profile.preset_id ?? '';
+  const monitoring = useLumos((s) => s.view !== null);
+  const fiber = preset === 'wecreat_lumos_fiber_50w';
   const wifi = ['wecreat_lumos_fiber_50w', 'wecreat_lumos_diode_10w'].includes(preset);
-  if (remote || (!wifi && !['monport_reno45_pro', 'monport_reno65_pro'].includes(preset))) return null;
+  if (remote || monitoring || (!wifi && !['monport_reno45_pro', 'monport_reno65_pro'].includes(preset))) return null;
   const warning = wifi
     ? t('transfer.lumos_warning', 'Use a trusted local network. Transfer is unencrypted. Verify the installed head yourself. The controller does not confirm it. Check focus and job. The new file replaces the pending file. Start only with the machine button.')
     : t('transfer.topwisdom_warning', 'Verify the controller is idle at its panel. USB sends to controller memory only. Job state and acceptance cannot be verified. No Start command will be sent.');
-  async function send() {
-    if (busy) return;
+  async function readBoard() {
+    if (busy || wifi) return;
     setBusy(true);
     setResult('');
     try {
-      const request = {
-        profile_id: profile.id, preset, project_id: projectId, options,
-        address: wifi ? address.trim() : null,
-      };
-      function transfer(reviewed: string | null) {
-        return invoke<{ bytes: number; revision: string }>('send_device_file', { request: { ...request, reviewed } });
-      }
-      const preview = await transfer(null);
-      const head = preset === 'wecreat_lumos_fiber_50w' ? t('transfer.fiber', '50 W fiber') : t('transfer.diode', '10 W diode');
-      const prompt = [
-        profile.name, wifi ? head : '', address,
-        t('transfer.size', 'Job file size in bytes {{bytes}}', { bytes: preview.bytes }),
-        warning, t('transfer.confirm', 'Is the laser idle and ready to receive this job?'),
-      ].filter(Boolean).join('\n');
-      if (!await ask(prompt, { kind: 'warning' })) return;
-      const { bytes } = await transfer(preview.revision);
-      setResult(t('transfer.sent', '{{bytes}} bytes sent. Check the machine panel.', { bytes }));
+      const board = await invoke<{width_mm: number; height_mm: number; x_mm: number; y_mm: number}>('read_topwisdom_usb');
+      const { width_mm: width, height_mm: height, x_mm: x, y_mm: y } = board;
+      const valid = width === profile.bed_width_mm && height === profile.bed_height_mm &&
+        x >= 0 && x <= width && y >= 0 && y <= height;
+      setResult([
+        width + ' × ' + height + ' mm', 'X ' + x + ' mm', 'Y ' + y + ' mm',
+        valid ? t('transfer.snapshot', 'Bed matches the profile. Confirm idle at the panel.')
+          : t('transfer.mismatch', 'Check the selected profile, travel, and head position before sending.'),
+      ].join(' · '));
     } catch (error) {
       setResult(String(error));
     } finally {
       setBusy(false);
     }
   }
+
+  async function send(frame = false) {
+    if (busy) return;
+    setBusy(true);
+    setResult('');
+    try {
+      const request = {
+        profile_id: profile.id, preset, project_id: projectId, options,
+        address: wifi ? address.trim() : null, frame,
+      };
+      function transfer(reviewed: string | null) {
+        return invoke<{ bytes: number; revision: string; bounds_mm: number[]; monitor?: LumosView }>('send_device_file', { request: { ...request, reviewed } });
+      }
+      const preview = await transfer(null);
+      const head = fiber ? t('transfer.fiber', '50 W fiber') : t('transfer.diode', '10 W diode');
+      const [x, y, right, bottom] = preview.bounds_mm?.map(n => n.toFixed(3)) ?? [];
+      const prompt = [
+        profile.name, wifi ? head : t('transfer.usb_origin', 'Job “beambench” uses absolute coordinates from the rear right.'), address,
+        t('transfer.size', 'Job file size in bytes {{bytes}}', { bytes: preview.bytes }),
+        x && [t('transfer.bounds', 'Machine coordinates in mm'), 'X ' + x + ' – ' + right, 'Y ' + y + ' – ' + bottom].join(' · '),
+        frame ? t('transfer.frame_check', 'Framing starts immediately over unencrypted Wi-Fi. Check the 50 W head, 116 × 116 mm field, clear bed, enclosure and eye protection. Stay at the physical stop. Start experimental pointer framing?')
+          : [warning, t('transfer.confirm', 'Is the laser idle and ready to receive this job?')].join('\n'),
+      ].filter(Boolean).join('\n');
+      if (!await ask(prompt, { kind: 'warning' })) return;
+      if (useLumos.getState().view) return;
+      const { bytes, monitor } = await transfer(preview.revision);
+      if (monitor) {
+        useLumos.setState({ view: monitor });
+        return;
+      }
+      setResult(wifi ? t('transfer.sent', '{{bytes}} bytes sent. Check the machine panel.', { bytes })
+        : t('transfer.usb_check', 'USB write completed. Bed and head readings are unchanged. Confirm “beambench” and its placement at the panel before starting.'));
+    } catch (error) {
+      if (wifi) await restoreLumos();
+      const active = useLumos.getState().view;
+      if (active) {
+        useLumos.setState({ notice: { token: active.token, message: String(error) } });
+      } else {
+        setResult(String(error));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <details className="col-span-full space-y-2 text-label">
-      <summary className="cursor-pointer">{wifi ? t('transfer.wifi', 'Lumos Wi-Fi (Experimental)') : t('transfer.usb', 'TopWisdom USB (Experimental)')}</summary>
+      <summary className="cursor-pointer">{fiber ? t('transfer.fiber_wifi', 'Lumos Wi-Fi · Job transfer (Beta)') : wifi ? t('transfer.wifi', 'Lumos Wi-Fi (Experimental)') : t('transfer.usb', 'TopWisdom USB (Experimental)')}</summary>
       <p>{warning}</p>
       {wifi && (
         <TextInput
@@ -71,9 +110,15 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
           }}
         />
       )}
+      {!wifi && <Button disabled={busy} onClick={() => void readBoard()}>
+        {t('transfer.snapshot_button', 'Read bed and head position')}
+      </Button>}
       <Button disabled={busy || (wifi && !address.trim())} onClick={() => void send()}>
         {busy ? t('transfer.busy', 'Sending…') : t('transfer.send', 'Send job file')}
       </Button>
+      {fiber && <Button disabled={busy || !address.trim()} onClick={() => void send(true)}>
+        {t('transfer.frame', 'Frame bounds (Experimental)')}
+      </Button>}
       {result && <p role="status">{result}</p>}
     </details>
   );

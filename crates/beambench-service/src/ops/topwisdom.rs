@@ -1,4 +1,4 @@
-//! A user-requested USB snapshot. Position is not an indication of job state.
+//! Local USB snapshots and job staging. Position is not an indication of job state.
 use nusb::{
     MaybeFuture,
     transfer::{Buffer, Bulk, In, Out},
@@ -10,7 +10,7 @@ const USB_ID: (u16, u16) = (0x1fc9, 0x201e);
 const SIZE: [u16; 2] = [0x26, 0x36];
 const POSITION: [u16; 2] = [0x421, 0x431];
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize)]
 pub struct TopWisdomSnapshot {
     pub width_mm: f64,
     pub height_mm: f64,
@@ -142,7 +142,7 @@ fn exchange_with_board(job: Option<(&[u8], [f64; 2])>) -> Result<TopWisdomSnapsh
     if packet == 0 {
         return Err("Invalid TopWisdom USB packet size.".into());
     }
-    let mut read = || {
+    let mut read = |output: &mut nusb::Endpoint<Bulk, Out>| {
         snapshot(|request| {
             let deadline = Instant::now() + Duration::from_secs(2);
             let sent = output
@@ -163,15 +163,11 @@ fn exchange_with_board(job: Option<(&[u8], [f64; 2])>) -> Result<TopWisdomSnapsh
             })
         })
     };
-    let first = read()?;
+    let first = read(&mut output)?;
     if let Some((bytes, bed)) = job {
         std::thread::sleep(Duration::from_millis(350));
-        let second = read()?;
-        if first.x_mm != second.x_mm
-            || first.y_mm != second.y_mm
-            || first.width_mm != second.width_mm
-            || first.height_mm != second.height_mm
-        {
+        let second = read(&mut output)?;
+        if first != second {
             return Err(
                 "TopWisdom position or travel changed. Wait for the machine to stop.".into(),
             );
@@ -184,8 +180,23 @@ fn exchange_with_board(job: Option<(&[u8], [f64; 2])>) -> Result<TopWisdomSnapsh
             }
             Ok(())
         })?;
+        // Re-query on the same interface. A stable readback proves communication
+        // survived the write but cannot establish job acceptance.
+        let after = read(&mut output);
+        verify_readback(&second, after)?;
     }
     Ok(first)
+}
+
+fn verify_readback(
+    before: &TopWisdomSnapshot,
+    after: Result<TopWisdomSnapshot, String>,
+) -> Result<(), String> {
+    match after {
+        Ok(board) if before == &board => Ok(()),
+        Ok(_) => Err("TopWisdom readings changed during transfer. Check the panel before running or resending.".into()),
+        Err(e) => Err(format!("TopWisdom transfer unconfirmed. Check the panel before running or resending. {e}")),
+    }
 }
 
 fn read_pair(
@@ -236,6 +247,9 @@ mod tests {
             .is_err()
         );
         assert_eq!(writes, 1);
+        assert!(verify_readback(&board, Err("disconnect".into())).is_err());
+        assert!(verify_readback(&board, Ok(TopWisdomSnapshot { x_mm: 2., ..board })).is_err());
+        assert!(verify_readback(&board, Ok(TopWisdomSnapshot { ..board })).is_ok());
     }
 
     fn pair(addresses: [u16; 2], xy: [i32; 2]) -> Vec<u8> {

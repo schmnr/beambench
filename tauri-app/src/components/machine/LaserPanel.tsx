@@ -52,6 +52,7 @@ import { RuidaSendJobDialog } from './RuidaSendJobDialog';
 import { BslWorkLight } from './BslWorkLight';
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 import { BslFramePreview } from './BslFramePreview';
+import { LumosMonitor } from './LumosMonitor';
 import { DeviceFileTransfer } from './DeviceFileTransfer';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
@@ -1998,6 +1999,7 @@ function LocalLaserPanel() {
             : 'flex flex-col pb-1 text-label'
       }
     >
+      <LumosMonitor />
       {jobRegion}
       {/* A galvo keeps Options before its Machine card; gantry machines put Placement before Options. */}
       {isGalvo ? <>{actionsRegion}{machineRegion}</> : <>{machineRegion}{actionsRegion}</>}

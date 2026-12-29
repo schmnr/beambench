@@ -4,6 +4,13 @@
 
 ### Machine setup and connections
 
+- The xTool F1 and F1 Ultra preset names now distinguish current V2 firmware
+  from legacy USB firmware on port 8780.
+- The original FLUX Beambox preset enables manual homing. If the machine
+  reports no position, Beam Bench explains how to check the bridge cable and
+  use Absolute Coordinates. Applying a Beambox, Monport Mega series or Lumos
+  interchangeable-head preset clears powered and repeating frame settings.
+
 - OMTech Pronto 35, 40, 45, 60 and the Pronto U1 series (40, 45, 60, 75)
   are now Beta on Ruida USB and Ethernet. Check the home corner against
   the controller panel before framing.
@@ -36,11 +43,14 @@
 - The new Monport Mega S preset is Beta over USB with manual focus. Monport
   Mega, Mega Lite and the original FLUX Beambox have new Experimental USB presets.
 - Monport Reno45 Pro and Reno65 Pro have separate TopWisdom presets
-  with offline export and Experimental local USB file transfer. Check
-  receipt at the controller. Beam Bench does not start the file.
-- WeCreat Lumos Fiber 50W and the replacement 10 W diode head have
-  separate engraving modes for outlines and fills. Experimental Wi-Fi
-  transfer sends a job for confirmation at the machine.
+  with offline export and Experimental USB file transfer. Review the
+  job bounds, read the bed and head position, and check the file at
+  the panel. Beam Bench checks the readings again after transfer.
+- WeCreat Lumos Fiber 50W Wi-Fi job transfer is Beta. Start at the
+  machine. Pointer framing is Experimental on the 50 W head. The
+  replacement 10 W diode has Experimental Wi-Fi transfer without framing.
+  Both heads use separate outline and fill modes. Experimental monitoring
+  shows job state and offers pause, resume and stop on identified devices.
 
 ### Editing and engraving
 

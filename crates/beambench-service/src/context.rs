@@ -152,6 +152,7 @@ pub struct ServiceContext {
     /// Serializes connect, decision, cancel, and disconnect operations so an
     /// open challenge cannot race a second connection into the same runtime.
     pub controller_connection_gate: Mutex<()>,
+    pub(crate) lumos_monitor: Mutex<Option<crate::ops::device_transfer::Monitor>>,
     /// Backend-owned open session retained while the desktop resolves a
     /// controller selection or mismatch challenge. Never persisted.
     pub pending_controller_connection: Mutex<Option<PendingControllerConnection>>,
@@ -339,6 +340,7 @@ impl ServiceContext {
             history: Mutex::new(ProjectHistory::default()),
             session: Mutex::new(None),
             controller_connection_gate: Mutex::new(()),
+            lumos_monitor: Mutex::new(None),
             pending_controller_connection: Mutex::new(None),
             job: Mutex::new(None),
             job_resources: Mutex::new(Default::default()),
@@ -427,6 +429,7 @@ impl ServiceContext {
             history: Mutex::new(ProjectHistory::default()),
             session: Mutex::new(None),
             controller_connection_gate: Mutex::new(()),
+            lumos_monitor: Mutex::new(None),
             pending_controller_connection: Mutex::new(None),
             job: Mutex::new(None),
             job_resources: Mutex::new(Default::default()),

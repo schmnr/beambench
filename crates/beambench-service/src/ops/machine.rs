@@ -3551,6 +3551,7 @@ pub fn pair_xtool_v2(
         .controller_connection_gate
         .lock()
         .map_err(|e| lock_err("controller_connection_gate", e))?;
+    super::device_transfer::require_no_monitor(ctx)?;
     if ctx
         .session
         .lock()
@@ -4814,6 +4815,7 @@ pub fn begin_controller_connection(
         .controller_connection_gate
         .lock()
         .map_err(|e| lock_err("controller_connection_gate", e))?;
+    super::device_transfer::require_no_monitor(ctx)?;
     if ctx
         .session
         .lock()
@@ -5063,6 +5065,7 @@ fn connect_serial_manually_with(
         .controller_connection_gate
         .lock()
         .map_err(|e| lock_err("controller_connection_gate", e))?;
+    super::device_transfer::require_no_monitor(ctx)?;
     if ctx
         .session
         .lock()
@@ -5229,6 +5232,7 @@ pub fn begin_network_controller_connection(
         .controller_connection_gate
         .lock()
         .map_err(|e| lock_err("controller_connection_gate", e))?;
+    super::device_transfer::require_no_monitor(ctx)?;
     if ctx
         .session
         .lock()
@@ -5439,6 +5443,7 @@ pub fn begin_usb_controller_connection(
         .controller_connection_gate
         .lock()
         .map_err(|e| lock_err("controller_connection_gate", e))?;
+    super::device_transfer::require_no_monitor(ctx)?;
     if ctx
         .session
         .lock()
@@ -5526,6 +5531,7 @@ pub fn continue_controller_connection(
         .controller_connection_gate
         .lock()
         .map_err(|e| lock_err("controller_connection_gate", e))?;
+    super::device_transfer::require_no_monitor(ctx)?;
     if ctx
         .session
         .lock()
@@ -6033,6 +6039,7 @@ pub fn connect_machine_with_record_id(
         .controller_connection_gate
         .lock()
         .map_err(|e| lock_err("controller_connection_gate", e))?;
+    super::device_transfer::require_no_monitor(ctx)?;
     if ctx
         .session
         .lock()
@@ -24254,6 +24261,39 @@ pub(crate) mod tests {
 
             frame_job(&ctx, "rectangular", &[], false, None).unwrap();
         }
+    }
+
+    #[test]
+    fn beambox_without_reported_position_never_invents_an_origin() {
+        let profile = crate::ops::profiles::profile_from_preset_for_test("flux_beambox");
+        assert!(profile.homing_enabled && !profile.home_on_connect);
+        let status = "<Idle|FS:0,0>";
+        let (ctx, transport) = ready_grbl_context_with_status(profile, status);
+        let mut project = frame_project();
+        project.workspace = Workspace {
+            bed_width_mm: 400.,
+            bed_height_mm: 375.,
+            origin: beambench_core::WorkspaceOrigin::TopLeft,
+        };
+        project.start_from = StartFromMode::CurrentPosition;
+        *ctx.project.lock().unwrap() = Some(project);
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back(status.into());
+        let error = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
+        assert!(
+            error.to_string().contains("Absolute Coordinates"),
+            "{error}"
+        );
+        ctx.project.lock().unwrap().as_mut().unwrap().start_from = StartFromMode::AbsoluteCoords;
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back(status.into());
+        frame_job(&ctx, "rectangular", &[], false, None).unwrap();
     }
 
     #[test]
