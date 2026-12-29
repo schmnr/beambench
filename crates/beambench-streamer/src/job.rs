@@ -259,8 +259,9 @@ impl JobController {
             && !self.engine.homing_in_flight()
         {
             let message = format!(
-                "The controller stopped responding for {} seconds during the job. Streaming stopped. Check the machine and the connection.",
-                age.as_secs()
+                "The controller stopped responding for {} seconds during the job. Streaming stopped. {} Check the machine and the connection.",
+                age.as_secs(),
+                self.pending_line_context()
             );
             self.engine.fail(message.clone(), &mut self.progress);
             return Err(StreamerError::JobFailed(message));
@@ -586,11 +587,25 @@ impl JobController {
         warn!("resend refused: {reason}");
         self.resend = ResendState::Idle;
         let message = format!(
-            "Controller reported Idle while {} bytes were still waiting for acknowledgement. The command stream is desynchronized, so the job was stopped instead of hanging.",
-            self.engine.bytes_in_flight()
+            "Controller reported Idle while {} bytes were still waiting for acknowledgement. The command stream is desynchronized, so the job was stopped. {}",
+            self.engine.bytes_in_flight(),
+            self.pending_line_context()
         );
         self.engine.fail(message.clone(), &mut self.progress);
         Err(StreamerError::JobFailed(message))
+    }
+
+    fn pending_line_context(&self) -> String {
+        let Some(line) = self.engine.unacknowledged().next() else {
+            return "No commands were awaiting acknowledgement.".into();
+        };
+        // Report the first outstanding command, never infer which one executed.
+        // Keep coordinates, comments and arbitrary custom commands out of diagnostics.
+        let kind = command_word(&line.text).map_or_else(String::new, |word| format!(" ({word})"));
+        format!(
+            "First unacknowledged stream line {}{kind}.",
+            self.engine.first_pending_line_number()
+        )
     }
 
     /// A physical hold or door event can arrive between acknowledgements.
@@ -795,6 +810,30 @@ fn fresh_position_mm(session: &GrblSession) -> Result<LineEnd, &'static str> {
         session.work_position_valid() && session.last_status_had_position(),
         session.settings().get(13),
     )
+}
+
+fn command_word(line: &str) -> Option<String> {
+    let line = line.trim_start();
+    let bytes = line.as_bytes();
+    if !matches!(bytes.first(), Some(b'G' | b'g' | b'M' | b'm')) {
+        return None;
+    }
+    let digits = bytes[1..].iter().take_while(|c| c.is_ascii_digit()).count();
+    if !(1..=3).contains(&digits) {
+        return None;
+    }
+    let mut end = 1 + digits;
+    if bytes.get(end) == Some(&b'.') {
+        let fraction = bytes[end + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+        if !(1..=3).contains(&fraction) {
+            return None;
+        }
+        end += 1 + fraction;
+    }
+    Some(line[..end].to_ascii_uppercase())
 }
 
 /// How far the reported position may be from an expected end point.
@@ -1758,6 +1797,15 @@ mod tests {
     }
 
     #[test]
+    fn stall_diagnostics_include_only_the_leading_command_word() {
+        assert_eq!(command_word("g2X5Y7I1J0").as_deref(), Some("G2"));
+        assert_eq!(command_word(" G38.2 Z-1").as_deref(), Some("G38.2"));
+        assert_eq!(command_word("G3 X1 (comment)").as_deref(), Some("G3"));
+        assert_eq!(command_word("; comments"), None);
+        assert_eq!(command_word("M1234"), None);
+    }
+
+    #[test]
     fn repeated_fresh_idle_with_unacknowledged_bytes_fails_job() {
         let plan = make_plan();
         let config = GcodeConfig::default();
@@ -1784,7 +1832,10 @@ mod tests {
         mock.enqueue_response("<Idle|MPos:24.400,94.875,0.000|FS:0,0>");
         let err = job.tick(&mut session).unwrap_err();
         assert!(
-            err.to_string().contains("command stream is desynchronized"),
+            err.to_string().contains("command stream is desynchronized")
+                && err
+                    .to_string()
+                    .contains("First unacknowledged stream line 1"),
             "unexpected error: {err}"
         );
         assert_eq!(job.progress().state, JobState::Failed);

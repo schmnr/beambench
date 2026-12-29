@@ -420,6 +420,11 @@ pub struct MachineStatus {
     /// Ignore both coordinate fields when the controller failed to return a sample.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub position_unavailable: bool,
+    /// The other coordinate system may still be valid without a work offset.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub machine_position_unavailable: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub work_position_unavailable: bool,
     pub machine_position: MachinePosition,
     pub work_position: MachinePosition,
     pub feed_rate: f64,
@@ -927,6 +932,8 @@ mod tests {
             pin_states: String::new(),
             run_substate: None,
             position_unavailable: false,
+            machine_position_unavailable: false,
+            work_position_unavailable: false,
             spindle_enabled: None,
             invalid_spindle_speed: false,
         };

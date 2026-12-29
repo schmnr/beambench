@@ -561,6 +561,7 @@ interface ProjectStoreState {
   importFileData: (
     files: { filename: string; dataBase64: string }[],
     layerId?: string,
+    pasteAt?: Point2D | null,
   ) => Promise<void>;
   importClipboardArtwork: (
     artwork: { dataBase64: string; filename: string; mediaType: string },
@@ -2148,13 +2149,15 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       libraryService(provider).insert(file, project.metadata.project_id, layerId, createLayer, requestId));
   },
 
-  importFileData: async (files, layerId) => {
+  importFileData: async (files, layerId, pasteAt) => {
     const artworkFiles = files.filter((file) => !isGcodeImportName(file.filename));
     await importArtworkBatch(
       artworkFiles.map((file) => file.filename),
       layerId,
       (resolvedLayerId, ...options) =>
-        importService.importFileData(artworkFiles, resolvedLayerId, ...options),
+        pasteAt
+          ? importService.importFileData(artworkFiles, resolvedLayerId, options[0], options[1], [pasteAt.x, pasteAt.y])
+          : importService.importFileData(artworkFiles, resolvedLayerId, ...options),
     );
   },
 

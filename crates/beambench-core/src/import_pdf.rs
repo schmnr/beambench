@@ -193,7 +193,7 @@ fn flate_decode(data: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 // Bound source bytes and aggregate expanded page content independently.
-const PDF_INPUT_LIMIT: usize = 64 * 1024 * 1024;
+pub const PDF_INPUT_LIMIT: usize = 64 * 1024 * 1024;
 const PDF_CONTENT_LIMIT: usize = 32 * 1024 * 1024;
 
 // Eager xref/metadata streams have a smaller limit than page artwork.

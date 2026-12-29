@@ -4,6 +4,15 @@
 
 ### Machine setup and connections
 
+- Comgrow Z1 USB is now Beta. Check the travel limits for your machine.
+- GRBL hides missing work and machine positions independently. Rotary jobs
+  require a live work position. WeCreat Vision, Vision Pro and Vista setup
+  now explains how to check the USB connection if coordinates are missing.
+- When GRBL stops responding or loses acknowledgements, the error identifies
+  the first stream line still awaiting a reply, when available.
+- Ruida laser-off frames skip redundant points on straight runs. Pronto 75
+  setup now explains how to check the home corner against the panel.
+
 - xTool V2 checks machine identity and the selected model before enabling
   controls. Failed identification no longer defaults to X1 commands.
 - Ruida keeps the original during a named replacement. Replacement needs
@@ -28,6 +37,9 @@
   transfer sends a job for confirmation at the machine.
 
 ### Editing and engraving
+
+- Paste PDF artwork at the cursor, including vector artwork copied from
+  design apps on macOS and Windows. Choose a page for multi-page PDFs.
 
 - In supported numeric fields, type `=` to enter arithmetic such as
   `=(25.4*3)/2`. Press Enter to apply or Escape to cancel.

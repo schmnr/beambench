@@ -42,8 +42,8 @@ pub fn import_image_file(
 }
 
 #[tauri::command]
-pub fn read_clipboard_artwork() -> Result<Option<ClipboardArtworkPayload>, String> {
-    beambench_api::commands::import::read_clipboard_artwork()
+pub fn read_clipboard_artwork(pdf_only: Option<bool>) -> Result<Option<ClipboardArtwork>, String> {
+    beambench_api::commands::import::read_clipboard_artwork(pdf_only.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -103,6 +103,7 @@ pub fn import_file_data(
     layer_id: String,
     create_layer: Option<beambench_service::ops::project::AddObjectLayerInput>,
     pdf_selection: Option<PdfPageSelection>,
+    paste_at: Option<(f64, f64)>,
 ) -> Result<FileImportOutcome, String> {
     beambench_api::commands::import::import_file_data(
         svc.inner().clone(),
@@ -110,6 +111,7 @@ pub fn import_file_data(
         layer_id,
         create_layer,
         pdf_selection,
+        paste_at,
     )
 }
 

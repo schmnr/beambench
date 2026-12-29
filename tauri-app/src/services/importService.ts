@@ -86,8 +86,10 @@ export const importService = {
     layerId: string,
     createLayer?: ImportLayer,
     pdfSelection?: PdfPageSelection,
+    pasteAt?: [number, number],
   ): Promise<ImportBatchResult> {
     return invoke<ImportBatchResult>('import_file_data', {
+      ...(pasteAt ? { pasteAt } : {}),
       files, layerId, ...(createLayer ? { createLayer } : {}), ...(pdfSelection ? { pdfSelection } : {}),
     });
   },

@@ -70,6 +70,8 @@ impl GalvoSession {
                 rapid_override: 100,
                 pin_states: String::new(),
                 run_substate: None,
+                machine_position_unavailable: false,
+                work_position_unavailable: false,
                 position_unavailable: false,
                 spindle_enabled: None,
                 invalid_spindle_speed: false,

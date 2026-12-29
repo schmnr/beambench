@@ -305,6 +305,9 @@ pub fn apply_rotary_runtime(
         }
         config.z_moves_enabled = false;
     }
+    if status.position_unavailable || status.work_position_unavailable {
+        return Err("Rotary mode requires a current work position from the controller.".into());
+    }
     let work = &status.work_position;
     config.rotary = Some(RotaryGcodeConfig {
         axis: profile.rotary_axis,
@@ -594,6 +597,11 @@ mod tests {
         };
         let mut config = build_gcode_config(&project.optimization, &profile);
 
+        let missing = MachineStatus {
+            work_position_unavailable: true,
+            ..status.clone()
+        };
+        assert!(apply_rotary_runtime(&mut config, &project, &profile, &missing).is_err());
         apply_rotary_runtime(&mut config, &project, &profile, &status).unwrap();
 
         let rotary = config.rotary.expect("rotary mapping");

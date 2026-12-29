@@ -124,7 +124,12 @@ impl GrblSession {
             controller_info: HashMap::new(),
             identity_detector: GrblFamilyIdentityDetector::default(),
             last_identity_probe: None,
-            last_status: MachineStatus::default(),
+            last_status: MachineStatus {
+                position_unavailable: true,
+                work_position_unavailable: true,
+                machine_position_unavailable: true,
+                ..Default::default()
+            },
             active_alarm_code: None,
             console_log: VecDeque::with_capacity(CONSOLE_LOG_CAPACITY),
             saw_undecodable_data: false,
@@ -309,7 +314,12 @@ impl GrblSession {
         // attempts.
         self.identity_detector = GrblFamilyIdentityDetector::default();
         self.last_identity_probe = None;
-        self.last_status = MachineStatus::default();
+        self.last_status = MachineStatus {
+            position_unavailable: true,
+            work_position_unavailable: true,
+            machine_position_unavailable: true,
+            ..Default::default()
+        };
         self.active_alarm_code = None;
         self.status_report_count = 0;
         self.position_report_count = 0;
@@ -512,6 +522,9 @@ impl GrblSession {
                 self.machine_position_valid = false;
                 self.work_position_valid = false;
                 self.last_status_had_position = false;
+                self.last_status.position_unavailable = true;
+                self.last_status.machine_position_unavailable = true;
+                self.last_status.work_position_unavailable = true;
                 self.clear_pending_homing();
                 self.last_work_coordinate_offset = None;
                 self.machine_sides = JogSides::default();
@@ -706,6 +719,13 @@ impl GrblSession {
                         self.work_sides.observe(merged.work_position, scale);
                     }
                 }
+                // A status-only reply confirms communication, not the head location.
+                // Keep cached samples for the merge logic but never present them as live.
+                merged.position_unavailable = !self.last_status_had_position;
+                merged.machine_position_unavailable =
+                    merged.position_unavailable || !self.machine_position_valid;
+                merged.work_position_unavailable =
+                    merged.position_unavailable || !self.work_position_valid;
                 self.last_status = merged;
             }
             GrblResponse::Setting(num, val) => {
@@ -1347,6 +1367,36 @@ mod tests {
         session.poll().unwrap();
         assert!(session.last_status().invalid_spindle_speed);
         assert!(!session.last_status_reported_output_off());
+    }
+
+    #[test]
+    fn status_only_and_single_coordinate_reports_do_not_advertise_placeholder_positions() {
+        let transport = MockSerialTransport::new("status-only");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        assert!(session.last_status().position_unavailable);
+        for (line, unavailable, machine_missing, work_missing) in [
+            ("<Idle|FS:0,0>", true, true, true),
+            ("<Idle|MPos:0,0,0>", false, false, true),
+            ("<Idle|WPos:3,5,0>", false, true, false),
+            ("<Idle|WPos:3,5,0|WCO:1,1,0>", false, false, false),
+            ("<Idle|MPos:NaN,2,3>", true, true, true),
+            ("<Idle|MPos:4,6,0>", false, false, false),
+        ] {
+            handle.enqueue_response(line);
+            session.poll().unwrap();
+            let status = session.last_status();
+            assert_eq!(status.position_unavailable, unavailable, "{line}");
+            assert_eq!(
+                status.machine_position_unavailable, machine_missing,
+                "{line}"
+            );
+            assert_eq!(status.work_position_unavailable, work_missing, "{line}");
+        }
+        handle.enqueue_response("Grbl 1.1h");
+        session.poll().unwrap();
+        assert!(session.last_status().position_unavailable);
     }
 
     #[test]

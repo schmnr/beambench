@@ -1045,7 +1045,7 @@ function LocalLaserPanel() {
           </div>
         )}
         {isConnected && activeProfile?.firmware_type === 'grbl' && machineStatus &&
-          !machineStatus.position_unavailable && !activeProfile.rotary_enabled &&
+          !machineStatus.position_unavailable && !machineStatus.work_position_unavailable && !activeProfile.rotary_enabled &&
           (machineStatus.work_position?.x < -0.01 || machineStatus.work_position?.y < -0.01) && (
             <p role="note" className="text-label text-bb-text-soft">
               {t('panels.machine.negative_work_position', 'Work position is negative. Check work zero and the selected origin before framing.')}

@@ -38,6 +38,8 @@ export interface MachineStatus {
   run_state: MachineRunState;
   run_substate?: number;
   position_unavailable?: boolean;
+  machine_position_unavailable?: boolean;
+  work_position_unavailable?: boolean;
   machine_position: MachinePosition;
   work_position: MachinePosition;
   feed_rate: number;

@@ -2,6 +2,7 @@ use std::sync::{Arc, atomic::Ordering};
 use std::time::Instant;
 
 use base64::Engine;
+use beambench_core::import_pdf::PDF_INPUT_LIMIT;
 use beambench_core::{Asset, AssetId, AssetMediaType, ObjectData, Project, ProjectObject};
 use beambench_service::ops::imports;
 use beambench_service::{ServiceContext, ServiceResult};
@@ -420,6 +421,7 @@ pub fn import_file_data(
     layer_id: String,
     create_layer: Option<beambench_service::ops::project::AddObjectLayerInput>,
     pdf_selection: Option<PdfPageSelection>,
+    paste_at: Option<(f64, f64)>,
 ) -> Result<FileImportOutcome, String> {
     let selected_epoch = pdf_selection
         .as_ref()
@@ -437,6 +439,7 @@ pub fn import_file_data(
                 .as_ref()
                 .map_or(&[], |selection| selection.pages.as_slice()),
             selected_epoch,
+            paste_at,
         ),
         epoch,
     )
@@ -695,31 +698,208 @@ pub struct ClipboardArtworkPayload {
     media_type: String,
 }
 
-/// File URL of a file copied to the macOS pasteboard (e.g. Cmd+C in Finder),
-/// if any. A Finder file-copy also carries a rendered ICON image flavor, so
-/// the file reference must be checked before the bitmap flavor or pasting a
-/// copied image file imports its document icon instead of its contents.
+#[derive(Debug, serde::Serialize)]
+#[serde(untagged)]
+pub enum ClipboardArtwork {
+    Payload(ClipboardArtworkPayload),
+    Files { paths: Vec<std::path::PathBuf> },
+}
+
+/// A file manager may put an icon on the clipboard as well as the original
+/// files. Use the file list to distinguish a mixed selection from a preview.
+fn copied_artwork_files(
+    paths: Vec<std::path::PathBuf>,
+    pdf_only: bool,
+) -> Result<Option<ClipboardArtwork>, String> {
+    let has_pdf = paths.iter().any(|path| {
+        path.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+    });
+    if pdf_only && !has_pdf {
+        return Ok(None);
+    }
+    if has_pdf && paths.len() > 1 {
+        // Send paths to the batch importer so a mixed selection remains one
+        // edit without loading every file into the IPC message.
+        let paths = paths
+            .into_iter()
+            .filter(|path| {
+                path.extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| {
+                        matches!(
+                            ext.to_ascii_lowercase().as_str(),
+                            "pdf"
+                                | "svg"
+                                | "png"
+                                | "jpeg"
+                                | "jpg"
+                                | "gif"
+                                | "bmp"
+                                | "webp"
+                                | "tif"
+                                | "tiff"
+                                | "tga"
+                        )
+                    })
+            })
+            .collect();
+        return Ok(Some(ClipboardArtwork::Files { paths }));
+    }
+    let Some(path) = paths.first() else {
+        return Ok(None);
+    };
+    Ok(artwork_payload_from_file(path)?.map(ClipboardArtwork::Payload))
+}
+
+fn pdf_payload(bytes: &[u8], filename: String) -> Option<ClipboardArtworkPayload> {
+    if bytes.len() > PDF_INPUT_LIMIT || !bytes.starts_with(b"%PDF-") {
+        return None;
+    }
+    Some(ClipboardArtworkPayload {
+        data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+        filename,
+        media_type: "application/pdf".into(),
+    })
+}
+
+const PDF_TOO_LARGE: &str = "PDF exceeds the 64 MiB import limit.";
+
 #[cfg(target_os = "macos")]
-fn clipboard_file_path() -> Option<std::path::PathBuf> {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
-    use objc2_foundation::NSURL;
+fn clipboard_pdf() -> Result<Option<ClipboardArtworkPayload>, String> {
+    pasteboard_pdf(&objc2_app_kit::NSPasteboard::generalPasteboard())
+}
+
+#[cfg(target_os = "macos")]
+fn pasteboard_pdf(
+    board: &objc2_app_kit::NSPasteboard,
+) -> Result<Option<ClipboardArtworkPayload>, String> {
+    // The system pasteboard owns this immutable type identifier.
+    let Some(data) = board.dataForType(unsafe { objc2_app_kit::NSPasteboardTypePDF }) else {
+        return Ok(None);
+    };
+    if data.len() > PDF_INPUT_LIMIT {
+        return Err(PDF_TOO_LARGE.into());
+    }
+    Ok(pdf_payload(&data.to_vec(), "Clipboard Artwork.pdf".into()))
+}
+
+#[cfg(windows)]
+fn clipboard_pdf() -> Result<Option<ClipboardArtworkPayload>, String> {
+    use windows_sys::Win32::{
+        Foundation::HGLOBAL,
+        System::{
+            DataExchange::{
+                CloseClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
+            },
+            Memory::{GlobalLock, GlobalSize, GlobalUnlock},
+        },
+    };
+    struct OpenBoard;
+    impl Drop for OpenBoard {
+        fn drop(&mut self) {
+            unsafe {
+                CloseClipboard();
+            }
+        }
+    }
+    struct Locked(HGLOBAL);
+    impl Drop for Locked {
+        fn drop(&mut self) {
+            unsafe {
+                GlobalUnlock(self.0);
+            }
+        }
+    }
+
+    // Registered PDF formats contain binary data in a clipboard-owned HGLOBAL.
+    // Read only while locked and release the clipboard before the import.
     unsafe {
-        let pasteboard = NSPasteboard::generalPasteboard();
-        let url_string = pasteboard.stringForType(NSPasteboardTypeFileURL)?;
-        let url = NSURL::URLWithString(&url_string)?;
-        let path = url.path()?;
-        Some(std::path::PathBuf::from(path.to_string()))
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return Ok(None);
+        }
+        let _board = OpenBoard;
+        for name in [
+            "PDF",
+            "Portable Document Format",
+            "application/pdf",
+            "Adobe PDF",
+        ] {
+            let wide: Vec<_> = name.encode_utf16().chain([0]).collect();
+            let format = RegisterClipboardFormatW(wide.as_ptr());
+            if format == 0 {
+                continue;
+            }
+            let handle = GetClipboardData(format);
+            if handle.is_null() {
+                continue;
+            }
+            let size = GlobalSize(handle);
+            if size > PDF_INPUT_LIMIT {
+                return Err(PDF_TOO_LARGE.into());
+            }
+            if size < 5 {
+                continue;
+            }
+            let ptr = GlobalLock(handle).cast::<u8>();
+            if ptr.is_null() {
+                continue;
+            }
+            let _locked = Locked(handle);
+            let bytes = std::slice::from_raw_parts(ptr, size);
+            if bytes.starts_with(b"%PDF-") {
+                // GlobalSize may include allocation padding beyond the document.
+                let end = bytes
+                    .windows(5)
+                    .rposition(|s| s == b"%%EOF")
+                    .map_or(size, |i| i + 5);
+                let pdf = bytes[..end].to_vec();
+                drop(_locked);
+                drop(_board);
+                return Ok(pdf_payload(&pdf, "Clipboard Artwork.pdf".into()));
+            }
+        }
+        Ok(None)
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn clipboard_file_path() -> Option<std::path::PathBuf> {
-    None
+#[cfg(not(any(target_os = "macos", windows)))]
+fn clipboard_pdf() -> Result<Option<ClipboardArtworkPayload>, String> {
+    Ok(None)
 }
 
 /// Build a clipboard artwork payload from an on-disk file, when the file is
-/// a supported artwork type (SVG or raster image).
-fn artwork_payload_from_file(path: &std::path::Path) -> Option<ClipboardArtworkPayload> {
+/// a supported artwork type (PDF, SVG or raster image).
+fn artwork_payload_from_file(
+    path: &std::path::Path,
+) -> Result<Option<ClipboardArtworkPayload>, String> {
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+    {
+        use std::io::Read;
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+            return Ok(None);
+        }
+        let mut bytes = Vec::new();
+        file.take(PDF_INPUT_LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > PDF_INPUT_LIMIT {
+            return Err(PDF_TOO_LARGE.into());
+        }
+        let filename = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        return Ok(pdf_payload(&bytes, filename));
+    }
+    Ok(image_payload_from_file(path))
+}
+
+fn image_payload_from_file(path: &std::path::Path) -> Option<ClipboardArtworkPayload> {
     let filename = path.file_name()?.to_str()?.to_string();
     let bytes = std::fs::read(path).ok()?;
     let media_type = clipboard_media_type(&filename, "", &bytes).ok()?;
@@ -730,14 +910,25 @@ fn artwork_payload_from_file(path: &std::path::Path) -> Option<ClipboardArtworkP
     })
 }
 
-/// Read SVG, bitmap or copied artwork file contents from the system clipboard as base64, or return null.
-pub fn read_clipboard_artwork() -> Result<Option<ClipboardArtworkPayload>, String> {
-    // A copied FILE wins over every other flavor: import its contents, or
-    // nothing at all (never the icon bitmap that rides along with it).
-    if let Some(path) = clipboard_file_path() {
-        return Ok(artwork_payload_from_file(&path));
+/// Read PDF, SVG, bitmap or copied artwork files. A webview paste may need
+/// only the PDF representation hidden by the browser.
+pub fn read_clipboard_artwork(pdf_only: bool) -> Result<Option<ClipboardArtwork>, String> {
+    if let Ok(mut board) = arboard::Clipboard::new()
+        && let Ok(paths) = board.get().file_list()
+        && !paths.is_empty()
+    {
+        return copied_artwork_files(paths, pdf_only);
     }
+    if let Some(pdf) = clipboard_pdf()? {
+        return Ok(Some(ClipboardArtwork::Payload(pdf)));
+    }
+    if pdf_only {
+        return Ok(None);
+    }
+    Ok(read_clipboard_image()?.map(ClipboardArtwork::Payload))
+}
 
+fn read_clipboard_image() -> Result<Option<ClipboardArtworkPayload>, String> {
     let mut clipboard =
         arboard::Clipboard::new().map_err(|e| format!("Failed to open system clipboard: {e}"))?;
 
@@ -754,7 +945,7 @@ pub fn read_clipboard_artwork() -> Result<Option<ClipboardArtworkPayload>, Strin
         let candidate = std::path::Path::new(text.trim());
         if candidate.is_absolute()
             && candidate.is_file()
-            && let Some(payload) = artwork_payload_from_file(candidate)
+            && let Some(payload) = artwork_payload_from_file(candidate)?
         {
             return Ok(Some(payload));
         }
@@ -832,10 +1023,69 @@ mod clipboard_tests {
         let png_path = write_png(&dir, "photo.png", 4, 4);
 
         let payload = artwork_payload_from_file(std::path::Path::new(&png_path))
+            .unwrap()
             .expect("png file should produce a payload");
         assert_eq!(payload.filename, "photo.png");
         assert_eq!(payload.media_type, "image/png");
         assert!(!payload.data_base64.is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_pdf_round_trip_on_an_isolated_pasteboard() {
+        use base64::Engine;
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypePDF};
+        use objc2_foundation::NSData;
+
+        let board = NSPasteboard::pasteboardWithUniqueName();
+        board.clearContents();
+        assert!(super::pasteboard_pdf(&board).unwrap().is_none());
+        let bytes = include_bytes!("../../../beambench-core/tests/fixtures/pdf/two-pages.pdf");
+        let data = NSData::with_bytes(bytes);
+        assert!(board.setData_forType(Some(&data), unsafe { NSPasteboardTypePDF }));
+        let payload = super::pasteboard_pdf(&board).unwrap().unwrap();
+        board.clearContents();
+        assert_eq!(payload.media_type, "application/pdf");
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD
+                .decode(payload.data_base64)
+                .unwrap(),
+            bytes
+        );
+    }
+
+    #[test]
+    fn a_mixed_file_selection_keeps_the_real_image_and_pdf_in_order() {
+        for names in [["image.png", "art.pdf"], ["art.pdf", "image.png"]] {
+            let mut paths: Vec<std::path::PathBuf> =
+                names.iter().map(std::path::PathBuf::from).collect();
+            paths.push("job.gcode".into());
+            let Some(super::ClipboardArtwork::Files { paths }) =
+                super::copied_artwork_files(paths, true).unwrap()
+            else {
+                panic!("expected all copied artwork files");
+            };
+            assert_eq!(paths, names.map(std::path::PathBuf::from));
+        }
+    }
+
+    #[test]
+    fn copied_pdf_preserves_binary_data_and_rejects_false_extensions() {
+        use base64::Engine;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("design.PDF");
+        std::fs::write(&path, b"not a PDF").unwrap();
+        assert!(artwork_payload_from_file(&path).unwrap().is_none());
+        let bytes = b"%PDF-1.7\n%\xff\x00\n%%EOF";
+        std::fs::write(&path, bytes).unwrap();
+        let payload = artwork_payload_from_file(&path).unwrap().unwrap();
+        assert_eq!(payload.media_type, "application/pdf");
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD
+                .decode(payload.data_base64)
+                .unwrap(),
+            bytes
+        );
     }
 
     #[test]
@@ -845,7 +1095,7 @@ mod clipboard_tests {
         std::fs::write(&txt_path, b"not artwork").unwrap();
 
         assert!(
-            artwork_payload_from_file(&txt_path).is_none(),
+            artwork_payload_from_file(&txt_path).unwrap().is_none(),
             "a copied non-artwork file must paste nothing, never an icon"
         );
     }

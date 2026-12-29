@@ -937,7 +937,7 @@ macro_rules! usb_flatbed {
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, rear_left_lid) => {
         StaticProfilePreset {
             guidance_key: Some("usb_flatbed_rear_lid"),
-            advisory_text: Some(concat!("Opening the lid may not stop the laser. Keep it closed and stay with the machine. ", $x, " x ", $y, " mm, rear-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off.")),
+            advisory_text: Some(concat!("Opening the lid may not stop the laser. Keep it closed and stay with the machine. Use USB at 500000 baud. If the position is missing, check the connection before framing. ", $x, " x ", $y, " mm, rear-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off.")),
             ..usb_flatbed!($id, $name, $x, $y, $speed, rear_left)
         }
     };

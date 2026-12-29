@@ -156,6 +156,7 @@ fn scene(
             let machine = s.as_ref()?;
             let status = machine.machine_status();
             (!status.position_unavailable
+                && !status.work_position_unavailable
                 && machine.capabilities().reports_absolute_position
                 && matches!(machine.session_state(), Ready | Running | Paused | Alarm))
             .then_some(status.work_position)

@@ -824,6 +824,18 @@ describe('MovePanel', () => {
     });
   });
 
+  it('keeps a GRBL connection visible without presenting a missing work offset as zero', async () => {
+    connectMachine();
+    useMachineStore.setState({
+      capabilities: { ...useMachineStore.getState().capabilities!, reports_absolute_position: true },
+      machineStatus: makeMachineStatus({ run_state: 'idle', work_position_unavailable: true }),
+    });
+    render(<MovePanel />);
+    await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+    expect(screen.getByTestId('move-machine-state').textContent).toBe('Idle');
+    expect(screen.getByRole('group', { name: 'Current: --' })).toBeTruthy();
+  });
+
   it('keeps Ruida status visible without treating a missing position as zero', async () => {
     connectMachine();
     useMachineStore.setState({

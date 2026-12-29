@@ -719,11 +719,20 @@ pub fn compile_ruida_job(
                 if path.len() < 2 {
                     continue;
                 }
+                let mut points =
+                    transform_points(path, &config.coordinate_transform, enforce_origin_bounds)?;
+                if *power_percent == 0.0 {
+                    points = compact_frame_path(points);
+                    if points.len() == 1 {
+                        // A point-sized frame still requests a move to that point.
+                        points.push(points[0]);
+                    }
+                }
                 add_operation(
                     &mut operations,
                     "__frame__".to_string(),
                     "__frame__".to_string(),
-                    transform_points(path, &config.coordinate_transform, enforce_origin_bounds)?,
+                    points,
                     *speed_mm_min,
                     *power_percent,
                     *power_percent,
@@ -940,6 +949,28 @@ fn validate_transform(transform: &RuidaCoordinateTransform) -> Result<(), RuidaC
         return Err(RuidaCompilationError::MissingFlipDimension { axis: "Y" });
     }
     Ok(())
+}
+
+/// Eliminate redundant stops on laser-off frames after conversion to controller
+/// units. Preserve corners, reversals, the approach point and the return leg.
+fn compact_frame_path(points: Vec<NativePoint>) -> Vec<NativePoint> {
+    let mut path: Vec<NativePoint> = Vec::with_capacity(points.len());
+    for c in points {
+        if path.last() == Some(&c) {
+            continue;
+        }
+        if let [.., a, b] = path.as_slice() {
+            let dx = i128::from(b.x) - i128::from(a.x);
+            let dy = i128::from(b.y) - i128::from(a.y);
+            let ex = i128::from(c.x) - i128::from(b.x);
+            let ey = i128::from(c.y) - i128::from(b.y);
+            if dx * ey == dy * ex && dx * ex + dy * ey > 0 {
+                path.pop();
+            }
+        }
+        path.push(c);
+    }
+    path
 }
 
 fn transform_points(
@@ -2020,6 +2051,38 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(error, RuidaCompilationError::OutsideBed));
+    }
+
+    #[test]
+    fn frame_compaction_preserves_reversals_and_full_height_coordinates() {
+        let config = RuidaCompilationConfig {
+            coordinate_transform: RuidaCoordinateTransform {
+                bed_width_mm: 1600.0,
+                bed_height_mm: 1000.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let frame = |path| {
+            compile_ruida_job(
+                &plan(vec![PlanSegment::Frame {
+                    path,
+                    power_percent: 0.0,
+                    speed_mm_min: 3000.0,
+                }]),
+                &config,
+            )
+            .unwrap()
+        };
+        let a = Point2D::new(0.0, 1000.0);
+        let b = Point2D::new(40.0, 1000.0);
+        let c = Point2D::new(20.0, 1000.0);
+        let d = Point2D::new(20.0, 990.0);
+        let compact = frame(vec![a, b, c, d, a]);
+        let dense = frame(vec![a, Point2D::new(0.0001, 1000.0), c, b, c, d, d, a]);
+        assert_eq!(dense.clear_bytes, compact.clear_bytes);
+        assert_eq!(dense.layers[0].point_count, 5);
+        assert_eq!(dense.bounds_micrometres, [0, 990_000, 40_000, 1_000_000]);
     }
 
     #[test]

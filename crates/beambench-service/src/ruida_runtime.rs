@@ -1049,6 +1049,8 @@ fn machine_status_from_snapshot(snapshot: &RuidaRuntimeSnapshot) -> MachineStatu
         rapid_override: 100,
         pin_states: String::new(),
         run_substate: None,
+        machine_position_unavailable: snapshot.position_micrometres.is_none(),
+        work_position_unavailable: snapshot.position_micrometres.is_none(),
         position_unavailable: snapshot.position_micrometres.is_none(),
         spindle_enabled: None,
         invalid_spindle_speed: false,
@@ -1102,6 +1104,22 @@ mod tests {
             assert!(session.list_files().unwrap().is_empty());
             let mut next = session.start_job(&sentinel, false).unwrap();
             next.cancel(&mut session).unwrap();
+        }
+    }
+
+    #[test]
+    fn ruida_status_preserves_controller_coordinates_at_either_end_of_the_bed() {
+        let port = RuidaVirtualUsbPort::rdc6442s();
+        let session =
+            RuidaRuntimeSession::connect_usb(RuidaUsbTransport::new(port), "/dev/ttyUSB0".into())
+                .unwrap();
+        let mut snapshot = session.runtime.snapshot();
+        for y in [0, 1_000_000, -1_250] {
+            snapshot.position_micrometres.as_mut().unwrap().y = y;
+            let status = machine_status_from_snapshot(&snapshot);
+            assert!(!status.position_unavailable);
+            assert_eq!(status.machine_position.y, f64::from(y) / 1000.0);
+            assert_eq!(status.machine_position, status.work_position);
         }
     }
 

@@ -14,7 +14,9 @@ export function reportedPosition(
       !['ready', 'running', 'paused', 'alarm'].includes(state.sessionState)) {
     return null;
   }
-  return state.machineStatus?.[coordinate] ?? null;
+  if (state.machineStatus?.[`${coordinate}_unavailable`]) return null;
+  const position = state.machineStatus?.[coordinate];
+  return position && Number.isFinite(position.x) && Number.isFinite(position.y) ? position : null;
 }
 
 export function canvasToMachinePoint(point: Point2D, workspace: Workspace): Point2D {

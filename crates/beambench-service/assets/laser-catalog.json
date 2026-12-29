@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 6,
-  "published": "2026-12-26",
+  "serial": 7,
+  "published": "2026-12-29",
   "min_app_version": "0.0.0",
   "progress": [
     {
@@ -2495,15 +2495,15 @@
     },
     {
       "id": "comgrow_z1",
-      "version": 1,
+      "version": 2,
       "name": "Comgrow Z1",
       "manufacturer": "Comgrow",
       "model": "Z1",
       "description": {
-        "en": "Documentation-based GRBL 1.1 USB profile. Physical testing pending."
+        "en": "Beta. Documentation-based GRBL 1.1 USB profile. Physical testing pending."
       },
       "advisory": {
-        "en": "400 x 400 mm, front-left origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
+        "en": "400 x 400 mm, front-left origin, S1000, USB 115200 baud. Confirm travel limits $130 and $131 for your model. Verify $30 and laser mode $32=1 before running a job. Homing and automatic air assist are off by default."
       },
       "controller_family": "grbl",
       "default_baud_rate": 115200,
@@ -6658,7 +6658,7 @@
     },
     {
       "id": "omtech_pronto_75",
-      "version": 2,
+      "version": 3,
       "name": "OMTech Pronto 75",
       "manufacturer": "OMTech",
       "model": "Pronto 75",
@@ -6666,7 +6666,7 @@
         "en": "Beta. Documentation-based Ruida DSP CO2 profile. Physical testing pending."
       },
       "advisory": {
-        "en": "1600 x 1000 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+        "en": "1600 x 1000 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check the home corner and cooling. Compare the position with the controller panel and frame with the laser off. If the head homes at the rear right, change the origin before running a job."
       },
       "controller_family": "ruida",
       "default_baud_rate": 0,

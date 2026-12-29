@@ -1333,7 +1333,7 @@ fn import_pending(
     pending: Vec<PendingImport>,
     create_layer: Option<super::project::AddObjectLayerInput>,
 ) -> ServiceResult<Vec<ProjectObject>> {
-    import_pending_guarded(ctx, layer_id, pending, create_layer, None, None)
+    import_pending_guarded(ctx, layer_id, pending, create_layer, None, None, None)
 }
 
 pub struct ConnectedLibraryDestination<'a> {
@@ -1349,6 +1349,7 @@ fn import_pending_guarded(
     create_layer: Option<super::project::AddObjectLayerInput>,
     expected: Option<ConnectedLibraryDestination<'_>>,
     document_epoch: Option<u64>,
+    paste_at: Option<(f64, f64)>,
 ) -> ServiceResult<Vec<ProjectObject>> {
     ctx.atomic_edit(|| {
         if document_epoch.is_some_and(|epoch| ctx.document_epoch.load(Ordering::Acquire) != epoch) {
@@ -1639,6 +1640,21 @@ fn import_pending_guarded(
                     Point2D::new(obj.bounds.min.x + w, obj.bounds.min.y + h),
                 );
             }
+        }
+
+        // Place the entire pasted page before committing its single undo snapshot.
+        if let Some((x, y)) = paste_at {
+            let ids: Vec<_> = imported_objects.iter().map(|object| object.id).collect();
+            let min_x = imported_objects.iter().map(|obj| obj.bounds.min.x).fold(f64::INFINITY, f64::min);
+            let min_y = imported_objects.iter().map(|obj| obj.bounds.min.y).fold(f64::INFINITY, f64::min);
+            let (dx, dy) = (x - min_x, y - min_y);
+            if !dx.is_finite() || !dy.is_finite() {
+                return Err(ServiceError::invalid_input("Invalid PDF paste bounds"));
+            }
+            beambench_core::operations::nudge_objects(project, &ids, dx, dy);
+            let selected: std::collections::HashSet<_> = ids.into_iter().collect();
+            imported_objects = project.objects.iter()
+                .filter(|obj| selected.contains(&obj.id)).cloned().collect();
         }
 
         // Collect the union of distinct layer ids actually used by the
@@ -2130,7 +2146,7 @@ pub fn import_files_from_data(
     ctx: &ServiceContext,
     input: ImportFilesDataInput,
 ) -> ServiceResult<Vec<ProjectObject>> {
-    import_files_from_data_selecting_pdf_pages(ctx, input, &[], None)
+    import_files_from_data_selecting_pdf_pages(ctx, input, &[], None, None)
 }
 
 pub fn import_files_from_data_selecting_pdf_pages(
@@ -2138,8 +2154,20 @@ pub fn import_files_from_data_selecting_pdf_pages(
     input: ImportFilesDataInput,
     pdf_pages: &[Option<u32>],
     document_epoch: Option<u64>,
+    paste_at: Option<(f64, f64)>,
 ) -> ServiceResult<Vec<ProjectObject>> {
     use base64::Engine;
+    if let Some((x, y)) = paste_at
+        && (!x.is_finite()
+            || !y.is_finite()
+            || input.files.len() != 1
+            || !input.files[0]
+                .filename
+                .to_ascii_lowercase()
+                .ends_with(".pdf"))
+    {
+        return Err(ServiceError::invalid_input("Invalid PDF paste destination"));
+    }
     let mut pending = Vec::with_capacity(input.files.len());
     for (file_index, file) in input.files.into_iter().enumerate() {
         let bytes = base64::engine::general_purpose::STANDARD
@@ -2160,6 +2188,7 @@ pub fn import_files_from_data_selecting_pdf_pages(
         input.create_layer,
         None,
         document_epoch,
+        paste_at,
     )
 }
 
@@ -2183,6 +2212,7 @@ pub fn import_files_from_paths_selecting_pdf_pages(
         input.create_layer,
         None,
         document_epoch,
+        None,
     )
 }
 
@@ -2262,6 +2292,7 @@ pub fn import_connected_library_file(
         vec![prepare_pending_import(filename, bytes, None, None)?],
         create_layer,
         Some(destination),
+        None,
         None,
     )
 }
@@ -4767,6 +4798,37 @@ mod tests {
     }
 
     #[test]
+    fn clipboard_pdf_places_selected_page_in_one_edit() {
+        use base64::Engine;
+        let (ctx, layer_id) = art_library_import_context();
+        let pdf = include_bytes!("../../../beambench-core/tests/fixtures/pdf/two-pages.pdf");
+        let paste = |pages: &[Option<u32>]| {
+            import_files_from_data_selecting_pdf_pages(
+                &ctx,
+                ImportFilesDataInput {
+                    files: vec![ImportFileData {
+                        filename: "Clipboard Artwork.pdf".into(),
+                        data_base64: base64::engine::general_purpose::STANDARD.encode(pdf),
+                    }],
+                    layer_id,
+                    create_layer: None,
+                },
+                pages,
+                Some(0),
+                Some((37.0, 14.0)),
+            )
+        };
+        assert!(paste(&[]).is_err());
+        assert!(!ctx.undo_state().unwrap().can_undo);
+        let placed = paste(&[Some(2)]).unwrap();
+        assert_eq!(placed.len(), 1);
+        assert!((placed[0].bounds.min.x - 37.0).abs() < 1e-6);
+        assert!((placed[0].bounds.min.y - 14.0).abs() < 1e-6);
+        assert!((placed[0].bounds.width() - 60.0 * 25.4 / 72.0).abs() < 1e-6);
+        assert!(ctx.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
     fn multi_page_pdf_batches_wait_for_selection_then_import_the_requested_page() {
         use base64::Engine;
 
@@ -4813,6 +4875,7 @@ mod tests {
                         },
                         pages,
                         epoch,
+                        None,
                     )
                 }
             };
