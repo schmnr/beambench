@@ -74,6 +74,9 @@
 
 ### Imports and device setup
 
+- PDF import accepts opaque artwork inside ordinary transparency groups.
+  Unsupported effects and external artwork now give more specific errors.
+
 - With no machine configured, offline G-code export checks the drawing's
   workspace instead of assuming a 200 × 200 mm bed. If you have saved
   machines, select one to check its limits before export.

@@ -65,6 +65,7 @@ pub(super) struct Budget {
 #[derive(Default)]
 struct Shared {
     active: HashSet<lopdf::ObjectId>,
+    used_form_group: bool,
     fonts: fonts::FontCache,
     layers: layers::Layers,
 }
@@ -85,6 +86,7 @@ fn charge(remaining: &mut usize, amount: usize, label: &str) -> Result<(), Strin
 pub(super) fn extract(
     doc: &Document,
     resources: Option<&Object>,
+    page_group: Option<&Object>,
     bytes: &[u8],
     remaining: usize,
     bounds: [f64; 4],
@@ -133,6 +135,11 @@ pub(super) fn extract(
         &mut budget,
         &mut output,
     )?;
+    if shared.used_form_group
+        && let Some(group) = page_group
+    {
+        validate_transparency_group(doc, group)?;
+    }
     output.hidden_layers = shared.layers.hidden();
     for path in &mut output.paths {
         scale_vecpath(&mut path.path, PT_TO_MM);
@@ -215,6 +222,48 @@ fn path_from_operations(
     }
     let encoded = Content { operations }.encode().map_err(|e| e.to_string())?;
     Ok(parse_content_stream(&String::from_utf8_lossy(&encoded)))
+}
+
+// A transparency group can contain entirely opaque artwork. The recursive
+// walk checks each applied graphics state and image, including nested forms.
+// With normal opaque painting, isolation alone doesn't change the paths.
+fn validate_transparency_group(doc: &Document, group: &Object) -> Result<bool, String> {
+    let invalid = "Invalid PDF form group. Export a new PDF with transparency flattened.";
+    let (_, group) = doc.dereference(group).map_err(|_| invalid)?;
+    if matches!(group, Object::Null) {
+        return Ok(false);
+    }
+    let group = group.as_dict().map_err(|_| invalid)?;
+    let mut transparency = false;
+    for (key, value) in group.iter() {
+        let (_, value) = doc.dereference(value).map_err(|_| invalid)?;
+        if matches!(value, Object::Null) {
+            continue;
+        }
+        let supported = match key.as_slice() {
+            b"Type" => value.as_name().ok() == Some(b"Group"),
+            b"S" => {
+                transparency = value.as_name().ok() == Some(b"Transparency");
+                transparency
+            }
+            b"I" => value.as_bool().is_ok(),
+            b"K" => value.as_bool().ok() == Some(false),
+            // Beam Bench stores RGB. A different group blending space can
+            // change even an opaque stroke's colour before layer assignment.
+            b"CS" => value.as_name().ok() == Some(b"DeviceRGB"),
+            _ => false,
+        };
+        if !supported {
+            return Err(format!(
+                "PDF form group setting /{} cannot be preserved. Flatten transparency or export opaque artwork.",
+                String::from_utf8_lossy(key)
+            ));
+        }
+    }
+    if !transparency {
+        return Err(invalid.into());
+    }
+    Ok(true)
 }
 
 fn walk<'a>(
@@ -456,11 +505,14 @@ fn walk<'a>(
                         if !shared.active.insert(id) {
                             return Err("PDF contains a cyclic form reference".into());
                         }
-                        if stream.dict.has(b"Group")
-                            || stream.dict.has(b"Ref")
+                        if stream.dict.has(b"Ref")
                             || stream.dict.has(b"PS")
+                            || stream.dict.has(b"OPI")
                         {
-                            return Err("PDF form compositing or external artwork cannot be preserved; flatten effects first".into());
+                            return Err("PDF form uses external artwork or PostScript. Embed the artwork and export a self-contained PDF.".into());
+                        }
+                        if let Ok(group) = stream.dict.get(b"Group") {
+                            shared.used_form_group |= validate_transparency_group(doc, group)?;
                         }
                         let mut child = state.clone();
                         if let Ok(value) = stream.dict.get(b"Matrix") {

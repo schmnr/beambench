@@ -507,7 +507,13 @@ pub fn parse_pdf_artwork_page(
             return Err("Invalid PDF CropBox".into());
         }
     }
-    let (mut artwork, remaining) = artwork::extract(&doc, resources, &decoded, remaining, shown)?;
+    let page_group = doc
+        .get_dictionary(page_id)
+        .map_err(|err| err.to_string())?
+        .get(b"Group")
+        .ok();
+    let (mut artwork, remaining) =
+        artwork::extract(&doc, resources, page_group, &decoded, remaining, shown)?;
     if page_count == 1
         && let Some(names) = colorcraft::labels(&doc, &artwork, remaining)
     {
@@ -2346,10 +2352,21 @@ mod document_regressions {
     }
 
     #[test]
+    fn opaque_image_accepts_explicit_no_mask_defaults() {
+        let mut image = gray_image(1, 1, 8, vec![0]);
+        image.dict.set("SMask", Object::Null);
+        image.dict.set("SMaskInData", 0);
+        image.dict.set("ImageMask", false);
+        let artwork = parse_pdf_artwork(&with_xobject(b"/X Do", image)).unwrap();
+        assert_eq!(artwork.images.len(), 1);
+    }
+
+    #[test]
     fn unsupported_images_fail_without_returning_partial_paths() {
         for (key, value) in [
             ("SMask", Object::Name(b"None".to_vec())),
             ("ImageMask", true.into()),
+            ("SMaskInData", 1.into()),
             ("ColorSpace", "Indexed".into()),
             (
                 "DecodeParms",
@@ -2366,8 +2383,106 @@ mod document_regressions {
         }
     }
 
+    fn grouped_form() -> Stream {
+        Stream::new(
+            dictionary! {
+                "Type"=>"XObject", "Subtype"=>"Form", "BBox"=>vec![0.into(),0.into(),100.into(),100.into()],
+                "Group"=>dictionary!{"Type"=>"Group", "S"=>"Transparency", "I"=>true, "K"=>false, "CS"=>"DeviceRGB"}
+            },
+            b"1 0 0 RG 1 2 m 40 45 l S".to_vec(),
+        )
+    }
+
     #[test]
-    fn form_cycles_groups_and_missing_resources_fail_atomically() {
+    fn opaque_form_group_preserves_transformed_artwork() {
+        let mut plain = grouped_form();
+        plain.dict.remove(b"Group");
+        let paint = b"q 2 0 0 2 5 7 cm /X Do Q";
+        let expected = parse_pdf_artwork(&with_xobject(paint, plain)).unwrap();
+        assert_eq!(expected.paths.len(), 1);
+        assert_eq!(
+            parse_pdf_artwork(&with_xobject(paint, grouped_form())).unwrap(),
+            expected
+        );
+        let mut doc = Document::load_mem(&with_xobject(paint, grouped_form())).unwrap();
+        let id = doc.add_object(dictionary! {"S"=>"Transparency"});
+        for value in doc.objects.values_mut() {
+            if let Ok(stream) = value.as_stream_mut()
+                && stream.dict.has(b"Group")
+            {
+                stream.dict.set("Group", id);
+            }
+        }
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        assert_eq!(parse_pdf_artwork(&bytes).unwrap(), expected);
+        let page = *doc.get_pages().values().next().unwrap();
+        doc.get_dictionary_mut(page).unwrap().set(
+            "Group",
+            dictionary! {"S"=>"Transparency", "CS"=>"DeviceGray"},
+        );
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        assert!(parse_pdf_artwork(&bytes).unwrap_err().contains("/CS"));
+
+        // A null entry is the same as omitting the form's group.
+        doc.set_object(id, Object::Null);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        assert_eq!(parse_pdf_artwork(&bytes).unwrap(), expected);
+    }
+
+    #[test]
+    fn unsafe_form_groups_and_effects_reject_the_entire_import() {
+        let content = b"1 2 m 3 4 l S /X Do";
+        for group in [
+            dictionary! {"S"=>"Transparency", "K"=>true},
+            dictionary! {"S"=>"Transparency", "I"=>1},
+            dictionary! {"S"=>"Transparency", "CS"=>"Pattern"},
+            dictionary! {"S"=>"Transparency", "CS"=>"DeviceGray"},
+            dictionary! {"S"=>"Transparency", "CS"=>"DeviceCMYK"},
+            dictionary! {"S"=>"Unknown"},
+            dictionary! {},
+        ] {
+            let mut form = grouped_form();
+            form.dict.set("Group", group);
+            assert!(
+                parse_pdf_artwork(&with_xobject(content, form))
+                    .unwrap_err()
+                    .contains("group")
+            );
+        }
+        for key in ["PS", "Ref", "OPI"] {
+            let mut form = grouped_form();
+            form.dict.set(key, dictionary! {});
+            assert!(
+                parse_pdf_artwork(&with_xobject(content, form))
+                    .unwrap_err()
+                    .contains("Embed")
+            );
+        }
+        for effect in [
+            dictionary! {"ca"=>0.5},
+            dictionary! {"CA"=>0},
+            dictionary! {"BM"=>"Multiply"},
+            dictionary! {"SMask"=>dictionary!{}},
+        ] {
+            let mut form = grouped_form();
+            form.dict.set(
+                "Resources",
+                dictionary! {"ExtGState"=>dictionary!{"Effect"=>effect}},
+            );
+            form.set_content(b"/Effect gs 1 2 m 40 45 l S".to_vec());
+            assert!(
+                parse_pdf_artwork(&with_xobject(content, form))
+                    .unwrap_err()
+                    .contains("graphics state")
+            );
+        }
+    }
+
+    #[test]
+    fn form_cycles_and_missing_resources_fail_atomically() {
         let form = Stream::new(
             dictionary! {"Type"=>"XObject", "Subtype"=>"Form", "BBox"=>vec![0.into(),0.into(),100.into(),100.into()]},
             b"/X Do".to_vec(),
@@ -2376,13 +2491,6 @@ mod document_regressions {
             parse_pdf_artwork(&with_xobject(b"0 0 m 10 10 l S /X Do", form.clone()))
                 .unwrap_err()
                 .contains("cyclic")
-        );
-        let mut grouped = form.clone();
-        grouped.dict.set("Group", dictionary! {"S"=>"Transparency"});
-        assert!(
-            parse_pdf_artwork(&with_xobject(b"/X Do", grouped))
-                .unwrap_err()
-                .contains("compositing")
         );
         let mut scoped = form;
         scoped.dict.set("Resources", dictionary! {});

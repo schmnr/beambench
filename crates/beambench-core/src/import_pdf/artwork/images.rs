@@ -9,19 +9,24 @@ pub(super) fn decode_image(
     budget: &mut Budget,
 ) -> Result<Option<PdfImage>, String> {
     let dict = &stream.dict;
-    if dict
-        .get(b"ImageMask")
-        .is_ok_and(|v| !matches!(v.as_bool(), Ok(false)))
-        || [
-            b"Mask".as_slice(),
-            b"SMask",
-            b"SMaskInData",
-            b"Alternates",
-            b"OPI",
-        ]
-        .iter()
-        .any(|key| dict.has(key))
-    {
+    for key in [
+        b"ImageMask".as_slice(),
+        b"Mask",
+        b"SMask",
+        b"SMaskInData",
+        b"Alternates",
+        b"OPI",
+    ] {
+        let Ok(value) = dict.get(key) else { continue };
+        let (_, value) = doc
+            .dereference(value)
+            .map_err(|_| "Invalid PDF image mask or alternate artwork reference")?;
+        if matches!(value, Object::Null)
+            || (key == b"ImageMask" && value.as_bool().ok() == Some(false))
+            || (key == b"SMaskInData" && value.as_i64().ok() == Some(0))
+        {
+            continue;
+        }
         return Err(
             "PDF image masks or compositing cannot be preserved; flatten the image first".into(),
         );
