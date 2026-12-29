@@ -6781,6 +6781,20 @@ fn check_pending_grbl_replies(
                 "Controller interrupted before motion. Check the machine position.",
             ));
         }
+        // Some controllers still report A:S after a powered frame, even
+        // with FS:0,0. Ask for fresh status without ever replaying the move.
+        // Normal polling keeps the interlock until an accessory update clears it.
+        if grbl.session_state() == SessionState::Ready
+            && grbl.last_status().run_state == MachineRunState::Idle
+            && grbl.last_status().spindle_enabled == Some(true)
+            && grbl.reported_spindle_speed() == Some(0.0)
+        {
+            grbl.poll_status()
+                .map_err(|error| ServiceError::machine(error.to_string()))?;
+            return Err(ServiceError::invalid_state(
+                "[controller_output_unconfirmed] Motion blocked. The controller still reports output enabled at zero power. Check the laser and reconnect if this persists.",
+            ));
+        }
     }
     Ok(())
 }
@@ -10321,6 +10335,10 @@ impl PreparedFrame {
         estop_generation: u64,
     ) -> Result<ActiveJobHandle, FrameStartError> {
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
+        if matches!(self, Self::Grbl { .. }) {
+            check_pending_grbl_replies(ctx, session)?;
+            require_idle_ready_for_motion(session, "Frame")?;
+        }
         match (self, &mut *session) {
             (
                 Self::Grbl {
@@ -11116,6 +11134,11 @@ fn start_frame_with_policy(
                 // The framing control is in mm/min even if a previous console
                 // command or custom header selected inverse-time feed mode.
                 config.gcode_prefix.push_str("\nG94");
+                if frame_power > 0.0 {
+                    // M5 alone can leave the framing power programmed on GRBL.
+                    // Clear it after any footer, retaining the final M5.
+                    config.gcode_suffix.push_str("\nM5 S0");
+                }
             }
             super::output::apply_rotary_runtime(
                 &mut config,
@@ -13981,7 +14004,6 @@ pub fn gcode_rotary_test_turn(
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
-    check_pending_grbl_replies(ctx, session)?;
     let MachineSessionHandle::Grbl(grbl) = session else {
         return Err(ServiceError::invalid_state(
             "G-code rotary test turn requires a connected GRBL-family G-code controller.",
@@ -13992,13 +14014,6 @@ pub fn gcode_rotary_test_turn(
             "The connected controller does not support Beam Bench's rotary workflow.",
         ));
     }
-    if grbl.session_state() != SessionState::Ready
-        || grbl.last_status().run_state != MachineRunState::Idle
-    {
-        return Err(ServiceError::busy(
-            "The laser must be idle before running a rotary test turn.",
-        ));
-    }
     if axis == beambench_core::RotaryAxis::A
         && !controller_supports_rotary_axis_a(grbl.controller_model())
     {
@@ -14006,6 +14021,11 @@ pub fn gcode_rotary_test_turn(
             "4th-axis A rotary requires grblHAL, FluidNC, Marlin, or Smoothieware.",
         ));
     }
+    check_pending_grbl_replies(ctx, session)?;
+    require_idle_ready_for_motion(session, "Rotary test")?;
+    let MachineSessionHandle::Grbl(grbl) = session else {
+        unreachable!("controller type checked above");
+    };
     let axis_letter = match axis {
         beambench_core::RotaryAxis::X => 'X',
         beambench_core::RotaryAxis::Y => 'Y',
@@ -24603,6 +24623,65 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn idle_enabled_spindle_needs_explicit_clear_and_a_new_move_request() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let go = || {
+            move_laser_to(
+                &ctx,
+                MoveLaserInput {
+                    x: 20.,
+                    y: 15.,
+                    z: None,
+                    feed_rate: 500.,
+                },
+            )
+        };
+        {
+            let mut state = transport.lock().unwrap();
+            state
+                .rx
+                .push_back("<Idle|FS:0,0|Ov:100,100,100|A:S>".into());
+            state.status_on_query.extend([
+                "<Idle|FS:0,0>".into(),
+                "<Idle|FS:0,0|Ov:100,100,100|A:S>".into(),
+                "<Idle|FS:0,0|Ov:100,100,100>".into(),
+            ]);
+        }
+        for _ in 0..3 {
+            assert!(
+                go().unwrap_err()
+                    .message
+                    .contains("controller_output_unconfirmed")
+            );
+            assert!(sent_lines(&transport).is_empty());
+        }
+        assert!(transport.lock().unwrap().status_on_query.is_empty());
+        go().unwrap();
+        assert_eq!(sent_lines(&transport).len(), 1);
+    }
+
+    #[test]
+    fn framing_refuses_pending_enabled_or_malformed_output() {
+        for status in [
+            "<Idle|FS:0,0|A:S>",
+            "<Idle|A:S>",
+            "<Idle|FS:0,10>",
+            "<Idle|FS:0,bad>",
+        ] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile {
+                bed_width_mm: 400.,
+                bed_height_mm: 400.,
+                ..MachineProfile::default()
+            });
+            *ctx.project.lock().unwrap() = Some(frame_project());
+            transport.lock().unwrap().rx.push_back(status.into());
+            let err = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
+            assert!(err.message.contains("controller_output_"), "{err:?}");
+            assert!(sent_lines(&transport).is_empty());
+        }
+    }
+
+    #[test]
     fn frame_job_honors_profile_gcode_config() {
         // Constant-power profile with a non-default S scale: laser-on framing
         // must emit M3 (not M4) and never exceed the profile's s_value_max.
@@ -24619,7 +24698,16 @@ pub(crate) mod tests {
 
         frame_job(&ctx, "rectangular", &[], false, None).unwrap();
 
+        // Release the streamer's first buffer so we can check the footer.
+        let pending = sent_lines(&transport).len();
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(vec!["ok".into(); pending]);
+        tick_job(&ctx).unwrap();
         let lines = sent_lines(&transport);
+        assert!(lines.ends_with(&["M5 S0".into(), "M5".into()]), "{lines:?}");
         assert!(
             lines.iter().any(|line| line.starts_with("M3")),
             "constant-power profile should frame with M3, got: {lines:?}"

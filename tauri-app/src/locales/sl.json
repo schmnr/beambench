@@ -5569,6 +5569,7 @@
     "serial_device_not_functioning": "Windows ni mogel zagnati serijskega vmesnika USB na vratih {port}. Odklopite kabel USB laserja in ga znova priklopite, poskusite z drugimi vrati ali kablom USB in nato poskusite znova. Če se težava ponavlja, znova namestite serijski gonilnik USB laserja (CH340 pri večini diodnih laserjev).",
     "serial_protocol_unrecognized": "Laser je odgovoril, vendar Beam Bench ni prepoznal njegovega krmilnika. Preverite hitrost prenosa (baud) v profilu stroja (večina laserjev GRBL uporablja 115200) in zaprite drugo lasersko programsko opremo, ki uporablja ta vrata. Če še vedno ne deluje, odprite Ročna povezava pod Poveži ter sami izberite vrata in hitrost.",
     "network_grbl_no_status": "Krmilnik na tem naslovu ni odgovoril kot laser GRBL. Preverite naslov IP in vrata, zaprite druge aplikacije, ki so povezane z njim (veliko modulov Wi-Fi dovoli le eno povezavo hkrati), in poskusite znova.",
+    "controller_output_unconfirmed": "Premik je blokiran. Krmilnik javlja aktiven izhod pri ničelni moči. Preverite laser. Če težava ostaja, izklopite in vklopite laser ter se znova povežite.",
     "controller_output_active": "Laser sporoča, da je žarek vklopljen. Izklopite in znova vklopite laser, nato se povežite.",
     "controller_busy_on_connect": "Laser je zaseden z opravilom ali premikom. Ustavite ga na napravi ali počakajte, da konča, nato se povežite.",
     "controller_paused_on_connect": "Laser je začasno ustavljen. Na stroju ustavite morebitno začasno prekinjeno opravilo in se znova povežite, ko laser miruje.",

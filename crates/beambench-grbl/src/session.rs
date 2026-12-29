@@ -76,6 +76,7 @@ pub struct GrblSession {
     position_report_count: u64,
     /// Whether the most recent status report itself carried a position.
     last_status_had_position: bool,
+    last_status_had_speed: bool,
     last_status_reported_output_off: bool,
     // After a timed-out stop, Cancel and Close can keep the port open.
     // The normal idle poll must finish the same validation in that case.
@@ -136,6 +137,7 @@ impl GrblSession {
             status_report_count: 0,
             position_report_count: 0,
             last_status_had_position: false,
+            last_status_had_speed: false,
             last_status_reported_output_off: false,
             reset_pending: false,
             last_work_coordinate_offset: None,
@@ -193,6 +195,12 @@ impl GrblSession {
     /// position from an earlier report, so it may be stale.
     pub fn last_status_had_position(&self) -> bool {
         self.last_status_had_position
+    }
+
+    /// The speed in the most recent report, excluding cached and default values.
+    pub fn reported_spindle_speed(&self) -> Option<f64> {
+        self.last_status_had_speed
+            .then_some(self.last_status.spindle_speed)
     }
 
     /// Whether this report itself included zero spindle speed or an explicit
@@ -324,6 +332,7 @@ impl GrblSession {
         self.status_report_count = 0;
         self.position_report_count = 0;
         self.last_status_had_position = false;
+        self.last_status_had_speed = false;
         self.last_status_reported_output_off = false;
         self.reset_pending = false;
         self.last_work_coordinate_offset = None;
@@ -413,6 +422,7 @@ impl GrblSession {
     }
 
     fn forget_pre_reset_output(&mut self) {
+        self.last_status_had_speed = false;
         self.last_status.spindle_enabled = None;
         self.last_status.invalid_spindle_speed = false;
         self.last_status.spindle_speed = 0.0;
@@ -572,15 +582,16 @@ impl GrblSession {
                         merged.spindle_enabled.or(self.last_status.spindle_enabled);
                 }
                 let has_speed = report.split('|').any(|part| part.starts_with("FS:"));
-                self.last_status_reported_output_off = !status.invalid_spindle_speed
-                    && status.spindle_speed == 0.0
-                    // FS:0,0 alone does not supersede an explicit A:S/A:C.
-                    && merged.spindle_enabled != Some(true)
-                    && (has_speed || status.spindle_enabled == Some(false));
+                self.last_status_had_speed = has_speed && !status.invalid_spindle_speed;
                 if !has_speed {
                     merged.spindle_speed = self.last_status.spindle_speed;
                     merged.invalid_spindle_speed |= self.last_status.invalid_spindle_speed;
                 }
+                self.last_status_reported_output_off = !merged.invalid_spindle_speed
+                    && merged.spindle_speed == 0.0
+                    // FS:0,0 alone does not supersede an explicit A:S/A:C.
+                    && merged.spindle_enabled != Some(true)
+                    && (has_speed || status.spindle_enabled == Some(false));
                 if self.session_state() == SessionState::WaitingForBanner
                     && self.last_status_reported_output_off
                 {
@@ -1353,6 +1364,25 @@ mod tests {
             session.poll().unwrap();
             assert_eq!(session.last_status().spindle_enabled, Some(true));
             assert!(!session.last_status_reported_output_off());
+        }
+    }
+
+    #[test]
+    fn accessory_only_update_cannot_hide_nonzero_or_invalid_speed() {
+        let transport = MockSerialTransport::new("status");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        for line in ["<Idle|FS:0,10>", "<Idle|FS:0,bad>"] {
+            handle.enqueue_response(line);
+            handle.enqueue_response("<Idle|Ov:100,100,100>");
+            session.poll().unwrap();
+            assert!(!session.last_status_reported_output_off());
+            assert_eq!(session.reported_spindle_speed(), None);
+            handle.enqueue_response("<Idle|FS:0,0|Ov:100,100,100>");
+            session.poll().unwrap();
+            assert!(session.last_status_reported_output_off());
+            assert_eq!(session.reported_spindle_speed(), Some(0.));
         }
     }
 

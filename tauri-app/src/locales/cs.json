@@ -5569,6 +5569,7 @@
     "serial_device_not_functioning": "Systém Windows nedokázal spustit sériový adaptér USB na portu {port}. Odpojte kabel USB laseru a znovu jej připojte, zkuste jiný port nebo kabel USB a akci opakujte. Pokud potíže přetrvávají, přeinstalujte sériový ovladač USB laseru (u většiny diodových laserů CH340).",
     "serial_protocol_unrecognized": "Laser odpověděl, ale Beam Bench nerozpoznal jeho řadič. Zkontrolujte přenosovou rychlost v profilu stroje (většina laserů GRBL používá 115200) a zavřete jiný laserový software, který tento port používá. Pokud to stále nejde, otevřete Ruční připojení pod tlačítkem Připojit a vyberte port a rychlost sami.",
     "network_grbl_no_status": "Řadič na této adrese neodpověděl jako laser GRBL. Zkontrolujte IP adresu a port, zavřete jiné aplikace, které jsou k němu připojené (mnoho modulů Wi-Fi povoluje jen jedno připojení najednou), a zkuste to znovu.",
+    "controller_output_unconfirmed": "Pohyb zablokován. Řídicí jednotka hlásí aktivní výstup při nulovém výkonu. Zkontrolujte laser. Pokud problém trvá, laser vypněte, zapněte a znovu připojte.",
     "controller_output_active": "Laser hlásí, že je paprsek zapnutý. Vypněte a znovu zapněte laser a potom se připojte.",
     "controller_busy_on_connect": "Laser je zaneprázdněn úlohou nebo pohybem. Zastavte ho na stroji nebo počkejte, až skončí, a potom se připojte.",
     "controller_paused_on_connect": "Laser je pozastavený. Na stroji zastavte případnou pozastavenou úlohu a znovu se připojte, až bude laser v klidu.",

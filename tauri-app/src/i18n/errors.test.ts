@@ -422,6 +422,7 @@ describe('wrapBackendError', () => {
     );
     expect(firing).toContain('Switch the laser off and on again');
     expect(firing).not.toContain('[');
+    expect(wrapBackendError('[controller_output_unconfirmed] Motion blocked')).toContain('enabled at zero power');
     const busy = wrapBackendError(
       '[controller_busy_on_connect] Controller reported Run during the compatibility handshake; stop the machine before connecting',
     );
@@ -478,6 +479,7 @@ const REPORTED_MESSAGE_CODES = [
   'frame_nothing_selected',
   'frame_not_running',
   'network_grbl_no_status',
+  'controller_output_unconfirmed',
   'controller_output_active',
   'controller_busy_on_connect',
   'controller_paused_on_connect',

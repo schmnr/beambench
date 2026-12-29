@@ -164,6 +164,7 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   network_grbl_no_status: { instruction: false },
   // A laser that reports active output, motion, or a pause while nobody is using it may be a
   // detection fault, so these stay reportable.
+  controller_output_unconfirmed: { instruction: false },
   controller_output_active: { instruction: false },
   controller_busy_on_connect: { instruction: false },
   controller_paused_on_connect: { instruction: false },

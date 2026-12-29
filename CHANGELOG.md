@@ -4,6 +4,10 @@
 
 ### Machine setup and connections
 
+- Powered GRBL frames now clear programmed laser power when they finish.
+  If the controller still reports output enabled at zero power, Beam Bench
+  blocks movement and explains how to check the laser before trying again.
+
 - The xTool F1 and F1 Ultra preset names now distinguish current V2 firmware
   from legacy USB firmware on port 8780.
 - The original FLUX Beambox preset enables manual homing. If the machine
