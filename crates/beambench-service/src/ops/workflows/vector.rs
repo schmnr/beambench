@@ -4166,7 +4166,8 @@ fn set_tab_anchor(
             .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
         let click = Point2D::new(world_x, world_y);
         let (anchor, dist) = beambench_core::vector::tabs::project_point_to_tab_anchor(&vp, click)
-            .ok_or("No closed subpath found")?;
+            .ok_or("No usable path found")?;
+        let closed = vp.subpaths[anchor.subpath_index].closed;
         // Reject clicks that are too far from the path edge (5mm max)
         if dist > 5.0 {
             return Err(
@@ -4193,7 +4194,7 @@ fn set_tab_anchor(
                 return Err("Move the tab along the same contour.".into());
             }
             let delta = (old.position - anchor.position).abs();
-            if delta.min(1. - delta) < 1e-10 {
+            if delta < 1e-10 || (closed && 1. - delta < 1e-10) {
                 return Ok(source);
             }
         }
@@ -4203,8 +4204,7 @@ fn set_tab_anchor(
             }
             existing.subpath_index == anchor.subpath_index && {
                 let diff = (existing.position - anchor.position).abs();
-                let circular_dist = diff.min(1.0 - diff);
-                circular_dist < dup_tolerance
+                diff < dup_tolerance || (closed && 1.0 - diff < dup_tolerance)
             }
         });
         if has_duplicate {

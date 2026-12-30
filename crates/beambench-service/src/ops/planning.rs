@@ -33,9 +33,9 @@ use beambench_grbl::GcodeSpool;
 use beambench_planner::DepthMapOutput;
 use beambench_planner::{
     BoundsAxis, BoundsBoundary, BoundsViolation, ExecutionPlan, PlanStats, PlannerCancellation,
-    PlannerError, PlannerInput, build_plan_with_input_and_cache, translate_segments,
+    PlannerError, PlannerInput, translate_segments,
 };
-use beambench_preview::{PreviewData, distill_preview_with_calibration};
+use beambench_preview::{PreviewData, distill_with_offsets};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -321,6 +321,7 @@ fn build_plan_for_project(
     ctx: &ServiceContext,
     project: &Project,
     selection_origin_bounds: Option<Bounds>,
+    offsets: Option<&mut beambench_planner::builder::KerfOffsets>,
 ) -> ServiceResult<ExecutionPlan> {
     build_plan_for_snapshot(
         ctx,
@@ -328,6 +329,7 @@ fn build_plan_for_project(
         selection_origin_bounds,
         &active_profile(ctx)?,
         &ctx.latest_planning_request_id,
+        offsets,
     )
 }
 
@@ -432,6 +434,7 @@ fn build_plan_for_snapshot(
     selection_origin_bounds: Option<Bounds>,
     profile: &MachineProfile,
     request_counter: &Arc<AtomicU64>,
+    offsets: Option<&mut beambench_planner::builder::KerfOffsets>,
 ) -> ServiceResult<ExecutionPlan> {
     ensure_positioning_ready(ctx, project)?;
     let runtime = ctx
@@ -469,11 +472,12 @@ fn build_plan_for_snapshot(
     // Export or Start-job build failed whenever a routine preview refresh was
     // issued while it was running.
     let effective = effective_tube_project(project, profile);
-    let mut plan = build_plan_with_input_and_cache(
+    let mut plan = beambench_planner::builder::build_with_preview_offsets(
         &effective,
         &input,
         &ctx.raster_cache,
         &ctx.scaled_image_cache,
+        offsets,
     )
     .map_err(|e| match e {
         PlannerError::Cancelled => ServiceError::stale_revision("Plan generation cancelled"),
@@ -701,22 +705,27 @@ pub fn generate_plan_with_options(
     options: &SessionJobOptions,
 ) -> ServiceResult<ExecutionPlan> {
     sync_current_position(ctx)?;
-    generate_plan_with_options_after_sync(ctx, options).map(|plan| (*plan).clone())
+    generate_plan_with_options_after_sync(ctx, options).map(|plan| (*plan.plan).clone())
 }
 
 fn generate_plan_with_options_after_sync(
     ctx: &ServiceContext,
     options: &SessionJobOptions,
-) -> ServiceResult<Arc<ExecutionPlan>> {
+) -> ServiceResult<crate::context::CachedPlan> {
     let project = current_project(ctx)?;
     let use_project_cache = !options.affects_plan();
     let (effective_project, selection_origin_bounds) =
         apply_session_job_options(project.clone(), options)?;
-    let plan = Arc::new(build_plan_for_project(
-        ctx,
-        &effective_project,
-        selection_origin_bounds,
-    )?);
+    let mut offsets = beambench_planner::builder::KerfOffsets::new();
+    let plan = crate::context::CachedPlan {
+        plan: Arc::new(build_plan_for_project(
+            ctx,
+            &effective_project,
+            selection_origin_bounds,
+            Some(&mut offsets),
+        )?),
+        offsets: Arc::new(offsets),
+    };
     if use_project_cache {
         let mut guard = ctx
             .plan_cache
@@ -766,6 +775,7 @@ fn prepare_job_snapshot_with(
         origin,
         &profile,
         &ctx.latest_job_planning_request_id,
+        None,
     )?;
     Ok((plan, project, profile))
 }
@@ -787,13 +797,13 @@ pub fn ensure_current_plan_with_options(
     ctx: &ServiceContext,
     options: &SessionJobOptions,
 ) -> ServiceResult<ExecutionPlan> {
-    ensure_shared_plan_with_options(ctx, options).map(|plan| (*plan).clone())
+    ensure_shared_plan_with_options(ctx, options).map(|plan| (*plan.plan).clone())
 }
 
 fn ensure_shared_plan_with_options(
     ctx: &ServiceContext,
     options: &SessionJobOptions,
-) -> ServiceResult<Arc<ExecutionPlan>> {
+) -> ServiceResult<crate::context::CachedPlan> {
     if options.affects_plan() {
         sync_current_position(ctx)?;
         return generate_plan_with_options_after_sync(ctx, options);
@@ -829,9 +839,12 @@ pub fn require_current_plan(ctx: &ServiceContext) -> ServiceResult<ExecutionPlan
         .plan_cache
         .lock()
         .map_err(|e| lock_err("plan_cache", e))?;
-    guard.as_ref().map(|plan| (**plan).clone()).ok_or_else(|| {
-        ServiceError::invalid_state("No execution plan available. Generate a plan first.")
-    })
+    guard
+        .as_ref()
+        .map(|plan| (*plan.plan).clone())
+        .ok_or_else(|| {
+            ServiceError::invalid_state("No execution plan available. Generate a plan first.")
+        })
 }
 
 pub fn get_plan_stats(ctx: &ServiceContext) -> ServiceResult<PlanStats> {
@@ -942,9 +955,10 @@ pub fn generate_preview_with_options(
             .map_err(|err| ServiceError::invalid_input(err.to_string()))?;
     }
     let galvo_seconds = galvo_job_seconds(&plan, &project, &profile)?;
-    let mut preview = distill_preview_with_calibration(
+    let mut preview = distill_with_offsets(
         &display_plan,
         &output::build_planner_calibration(&profile),
+        &plan.offsets,
     );
     if let Some(seconds) = galvo_seconds {
         preview.stats.estimated_duration_secs = seconds;
@@ -1774,6 +1788,50 @@ mod tests {
             current_project(&ctx).unwrap().start_from,
             StartFromMode::AbsoluteCoords
         );
+    }
+
+    #[test]
+    fn kerf_preview_tracks_enclosing_cuts_and_secondary_entries_from_cache() {
+        let ctx = create_test_ctx_with_project();
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let layer = &mut project.layers[0];
+            let id = layer.id;
+            layer.entries.clear();
+            for offset in [0.15, -0.25] {
+                let mut entry = beambench_core::layer::CutEntry::new(OperationType::Line);
+                entry.vector_settings.as_mut().unwrap().kerf_offset_mm = offset;
+                layer.entries.push(entry);
+            }
+            project.add_object(ProjectObject::new(
+                "inner",
+                id,
+                Bounds::new(Point2D::new(15., 15.), Point2D::new(20., 20.)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: 5.,
+                    height: 5.,
+                    corner_radius: 0.,
+                },
+            ));
+        }
+        let cached = ensure_shared_plan_with_options(&ctx, &Default::default()).unwrap();
+        let preview = generate_preview(&ctx).unwrap();
+        assert!(Arc::ptr_eq(
+            &cached,
+            ctx.plan_cache.lock().unwrap().as_ref().unwrap()
+        ));
+        let roles: Vec<_> = preview
+            .layers
+            .iter()
+            .flat_map(|layer| &layer.vector_paths)
+            .filter_map(|path| path.kerf)
+            .collect();
+        assert_eq!(roles.len(), 10);
+        for expected in [(0.15, false), (-0.15, true), (-0.25, false), (0.25, true)] {
+            assert!(roles.contains(&expected), "{roles:?}");
+        }
     }
 
     #[test]

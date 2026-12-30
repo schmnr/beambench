@@ -73,8 +73,10 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
     const feedbackContext = inferredContext
       ? { ...inferredContext, ...options?.feedbackContext }
       : options?.feedbackContext;
-    const delay =
-      options?.autoDismissMs === undefined ? AUTO_DISMISS_MS[type] : options.autoDismissMs;
+    // Keep detailed operation results readable until explicitly dismissed.
+    const detailed = message.length > 160 || message.includes('\n');
+    const delay = options?.autoDismissMs === undefined
+      ? (detailed ? 0 : AUTO_DISMISS_MS[type]) : options.autoDismissMs;
 
     // Dedupe: if an identical toast is already visible, refresh its
     // auto-dismiss timer instead of appending a duplicate.

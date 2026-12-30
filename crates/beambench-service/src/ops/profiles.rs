@@ -355,6 +355,48 @@ fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
     profile
 }
 
+/// Settings backups are portable across machines. Reapply these exclusions
+/// on import too, since the file may have been edited outside the app.
+pub(super) fn backup_profile(profile: MachineProfile) -> MachineProfile {
+    let mut profile = portable_profile(profile);
+    profile.enable_laser_fire_button = false;
+    profile.laser_on_when_framing = false;
+    profile.frame_continuously = false;
+    if let Some(galvo) = &mut profile.galvo {
+        galvo.correction_file = None;
+        galvo.cover_check_disabled = false;
+        for slot in &mut galvo.lens_slots {
+            slot.cor_file_path = None;
+        }
+    }
+    profile
+}
+
+pub(super) fn append_backup_profiles(
+    existing: &mut Vec<MachineProfile>,
+    profiles: Vec<MachineProfile>,
+) -> ServiceResult<()> {
+    if profiles.is_empty() {
+        return Err(ServiceError::invalid_input(
+            "[preferences_no_profiles] This file contains no machine profiles.",
+        ));
+    }
+    if profiles.len() > MAX_DEVICES_PER_IMPORT {
+        return Err(ServiceError::invalid_input(format!(
+            "Cannot import more than {MAX_DEVICES_PER_IMPORT} profiles at once"
+        )));
+    }
+    for profile in profiles {
+        let mut clean = backup_profile(profile);
+        super::output::normalize_scanning_offsets(&mut clean.scanning_offsets);
+        validate_profile(&clean)?;
+        clean.id = fresh_profile_id(existing);
+        clean.name = unique_imported_profile_name(&clean.name, existing);
+        existing.push(clean);
+    }
+    Ok(())
+}
+
 pub(super) fn validate_bsl_inputs(io: &beambench_core::galvo::GalvoIoConfig) -> ServiceResult<()> {
     if io.stop_input_bit.is_some() || io.door_input_bit.is_some() {
         return Err(ServiceError::invalid_input(

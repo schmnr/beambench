@@ -240,6 +240,7 @@ export interface RenderParams {
   theme?: CanvasTheme;
   antialiasing?: boolean;
   filledRendering?: boolean;
+  maskVisibility?: number;
   /** Use each layer's operation to choose wireframe/filled rendering (Design workspace). */
   useLayerAppearance?: boolean;
   /** Current group-isolation root. Outside geometry is visually de-emphasized. */
@@ -1016,12 +1017,13 @@ export class CanvasRenderer {
     obj: ProjectObject,
     allObjects: ProjectObject[],
     vp: ViewportParams,
+    maskVisibility = 0,
   ): RasterMaskRenderContext | null {
     if (obj.data.type !== 'raster_image') return null;
     const masks = obj.data.masks ?? [];
     if (masks.length === 0) return null;
 
-    const context: RasterMaskRenderContext = { inside: [], outside: [] };
+    const context: RasterMaskRenderContext = { inside: [], outside: [], visibility: maskVisibility / 100 };
     for (const mask of masks) {
       const maskObj = allObjects.find((candidate) => candidate.id === mask.object_id);
       if (!maskObj) continue;
@@ -1049,6 +1051,7 @@ export class CanvasRenderer {
     filled: boolean | undefined,
     isToolLayer: boolean,
     useLayerAppearance: boolean,
+    maskVisibility?: number,
   ): void {
     if (obj.data.type === 'raster_image') {
       if (isToolLayer) {
@@ -1063,7 +1066,7 @@ export class CanvasRenderer {
         vp,
         this.imageCache,
         this.imageErrorCache,
-        this.buildRasterMaskRenderContext(obj, allObjects, vp),
+        this.buildRasterMaskRenderContext(obj, allObjects, vp, maskVisibility),
         imageRasterSettings(layer),
       );
       if (isToolLayer) {
@@ -1220,6 +1223,7 @@ export class CanvasRenderer {
       params.theme?.id ?? DARK_THEME.id,
       params.antialiasing !== false ? 1 : 0,
       params.filledRendering === true ? 1 : 0,
+      params.maskVisibility ?? 0,
       params.useLayerAppearance === true ? 1 : 0,
       params.displayUnit ?? 'mm',
       params.showPreview ? 1 : 0,
@@ -1788,6 +1792,7 @@ export class CanvasRenderer {
               objectFilled,
               isToolLayer,
               params.useLayerAppearance === true,
+              params.maskVisibility,
             );
           }
           ctx.restore();
@@ -1849,6 +1854,7 @@ export class CanvasRenderer {
             objectFilled,
             isToolLayer,
             params.useLayerAppearance === true,
+            params.maskVisibility,
           );
         }
         if (needsLayerContext) {
@@ -2047,6 +2053,7 @@ export class CanvasRenderer {
                 objectFilled,
                 isToolLayer,
                 params.useLayerAppearance === true,
+                params.maskVisibility,
               );
             }
             ctx.restore();
@@ -2111,6 +2118,7 @@ export class CanvasRenderer {
               objectFilled,
               isToolLayer,
               params.useLayerAppearance === true,
+              params.maskVisibility,
             );
           }
           if (needsLayerContext) {

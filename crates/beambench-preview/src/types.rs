@@ -49,6 +49,9 @@ pub struct WobblePreview {
 /// A distilled vector path for preview rendering.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VectorPreview {
+    /// Signed offset and nesting role from the planner, before tab splitting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kerf: Option<(f64, bool)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wobble: Option<WobblePreview>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

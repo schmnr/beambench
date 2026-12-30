@@ -228,6 +228,17 @@ pub fn distill_preview_with_calibration(
     plan: &ExecutionPlan,
     calibration: &PlannerCalibration,
 ) -> PreviewData {
+    distill_with_offsets(plan, calibration, &Default::default())
+}
+
+pub fn distill_with_offsets(
+    plan: &ExecutionPlan,
+    calibration: &PlannerCalibration,
+    offsets: &beambench_planner::builder::KerfOffsets,
+) -> PreviewData {
+    let kerf_at = |entry: &str, object: Option<&str>, index: Option<usize>| {
+        offsets.get(entry)?.get(object?)?.get(&index?).copied()
+    };
     // Use BTreeMap for deterministic ordering
     let mut layer_map: BTreeMap<String, (Vec<VectorPreview>, Vec<RasterPreview>)> = BTreeMap::new();
     let mut travel_moves = Vec::new();
@@ -270,6 +281,8 @@ pub fn distill_preview_with_calibration(
                 speed_mm_min,
                 layer_id,
                 cut_entry_id,
+                source_object_id,
+                source_subpath_index,
                 ..
             } => {
                 if let Some(sequence) = drawn_sequence {
@@ -286,6 +299,11 @@ pub fn distill_preview_with_calibration(
                         paths[index].repeats.push(sequence);
                     } else {
                         paths.push(VectorPreview {
+                            kerf: kerf_at(
+                                cut_entry_id,
+                                source_object_id.as_deref(),
+                                *source_subpath_index,
+                            ),
                             cut_entry_id: cut_entry_id.clone(),
                             points: path.centre().collect(),
                             closed: false,
@@ -311,6 +329,8 @@ pub fn distill_preview_with_calibration(
                 closed,
                 power_percent,
                 speed_mm_min,
+                source_object_id,
+                source_subpath_index,
                 layer_id,
                 cut_entry_id,
                 ..
@@ -318,6 +338,11 @@ pub fn distill_preview_with_calibration(
                 if let Some(sequence) = drawn_sequence {
                     let entry = layer_map.entry(layer_id.clone()).or_default();
                     entry.0.push(VectorPreview {
+                        kerf: kerf_at(
+                            cut_entry_id,
+                            source_object_id.as_deref(),
+                            *source_subpath_index,
+                        ),
                         wobble: None,
                         repeats: Vec::new(),
                         cut_entry_id: cut_entry_id.clone(),
@@ -338,11 +363,18 @@ pub fn distill_preview_with_calibration(
                 speed_mm_min,
                 layer_id,
                 cut_entry_id,
+                source_object_id,
+                source_subpath_index,
                 ..
             } => {
                 if let Some(sequence) = drawn_sequence {
                     let entry = layer_map.entry(layer_id.clone()).or_default();
                     entry.0.push(VectorPreview {
+                        kerf: kerf_at(
+                            cut_entry_id,
+                            source_object_id.as_deref(),
+                            *source_subpath_index,
+                        ),
                         wobble: None,
                         repeats: Vec::new(),
                         cut_entry_id: cut_entry_id.clone(),

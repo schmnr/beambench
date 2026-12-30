@@ -86,6 +86,8 @@ pub enum PlanSegment {
         layer_id: String,
         cut_entry_id: String,
         source_object_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_subpath_index: Option<usize>,
         /// Set on wobbled passes of a sliced depth engraving so progress,
         /// focus stepping, and cleanup pass resolution behave like raster slices.
         #[serde(default, skip_serializing_if = "Option::is_none")]

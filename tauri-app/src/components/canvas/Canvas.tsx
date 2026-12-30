@@ -242,6 +242,7 @@ export function Canvas() {
   const activeTool = useUiStore((s) => s.activeTool);
   const zoom = useUiStore((s) => s.zoom);
   const viewportOffset = useUiStore((s) => s.viewportOffset);
+  const maskVisibility = useUiStore((s) => s.maskVisibility);
   const artworkDisplayMode = useUiStore((s) => s.artworkDisplayMode);
   const smoothEdges = useUiStore((s) => s.smoothEdges);
   const workspaceMode = useUiStore((s) => s.workspaceMode);
@@ -743,6 +744,7 @@ export function Canvas() {
       theme,
       antialiasing,
       filledRendering,
+      maskVisibility,
       // Display overrides are editor-only. The default mode follows layer
       // operations in both Design and Run, including compound-fill holes.
       useLayerAppearance,
@@ -776,6 +778,7 @@ export function Canvas() {
     theme,
     antialiasing,
     filledRendering,
+    maskVisibility,
     useLayerAppearance,
     previewState,
     manualRefreshRequired,
@@ -829,6 +832,7 @@ export function Canvas() {
       theme,
       antialiasing,
       filledRendering,
+      maskVisibility,
       useLayerAppearance,
       previewState,
       previewManualRefreshRequired: manualRefreshRequired,
@@ -874,6 +878,7 @@ export function Canvas() {
     theme,
     antialiasing,
     filledRendering,
+    maskVisibility,
     useLayerAppearance,
     previewState,
     manualRefreshRequired,

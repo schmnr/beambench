@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Undoing a new layer returns to the previous active layer. Redo respects later layer selections.
+- Set the part offset direction for a nonzero kerf. In Preview, turn on Show kerf offsets to see which contours are parts or holes, the direction of each offset and its size. An enclosing rectangle on the same cut can change which contours count as holes.
+- Place and move holding tabs on open paths. Automatic tabs still apply only to closed contours.
+- Adjust how much masked artwork is visible in the editor without changing the job.
+- Back up settings with optional machine profiles. Restore general preferences, panel layout, shortcuts, image presets and machines separately. Restored machines are inactive copies. Check the connection and lens calibration before using them.
+- Camera alignment retries faint patterns when both before and after photos are available.
+- The Laser panel offers startup guidance while a BSL controller is waiting to become ready. Diagnostics include the initial board status and time to idle.
+- Long and multiline notifications stay visible for dismissal unless the operation sets a timeout.
 - GRBL framing and Start check the planned travel against reported machine limits and work offsets, including inch reports. The Laser panel shows an estimated range for relative frames. Powered framing requires a verified position. Changing the power choice requires a new confirmation.
 - On unhomed GRBL machines, a beam-off frame skips custom job commands. A selected-only frame confirms only the matching graphics. Alarms, resets and work offset changes invalidate earlier confirmations.
 - Added a Beta ComMarker Omni XE UV 150 × 150 mm preset for BSL USB marking. Import the correction for the fitted lens. The NEJE Max 4 V2 720 × 450 mm preset is now Beta for USB in GRBL mode.

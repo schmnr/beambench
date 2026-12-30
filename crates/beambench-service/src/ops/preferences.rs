@@ -206,12 +206,27 @@ fn activate_candidate(
 }
 
 pub fn export_preferences_to_path(ctx: &ServiceContext, path: &Path) -> ServiceResult<String> {
+    export_settings_backup(ctx, path, false)
+}
+
+pub fn export_settings_backup(
+    ctx: &ServiceContext,
+    path: &Path,
+    profiles: bool,
+) -> ServiceResult<String> {
     let settings = ctx
         .settings
         .lock()
         .map_err(|e| lock_err("settings", e))?
         .clone();
-    let payload = preference_payload(&settings);
+    let mut payload = preference_payload(&settings);
+    if profiles {
+        payload.settings.machine_profiles = settings
+            .machine_profiles
+            .into_iter()
+            .map(super::profiles::backup_profile)
+            .collect();
+    }
     write_preference_payload(path, &payload)?;
     ctx.emit_event(
         "app.preferences.exported",
@@ -226,7 +241,70 @@ pub fn import_preferences_from_path(
     ctx: &ServiceContext,
     path: &Path,
 ) -> ServiceResult<AppSettings> {
-    let payload = parse_preference_payload(path)?;
+    restore_settings_groups(ctx, path, PreferenceGroups::default())
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreferenceGroups {
+    pub general: bool,
+    pub layout: bool,
+    pub hotkeys: bool,
+    pub presets: bool,
+    pub profiles: bool,
+}
+
+impl Default for PreferenceGroups {
+    fn default() -> Self {
+        Self {
+            general: true,
+            layout: true,
+            hotkeys: true,
+            presets: true,
+            profiles: false,
+        }
+    }
+}
+
+pub fn restore_settings_groups(
+    ctx: &ServiceContext,
+    path: &Path,
+    groups: PreferenceGroups,
+) -> ServiceResult<AppSettings> {
+    if !(groups.general || groups.layout || groups.hotkeys || groups.presets || groups.profiles) {
+        return Err(ServiceError::invalid_input(
+            "[preferences_select] Select at least one group.",
+        ));
+    }
+    let mut imported = parse_preference_payload(path)?.settings;
+    // Hold the same gate as connect until publication of the new settings.
+    let _connection = if groups.profiles {
+        let busy = || {
+            ServiceError::invalid_state(
+                "[preferences_connected] Disconnect the laser before restoring machine profiles.",
+            )
+        };
+        let gate = ctx
+            .controller_connection_gate
+            .try_lock()
+            .map_err(|_| busy())?;
+        if ctx
+            .session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .is_some()
+            || ctx
+                .pending_controller_connection
+                .lock()
+                .map_err(|e| lock_err("pending_controller_connection", e))?
+                .is_some()
+        {
+            return Err(busy());
+        }
+        Some(gate)
+    } else {
+        None
+    };
     let _edit = ctx
         .settings_edit_gate
         .lock()
@@ -236,7 +314,30 @@ pub fn import_preferences_from_path(
         .lock()
         .map_err(|e| lock_err("settings", e))?
         .clone();
-    let candidate = merge_preferences_settings(&current, payload.settings);
+    let machines = std::mem::take(&mut imported.machine_profiles);
+    let mut candidate = if groups.general {
+        merge_preferences_settings(&current, imported.clone())
+    } else {
+        current.clone()
+    };
+    candidate.panel_layout = if groups.layout {
+        imported.panel_layout
+    } else {
+        current.panel_layout.clone()
+    };
+    candidate.custom_hotkeys = if groups.hotkeys {
+        imported.custom_hotkeys
+    } else {
+        current.custom_hotkeys.clone()
+    };
+    candidate.image_presets = if groups.presets {
+        imported.image_presets
+    } else {
+        current.image_presets.clone()
+    };
+    if groups.profiles {
+        super::profiles::append_backup_profiles(&mut candidate.machine_profiles, machines)?;
+    }
     activate_candidate(ctx, candidate, current, "app.preferences.imported", path)
 }
 
@@ -397,6 +498,62 @@ mod tests {
             sanitized.export_settings.last_format,
             ArtworkExportFormat::Dxf
         );
+    }
+
+    #[test]
+    fn portable_backup_is_selective_and_rechecks_incoming_profiles() {
+        let _guard = PersistTestGuard::new();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("prefs.bbprefs");
+        let mut source = settings_named(&["Laser"]);
+        source.grid_spacing_mm = 17.;
+        source.custom_hotkeys.insert("new".into(), "Ctrl+N".into());
+        source.machine_profiles[0].network_camera_url = Some("rtsp://private".into());
+        source.machine_profiles[0].home_on_connect = true;
+        let original_id = source.machine_profiles[0].id;
+        export_settings_backup(&ServiceContext::with_settings(source), &path, true).unwrap();
+        let mut payload = parse_preference_payload(&path).unwrap();
+        let profile = &mut payload.settings.machine_profiles[0];
+        assert!(profile.network_camera_url.is_none());
+        assert!(!profile.home_on_connect);
+        profile.home_on_connect = true;
+        profile.laser_on_when_framing = true;
+        profile.network_camera_url = Some("rtsp://test".into());
+        write_preference_payload(&path, &payload).unwrap();
+        let mut local = settings_named(&["Laser"]);
+        local.active_profile_id = Some(local.machine_profiles[0].id);
+        let ctx = ServiceContext::with_settings(local.clone());
+        let groups = PreferenceGroups {
+            general: false,
+            layout: false,
+            presets: false,
+            hotkeys: true,
+            profiles: true,
+        };
+        {
+            let _connecting = ctx.controller_connection_gate.lock().unwrap();
+            assert!(restore_settings_groups(&ctx, &path, groups).is_err());
+        }
+        let settings = restore_settings_groups(&ctx, &path, groups).unwrap();
+        assert_eq!(settings.active_profile_id, local.active_profile_id);
+        assert_eq!(settings.grid_spacing_mm, local.grid_spacing_mm);
+        assert_eq!(settings.custom_hotkeys["new"], "Ctrl+N");
+        assert_eq!(settings.machine_profiles.len(), 2);
+        let added = &settings.machine_profiles[1];
+        assert_ne!(added.id, original_id);
+        assert_ne!(added.name, "Laser");
+        assert!(added.network_camera_url.is_none());
+        assert!(!added.home_on_connect && !added.laser_on_when_framing);
+        payload.settings.machine_profiles.push(MachineProfile {
+            bed_width_mm: -1.,
+            ..Default::default()
+        });
+        write_preference_payload(&path, &payload).unwrap();
+        assert!(restore_settings_groups(&ctx, &path, groups).is_err());
+        assert_eq!(ctx.settings.lock().unwrap().machine_profiles.len(), 2);
+        let imported = import_preferences_from_path(&ctx, &path).unwrap();
+        assert_eq!(imported.machine_profiles.len(), 2);
+        assert_eq!(imported.grid_spacing_mm, 17.);
     }
 
     #[test]

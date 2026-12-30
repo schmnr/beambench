@@ -1,3 +1,4 @@
+import type { Project } from '../types/project';
 import { create } from 'zustand';
 import { projectService } from '../services/projectService';
 import { decorateProject, getDocumentGeneration, useProjectStore } from './projectStore';
@@ -16,19 +17,46 @@ interface UndoStoreState {
   clear: () => void;
 }
 
-function syncProjectSelection() {
-  const { project, selectedLayerId, selectedObjectIds } = useProjectStore.getState();
-  if (!project) {
-    useProjectStore.setState({ selectedLayerId: null, selectedObjectIds: [], pendingPaletteColor: null });
-    return;
+// UI selection is not part of the saved project. Layer IDs survive history
+// traversal, so we can restore the selection without counting undo steps.
+const priorLayers = new Map<string, string | null>();
+const reselectOnRedo = new Map<string, string | null>();
+let historyGeneration = -1;
+
+export function rememberLayerCreation(id: string, prior: string | null) {
+  const generation = getDocumentGeneration();
+  if (historyGeneration !== generation) {
+    priorLayers.clear();
+    historyGeneration = generation;
   }
+  reselectOnRedo.clear();
+  priorLayers.set(id, prior);
+}
 
-  const layerIds = new Set(project.layers.map((layer) => layer.id));
-  const objectIds = new Set(project.objects.map((obj) => obj.id));
-
+function applyHistory(project: Project, redo: boolean) {
+  const { project: previous, selectedLayerId, selectedObjectIds } = useProjectStore.getState();
+  const layerIds = new Set(project.layers.map(layer => layer.id));
+  const objectIds = new Set(project.objects.map(obj => obj.id));
+  let active = selectedLayerId;
+  if (previous?.metadata.project_id === project.metadata.project_id && historyGeneration === getDocumentGeneration()) {
+    if (redo) {
+      const oldIds = new Set(previous.layers.map(layer => layer.id));
+      const restored = project.layers.find(layer => !oldIds.has(layer.id) &&
+        reselectOnRedo.has(layer.id) && reselectOnRedo.get(layer.id) === active);
+      if (restored) active = restored.id;
+      for (const id of layerIds) reselectOnRedo.delete(id);
+    } else if (active && !layerIds.has(active)) {
+      const removed = active;
+      for (let i = 0; active && !layerIds.has(active) && i < priorLayers.size; i++) {
+        active = priorLayers.get(active) ?? null;
+      }
+      if (priorLayers.has(removed)) reselectOnRedo.set(removed, active);
+    }
+  }
   useProjectStore.setState({
-    selectedLayerId: selectedLayerId && layerIds.has(selectedLayerId) ? selectedLayerId : null,
-    selectedObjectIds: selectedObjectIds.filter((id) => objectIds.has(id)),
+    project: decorateProject(project),
+    selectedLayerId: active && layerIds.has(active) ? active : null,
+    selectedObjectIds: selectedObjectIds.filter(id => objectIds.has(id)),
     pendingPaletteColor: null,
   });
 }
@@ -74,8 +102,7 @@ export const useUndoStore = create<UndoStoreState>((set) => ({
       const project = await projectService.undoProject();
       if (generation !== getDocumentGeneration()) return;
       clearActiveTextEditForHistory();
-      useProjectStore.setState({ project: decorateProject(project) });
-      syncProjectSelection();
+      applyHistory(project, false);
       usePreviewStore.getState().invalidate();
       const state = await projectService.getUndoState();
       if (generation !== getDocumentGeneration()) return;
@@ -98,8 +125,7 @@ export const useUndoStore = create<UndoStoreState>((set) => ({
       const project = await projectService.redoProject();
       if (generation !== getDocumentGeneration()) return;
       clearActiveTextEditForHistory();
-      useProjectStore.setState({ project: decorateProject(project) });
-      syncProjectSelection();
+      applyHistory(project, true);
       usePreviewStore.getState().invalidate();
       const state = await projectService.getUndoState();
       if (generation !== getDocumentGeneration()) return;
@@ -117,6 +143,8 @@ export const useUndoStore = create<UndoStoreState>((set) => ({
   },
 
   clear: () => {
+    priorLayers.clear();
+    reselectOnRedo.clear();
     set({ canUndo: false, canRedo: false });
   },
 }));

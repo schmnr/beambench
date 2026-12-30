@@ -508,6 +508,20 @@ describe('drawRasterImage image masks', () => {
     });
   });
 
+  it('sets a single opacity floor after composing both mask polarities', () => {
+    const ctx = createRasterMockCtx();
+    const inside = new Path2D();
+    const outside = new Path2D();
+    withMockedCanvases((contexts) => {
+      drawRasterImage(ctx, makeRasterObject(), '#111111', vp, undefined, undefined,
+        maskContext({ inside: [inside], outside: [outside], visibility: 0.4 }));
+      expect(contexts[1].fill).toHaveBeenCalledWith(inside);
+      expect(contexts[1].fill).toHaveBeenCalledWith(outside);
+      expect(contexts[1].globalAlpha).toBe(0.4);
+      expect(contexts[0].globalCompositeOperation).toBe('destination-in');
+    });
+  });
+
   it('unions multiple keep-inside masks on a separate alpha buffer', () => {
     const ctx = createRasterMockCtx();
     const insideA = new Path2D();

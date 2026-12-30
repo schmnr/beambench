@@ -17,6 +17,27 @@ afterEach(() => {
 });
 
 describe('useUndoStore', () => {
+  it('restores the active layer across creation, undo and redo without overriding a later selection', async () => {
+    const a = makeLayer({ id: 'a' }), b = makeLayer({ id: 'b' }), c = makeLayer({ id: 'c' });
+    const before = makeProject({ layers: [a, b] });
+    const after = { ...before, layers: [a, b, c] };
+    useProjectStore.setState({ project: before, selectedLayerId: b.id });
+    vi.spyOn(projectService, 'addLayer').mockResolvedValue(c);
+    vi.spyOn(projectService, 'undoProject').mockResolvedValue(before);
+    vi.spyOn(projectService, 'redoProject').mockResolvedValue(after);
+    vi.spyOn(projectService, 'getUndoState').mockResolvedValue({ can_undo: true, can_redo: true });
+    await useProjectStore.getState().addLayer('Third', 'line');
+    expect(useProjectStore.getState().selectedLayerId).toBe('c');
+    await useUndoStore.getState().undo();
+    expect(useProjectStore.getState().selectedLayerId).toBe('b');
+    await useUndoStore.getState().redo();
+    expect(useProjectStore.getState().selectedLayerId).toBe('c');
+    useProjectStore.getState().selectLayer(a.id);
+    await useUndoStore.getState().undo();
+    await useUndoStore.getState().redo();
+    expect(useProjectStore.getState().selectedLayerId).toBe('a');
+  });
+
   it('suppresses benign nothing-to-undo failures but refreshes undo flags', async () => {
     const pushSpy = vi.fn();
     useNotificationStore.setState({ push: pushSpy } as never);

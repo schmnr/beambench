@@ -366,7 +366,6 @@ pub fn delete_galvo_lens_slot(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
 
     use super::*;
     use beambench_common::geometry::{Bounds, Point2D};
@@ -482,7 +481,7 @@ mod tests {
         let mut project = Project::new("Lens Test");
         project.machine_profile_id = Some(pid);
         *ctx.project.lock().unwrap() = Some(project);
-        *ctx.plan_cache.lock().unwrap() = Some(Arc::new(sample_plan()));
+        *ctx.plan_cache.lock().unwrap() = Some(sample_plan().into());
 
         // Saving the first slot automatically activates it and syncs live fields + bed + cache.
         let after_first = save_galvo_lens_slot(&ctx, pid, slot_110()).unwrap();
@@ -511,7 +510,7 @@ mod tests {
             g.pointer_offset_y_mm = -3.75;
             g.pointer_scale_x_pct = 104.0;
         }
-        *ctx.plan_cache.lock().unwrap() = Some(Arc::new(sample_plan()));
+        *ctx.plan_cache.lock().unwrap() = Some(sample_plan().into());
 
         // Selecting slot-300 must snapshot live values back into slot-110 first, then apply slot-300.
         let after_switch = select_galvo_lens_slot(&ctx, pid, "slot-300").unwrap();

@@ -1,3 +1,4 @@
+import { displayLineInterval, lengthUnitLabel } from '../../utils/lengthUnits';
 import { workspaceFrame } from '../../utils/workspaceFrame';
 import { draftControls, inRange, agentTransport, agentTransportError, agentPreviewError, agentSpeedError, agentTimeError } from '../../commands/dialogControl';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -24,7 +25,7 @@ import type { Layer, Workspace } from '../../types/project';
 import { pxPerMm } from '../../canvas/ViewportTransform';
 import { buildTimeline, DEFAULT_RAPID_SPEED_MM_MIN } from '../../canvas/previewTimeline';
 import type { AnimationTimeline } from '../../canvas/previewTimeline';
-import { drawAnimatedPreview } from '../../canvas/drawPreviewAnimated';
+import { drawAnimatedPreview, kerfColor } from '../../canvas/drawPreviewAnimated';
 import { zoomToFitBounds, worldBoundsToScreenRect } from '../../canvas/ViewportTransform';
 import { previewViewportForWorkspace } from '../../canvas/previewViewport';
 import { PreviewBitmapCache } from '../../canvas/previewBitmapCache';
@@ -168,6 +169,7 @@ export function PreviewWindow({
   } | null>(null);
   const [isPanning, setIsPanning] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [kerfRequested, setShowKerf] = useState(false);
   const [showTravel, setShowTravel] = useState(!g3FocusTest);
   const [showBurnProgress, setShowBurnProgress] = useState(true);
   const [showOverscan, setShowOverscan] = useState(true);
@@ -222,6 +224,15 @@ export function PreviewWindow({
     return buildTimeline(data, layerColors, DEFAULT_RAPID_SPEED_MM_MIN, false, layerOperations, sourceFor);
   }, [data, layerColors, layerOperations, layers, galvoProfile, colorBySourceActive]);
 
+  const kerfLegend = useMemo(() => {
+    const roles = new Map<string, [number, boolean]>();
+    for (const layer of data?.layers ?? []) for (const path of layer.vector_paths) {
+      if (path.kerf) roles.set(path.kerf.join('/'), path.kerf);
+    }
+    return Array.from(roles.values());
+  }, [data]);
+
+  const showKerf = kerfRequested && kerfLegend.length > 0;
   const visibleSources = useMemo(() => {
     const present = new Set<PreviewSource>();
     for (const seg of timeline?.segments ?? []) {
@@ -363,6 +374,7 @@ export function PreviewWindow({
       {
         focusedSource,
         showTravel,
+        showKerf,
         showBurnProgress,
         showOverscan,
         shadeByPower,
@@ -376,6 +388,7 @@ export function PreviewWindow({
     canvasSize,
     focusedSource,
     showTravel,
+    showKerf,
     showBurnProgress,
     showOverscan,
     shadeByPower,
@@ -549,6 +562,16 @@ export function PreviewWindow({
     return () => window.removeEventListener('keydown', handleKey);
   }, [togglePlay]);
 
+  const toggleKerf = (enabled: boolean) => {
+    setShowKerf(enabled);
+    if (enabled) { setColorBySource(false); setSoloSource(null); }
+  };
+  const toggleSourceColor = (enabled: boolean) => {
+    setColorBySource(enabled);
+    setSoloSource(null);
+    if (enabled) setShowKerf(false);
+  };
+
   // Stats from backend (authoritative)
   const stats = data?.stats;
 
@@ -560,12 +583,13 @@ export function PreviewWindow({
         ...draftControls({
           playing, seconds: currentTime, duration: playbackDuration, speed: playbackSpeed,
           speeds: SPEED_OPTIONS, travel: showTravel, ready: !!timeline, plan: data?.plan_id,
-          showBurnProgress, showOverscan, shadeByPower, invertView, colorBySource: colorBySourceActive,
+          showBurnProgress, showOverscan, shadeByPower, invertView, showKerf, colorBySource: colorBySourceActive,
           soloSource: focusedSource ?? '', zoom: (vpOverride ?? defaultVp).zoom,
           panX: (vpOverride ?? defaultVp).offset.x, panY: (vpOverride ?? defaultVp).offset.y,
         }, {
           showBurnProgress: setShowBurnProgress, showOverscan: setShowOverscan, shadeByPower: setShadeByPower,
-          invertView: setInvertView, colorBySource: sourceViewAvailable ? v => { setColorBySource(v); setSoloSource(null); } : undefined,
+          showKerf: kerfLegend.length > 0 ? toggleKerf : undefined,
+          invertView: setInvertView, colorBySource: sourceViewAvailable ? toggleSourceColor : undefined,
           soloSource: colorBySourceActive ? v => setSoloSource(visibleSources.find(s => s === v) ?? null) : undefined,
           zoom: v => setVpOverride({ ...(vpOverride ?? defaultVp), zoom: inRange(v, 5, 2000) }),
           panX: x => setVpOverride({ ...(vpOverride ?? defaultVp), offset: { ...(vpOverride ?? defaultVp).offset, x } }),
@@ -654,10 +678,14 @@ export function PreviewWindow({
                 onChange={setShadeByPower}
                 label={t('dialog.preview.shade_by_power')}
               />
+              {kerfLegend.length > 0 && (
+                <PreviewOption checked={showKerf} onChange={toggleKerf}
+                  label={t('workshop.kerf')} />
+              )}
               {sourceViewAvailable && (
                 <PreviewOption
                   checked={colorBySource}
-                  onChange={(enabled) => { setColorBySource(enabled); setSoloSource(null); }}
+                  onChange={toggleSourceColor}
                   label={t('dialog.preview.color_by_source')}
                 />
               )}
@@ -667,6 +695,17 @@ export function PreviewWindow({
                 label={t('dialog.preview.invert')}
               />
             </div>
+            {showKerf && (
+              <div className="flex flex-wrap gap-2 text-hint">
+                {kerfLegend.map(role => (
+                  <span key={role.join('/')} className="flex items-center gap-1">
+                    <span className="size-3 rounded-full" style={{ backgroundColor: kerfColor(role, previewDarkBed) }} />
+                    {t(role[1] ? 'workshop.hole' : 'workshop.part')} · {t(role[0] > 0 ? 'workshop.outside' : 'workshop.inside')} {displayLineInterval(Math.abs(role[0]), displayUnit)} {lengthUnitLabel(displayUnit)}
+                  </span>
+                ))}
+                <span className="text-bb-text-muted">{t('workshop.nesting')}</span>
+              </div>
+            )}
             {colorBySourceActive && visibleSources.length > 0 && (
               <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('controller_choice.galvo_source')}>
                 {visibleSources.map(source => (

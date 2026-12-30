@@ -39,6 +39,26 @@ pub fn export_preferences(svc: Arc<ServiceContext>, path: String) -> Result<Stri
     export_preferences_to_path(&svc, &PathBuf::from(path)).map_err(Into::into)
 }
 
+pub fn export_settings_backup(svc: Arc<ServiceContext>, path: String) -> Result<String, String> {
+    beambench_service::ops::preferences::export_settings_backup(&svc, &PathBuf::from(path), true)
+        .map_err(Into::into)
+}
+
+pub async fn restore_settings_groups(
+    svc: Arc<ServiceContext>,
+    path: String,
+    groups: beambench_service::ops::preferences::PreferenceGroups,
+) -> Result<AppSettings, String> {
+    run_settings_update(svc, move |ctx| {
+        beambench_service::ops::preferences::restore_settings_groups(
+            ctx,
+            &PathBuf::from(path),
+            groups,
+        )
+    })
+    .await
+}
+
 /// Return the running Beam Bench version and readiness state.
 pub fn get_app_status(svc: Arc<ServiceContext>) -> Result<AppStatus, String> {
     app::get_app_status(&svc).map_err(Into::into)

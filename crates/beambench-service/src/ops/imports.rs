@@ -3536,7 +3536,7 @@ mod tests {
                 .unwrap();
                 super::super::project::undo_project(&ctx).unwrap();
                 let before = ctx.project.lock().unwrap().as_ref().unwrap().clone();
-                let plan = std::sync::Arc::new(sample_plan(&before));
+                let plan = crate::context::CachedPlan::from(sample_plan(&before));
                 *ctx.plan_cache.lock().unwrap() = Some(plan.clone());
                 let history = ctx.undo_state().unwrap();
                 assert!(history.can_redo);

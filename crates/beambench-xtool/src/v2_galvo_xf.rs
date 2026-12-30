@@ -780,6 +780,7 @@ mod tests {
             layer_id: "galvo-layer".into(),
             cut_entry_id: "galvo-cut".into(),
             source_object_id: None,
+            source_subpath_index: None,
             depth_pass: None,
             wait: Default::default(),
         }]);

@@ -136,6 +136,7 @@ vi.mock('../previewStore', () => ({
 }));
 
 vi.mock('../undoStore', () => ({
+  rememberLayerCreation: vi.fn(),
   useUndoStore: {
     getState: () => ({
       refresh: undoRefresh,
@@ -145,6 +146,7 @@ vi.mock('../undoStore', () => ({
 }));
 
 import { projectService } from '../../services/projectService';
+import { rememberLayerCreation } from '../undoStore';
 import { vectorService } from '../../services/vectorService';
 import { importService } from '../../services/importService';
 import { persistenceService } from '../../services/persistenceService';
@@ -1801,6 +1803,7 @@ describe('projectStore — new actions', () => {
     expect(mockedProject.addLayer).not.toHaveBeenCalled();
     expect(state.project?.layers.find((l) => l.id === 'line-layer')).toEqual(createdLayer);
     expect(state.project?.objects.find((o) => o.id === 'obj-star')).toEqual(createdObject);
+    expect(rememberLayerCreation).toHaveBeenCalledWith('line-layer', 'image-layer');
     expect(state.selectedLayerId).toBe('line-layer');
     expect(state.selectedObjectIds).toEqual(['obj-star']);
   });

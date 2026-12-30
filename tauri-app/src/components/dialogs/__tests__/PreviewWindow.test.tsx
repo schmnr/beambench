@@ -124,6 +124,22 @@ describe('PreviewWindow', () => {
     vi.restoreAllMocks();
   });
 
+  it('shows the planned part and hole offsets even on split contours', () => {
+    const data = buildPreviewData('kerf', 10);
+    const path = data.layers[0].vector_paths[0];
+    data.layers[0].vector_paths = [
+      { ...path, sequence: 1, kerf: [0.15, false] },
+      { ...path, sequence: 2, kerf: [-0.15, true] },
+    ];
+    render(<PreviewWindow data={data} previewState="current" layers={[makeLayer()]} workspace={null} onClose={vi.fn()} />);
+    const option = screen.getByLabelText('Show kerf offsets');
+    fireEvent.click(option);
+    expect(screen.getByText(/Part · Outside 0.15 mm/)).toBeTruthy();
+    expect(screen.getByText(/Hole · Inside 0.15 mm/)).toBeTruthy();
+    fireEvent.click(option);
+    expect(screen.queryByText(/Hole · Inside/)).toBeNull();
+  });
+
   it('colors overlapping strokes by cut entry and isolates either source offline', () => {
     const layer = makeLayer();
     const entry = layer.entries[0];

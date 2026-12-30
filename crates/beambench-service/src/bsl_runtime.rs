@@ -738,6 +738,7 @@ pub fn check_stop(ctx: &ServiceContext, generation: u64) -> ServiceResult<sdk::W
 
 /// Polls and jobs share one SDK session until disconnect.
 pub struct BslStatusSession {
+    waiting_for_idle_since: Option<Instant>,
     pub(crate) port_path: String,
     board: Option<BoardStatus>,
     marking_started: bool,
@@ -895,7 +896,10 @@ impl BslStatusSession {
         if !board.connected || board.list_state.is_none() {
             return Err("The selected controller did not report a connected list manager.".into());
         }
+        let idle = board.cache_ready && board.list_state == Some(ListState::Idle);
+        tracing::info!(cache_ready=board.cache_ready, list=?board.list_state, free_blocks=board.free_4k_blocks, "BSL initial board status");
         Ok(Self {
+            waiting_for_idle_since: (!idle).then(Instant::now),
             port_path,
             board: Some(board),
             marking_started: false,
@@ -1018,6 +1022,17 @@ impl BslStatusSession {
             .is_some_and(|board| !board.connected || board.list_state.is_none())
         {
             return Err("The selected controller disconnected.".into());
+        }
+        if let Some(status) = &board
+            && status.cache_ready
+            && status.list_state == Some(ListState::Idle)
+            && let Some(started) = self.waiting_for_idle_since.take()
+        {
+            tracing::info!(
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                free_blocks = status.free_4k_blocks,
+                "BSL first idle status after connection"
+            );
         }
         self.board = board;
         self.last_read = Instant::now();

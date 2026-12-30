@@ -12,6 +12,17 @@ describe('notificationStore', () => {
     vi.useRealTimers();
   });
 
+  it('keeps detailed results until dismissed and respects an explicit timeout', () => {
+    const { push, dismiss } = useNotificationStore.getState();
+    push('First result\nSecond result', 'info');
+    push('A'.repeat(200), 'info', { autoDismissMs: 500 });
+    vi.advanceTimersByTime(30000);
+    const { notifications } = useNotificationStore.getState();
+    expect(notifications).toHaveLength(1);
+    dismiss(notifications[0].id);
+    expect(useNotificationStore.getState().notifications).toHaveLength(0);
+  });
+
   it('pushes a notification', () => {
     useNotificationStore.getState().push('Hello', 'info');
     const { notifications } = useNotificationStore.getState();

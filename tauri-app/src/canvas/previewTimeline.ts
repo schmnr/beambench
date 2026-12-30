@@ -17,6 +17,7 @@ export const DEFAULT_RAPID_SPEED_MM_MIN = 10000;
 // --- Segment types: vector, raster, travel, and frame are structurally distinct ---
 
 export interface VectorSegment {
+  kerf?: [offsetMm: number, hole: boolean];
   wobble?: WobblePreview;
   repeats?: number[];
   type: 'vector';
@@ -262,6 +263,7 @@ export function buildTimeline(
         : (speed > 0 ? (len / speed) * 60 : 0);
       segments.push({
         type: 'vector',
+        kerf: item.data.kerf,
         layerIndex: item.layerIndex,
         layerColor: item.color,
         source: sourceFor?.(data.layers[item.layerIndex].layer_id, item.data.cut_entry_id),

@@ -366,6 +366,7 @@ impl PathCache {
                 layer_id,
                 cut_entry_id,
                 source_object_id,
+                source_subpath_index,
                 perforation_enabled,
                 wait,
                 ..
@@ -391,6 +392,7 @@ impl PathCache {
                 layer_id: std::mem::take(layer_id),
                 cut_entry_id: std::mem::take(cut_entry_id),
                 source_object_id: source_object_id.take(),
+                source_subpath_index: source_subpath_index.take(),
                 depth_pass: wait.vector_depth_pass.take(),
                 wait: *wait,
             };
@@ -526,6 +528,7 @@ impl PathCache {
                         layer_id: layer_id.clone(),
                         cut_entry_id: cut_entry_id.clone(),
                         source_object_id: None,
+                        source_subpath_index: None,
                         depth_pass,
                         wait: run_wait,
                     });

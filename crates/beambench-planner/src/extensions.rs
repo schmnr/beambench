@@ -49,11 +49,8 @@ pub fn apply_positioned_tabs(
     }
     let mut i = 0;
     while i < segments.len() {
-        let should_split = if let PlanSegment::Vector {
-            polyline, closed, ..
-        } = &segments[i]
-        {
-            *closed && polyline.len() >= 2
+        let should_split = if let PlanSegment::Vector { polyline, .. } = &segments[i] {
+            polyline.len() >= 2
         } else {
             false
         };
@@ -1211,6 +1208,47 @@ mod tests {
             assert_eq!(path[2].x, 15.0);
             assert_eq!(path[2].y, 15.0);
         }
+    }
+
+    #[test]
+    fn open_tabs_clip_to_the_ends_and_never_wrap() {
+        let mut segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
+            polyline: vec![
+                Point2D::new(0.0, 0.0),
+                Point2D::new(10.0, 0.0),
+                Point2D::new(10.0, 10.0),
+                Point2D::new(0.0, 10.0),
+            ],
+            closed: false,
+            power_percent: 80.0,
+            speed_mm_min: 1000.0,
+            layer_id: "l1".to_string(),
+            cut_entry_id: String::new(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        }];
+
+        // Single tab at 0.5 (midpoint of perimeter = 20mm along path)
+        apply_tabs(&mut segments, 3, 2.);
+        assert_eq!(segments.len(), 1);
+        apply_positioned_tabs(&mut segments, &[0., 0.5], 2.);
+        let cut: f64 = segments
+            .iter()
+            .filter_map(|s| match s {
+                PlanSegment::Vector {
+                    polyline, closed, ..
+                } => {
+                    assert!(!closed);
+                    Some(compute_path_length(polyline, false))
+                }
+                _ => None,
+            })
+            .sum();
+        assert!((cut - 27.).abs() < 1e-6, "cut length {cut}");
     }
 
     #[test]

@@ -293,6 +293,7 @@ export interface AnimatedPreviewOptions {
   showTravel: boolean;
   showBurnProgress: boolean;
   showOverscan: boolean;
+  showKerf?: boolean;
   shadeByPower: boolean;
   invertView: boolean;
 }
@@ -518,15 +519,16 @@ function drawVectorSegment(
   const isComplete = seg.endTime <= currentTime;
   const isInProgress = !isComplete && seg.startTime <= currentTime;
 
-  const baseColor = seg.source ? sourceColors[seg.source] : options.invertView ? '#ffffff' : '#000000';
+  const kerf = options.showKerf ? seg.kerf : undefined;
+  const baseColor = kerf ? kerfColor(kerf, options.invertView) : seg.source ? sourceColors[seg.source] : options.invertView ? '#ffffff' : '#000000';
   ctx.strokeStyle = baseColor;
-  if (options.shadeByPower) {
+  if (options.shadeByPower && !kerf) {
     // power 0–100 maps to opacity 0.1–1.0
     ctx.globalAlpha = 0.1 + (seg.powerPercent / 100) * 0.9;
   } else {
     ctx.globalAlpha = 1.0;
   }
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = kerf ? 2.5 : 1.5;
 
   if (seg.wobble) {
     const partial = isInProgress && options.showBurnProgress;
@@ -1162,4 +1164,9 @@ function buildClipPath(
     }
     if (outline.closed) ctx.closePath();
   }
+}
+
+export function kerfColor([offset, hole]: [number, boolean], dark: boolean) {
+  if (hole) return offset < 0 ? (dark ? '#ffb766' : '#b04b00') : (dark ? '#ff92cf' : '#b91679');
+  return offset > 0 ? (dark ? '#61caff' : '#0059ac') : (dark ? '#64e4b3' : '#006754');
 }

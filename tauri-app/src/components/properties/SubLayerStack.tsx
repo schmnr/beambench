@@ -578,6 +578,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         // A sliced depth engraving has its own pass schedule.
         const isDepthMap =
           entry.operation === OPERATION_IMAGE && entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP;
+        const kerfOffset = entry.vector_settings?.kerf_offset_mm ?? 0;
         const isLineSurface = usesLineSurface(entry.operation);
         const canVector = isLineSurface || entry.operation === OPERATION_OFFSET_FILL;
         const showMinPower =
@@ -1297,6 +1298,14 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       step={lengthStep(displayUnit, 0.01, 0.001)}
                       inputWidthClassName={CORE_FIELD_WIDTH}
                     />
+                    {isLineSurface && kerfOffset !== 0 && (
+                      <Select label={t('workshop.side')} value={kerfOffset > 0 ? '1' : '-1'}
+                        options={[{ value: '1', label: t('workshop.outside') }, { value: '-1', label: t('workshop.inside') }]}
+                        onChange={side => void updateCutEntry(layer.id, entry.id, {
+                          vector_settings: { ...(entry.vector_settings ?? defaultVectorSettings()),
+                            kerf_offset_mm: Math.abs(kerfOffset) * (side === '1' ? 1 : -1) },
+                        })} />
+                    )}
                     {isLineSurface && (
                       <>
                         <OvercutField

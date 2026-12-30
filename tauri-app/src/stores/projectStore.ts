@@ -75,7 +75,7 @@ import { appService } from '../services/appService';
 import i18n from '../i18n';
 import { wrapBackendError } from '../i18n/errors';
 import { useUiStore } from './uiStore';
-import { useUndoStore } from './undoStore';
+import { rememberLayerCreation, useUndoStore } from './undoStore';
 import {
   resolveDestinationLayer,
   reusableImageLayer,
@@ -952,6 +952,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       const layer = decorateLayer(requireCurrentDocument(generation, await projectService.addLayer(name, operation)));
       const { project } = get();
       if (project) {
+        rememberLayerCreation(layer.id, get().selectedLayerId);
         set({
           project: { ...project, layers: [...project.layers, layer], dirty: true },
           selectedLayerId: layer.id,
@@ -1468,6 +1469,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
         createdObject = result.object;
         createdLayer = result.createdLayer ? decorateLayer(result.createdLayer) : null;
         if (createdLayer) {
+          rememberLayerCreation(createdLayer.id, selectedLayerId);
           resolvedLayerId = createdLayer.id;
         }
       } else {

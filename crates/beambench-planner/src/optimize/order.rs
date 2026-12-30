@@ -18,6 +18,9 @@ pub trait Orderable {
     fn points(&self) -> &[Point2D];
     fn closed(&self) -> bool;
     fn points_mut(&mut self) -> &mut Vec<Point2D>;
+    fn reverse_direction(&mut self) {
+        self.points_mut().reverse();
+    }
 }
 
 impl Orderable for Polyline {
@@ -81,7 +84,7 @@ pub fn order_nearest_next_generic<T: Orderable>(mut items: Vec<T>) -> Vec<T> {
         let mut nearest = items.remove(nearest_idx);
 
         if should_reverse {
-            nearest.points_mut().reverse();
+            nearest.reverse_direction();
         }
 
         // A closed contour is cut back to its first point.

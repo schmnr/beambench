@@ -376,3 +376,31 @@ fn invalid_offsets_stop_planning() {
         ));
     }
 }
+
+#[test]
+fn open_tab_stays_on_the_drawn_point_when_the_planner_reverses_the_line() {
+    let mut job = project(0.);
+    let id = add_path(&mut job, &[(110., 10.), (10., 10.)], false);
+    job.objects[0].tabs.push(TabAnchor {
+        subpath_index: 0,
+        position: 0.2,
+    });
+    job.layers[0].entries[0]
+        .vector_settings
+        .as_mut()
+        .unwrap()
+        .tab_width_mm = 4.;
+    let plan = build_plan(&job).unwrap();
+    let strokes = contours(&plan, &id);
+    assert_eq!(strokes.len(), 2);
+    let PlanSegment::Vector { polyline, .. } = strokes[0] else {
+        panic!()
+    };
+    near(polyline[0].x, 10.);
+    near(polyline.last().unwrap().x, 88.);
+    let PlanSegment::Vector { polyline, .. } = strokes[1] else {
+        panic!()
+    };
+    near(polyline[0].x, 92.);
+    near(polyline.last().unwrap().x, 110.);
+}

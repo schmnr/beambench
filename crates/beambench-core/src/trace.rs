@@ -1131,3 +1131,32 @@ fn anchor_count(paths: &[VecPath]) -> usize {
         })
         .sum()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_spike_with_extreme_handles_cannot_be_smoothed_into_a_short_cut() {
+        let spike = [
+            Segment {
+                start: Point2D::zero(),
+                command: PathCommand::CubicTo {
+                    c1x: 0.,
+                    c1y: 10000.,
+                    c2x: 1.,
+                    c2y: -10000.,
+                    x: 1.,
+                    y: 0.,
+                },
+            },
+            Segment {
+                start: Point2D::new(1., 0.),
+                command: PathCommand::LineTo { x: 2., y: 0. },
+            },
+        ];
+        let config = TraceConfig::default();
+        assert!(try_merge_run_as_line(&spike, &config).is_none());
+        assert!(try_merge_run_as_cubic(&spike, &config).is_none());
+    }
+}

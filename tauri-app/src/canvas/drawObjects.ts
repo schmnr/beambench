@@ -19,6 +19,7 @@ export function setLiveResizedTextIds(ids: Iterable<string> | null): void {
 }
 
 export interface RasterMaskRenderContext {
+  visibility?: number;
   inside: Path2D[];
   outside: Path2D[];
 }
@@ -795,6 +796,33 @@ function drawMaskedRasterImage(
   rasterCtx.translate(-minX, -minY);
   drawRasterImageContent(rasterCtx, obj, color, vp, imageCache, imageErrorCache, rasterSettings);
   rasterCtx.restore();
+
+  // Combine all masks first so overlapping exclusions have the same opacity.
+  const visibility = Math.max(0, Math.min(1, maskContext.visibility ?? 0));
+  if (visibility >= 1) {
+    ctx.drawImage(rasterCanvas, minX, minY);
+    return true;
+  }
+  if (visibility > 0) {
+    const alpha = document.createElement('canvas');
+    alpha.width = width;
+    alpha.height = height;
+    const mask = alpha.getContext('2d');
+    if (!mask) return false;
+    if (!maskContext.inside.length) mask.fillRect(0, 0, width, height);
+    mask.save();
+    mask.translate(-minX, -minY);
+    for (const path of maskContext.inside) mask.fill(path);
+    mask.globalCompositeOperation = 'destination-out';
+    for (const path of maskContext.outside) mask.fill(path);
+    mask.restore();
+    mask.globalAlpha = visibility;
+    mask.fillRect(0, 0, width, height);
+    rasterCtx.globalCompositeOperation = 'destination-in';
+    rasterCtx.drawImage(alpha, 0, 0);
+    ctx.drawImage(rasterCanvas, minX, minY);
+    return true;
+  }
 
   if (maskContext.inside.length > 0) {
     const alphaCanvas = document.createElement('canvas');

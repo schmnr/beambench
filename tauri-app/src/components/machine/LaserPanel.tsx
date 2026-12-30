@@ -1052,6 +1052,9 @@ function LocalLaserPanel() {
 
         {/* 3. Progress, then Start or Resume, then Pause and Stop (when connected) */}
         <GalvoCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
+        {bslSession && effectiveSessionState === 'validating' && !isJobActive && !startInFlight && !bslFrame && (
+          <p role="status" className="text-label text-bb-text-muted">{t('workshop.bsl_start')}</p>
+        )}
         {bslStatusOnly && isConnected && (
           <p role="note" className="rounded-bb-control bg-bb-track px-2.5 py-2 text-label text-bb-text-soft" data-testid="bsl-status-only">
             {t('dialog.device_settings.bsl_needs_own_settings', { setup: t('dialog.device_settings.bsl_setup') })}

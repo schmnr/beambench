@@ -165,6 +165,29 @@ impl TracePreviewSourceCache {
     }
 }
 
+/// Keep preview annotations tied to the exact plan, including session-only builds.
+#[derive(Clone)]
+pub struct CachedPlan {
+    pub plan: Arc<ExecutionPlan>,
+    pub offsets: Arc<beambench_planner::builder::KerfOffsets>,
+}
+
+impl From<ExecutionPlan> for CachedPlan {
+    fn from(plan: ExecutionPlan) -> Self {
+        Self {
+            plan: Arc::new(plan),
+            offsets: Default::default(),
+        }
+    }
+}
+
+impl std::ops::Deref for CachedPlan {
+    type Target = Arc<ExecutionPlan>;
+    fn deref(&self) -> &Self::Target {
+        &self.plan
+    }
+}
+
 /// Framework-agnostic service context that owns all runtime state.
 /// Shared by Tauri (via `Arc`), HTTP API, and CLI.
 pub struct ServiceContext {
@@ -184,7 +207,7 @@ pub struct ServiceContext {
     pub settings: Mutex<AppSettings>,
     /// Serialize settings activation, persistence and rollback across interfaces.
     pub(crate) settings_edit_gate: Mutex<()>,
-    pub plan_cache: Mutex<Option<Arc<ExecutionPlan>>>,
+    pub plan_cache: Mutex<Option<CachedPlan>>,
     pub history: Mutex<ProjectHistory>,
     pub session: Mutex<Option<MachineSessionHandle>>,
     /// Serializes connect, decision, cancel, and disconnect operations so an

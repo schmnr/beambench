@@ -142,6 +142,54 @@ pub fn detect_with_marks(
     layout: &PatternLayout,
     marks: Option<ReferenceMarks>,
 ) -> Result<Vec<DetectedRing>, PatternDetectError> {
+    let before = before.filter(|image| image.dimensions() == after.dimensions());
+    let first = detect_once(after, before, layout, marks);
+    // A paired exposure can isolate a very light burn from the board.
+    // Retry only the weak-signal case, retaining the normal grid, key and
+    // ambiguity checks and the original failure hint if no grid emerges.
+    let (Err(PatternDetectError::TooFewRings { .. }), Some(reference)) = (&first, before) else {
+        return first;
+    };
+    if after.width() == 0 || after.height() == 0 {
+        return first;
+    }
+    // The camera may change exposure between shots. Remove the median
+    // brightness shift before amplifying the remaining local darkening.
+    let shift = histogram_median(
+        reference
+            .iter()
+            .zip(after.iter())
+            .map(|(&b, &a)| f32::from(b) - f32::from(a)),
+        -255.,
+        255.,
+    )
+    .round() as i16;
+    let mut difference = GrayImage::new(after.width(), after.height());
+    let mut changed = 0;
+    for ((pixel, a), b) in difference
+        .iter_mut()
+        .zip(after.iter())
+        .zip(reference.iter())
+    {
+        let drop = (i16::from(*b) - i16::from(*a) - shift).clamp(0, 255) as u8;
+        if drop >= 3 {
+            changed += 1;
+        }
+        *pixel = 200u8.saturating_sub(drop.saturating_mul(5));
+    }
+    if changed < MIN_NUMBERED_RINGS * 8 || changed > difference.len() / 3 {
+        return first;
+    }
+    let flat = GrayImage::from_pixel(after.width(), after.height(), image::Luma([200]));
+    detect_once(&difference, Some(&flat), layout, marks).or(first)
+}
+
+fn detect_once(
+    after: &GrayImage,
+    before: Option<&GrayImage>,
+    layout: &PatternLayout,
+    marks: Option<ReferenceMarks>,
+) -> Result<Vec<DetectedRing>, PatternDetectError> {
     let (w, h) = (after.width() as usize, after.height() as usize);
     if w == 0 || h == 0 {
         return Err(PatternDetectError::TooFewRings { found: 0 });
@@ -1382,6 +1430,27 @@ mod tests {
             visible.len()
         );
         (worst, mean)
+    }
+
+    #[test]
+    fn faint_paired_exposure_recovers_the_grid_without_inventing_burns() {
+        let scene = angled_scene(420.);
+        let (mut after, before) = render(
+            &scene,
+            &RenderOptions {
+                noise_sigma: 0.3,
+                grain: 0.02,
+                ring_darkness: 0.045,
+                ..Default::default()
+            },
+        );
+        for a in after.iter_mut() {
+            *a = a.saturating_add(7);
+        }
+        assert!(detect_once(&after, Some(&before), &scene.layout, None).is_err());
+        let found = detect(&after, Some(&before), &scene.layout).unwrap();
+        check(&scene, &found, &visible(&scene, None), 0.75);
+        assert!(detect(&before, Some(&before), &scene.layout).is_err());
     }
 
     #[test]

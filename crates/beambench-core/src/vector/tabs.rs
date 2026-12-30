@@ -177,19 +177,28 @@ pub struct TabMarkerResolved {
 
 /// Project a click point onto a VecPath, returning the best TabAnchor and distance.
 ///
-/// Only considers closed subpaths. Returns `None` if the path has no closed subpaths.
+/// Open strokes end at the last vertex and have no implicit closing edge.
 pub fn project_point_to_tab_anchor(path: &VecPath, click: Point2D) -> Option<(TabAnchor, f64)> {
     let polylines = flatten_vecpath(path, DEFAULT_TOLERANCE_MM);
 
     let mut best: Option<(TabAnchor, f64)> = None;
 
     for (sp_idx, polyline) in polylines.iter().enumerate() {
-        if !polyline.closed || polyline.points.len() < 3 {
+        if polyline.points.len() < if polyline.closed { 3 } else { 2 } {
             continue;
         }
 
-        let (dist, arc_len) = project_point_on_polyline_with_dist(click, &polyline.points, true);
-        let perimeter = compute_perimeter(&polyline.points);
+        let (dist, arc_len) =
+            project_point_on_polyline_with_dist(click, &polyline.points, polyline.closed);
+        let perimeter = if polyline.closed {
+            compute_perimeter(&polyline.points)
+        } else {
+            polyline
+                .points
+                .windows(2)
+                .map(|p| p[0].distance_to(&p[1]))
+                .sum()
+        };
         if perimeter < f64::EPSILON {
             continue;
         }
@@ -214,11 +223,19 @@ pub fn position_to_world_point(path: &VecPath, anchor: &TabAnchor) -> Option<Poi
     let polylines = flatten_vecpath(path, DEFAULT_TOLERANCE_MM);
     let polyline = polylines.get(anchor.subpath_index)?;
 
-    if !polyline.closed || polyline.points.len() < 3 {
+    if polyline.points.len() < if polyline.closed { 3 } else { 2 } {
         return None;
     }
 
-    let perimeter = compute_perimeter(&polyline.points);
+    let perimeter = if polyline.closed {
+        compute_perimeter(&polyline.points)
+    } else {
+        polyline
+            .points
+            .windows(2)
+            .map(|p| p[0].distance_to(&p[1]))
+            .sum()
+    };
     if perimeter < f64::EPSILON {
         return None;
     }
@@ -227,7 +244,7 @@ pub fn position_to_world_point(path: &VecPath, anchor: &TabAnchor) -> Option<Poi
     let mut cum = 0.0;
 
     let n = polyline.points.len();
-    for i in 0..n {
+    for i in 0..(if polyline.closed { n } else { n - 1 }) {
         let a = polyline.points[i];
         let b = polyline.points[(i + 1) % n];
         let seg_len = a.distance_to(&b);
@@ -752,7 +769,7 @@ mod tests {
     }
 
     #[test]
-    fn project_returns_none_for_open_only_path() {
+    fn open_anchor_round_trips_without_closing_edge() {
         // Create an open path
         let open_path = VecPath {
             subpaths: vec![SubPath {
@@ -764,7 +781,13 @@ mod tests {
             }],
         };
         let result = project_point_to_tab_anchor(&open_path, Point2D::new(50.0, 0.0));
-        assert!(result.is_none(), "Should return None for open-only path");
+        let (anchor, distance) = result.unwrap();
+        assert_eq!(distance, 0.);
+        assert_eq!(anchor.position, 0.5);
+        assert_eq!(
+            position_to_world_point(&open_path, &anchor),
+            Some(Point2D::new(50., 0.))
+        );
     }
 
     #[test]

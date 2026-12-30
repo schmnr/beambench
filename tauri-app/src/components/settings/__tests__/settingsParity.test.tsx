@@ -536,6 +536,24 @@ describe('Preferences: File & Import', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ allow_importing_to_tool_layers: true })));
   });
 
+  it('opts in separately to portable backup and selected restore groups', async () => {
+    openSettings();
+    openTab('file_import');
+    vi.spyOn(appService, 'pickPreferencesExportPath').mockResolvedValue('/out.json');
+    const save = vi.spyOn(appService, 'exportPreferences').mockResolvedValue('/out.json');
+    fireEvent.click(switchNamed(t('workshop.portable')));
+    fireEvent.click(screen.getByRole('button', { name: t('menus.file.export_preferences') }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith('/out.json', true));
+    vi.spyOn(appService, 'pickPreferencesImportPath').mockResolvedValue('/in.json');
+    const restore = vi.spyOn(appService, 'importPreferences').mockResolvedValue(settings({}));
+    fireEvent.click(screen.getByText(t('workshop.restore')));
+    fireEvent.click(switchNamed(t('workshop.profiles')));
+    fireEvent.click(switchNamed(t('workshop.layout')));
+    fireEvent.click(screen.getByRole('button', { name: t('menus.file.import_preferences') }));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith('/in.json',
+      { general: true, profiles: true, hotkeys: true, presets: true, layout: false }));
+  });
+
   it('import, export and open folder run their actions; all are disabled while one runs', async () => {
     openSettings();
     openTab('file_import');

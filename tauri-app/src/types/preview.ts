@@ -33,6 +33,7 @@ export interface WobblePreview {
 }
 
 export interface VectorPreview {
+  kerf?: [offsetMm: number, hole: boolean];
   wobble?: WobblePreview;
   repeats?: number[];
   cut_entry_id?: string;

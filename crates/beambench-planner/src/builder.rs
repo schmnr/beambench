@@ -261,6 +261,7 @@ fn offset_fill_object_batches<'a>(
 
 /// A polyline wrapper that carries source identity through ordering.
 struct TaggedPolyline {
+    tabs: Vec<f64>,
     inner: Polyline,
     object_id: String,
     subpath_index: usize,
@@ -270,6 +271,12 @@ struct TaggedPolyline {
 }
 
 impl Orderable for TaggedPolyline {
+    fn reverse_direction(&mut self) {
+        self.inner.points.reverse();
+        for position in &mut self.tabs {
+            *position = 1. - *position;
+        }
+    }
     fn points(&self) -> &[Point2D] {
         &self.inner.points
     }
@@ -281,10 +288,19 @@ impl Orderable for TaggedPolyline {
     }
 }
 
+/// Signed displacement in millimeters (positive expands the contour), by
+/// cut entry, source object and subpath. Retained only for interactive previews.
+pub type KerfOffsets = HashMap<String, HashMap<String, HashMap<usize, (f64, bool)>>>;
+
 /// Compensate closed cutting contours before ordering and tab splitting. Each
 /// contour keeps its source identity, winding, and approximate starting point.
 /// Nesting is evaluated across the entry, independently of drawing direction.
-fn apply_kerf_offset(items: &mut [TaggedPolyline], offset_mm: f64) -> Result<(), PlannerError> {
+fn apply_kerf_offset(
+    items: &mut [TaggedPolyline],
+    offset_mm: f64,
+    report: Option<&mut KerfOffsets>,
+    entry: &str,
+) -> Result<(), PlannerError> {
     if !offset_mm.is_finite() {
         return Err(PlannerError::InvalidSettings(
             "Kerf offset must be finite".into(),
@@ -339,6 +355,7 @@ fn apply_kerf_offset(items: &mut [TaggedPolyline], offset_mm: f64) -> Result<(),
         })
         .collect();
 
+    let mut report = report;
     for (i, item) in items.iter_mut().enumerate() {
         if !item.inner.closed {
             continue;
@@ -397,6 +414,14 @@ fn apply_kerf_offset(items: &mut [TaggedPolyline], offset_mm: f64) -> Result<(),
             .collect();
         if points.len() < 3 || signed_area(&points).abs() < 1e-9 {
             return Err(invalid("offset collapses the contour"));
+        }
+        if let Some(offsets) = report.as_deref_mut() {
+            offsets
+                .entry(entry.to_owned())
+                .or_default()
+                .entry(item.object_id.clone())
+                .or_default()
+                .insert(item.subpath_index, (delta, depths[i] % 2 == 1));
         }
         if signed_area(&points).signum() != analyses[i].signed_area.signum() {
             points.reverse();
@@ -3086,7 +3111,7 @@ pub fn build_plan_with_input(
     project: &Project,
     input: &PlannerInput,
 ) -> Result<ExecutionPlan, PlannerError> {
-    build_plan_inner(project, input, None, None)
+    build_plan_inner(project, input, None, None, None)
 }
 
 /// Run the pre-order flag passes over a layer's tagged polylines.
@@ -3246,7 +3271,17 @@ pub fn build_plan_with_input_and_cache(
     cache: &beambench_raster::cache::RasterCache,
     scaled_cache: &beambench_raster::cache::ScaledImageCache,
 ) -> Result<ExecutionPlan, PlannerError> {
-    build_plan_inner(project, input, Some(cache), Some(scaled_cache))
+    build_plan_inner(project, input, Some(cache), Some(scaled_cache), None)
+}
+
+pub fn build_with_preview_offsets(
+    project: &Project,
+    input: &PlannerInput,
+    cache: &beambench_raster::cache::RasterCache,
+    scaled_cache: &beambench_raster::cache::ScaledImageCache,
+    offsets: Option<&mut KerfOffsets>,
+) -> Result<ExecutionPlan, PlannerError> {
+    build_plan_inner(project, input, Some(cache), Some(scaled_cache), offsets)
 }
 
 fn build_plan_inner(
@@ -3254,6 +3289,7 @@ fn build_plan_inner(
     input: &PlannerInput,
     cache: Option<&beambench_raster::cache::RasterCache>,
     scaled_cache: Option<&beambench_raster::cache::ScaledImageCache>,
+    mut offsets: Option<&mut KerfOffsets>,
 ) -> Result<ExecutionPlan, PlannerError> {
     if input.print_and_cut.is_some() && project.start_from != StartFromMode::AbsoluteCoords {
         return Err(PlannerError::InvalidSettings(
@@ -4614,10 +4650,17 @@ fn build_plan_inner(
                             match normalize_object(obj) {
                                 Some(normalized) => {
                                     let obj_id_str = obj.id.to_string();
+                                    let mut tabs = HashMap::<usize, Vec<f64>>::new();
+                                    for tab in &obj.tabs {
+                                        tabs.entry(tab.subpath_index)
+                                            .or_default()
+                                            .push(tab.position);
+                                    }
                                     for (sp_idx, polyline) in
                                         normalized.polylines.into_iter().enumerate()
                                     {
                                         tagged_polylines.push(TaggedPolyline {
+                                            tabs: tabs.remove(&sp_idx).unwrap_or_default(),
                                             inner: polyline,
                                             object_id: obj_id_str.clone(),
                                             subpath_index: sp_idx,
@@ -4639,6 +4682,8 @@ fn build_plan_inner(
                         apply_kerf_offset(
                             &mut tagged_polylines,
                             vector_settings.map(|s| s.kerf_offset_mm).unwrap_or(0.0),
+                            offsets.as_deref_mut(),
+                            &layer.primary_entry().id.to_string(),
                         )?;
                         let tagged_polylines =
                             apply_pre_order_passes_keeping_power(tagged_polylines, optimization);
@@ -4682,8 +4727,11 @@ fn build_plan_inner(
                                 None => (0.0, 0.0),
                             };
 
+                        // Positioned gaps follow the drawn direction even when
+                        // nearest-next ordering enters an open path from its end.
+                        let tab_width = vector_settings.map(|s| s.tab_width_mm).unwrap_or(3.0);
                         for tagged in ordered {
-                            all_segments.push(PlanSegment::Vector {
+                            let segment = PlanSegment::Vector {
                                 wait: Default::default(),
                                 polyline: tagged.inner.points,
                                 closed: tagged.inner.closed,
@@ -4697,52 +4745,13 @@ fn build_plan_inner(
                                 perforation_off_ms: perf_off_ms,
                                 source_object_id: Some(tagged.object_id),
                                 source_subpath_index: Some(tagged.subpath_index),
-                            });
-                        }
-
-                        // 5e. Apply per-object positioned tabs (from TabAnchors).
-                        // These split closed Vector segments with matching source identity.
-                        // Must run before layer-level auto-tabs so that manually-tabbed
-                        // contours become open and are skipped by apply_tabs.
-                        // One pass over this pass's segments, rebuilding the list, instead
-                        // of a scan plus Vec remove/insert per tabbed object.
-                        {
-                            use std::collections::HashMap;
-                            let tab_width = vector_settings.map(|s| s.tab_width_mm).unwrap_or(3.0);
-                            let mut tabs: HashMap<(String, usize), Vec<f64>> = HashMap::new();
-                            for obj in &vector_objects {
-                                for tab in &obj.tabs {
-                                    tabs.entry((obj.id.to_string(), tab.subpath_index))
-                                        .or_default()
-                                        .push(tab.position);
-                                }
-                            }
-                            if !tabs.is_empty() {
-                                let pass_segments: Vec<PlanSegment> =
-                                    all_segments.drain(pre_vector_count..).collect();
-                                for segment in pass_segments {
-                                    let positions = match &segment {
-                                        PlanSegment::Vector {
-                                            source_object_id: Some(oid),
-                                            source_subpath_index: Some(sp_idx),
-                                            closed: true,
-                                            ..
-                                        } => tabs.get(&(oid.clone(), *sp_idx)),
-                                        _ => None,
-                                    };
-                                    match positions {
-                                        Some(positions) => {
-                                            let mut target = vec![segment];
-                                            apply_positioned_tabs(
-                                                &mut target,
-                                                positions,
-                                                tab_width,
-                                            );
-                                            all_segments.extend(target);
-                                        }
-                                        None => all_segments.push(segment),
-                                    }
-                                }
+                            };
+                            if tagged.tabs.is_empty() {
+                                all_segments.push(segment);
+                            } else {
+                                let mut target = vec![segment];
+                                apply_positioned_tabs(&mut target, &tagged.tabs, tab_width);
+                                all_segments.extend(target);
                             }
                         }
 

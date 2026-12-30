@@ -17,6 +17,8 @@ export interface RestoredSettings {
   notices: string[];
 }
 
+export type PreferenceGroups = Record<'general' | 'layout' | 'hotkeys' | 'presets' | 'profiles', boolean>;
+
 export interface AppSettingsUpdate {
   display_unit?: AppSettings['display_unit'];
   speed_time_unit?: AppSettings['speed_time_unit'];
@@ -200,12 +202,12 @@ export const appService = {
     return selected;
   },
 
-  async exportPreferences(path: string): Promise<string> {
-    return invoke<string>('export_preferences', { path });
+  async exportPreferences(path: string, profiles = false): Promise<string> {
+    return invoke<string>('export_preferences', profiles ? { path, profiles } : { path });
   },
 
-  async importPreferences(path: string): Promise<AppSettings> {
-    return invoke<AppSettings>('import_preferences', { path });
+  async importPreferences(path: string, groups?: PreferenceGroups): Promise<AppSettings> {
+    return invoke<AppSettings>('import_preferences', groups ? { path, groups } : { path });
   },
 
   async resetPreferences(): Promise<AppSettings> {

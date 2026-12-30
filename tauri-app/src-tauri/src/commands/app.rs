@@ -235,16 +235,26 @@ pub async fn update_app_settings(
 pub fn export_preferences(
     svc: State<'_, Arc<ServiceContext>>,
     path: String,
+    profiles: Option<bool>,
 ) -> Result<String, String> {
-    beambench_api::commands::app::export_preferences(svc.inner().clone(), path)
+    if profiles.unwrap_or_default() {
+        export_settings_backup(svc.inner().clone(), path)
+    } else {
+        beambench_api::commands::app::export_preferences(svc.inner().clone(), path)
+    }
 }
 
 #[tauri::command]
 pub async fn import_preferences(
     svc: State<'_, Arc<ServiceContext>>,
     path: String,
+    groups: Option<beambench_service::ops::preferences::PreferenceGroups>,
 ) -> Result<AppSettings, String> {
-    beambench_api::commands::app::import_preferences(svc.inner().clone(), path).await
+    if let Some(groups) = groups {
+        restore_settings_groups(svc.inner().clone(), path, groups).await
+    } else {
+        beambench_api::commands::app::import_preferences(svc.inner().clone(), path).await
+    }
 }
 
 #[tauri::command]

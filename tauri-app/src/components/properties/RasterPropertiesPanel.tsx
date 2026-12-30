@@ -1,3 +1,5 @@
+import { RangeInput } from '../shared/RangeInput';
+import { useUiStore } from '../../stores/uiStore';
 import { ToolButton } from '../shared/ToolButton';
 import { useTranslation } from 'react-i18next';
 import { Trash2, X, ImageDown, ScanLine, SlidersHorizontal } from '../../icons';
@@ -20,6 +22,7 @@ export function RasterPropertiesPanel({ objectId, data }: RasterPropertiesPanelP
   const project = useProjectStore((s) => s.project);
   const setImageMaskPolarity = useProjectStore((s) => s.setImageMaskPolarity);
   const removeImageMask = useProjectStore((s) => s.removeImageMask);
+  const maskVisibility = useUiStore(s => s.maskVisibility);
   const masks = data.masks ?? [];
   const imageTitle = t('panels.layers.mode.image');
   const removeMaskTitle = t('panels.raster_properties.remove_mask_title');
@@ -47,6 +50,9 @@ export function RasterPropertiesPanel({ objectId, data }: RasterPropertiesPanelP
               tone="quiet" onClick={() => void removeImageMask(objectId)} />
           </div>
           <div className="mt-1 flex flex-col gap-1">
+            <RangeInput label={t('workshop.mask_opacity') + ' (%)'} value={maskVisibility}
+              min={0} max={100} step={1} onChange={value => useUiStore.setState({ maskVisibility: value })} />
+            <p className="text-hint text-bb-text-muted">{t('workshop.mask_note')}</p>
             {masks.map((mask) => {
               const maskObject = project?.objects.find((o) => o.id === mask.object_id);
               const maskName = maskObject?.name ?? t('panels.raster_properties.missing_mask');

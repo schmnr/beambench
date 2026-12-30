@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/appStore';
 import { useNotificationStore } from '../../stores/notificationStore';
-import { appService, type KeptSettingsCopy } from '../../services/appService';
+import { appService, type PreferenceGroups, type KeptSettingsCopy } from '../../services/appService';
 import { playJobCompletedSound, unlockJobAudio } from '../../utils/jobSound';
 import { wrapBackendError } from '../../i18n/errors';
 import { NumberInput } from '../shared/NumberInput';
@@ -225,6 +225,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [activeTab, setActiveTab] = useState<TabId>('general');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [includeProfiles, setIncludeProfiles] = useState(false);
+  const [groups, setGroups] = useState<PreferenceGroups>({
+    general: true, layout: true, hotkeys: true, presets: true, profiles: false,
+  });
   const [dataAction, setDataAction] = useState<'import' | 'export' | 'folder' | 'reset' | 'restore' | null>(null);
   const [keptSettings, setKeptSettings] = useState<KeptSettingsCopy | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
@@ -369,15 +373,24 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   };
 
   const importPreferences = () => runDataAction('import', async () => {
+    if (!Object.values(groups).some(Boolean)) {
+      setDataError(t('errors.preferences_select'));
+      return;
+    }
     const path = await appService.pickPreferencesImportPath();
-    const imported = await appService.importPreferences(path);
+    const imported = groups.general && groups.layout && groups.hotkeys && groups.presets && !groups.profiles
+      ? await appService.importPreferences(path)
+      : await appService.importPreferences(path, groups);
     replaceDraftFromSettings(imported);
+    setGroups(current => ({ ...current, profiles: false }));
     useNotificationStore.getState().push(t('notifications.preferences_imported'), 'success');
   });
 
   const exportPreferences = () => runDataAction('export', async () => {
     const path = await appService.pickPreferencesExportPath();
-    await appService.exportPreferences(path);
+    if (includeProfiles) await appService.exportPreferences(path, true);
+    else await appService.exportPreferences(path);
+    setIncludeProfiles(false);
     useNotificationStore.getState().push(t('notifications.preferences_exported'), 'success');
   });
 
@@ -742,6 +755,16 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                       </div>
                       <DeviceSection title={t('menus.file.preferences')}>
                         <div className="space-y-2">
+                          <SwitchRow label={t('workshop.portable')} description={t('workshop.local')}
+                            checked={includeProfiles} onChange={setIncludeProfiles} />
+                          <details className="text-label">
+                            <summary className="cursor-pointer text-bb-text">{t('workshop.restore')}</summary>
+                            {(Object.keys(groups) as (keyof PreferenceGroups)[]).map(key => (
+                              <SwitchRow key={key} label={t(`workshop.${key}`)}
+                                checked={groups[key]} description={key === 'profiles' ? t('workshop.new_profiles') : undefined}
+                                onChange={value => setGroups(current => ({ ...current, [key]: value }))} />
+                            ))}
+                          </details>
                           {dataError && (
                             <DialogNotice tone={DIALOG_TONE.error} role="alert">{dataError}</DialogNotice>
                           )}

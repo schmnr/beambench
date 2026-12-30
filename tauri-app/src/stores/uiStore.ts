@@ -223,6 +223,7 @@ interface UiStoreState {
   selectionIsolationPath: string[];
 
   // Canvas display
+  maskVisibility: number;
   artworkDisplayMode: ArtworkDisplayMode;
   smoothEdges: boolean;
 
@@ -604,6 +605,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   nudgeStepFineMm: 1,
   nudgeStepCoarseMm: 20,
 
+  maskVisibility: 0,
   artworkDisplayMode: 'by_layer',
   smoothEdges: true,
   sidePanelsVisible: true,
