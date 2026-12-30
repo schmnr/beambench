@@ -5497,7 +5497,8 @@
     "pdf_unsupported_operator": "Denne PDF-filen bruker en tegnefunksjon som Beam Bench ikke kan importere ({operator}). Gjør om tekst til konturer og slå sammen effekter i designprogrammet ditt, og eksporter PDF-filen på nytt.",
     "pdf_page_geometry_unsupported": "Denne PDF-siden er rotert eller bruker egendefinerte enheter, noe Beam Bench ikke kan importere ennå. Eksporter siden uten rotasjon, og prøv igjen.",
     "pdf_encrypted": "Denne PDF-filen er passordbeskyttet. Lagre en kopi uten beskyttelse, og importer den.",
-    "manual_connect_no_status": "{port} ble åpnet med {baud} baud, men laseren svarte ikke. Kontroller at laseren er slått på og at {baud} er hastigheten dens, eller prøv en annen hastighet.",
+    "manual_connect_no_status": "{port} åpnet med {baud} baud. Ingen data kom tilbake. Sjekk at laseren er på, at USB-kabelen går til kontrolleren, og at hastigheten stemmer med innstillingene.",
+    "serial_data_no_status": "{port} åpnet med {baud} baud. Data kom inn uten gyldig GRBL-status. Sjekk kontrollertype og hastighet.",
     "manual_connect_power_scale_unconfirmed": "Den maksimale effektverdien i maskinprofilen ble endret etter at du bekreftet den. Kontroller den igjen, og koble deretter til.",
     "settings_save_failed": "Beam Bench kunne ikke lagre innstillingene dine på disken. Endringer du gjør nå, går tapt når appen lukkes. Kontroller at disken ikke er full, og at det går an å skrive til innstillingsmappen.",
     "layers_migrated_on_open": "Prosjektet hadde bilder og vektorformer på samme lag. De ble flyttet til egne lag med de samme innstillingene.",
@@ -5564,7 +5565,7 @@
       "canvas_failed": "Kamerabildet kunne ikke klargjøres."
     },
     "serial_status_write_failed": "Beam Bench åpnet {port}, men kunne ikke sende GRBL-statusforespørselen. Koble til laseren på nytt og se hvilken serieport som vises.",
-    "serial_open_no_response": "Porten ble åpnet, men laseren svarte ikke. Kontroller at laseren er slått på, prøv en annen USB-kabel eller port, og sørg for at riktig port er valgt. Noen kort trenger USB-driveren CH340. Hvis det fortsatt ikke virker, åpner du Manuell tilkobling under Koble til og velger port og hastighet selv.",
+    "serial_open_no_response": "Serieporten åpnet. Ingen data kom tilbake. Sjekk at laseren er på, at riktig port er valgt, og at USB-kabelen går til kontrolleren. Prøv en direkte USB-tilkobling.",
     "grbl_restart": "Kontrolleren startet på nytt. Overføringen stoppet. Sjekk strøm, tilkobling og maskinposisjon før ny start.",
     "grbl_connection_lost": "Kommunikasjonsfeil. Kontroller at maskinen har stoppet, og sjekk tilkoblingen. {detail}",
     "grbl_resume_blocked": "Vent til kontrolleren er klar til å fortsette.",

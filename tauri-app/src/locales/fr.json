@@ -5497,7 +5497,8 @@
     "pdf_unsupported_operator": "Ce PDF utilise une fonction de dessin que Beam Bench ne peut pas importer ({operator}). Dans votre logiciel de dessin, vectorisez le texte et aplatissez les effets, puis exportez de nouveau le PDF.",
     "pdf_page_geometry_unsupported": "Cette page PDF est pivotée ou utilise des unités personnalisées, ce que Beam Bench ne peut pas encore importer. Exportez la page sans rotation, puis réessayez.",
     "pdf_encrypted": "Ce PDF est protégé par un mot de passe. Enregistrez une copie sans protection et importez celle-ci.",
-    "manual_connect_no_status": "{port} a été ouvert à {baud} bauds, mais le laser n’a pas répondu. Vérifiez que le laser est allumé et que {baud} est sa vitesse, ou essayez une autre vitesse.",
+    "manual_connect_no_status": "{port} ouvert à {baud} bauds. Aucune donnée reçue. Vérifiez que le laser est allumé, que le câble USB est relié à son contrôleur et que la vitesse correspond à ses réglages.",
+    "serial_data_no_status": "{port} ouvert à {baud} bauds. Données reçues sans état GRBL valide. Vérifiez le type de contrôleur et la vitesse.",
     "manual_connect_power_scale_unconfirmed": "La valeur de puissance maximale du profil de machine a changé après votre confirmation. Vérifiez-la de nouveau, puis connectez-vous.",
     "settings_save_failed": "Beam Bench n’a pas pu enregistrer vos réglages sur le disque. Les modifications effectuées maintenant seront perdues à la fermeture de l’application. Vérifiez que le disque n’est pas plein et que le dossier des réglages est accessible en écriture.",
     "layers_migrated_on_open": "Ce projet contenait des images et des formes vectorielles sur le même calque. Elles ont été déplacées sur des calques distincts avec les mêmes réglages.",
@@ -5564,7 +5565,7 @@
       "canvas_failed": "Impossible de préparer l'image de la caméra."
     },
     "serial_status_write_failed": "Beam Bench a ouvert le port {port}, mais n’a pas pu envoyer la demande d’état GRBL. Rebranchez le laser et vérifiez quel port série apparaît.",
-    "serial_open_no_response": "Le port s’est ouvert, mais le laser n’a pas répondu. Vérifiez que le laser est allumé, essayez un autre câble ou port USB et assurez-vous que le bon port est sélectionné. Certaines cartes nécessitent le pilote USB CH340. Si cela échoue encore, ouvrez Connexion manuelle sous Connecter et choisissez vous-même le port et la vitesse.",
+    "serial_open_no_response": "Le port série est ouvert. Aucune donnée reçue. Vérifiez que le laser est allumé, que le bon port est sélectionné et que le câble USB est relié au contrôleur. Essayez une connexion USB directe.",
     "grbl_restart": "Le contrôleur a redémarré. Envoi arrêté. Vérifiez l’alimentation, la connexion et la position de la machine avant de recommencer.",
     "grbl_connection_lost": "Échec de la communication. Vérifiez que la machine est arrêtée, puis contrôlez la connexion. {detail}",
     "grbl_resume_blocked": "Attendez que le contrôleur confirme la reprise possible.",

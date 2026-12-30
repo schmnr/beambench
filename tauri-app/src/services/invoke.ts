@@ -148,8 +148,14 @@ export function invocationFailureContext(
     );
   });
   if (!failure) return undefined;
+  // Keep the outcome attached to this toast if another connection happens
+  // before the user opens the report.
+  const serialCode = failure.command === 'connect_serial_manually'
+    ? failure.message.match(/^\[(manual_connect_no_status|serial_data_no_status|serial_status_write_failed)\]/u)?.[1]
+    : undefined;
   return {
     action: failure.command,
+    ...(serialCode && { error_code: serialCode === 'manual_connect_no_status' ? 'serial_open_no_response' : serialCode }),
     correlation_ts: new Date(failure.at).toISOString(),
     error_details: { backend_error: failure.message },
   };

@@ -1785,7 +1785,7 @@ fn try_grbl_banner_handshake(
     ctx: &ServiceContext,
     port_name: &str,
     baud_rate: u32,
-) -> ServiceResult<GrblBannerAttempt> {
+) -> ServiceResult<GrblStatusAttempt> {
     ctx.push_connection_event(
         "open_attempt",
         Some(port_name.to_string()),
@@ -1893,21 +1893,15 @@ fn try_grbl_banner_handshake(
 
     if !banner_received && session.session_state() != SessionState::Alarm {
         let garbage_seen = session.saw_undecodable_data();
+        let data_seen = grbl_probe_received_data(&session);
         session.disconnect().ok();
-        return Ok(GrblBannerAttempt::NoBanner { garbage_seen });
+        return Ok(GrblStatusAttempt::NoResponse {
+            garbage_seen,
+            data_seen,
+        });
     }
 
-    Ok(GrblBannerAttempt::Connected(session))
-}
-
-/// Outcome of one open-port-and-wait-for-banner attempt at a single baud rate.
-enum GrblBannerAttempt {
-    /// Banner (or alarm) received — session is live and ready for the
-    /// post-banner queries.
-    Connected(Box<GrblSession>),
-    /// No banner. `garbage_seen` means bytes arrived but were not valid
-    /// UTF-8 — the signature of a baud-rate mismatch.
-    NoBanner { garbage_seen: bool },
+    Ok(GrblStatusAttempt::Connected(session))
 }
 
 const STANDARD_GRBL_BAUD_RATE: u32 = 115_200;
@@ -1946,10 +1940,15 @@ fn smoothieware_detection_baud_rates(configured_baud: u32) -> Vec<u32> {
 
 enum GrblStatusAttempt {
     Connected(Box<GrblSession>),
-    NoResponse {
-        garbage_seen: bool,
-        readable_data_seen: bool,
-    },
+    NoResponse { garbage_seen: bool, data_seen: bool },
+}
+
+// Even a partial line is evidence of traffic. Transports without counters
+// can still supply complete lines to this session's receive log.
+fn grbl_probe_received_data(session: &GrblSession) -> bool {
+    session
+        .received_byte_count()
+        .map_or_else(|| !session.get_console_log(1).is_empty(), |count| count > 0)
 }
 
 /// Probe an already-running GRBL-family controller without resetting it.
@@ -2064,7 +2063,7 @@ fn try_grbl_status_handshake(
     }
 
     let garbage_seen = session.saw_undecodable_data();
-    let readable_data_seen = !session.get_console_log(1).is_empty();
+    let data_seen = grbl_probe_received_data(&session);
     session.disconnect().ok();
     ctx.push_connection_event(
         "probe_no_response",
@@ -2072,7 +2071,7 @@ fn try_grbl_status_handshake(
         Some(baud_rate),
         Some(if garbage_seen {
             "Received unreadable serial data but no GRBL-family status response".to_string()
-        } else if readable_data_seen {
+        } else if data_seen {
             "Received serial data but no GRBL-family status response".to_string()
         } else {
             "The open port returned no data to the GRBL-family status query".to_string()
@@ -2081,7 +2080,7 @@ fn try_grbl_status_handshake(
     );
     Ok(GrblStatusAttempt::NoResponse {
         garbage_seen,
-        readable_data_seen,
+        data_seen,
     })
 }
 
@@ -2098,13 +2097,7 @@ fn open_grbl_for_connection(
         allow_reset_fallback,
         |baud, reset| {
             if reset {
-                try_grbl_banner_handshake(ctx, &port_name, baud).map(|attempt| match attempt {
-                    GrblBannerAttempt::Connected(session) => GrblStatusAttempt::Connected(session),
-                    GrblBannerAttempt::NoBanner { garbage_seen } => GrblStatusAttempt::NoResponse {
-                        garbage_seen,
-                        readable_data_seen: false,
-                    },
-                })
+                try_grbl_banner_handshake(ctx, &port_name, baud)
             } else {
                 try_grbl_status_handshake(
                     ctx,
@@ -2140,11 +2133,11 @@ fn detect_grbl_connection(
             Ok(GrblStatusAttempt::Connected(session)) => return Ok((session, candidate_baud)),
             Ok(GrblStatusAttempt::NoResponse {
                 garbage_seen,
-                readable_data_seen,
+                data_seen,
             }) => {
                 port_opened = true;
                 unreadable_data_seen |= garbage_seen;
-                any_data_seen |= garbage_seen || readable_data_seen;
+                any_data_seen |= garbage_seen || data_seen;
             }
             Err(error) if windows_rejected_serial_settings(&error) => {
                 first_settings_error.get_or_insert(error);
@@ -2175,10 +2168,10 @@ fn detect_grbl_connection(
                 Ok(GrblStatusAttempt::Connected(session)) => return Ok((session, reset_baud)),
                 Ok(GrblStatusAttempt::NoResponse {
                     garbage_seen,
-                    readable_data_seen,
+                    data_seen,
                 }) => {
                     unreadable_data_seen |= garbage_seen;
-                    any_data_seen |= garbage_seen || readable_data_seen;
+                    any_data_seen |= garbage_seen || data_seen;
                 }
                 Err(error) if windows_rejected_serial_settings(&error) => continue,
                 Err(error) => return Err(error),
@@ -5094,17 +5087,37 @@ fn connect_serial_manually_with(
     );
     let session = match try_grbl_status_handshake(ctx, baud_rate, transport)? {
         GrblStatusAttempt::Connected(session) => session,
-        GrblStatusAttempt::NoResponse { .. } => {
-            let error = format!(
-                "[manual_connect_no_status] {port_name} opened at {baud_rate} baud, but the controller did not send a GRBL status report. Check that the laser is switched on and that {baud_rate} is its speed."
-            );
-            ctx.push_connection_event(
+        GrblStatusAttempt::NoResponse {
+            garbage_seen,
+            data_seen,
+        } => {
+            let received = garbage_seen || data_seen;
+            let (code, detail) = if received {
+                (
+                    "serial_data_no_status",
+                    "Data arrived without a valid GRBL status. Check the controller type and speed.",
+                )
+            } else {
+                (
+                    "serial_open_no_response",
+                    "No data came back. Check controller power, the USB connection and the configured speed.",
+                )
+            };
+            let message = format!("{port_name} opened at {baud_rate} baud. {detail}");
+            ctx.push_endpoint_connection_event(
                 "manual_connect_failed",
-                Some(port_name),
-                Some(baud_rate),
-                None,
-                Some(error.clone()),
+                &ControllerConnectionEndpoint::Serial {
+                    port_name,
+                    baud_rate,
+                },
+                Some(message.clone()),
+                Some(format!("[{code}] {message}")),
             );
+            let error = if received {
+                format!("[serial_data_no_status] {message}")
+            } else {
+                format!("[manual_connect_no_status] {message}")
+            };
             return Err(ServiceError::machine(error));
         }
     };
@@ -15721,7 +15734,7 @@ pub(crate) mod tests {
     fn silent_grbl_probe() -> GrblStatusAttempt {
         GrblStatusAttempt::NoResponse {
             garbage_seen: false,
-            readable_data_seen: false,
+            data_seen: false,
         }
     }
 
@@ -15862,6 +15875,23 @@ pub(crate) mod tests {
                 .iter()
                 .any(|event| event.stage == "reset_retry")
         );
+    }
+
+    #[test]
+    fn grbl_detection_retains_traffic_seen_only_after_the_reset() {
+        let ctx = ServiceContext::new();
+        for garbage_seen in [false, true] {
+            let error = detect_grbl_connection(&ctx, "COM1", 115_200, true, |_, reset| {
+                Ok(GrblStatusAttempt::NoResponse {
+                    garbage_seen: reset && garbage_seen,
+                    data_seen: reset,
+                })
+            })
+            .err()
+            .expect("no GRBL reply");
+            assert!(error.message.starts_with("[serial_protocol_unrecognized]"));
+            assert_eq!(error.message.contains("unreadable"), garbage_seen);
+        }
     }
 
     #[test]
@@ -16074,12 +16104,43 @@ pub(crate) mod tests {
             "{error}"
         );
         assert!(error.message.contains("115200"), "{error}");
+        let events = ctx.recent_connection_events();
+        let failure = events.last().unwrap();
+        assert_eq!(
+            failure.error_code.as_deref(),
+            Some("serial_open_no_response")
+        );
+        assert_eq!(failure.transport_kind.as_deref(), Some("serial"));
         let controller = controller.lock().unwrap();
         assert_eq!(controller.open_count, 1);
         assert_eq!(controller.close_count, 1);
         assert!(controller.lines.is_empty());
         drop(controller);
         assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn manual_connection_reports_data_without_a_grbl_status() {
+        for reply in ["ok", "unexpected\u{fffd}"] {
+            let ctx = context_with_active_profile(profile_with_power_scale(1000));
+            let controller = controller_answering(&[reply]);
+            let error = connect_serial_manually_with(
+                &ctx,
+                manual_input(57_600, 1000),
+                RecordingTransport::new(Arc::clone(&controller)),
+            )
+            .unwrap_err();
+            assert!(
+                error.message.starts_with("[serial_data_no_status]"),
+                "{error}"
+            );
+            let events = ctx.recent_connection_events();
+            let failure = events.last().unwrap();
+            assert_eq!(failure.error_code.as_deref(), Some("serial_data_no_status"));
+            assert_eq!(failure.baud_rate, Some(57_600));
+            assert_eq!(controller.lock().unwrap().open_count, 1);
+            assert!(ctx.session.lock().unwrap().is_none());
+        }
     }
 
     #[test]
@@ -16233,7 +16294,7 @@ pub(crate) mod tests {
             result,
             GrblStatusAttempt::NoResponse {
                 garbage_seen: false,
-                readable_data_seen: false
+                data_seen: false
             }
         ));
         assert!(start.elapsed() < Duration::from_secs(5));

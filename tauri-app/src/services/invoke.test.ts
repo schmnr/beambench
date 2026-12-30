@@ -28,6 +28,17 @@ describe('failed invocation diagnostics', () => {
     expect(JSON.stringify(context)).not.toContain('/private/design.svg');
   });
 
+  it.each([
+    ['manual_connect_no_status', 'serial_open_no_response'],
+    ['serial_data_no_status', 'serial_data_no_status'],
+    ['serial_status_write_failed', 'serial_status_write_failed'],
+  ])('keeps the manual probe result %s with its localized toast', async (tag, code) => {
+    const message = `[${tag}] COM7 opened at 115200 baud.`;
+    vi.mocked(tauriInvoke).mockRejectedValueOnce(message);
+    await expect(invoke('connect_serial_manually')).rejects.toBe(message);
+    expect(invocationFailureContext('translated', () => 'translated')?.error_code).toBe(code);
+  });
+
   it('correlates separate errors and keeps the latest matching command', async () => {
     vi.mocked(tauriInvoke).mockRejectedValueOnce('first failure').mockRejectedValueOnce('second failure');
     await Promise.allSettled([invoke('first_action'), invoke('second_action')]);

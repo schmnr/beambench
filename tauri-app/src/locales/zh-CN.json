@@ -5497,7 +5497,8 @@
     "pdf_unsupported_operator": "此 PDF 使用了 Beam Bench 无法导入的绘图功能（{operator}）。请在设计软件中将文字转为轮廓并拼合效果，然后重新导出 PDF。",
     "pdf_page_geometry_unsupported": "此 PDF 页面经过旋转，或使用了自定义单位，Beam Bench 暂时无法导入。请导出未旋转的页面后重试。",
     "pdf_encrypted": "此 PDF 受密码保护。请保存一份不带保护的副本，然后导入该副本。",
-    "manual_connect_no_status": "已以 {baud} 波特率打开 {port}，但激光器没有应答。请检查激光器是否已开机、速率是否为 {baud}，或尝试其他速率。",
+    "manual_connect_no_status": "{port} 已以 {baud} 波特率打开。未收到返回数据。请检查激光器是否已开机、USB 线是否连接到控制器，以及速率是否与其设置一致。",
+    "serial_data_no_status": "{port} 已以 {baud} 波特率打开。收到的数据缺少有效的 GRBL 状态。请检查控制器类型和速率。",
     "manual_connect_power_scale_unconfirmed": "确认后，机器配置文件中的最大功率值发生了变化。请再次检查，然后连接。",
     "settings_save_failed": "Beam Bench 无法将设置保存到磁盘。现在所做的更改将在关闭应用后丢失。请检查磁盘是否已满，以及设置文件夹是否可写入。",
     "layers_migrated_on_open": "此项目中的图像和矢量图形位于同一图层。它们已移到具有相同设置的单独图层。",
@@ -5564,7 +5565,7 @@
       "canvas_failed": "无法准备相机图像。"
     },
     "serial_status_write_failed": "Beam Bench 已打开 {port}，但未能发送 GRBL 状态查询。请重新连接激光机，查看出现的是哪个串口。",
-    "serial_open_no_response": "端口已打开，但激光器没有响应。请确认激光器已开机，尝试更换 USB 线或端口，并确认选择了正确的端口。某些主板需要安装 CH340 USB 驱动程序。 如果仍然失败，请打开“连接”下方的“手动连接”，自行选择端口和速率。",
+    "serial_open_no_response": "串口已打开。未收到返回数据。请检查激光器是否已开机、是否选择了正确的端口，以及 USB 线是否连接到控制器。请尝试直接连接 USB。",
     "grbl_restart": "控制器已重启，发送已停止。请先检查电源、连接和机器位置再重新开始。",
     "grbl_connection_lost": "通信失败。请确认机器已停止，再检查连接。{detail}",
     "grbl_resume_blocked": "请等待控制器确认可以继续。",

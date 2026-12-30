@@ -141,6 +141,7 @@ pub struct RealSerialTransport {
     known_other_ports: HashSet<String>,
     port: Option<Box<dyn serialport::SerialPort>>,
     line_buffer: Vec<u8>,
+    received_bytes: u64,
 }
 
 impl RealSerialTransport {
@@ -230,6 +231,7 @@ impl RealSerialTransport {
             known_other_ports: HashSet::new(),
             port: None,
             line_buffer: Vec::new(),
+            received_bytes: 0,
         }
     }
 
@@ -468,6 +470,8 @@ impl SerialTransport for RealSerialTransport {
             debug!("Drained {} stale bytes before DTR reset", stale.len());
         }
 
+        self.received_bytes = 0;
+
         if self.toggle_dtr_on_open {
             // Toggle DTR to reset Arduino-based GRBL controllers.
             // Pull DTR low then high — the falling edge triggers an MCU reset,
@@ -550,6 +554,7 @@ impl SerialTransport for RealSerialTransport {
         let mut buf = vec![0u8; bytes_available];
         match port.read(&mut buf) {
             Ok(n) => {
+                self.received_bytes = self.received_bytes.saturating_add(n as u64);
                 buf.truncate(n);
                 if !self.private_probe {
                     record_rx(&buf);
@@ -559,6 +564,10 @@ impl SerialTransport for RealSerialTransport {
             Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut => Ok(Vec::new()),
             Err(e) => Err(SerialError::IoError(e)),
         }
+    }
+
+    fn received_byte_count(&self) -> Option<u64> {
+        Some(self.received_bytes)
     }
 
     fn read_line(&mut self) -> Result<Option<String>, SerialError> {
@@ -1034,6 +1043,20 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(received, b"<Idle|MPos:1,2,0>\n");
+        assert_eq!(transport.received_byte_count(), Some(received.len() as u64));
+        // A partial reply is still traffic, even before a newline arrives.
+        master.write_all(b"ok").unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        while transport.received_byte_count().unwrap() < received.len() as u64 + 2
+            && std::time::Instant::now() < deadline
+        {
+            assert_eq!(transport.read_line().unwrap(), None);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(
+            transport.received_byte_count(),
+            Some(received.len() as u64 + 2)
+        );
         // On macOS tcdrain waits for the pseudo-terminal peer to consume data.
         // Read concurrently with write_line's flush, as a real controller does.
         let reader = std::thread::spawn(move || {

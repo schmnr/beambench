@@ -407,7 +407,8 @@ describe('wrapBackendError', () => {
     const silent = wrapBackendError(
       '[serial_open_no_response] The serial port opened, but no supported controller replied. GRBL-family baud rates: 115200.',
     );
-    expect(silent).toContain('the laser did not answer');
+    expect(silent).toContain('No data came back');
+    expect(silent).not.toContain('driver');
     expect(silent).not.toContain('[');
     const unknown = wrapBackendError(
       'Operation failed: [serial_protocol_unrecognized] The serial port returned data, but no supported controller protocol was recognized.',
@@ -600,6 +601,10 @@ describe('manual serial connection messages', () => {
       expect(silent).toBe(i18n.t('errors.manual_connect_no_status', { port: 'COM7', baud: '57600' }));
       expect(silent).toContain('COM7');
       expect(silent).toContain('57600');
+      const partial = wrapBackendError('[serial_data_no_status] COM7 opened at 57600 baud. Data arrived without a valid GRBL status.');
+      expect(partial).toBe(i18n.t('errors.serial_data_no_status', { port: 'COM7', baud: '57600' }));
+      expect(partial).toContain('GRBL');
+      expect(partial).not.toBe(silent);
       // A silent controller may be a fault: it stays reportable.
       expect(isInstructionMessage(silent)).toBe(false);
 

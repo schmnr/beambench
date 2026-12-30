@@ -5497,7 +5497,8 @@
     "pdf_unsupported_operator": "Tämä PDF käyttää piirtotoimintoa, jota Beam Bench ei osaa tuoda ({operator}). Muunna teksti ääriviivoiksi ja yhdistä tehosteet suunnitteluohjelmassasi ja vie PDF sitten uudelleen.",
     "pdf_page_geometry_unsupported": "Tämä PDF-sivu on kierretty tai käyttää mukautettuja yksiköitä, eikä Beam Bench osaa vielä tuoda sitä. Vie sivu ilman kiertoa ja yritä uudelleen.",
     "pdf_encrypted": "Tämä PDF on suojattu salasanalla. Tallenna kopio ilman suojausta ja tuo se.",
-    "manual_connect_no_status": "Portti {port} avattiin nopeudella {baud} baudia, mutta laser ei vastannut. Tarkista, että laser on päällä ja että {baud} on sen nopeus, tai kokeile toista nopeutta.",
+    "manual_connect_no_status": "{port} avattiin nopeudella {baud} baudia. Dataa ei tullut takaisin. Tarkista, että laser on päällä, USB-kaapeli menee sen ohjaimeen ja nopeus vastaa asetuksia.",
+    "serial_data_no_status": "{port} avattiin nopeudella {baud} baudia. Dataa saapui ilman kelvollista GRBL-tilaa. Tarkista ohjaimen tyyppi ja nopeus.",
     "manual_connect_power_scale_unconfirmed": "Koneprofiilin suurin tehoarvo muuttui vahvistuksesi jälkeen. Tarkista se uudelleen ja yhdistä sitten.",
     "settings_save_failed": "Beam Bench ei voinut tallentaa asetuksiasi levylle. Nyt tekemäsi muutokset menetetään, kun sovellus suljetaan. Tarkista, ettei levy ole täynnä ja että asetuskansioon voi kirjoittaa.",
     "layers_migrated_on_open": "Tässä projektissa oli kuvia ja vektorimuotoja samalla tasolla. Ne siirrettiin erillisille tasoille samoilla asetuksilla.",
@@ -5564,7 +5565,7 @@
       "canvas_failed": "Kamerakuvaa ei voitu valmistella."
     },
     "serial_status_write_failed": "Beam Bench avasi portin {port}, mutta GRBL-tilakyselyn lähetys epäonnistui. Kytke laser uudelleen ja tarkista, mikä sarjaportti tulee näkyviin.",
-    "serial_open_no_response": "Portti avautui, mutta laser ei vastannut. Tarkista, että laser on päällä, kokeile toista USB-kaapelia tai -porttia ja varmista, että oikea portti on valittuna. Jotkin piirilevyt tarvitsevat CH340-USB-ajurin. Jos se ei vieläkään onnistu, avaa Manuaalinen yhteys Yhdistä-painikkeen alta ja valitse portti ja nopeus itse.",
+    "serial_open_no_response": "Sarjaportti avattiin. Dataa ei tullut takaisin. Tarkista, että laser on päällä, oikea portti on valittu ja USB-kaapeli menee ohjaimeen. Kokeile suoraa USB-yhteyttä.",
     "grbl_restart": "Ohjain käynnistyi uudelleen. Lähetys keskeytyi. Tarkista virta, yhteys ja koneen sijainti ennen uutta käynnistystä.",
     "grbl_connection_lost": "Yhteysvirhe. Varmista, että kone on pysähtynyt, ja tarkista yhteys. {detail}",
     "grbl_resume_blocked": "Odota, että ohjain vahvistaa jatkamisen olevan mahdollista.",

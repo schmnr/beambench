@@ -1461,7 +1461,12 @@ fn connection_failure_summary(event: &DiagnosticConnectionEvent) -> String {
             None => "Beam Bench could not open the serial port. Another application may be using it, or the controller may have been disconnected.".to_owned(),
         };
     }
-    if event.error_code.as_deref() == Some("serial_status_write_failed")
+    if (event.error_code.as_deref() == Some("serial_status_write_failed")
+        || (event.stage == "manual_connect_failed"
+            && matches!(
+                event.error_code.as_deref(),
+                Some("serial_open_no_response" | "serial_data_no_status")
+            )))
         && let Some(message) = &event.message
     {
         return message.clone();
@@ -1745,6 +1750,7 @@ fn known_issues_for(
         && let Some(
             code @ ("serial_status_write_failed"
             | "serial_open_no_response"
+            | "serial_data_no_status"
             | "serial_protocol_unrecognized"),
         ) = failure.error_code.as_deref()
     {
@@ -2791,6 +2797,51 @@ mod tests {
                 .iter()
                 .any(|issue| issue.code == "serial_port_unavailable")
         );
+    }
+
+    #[test]
+    fn manual_status_failure_uses_the_latest_probe_instead_of_driver_advice() {
+        for (code, message) in [
+            (
+                "serial_open_no_response",
+                "COM5 opened at 115200 baud. No data came back.",
+            ),
+            (
+                "serial_data_no_status",
+                "COM5 opened at 115200 baud. Data arrived without a valid GRBL status.",
+            ),
+        ] {
+            let ctx = ServiceContext::new();
+            ctx.push_connection_event(
+                "open_failed",
+                Some("COM1".into()),
+                Some(9600),
+                None,
+                Some("[serial_port_unavailable] Busy".into()),
+            );
+            ctx.push_endpoint_connection_event(
+                "manual_connect_failed",
+                &ControllerConnectionEndpoint::Serial {
+                    port_name: "COM5".into(),
+                    baud_rate: 115_200,
+                },
+                Some(message.to_owned()),
+                Some(format!("[{code}] {message}")),
+            );
+            let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();
+            assert_eq!(bundle.machine.handshake_message.as_deref(), Some(message));
+            assert_eq!(bundle.machine.transport_kind.as_deref(), Some("serial"));
+            assert!(
+                bundle
+                    .known_issues
+                    .iter()
+                    .any(|issue| issue.code == code && issue.message == message)
+            );
+            assert!(bundle.known_issues.iter().all(|issue| !matches!(
+                issue.code.as_str(),
+                "no_grbl_response" | "serial_port_unavailable"
+            )));
+        }
     }
 
     #[test]

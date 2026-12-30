@@ -5497,7 +5497,8 @@
     "pdf_unsupported_operator": "Bu PDF, Beam Bench’in içe aktaramadığı bir çizim özelliği kullanıyor ({operator}). Tasarım programınızda metni eğrilere çevirin ve efektleri düzleştirin, sonra PDF’yi yeniden dışa aktarın.",
     "pdf_page_geometry_unsupported": "Bu PDF sayfası döndürülmüş veya özel birimler kullanıyor. Beam Bench bunu henüz içe aktaramıyor. Sayfayı döndürme olmadan dışa aktarıp yeniden deneyin.",
     "pdf_encrypted": "Bu PDF parola korumalı. Korumasız bir kopya kaydedin ve onu içe aktarın.",
-    "manual_connect_no_status": "{port} {baud} baud hızında açıldı, ancak lazer yanıt vermedi. Lazerin açık olduğunu ve hızının {baud} olduğunu kontrol edin ya da başka bir hız deneyin.",
+    "manual_connect_no_status": "{port}, {baud} baud hızında açıldı. Veri gelmedi. Lazerin açık olduğunu, USB kablosunun denetleyiciye bağlı olduğunu ve hızın ayarlarıyla eşleştiğini kontrol edin.",
+    "serial_data_no_status": "{port}, {baud} baud hızında açıldı. Geçerli bir GRBL durumu olmadan veri geldi. Denetleyici türünü ve hızı kontrol edin.",
     "manual_connect_power_scale_unconfirmed": "Makine profilindeki en yüksek güç değeri siz onayladıktan sonra değişti. Yeniden kontrol edin, sonra bağlanın.",
     "settings_save_failed": "Beam Bench ayarlarınızı diske kaydedemedi. Şimdi yaptığınız değişiklikler uygulama kapatıldığında kaybolacak. Diskin dolu olmadığını ve ayarlar klasörüne yazılabildiğini kontrol edin.",
     "layers_migrated_on_open": "Bu projede görüntüler ve vektör şekiller aynı katmandaydı. Aynı ayarlarla ayrı katmanlara taşındılar.",
@@ -5564,7 +5565,7 @@
       "canvas_failed": "Kamera görüntüsü hazırlanamadı."
     },
     "serial_status_write_failed": "Beam Bench {port} bağlantı noktasını açtı ancak GRBL durum sorgusunu gönderemedi. Lazeri yeniden bağlayıp hangi seri bağlantı noktasının göründüğünü kontrol edin.",
-    "serial_open_no_response": "Bağlantı noktası açıldı, ancak lazer yanıt vermedi. Lazerin açık olduğunu kontrol edin, başka bir USB kablosu veya bağlantı noktası deneyin ve doğru bağlantı noktasının seçildiğinden emin olun. Bazı kartlar CH340 USB sürücüsüne ihtiyaç duyar. Hâlâ olmuyorsa Bağlan düğmesinin altındaki Elle bağlantı bölümünü açın ve bağlantı noktasını ve hızı kendiniz seçin.",
+    "serial_open_no_response": "Seri port açıldı. Veri gelmedi. Lazerin açık olduğunu, doğru portun seçildiğini ve USB kablosunun denetleyiciye bağlı olduğunu kontrol edin. Doğrudan USB bağlantısı deneyin.",
     "grbl_restart": "Denetleyici yeniden başladı. Aktarım durdu. Yeniden başlatmadan önce gücü, bağlantıyı ve makine konumunu kontrol edin.",
     "grbl_connection_lost": "İletişim hatası. Makinenin durduğundan emin olun ve bağlantıyı kontrol edin. {detail}",
     "grbl_resume_blocked": "Denetleyicinin devam etmeye hazır olduğunu onaylamasını bekleyin.",

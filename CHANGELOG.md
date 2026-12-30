@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Manual GRBL connections and diagnostic reports distinguish a silent serial port from a reply without a valid status, including partial replies. An open port no longer prompts you to install a driver.
+
 ## 0.2.69
 
 ### Machine setup and connections

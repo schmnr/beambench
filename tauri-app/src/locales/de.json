@@ -5497,7 +5497,8 @@
     "pdf_unsupported_operator": "Diese PDF verwendet eine Zeichenfunktion, die Beam Bench nicht importieren kann ({operator}). Wandeln Sie in Ihrem Designprogramm Text in Pfade um, reduzieren Sie Effekte und exportieren Sie die PDF erneut.",
     "pdf_page_geometry_unsupported": "Diese PDF-Seite ist gedreht oder verwendet benutzerdefinierte Einheiten. Das kann Beam Bench noch nicht importieren. Exportieren Sie die Seite ohne Drehung und versuchen Sie es erneut.",
     "pdf_encrypted": "Diese PDF ist passwortgeschützt. Speichern Sie eine Kopie ohne Schutz und importieren Sie diese.",
-    "manual_connect_no_status": "{port} wurde mit {baud} Baud geöffnet, aber der Laser hat nicht geantwortet. Prüfen Sie, ob der Laser eingeschaltet ist und ob {baud} seine Geschwindigkeit ist, oder probieren Sie eine andere Geschwindigkeit.",
+    "manual_connect_no_status": "{port} wurde mit {baud} Baud geöffnet. Es kamen keine Daten zurück. Prüfe, ob der Laser eingeschaltet ist, das USB-Kabel zum Controller führt und die Geschwindigkeit zu den Einstellungen passt.",
+    "serial_data_no_status": "{port} wurde mit {baud} Baud geöffnet. Es kamen Daten ohne gültigen GRBL-Status an. Prüfe Controllertyp und Geschwindigkeit.",
     "manual_connect_power_scale_unconfirmed": "Der maximale Leistungswert im Maschinenprofil hat sich nach Ihrer Bestätigung geändert. Prüfen Sie ihn erneut und verbinden Sie dann.",
     "settings_save_failed": "Beam Bench konnte Ihre Einstellungen nicht auf dem Datenträger speichern. Änderungen, die Sie jetzt vornehmen, gehen beim Schließen der App verloren. Prüfen Sie, ob der Datenträger voll ist und ob in den Einstellungsordner geschrieben werden kann.",
     "layers_migrated_on_open": "Dieses Projekt hatte Bilder und Vektorformen auf derselben Ebene. Sie wurden auf getrennte Ebenen mit denselben Einstellungen verschoben.",
@@ -5564,7 +5565,7 @@
       "canvas_failed": "Das Kamerabild konnte nicht vorbereitet werden."
     },
     "serial_status_write_failed": "Beam Bench hat {port} geöffnet, konnte aber die GRBL-Statusabfrage nicht senden. Schließen Sie den Laser erneut an und prüfen Sie, welcher serielle Port erscheint.",
-    "serial_open_no_response": "Der Anschluss wurde geöffnet, aber der Laser hat nicht geantwortet. Prüfen Sie, ob der Laser eingeschaltet ist, versuchen Sie ein anderes USB-Kabel oder einen anderen Anschluss, und stellen Sie sicher, dass der richtige Anschluss ausgewählt ist. Manche Platinen benötigen den USB-Treiber CH340. Wenn es weiterhin nicht klappt, öffnen Sie „Manuelle Verbindung“ unter Verbinden und wählen Sie Port und Geschwindigkeit selbst.",
+    "serial_open_no_response": "Der serielle Port wurde geöffnet. Es kamen keine Daten zurück. Prüfe, ob der Laser eingeschaltet ist, der richtige Port gewählt ist und das USB-Kabel zum Controller führt. Probiere eine direkte USB-Verbindung.",
     "grbl_restart": "Steuerung neu gestartet. Übertragung gestoppt. Vor dem Neustart Stromversorgung, Verbindung und Maschinenposition prüfen.",
     "grbl_connection_lost": "Kommunikation fehlgeschlagen. Stillstand der Maschine prüfen, dann die Verbindung prüfen. {detail}",
     "grbl_resume_blocked": "Warten, bis die Steuerung die Fortsetzung freigibt.",

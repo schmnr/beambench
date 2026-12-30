@@ -5497,7 +5497,8 @@
     "pdf_unsupported_operator": "Este PDF usa um recurso de desenho que o Beam Bench não consegue importar ({operator}). No seu programa de design, converta o texto em contornos e achate os efeitos, depois exporte o PDF de novo.",
     "pdf_page_geometry_unsupported": "Esta página do PDF está girada ou usa unidades personalizadas, algo que o Beam Bench ainda não consegue importar. Exporte a página sem rotação e tente de novo.",
     "pdf_encrypted": "Este PDF está protegido por senha. Salve uma cópia sem proteção e importe essa cópia.",
-    "manual_connect_no_status": "{port} foi aberta a {baud} baud, mas o laser não respondeu. Verifique se o laser está ligado e se {baud} é a velocidade dele, ou tente outra velocidade.",
+    "manual_connect_no_status": "{port} abriu a {baud} baud. Nenhum dado retornou. Verifique se o laser está ligado, se o cabo USB vai para o controlador e se a velocidade corresponde às configurações dele.",
+    "serial_data_no_status": "{port} abriu a {baud} baud. Chegaram dados sem um status GRBL válido. Verifique o tipo de controlador e a velocidade.",
     "manual_connect_power_scale_unconfirmed": "O valor de potência máxima no perfil de máquina mudou depois que você confirmou. Confira de novo e depois conecte.",
     "settings_save_failed": "O Beam Bench não conseguiu salvar suas configurações no disco. As alterações feitas agora serão perdidas quando o aplicativo for fechado. Verifique se o disco não está cheio e se a pasta de configurações permite gravação.",
     "layers_migrated_on_open": "Este projeto tinha imagens e formas vetoriais na mesma camada. Elas foram movidas para camadas separadas com as mesmas configurações.",
@@ -5564,7 +5565,7 @@
       "canvas_failed": "Não foi possível preparar a imagem da câmera."
     },
     "serial_status_write_failed": "O Beam Bench abriu a porta {port}, mas não conseguiu enviar a consulta de status do GRBL. Reconecte o laser e verifique qual porta serial aparece.",
-    "serial_open_no_response": "A porta foi aberta, mas o laser não respondeu. Verifique se o laser está ligado, tente outro cabo ou porta USB e confirme que a porta correta está selecionada. Algumas placas precisam do driver USB CH340. Se ainda falhar, abra Conexão manual abaixo de Conectar e escolha você mesmo a porta e a velocidade.",
+    "serial_open_no_response": "A porta serial abriu. Nenhum dado retornou. Verifique se o laser está ligado, se a porta certa está selecionada e se o cabo USB vai para o controlador. Tente uma conexão USB direta.",
     "grbl_restart": "O controlador reiniciou. Envio interrompido. Verifique a alimentação, a conexão e a posição da máquina antes de reiniciar.",
     "grbl_connection_lost": "Falha na comunicação. Confirme que a máquina parou e verifique a conexão. {detail}",
     "grbl_resume_blocked": "Aguarde a confirmação do controlador para retomar.",

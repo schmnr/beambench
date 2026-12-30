@@ -5497,7 +5497,8 @@
     "pdf_unsupported_operator": "Deze pdf gebruikt een tekenfunctie die Beam Bench niet kan importeren ({operator}). Zet in je ontwerpprogramma tekst om naar contouren en voeg effecten samen, en exporteer de pdf opnieuw.",
     "pdf_page_geometry_unsupported": "Deze pdf-pagina is gedraaid of gebruikt aangepaste eenheden. Dat kan Beam Bench nog niet importeren. Exporteer de pagina zonder draaiing en probeer het opnieuw.",
     "pdf_encrypted": "Deze pdf is beveiligd met een wachtwoord. Sla een kopie zonder beveiliging op en importeer die.",
-    "manual_connect_no_status": "{port} is geopend op {baud} baud, maar de laser antwoordde niet. Controleer of de laser aan staat en of {baud} de juiste snelheid is, of probeer een andere snelheid.",
+    "manual_connect_no_status": "{port} geopend op {baud} baud. Er kwamen geen gegevens terug. Controleer of de laser aan staat, de USB-kabel naar de controller loopt en de snelheid klopt met de instellingen.",
+    "serial_data_no_status": "{port} geopend op {baud} baud. Er kwamen gegevens binnen zonder geldige GRBL-status. Controleer het type controller en de snelheid.",
     "manual_connect_power_scale_unconfirmed": "De maximale vermogenswaarde in het machineprofiel is gewijzigd nadat je die bevestigde. Controleer hem opnieuw en maak dan verbinding.",
     "settings_save_failed": "Beam Bench kon je instellingen niet op de schijf opslaan. Wijzigingen die je nu maakt, gaan verloren wanneer de app wordt gesloten. Controleer of de schijf niet vol is en of er naar de instellingenmap kan worden geschreven.",
     "layers_migrated_on_open": "Dit project had afbeeldingen en vectorvormen op dezelfde laag. Ze zijn verplaatst naar aparte lagen met dezelfde instellingen.",
@@ -5564,7 +5565,7 @@
       "canvas_failed": "Het camerabeeld kon niet worden voorbereid."
     },
     "serial_status_write_failed": "Beam Bench heeft {port} geopend, maar kon het GRBL-statusverzoek niet versturen. Sluit de laser opnieuw aan en kijk welke seriële poort verschijnt.",
-    "serial_open_no_response": "De poort is geopend, maar de laser antwoordde niet. Controleer of de laser is ingeschakeld, probeer een andere USB-kabel of -poort en controleer of de juiste poort is geselecteerd. Sommige borden hebben het USB-stuurprogramma CH340 nodig. Lukt het nog steeds niet, open dan Handmatige verbinding onder Verbinden en kies zelf de poort en snelheid.",
+    "serial_open_no_response": "De seriële poort is geopend. Er kwamen geen gegevens terug. Controleer of de laser aan staat, de juiste poort is gekozen en de USB-kabel naar de controller loopt. Probeer een directe USB-verbinding.",
     "grbl_restart": "Controller opnieuw gestart. Verzending gestopt. Controleer voeding, verbinding en machinepositie voor de volgende start.",
     "grbl_connection_lost": "Communicatie mislukt. Controleer of de machine stilstaat en controleer de verbinding. {detail}",
     "grbl_resume_blocked": "Wacht tot de controller bevestigt dat hervatten mogelijk is.",
