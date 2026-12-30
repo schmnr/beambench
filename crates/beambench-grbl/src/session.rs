@@ -107,6 +107,8 @@ pub struct GrblSession {
     line_is_shared: bool,
     /// The next `ok` ends help this session did not ask for.
     drop_next_ok: bool,
+    /// Second half of a combined reply, delivered before the next transport read.
+    pending_status: Option<String>,
 }
 
 /// Room for the `$` and line ending that another sender puts in GRBL's buffer.
@@ -161,6 +163,7 @@ impl GrblSession {
             help_requests: 0,
             line_is_shared: false,
             drop_next_ok: false,
+            pending_status: None,
         }
     }
 
@@ -441,8 +444,18 @@ impl GrblSession {
         apply: impl Fn(&GrblResponse) -> bool,
     ) -> Result<Option<GrblResponse>, GrblError> {
         loop {
-            let Some(line) = self.transport.read_line()?.filter(|line| !line.is_empty()) else {
-                return Ok(None);
+            let line = if let Some(status) = self.pending_status.take() {
+                status
+            } else {
+                let Some(mut line) = self.transport.read_line()?.filter(|line| !line.is_empty())
+                else {
+                    return Ok(None);
+                };
+                if let Some((reply, status)) = parser::appended_status(&line) {
+                    self.pending_status = Some(status.to_owned());
+                    line = reply.to_owned();
+                }
+                line
             };
             if line.contains('\u{FFFD}') {
                 self.saw_undecodable_data = true;
@@ -495,6 +508,7 @@ impl GrblSession {
 
     /// A restart discards whatever was still unanswered.
     fn forget_help_requests(&mut self) {
+        self.pending_status = None;
         self.help_requests = 0;
         self.drop_next_ok = false;
     }
@@ -856,6 +870,7 @@ impl GrblSession {
 
     /// Disconnect from the machine.
     pub fn disconnect(&mut self) -> Result<(), GrblError> {
+        self.pending_status = None;
         self.forget_held_jog();
         if self.transport.is_open() {
             let _ = self.transport.close();
@@ -911,6 +926,7 @@ impl GrblSession {
             self.held_step = None;
         }
         if bytes.contains(&0x18) {
+            self.pending_status = None;
             self.clear_pending_homing();
         }
         if !self.transport.is_open() {
@@ -1129,6 +1145,7 @@ impl GrblSession {
     /// A stop could not be sent. Wait for the same proof as after one that was:
     /// a restart banner, an alarm or a report that the machine is at rest.
     pub fn await_stop_evidence(&mut self) {
+        self.pending_status = None;
         self.reset_pending = true;
         self.last_status_reported_output_off = false;
         self.state_machine.force(SessionState::WaitingForBanner);
@@ -2269,6 +2286,56 @@ mod tests {
 
     const HELP_TEXT: &str =
         "[HLP:$$ $# $G $I $N $x=val $Nx=line $J=line $SLP $C $X $H ~ ! ? ctrl-x]";
+
+    #[test]
+    fn combined_replies_keep_wire_order_and_shared_line_filtering() {
+        let mut transport = MockSerialTransport::new("mock");
+        for line in [
+            "ok<Run|MPos:2,0,0|FS:0,0>",
+            "ok<Idle|MPos:3,-3,0|FS:0,0|Pn:P>",
+            HELP_TEXT,
+            "ok<Door:1|WPos:1,2,3|FS:0,0>",
+            "error:2",
+        ] {
+            transport.enqueue_response(line);
+        }
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        assert!(matches!(session.poll().unwrap().as_slice(), [
+            GrblResponse::Ok, GrblResponse::Status(run),
+            GrblResponse::Ok, GrblResponse::Status(idle),
+            GrblResponse::Status(door), GrblResponse::Error(2)
+        ] if run.run_state == MachineRunState::Run && idle.run_state == MachineRunState::Idle && door.run_state == MachineRunState::Door));
+        assert_eq!(session.status_report_count(), 3);
+    }
+
+    #[test]
+    fn combined_replies_do_not_credit_noise_or_cross_a_reset() {
+        for line in [
+            "book<Idle|MPos:1,2,3>",
+            "okok<Idle|MPos:1,2,3>",
+            "ok<Idle>",
+            "$134=3<Idle|MPos:1,2,3>",
+            "ok<Idle|MPos:1,2,3|Pn:�>",
+            "ok<Idle|MPos:NaN,2,3>",
+            "ok<Run|MPos:0,0,0|FS:bad>",
+            "ok<MSG:ok>",
+            "ok<Idle|MPos:1,2,3>junk",
+            "ok<Idle|MPos:1,2,3><Alarm>",
+            "ok<Door:bad|MPos:1,2,3>",
+            "ok<Idle|MPos:1,2,3|ok>",
+        ] {
+            assert_eq!(parser::appended_status(line), None, "{line}");
+        }
+        let mut transport = MockSerialTransport::new("mock");
+        transport.enqueue_response("ok<Idle|MPos:0,0,0|FS:0,0>");
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        assert_eq!(session.poll_response().unwrap(), Some(GrblResponse::Ok));
+        session.soft_reset().unwrap();
+        assert!(session.poll().unwrap().is_empty());
+        assert_eq!(session.status_report_count(), 0);
+    }
 
     #[test]
     fn help_nobody_asked_for_is_dropped_along_with_its_ok() {

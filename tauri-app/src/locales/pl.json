@@ -5533,6 +5533,7 @@
     "mac_network_unreachable": "Mac nie mógł połączyć się z laserem. Sprawdź, czy laser jest włączony i podłączony do tej samej sieci. Następnie otwórz Ustawienia systemowe > Prywatność i ochrona > Sieć lokalna i upewnij się, że Beam Bench jest włączony.",
     "lihuiyu_incompatible_windows_driver": "Ten kontroler Lihuiyu używa niezgodnego sterownika USB systemu Windows. Beam Bench wymaga sterownika WinUSB dla urządzenia 1a86:5512. Zmień sterownik, podłącz ponownie kontroler, a następnie odśwież listę USB. Po zmianie sterownika oprogramowanie producenta może nie móc korzystać z kontrolera do czasu przywrócenia pierwotnego sterownika.",
     "galvo_first_use_acknowledgement_required": "Przed połączeniem przeczytaj i zaakceptuj ostrzeżenie pierwszego użycia tej płyty galvo.",
+    "uv_frame_disabled": "Ramkowanie UV jest wyłączone, ponieważ wiązka robocza może się włączyć. Użyj podglądu na ekranie.",
     "galvo_output_may_be_active": "Płyta nie potwierdziła zatrzymania. Laser może być nadal aktywny. Użyj własnego stopu maszyny, a potem połącz ponownie.",
     "ruida_unknown_variant": "Beam Bench znalazł kontroler Ruida, którego jeszcze nie rozpoznaje. Nie wysłano żadnego pliku ani polecenia ruchu. Wyślij zgłoszenie błędu i podaj model kontrolera oraz oprogramowanie sprzętowe widoczne na jego panelu.",
     "ruida_probe_inconclusive": "Beam Bench nie mógł dokończyć sprawdzania zgodności Ruida w trybie tylko do odczytu. Nie wysłano żadnego pliku ani polecenia ruchu. Sprawdź połączenie sieciowe, a jeśli sytuacja się powtórzy, wyślij zgłoszenie błędu.",

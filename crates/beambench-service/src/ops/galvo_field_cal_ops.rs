@@ -640,6 +640,7 @@ pub fn galvo_frame_field_cal_pattern(
     }
     let (profile, settings) =
         require_flat_galvo_profile(ctx, "framing the field calibration grid")?;
+    super::galvo_io::require_frame_profile(&profile)?;
     validate_field_cal_size(size_mm, &settings)?;
     let kind =
         check_connected_idle_galvo(ctx, &profile, &settings, "framing the calibration grid")?;
@@ -688,6 +689,7 @@ pub fn galvo_frame_center_crosshair(
         ));
     }
     let (profile, settings) = require_flat_galvo_profile(ctx, "framing a center crosshair")?;
+    super::galvo_io::require_frame_profile(&profile)?;
     let project_snapshot = match target {
         CrosshairTarget::FieldCenter => None,
         CrosshairTarget::JobCenter => ctx

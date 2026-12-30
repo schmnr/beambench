@@ -2076,6 +2076,25 @@ mod tests {
         job_lines(&[&ACKED_108, &LOST_108, tail])
     }
 
+    #[test]
+    fn a_position_report_appended_to_ok_releases_exactly_one_line() {
+        let mut rig = Rig::start(
+            vec!["G1 X1".into(), "G1 X2".into(), "G1 X3".into()],
+            beambench_core::TransferMode::Synchronous,
+            &RESEND_SETTINGS,
+            false,
+        );
+        rig.job.tick(&mut rig.session).unwrap();
+        assert_eq!(rig.job.progress().sent_lines, 1);
+        rig.reply("ok<Run|MPos:1,0,0|FS:100,0>").unwrap();
+        assert_eq!(rig.session.status_report_count(), 1);
+        assert_eq!(rig.job.progress().acknowledged_lines, 1);
+        assert_eq!(rig.job.progress().sent_lines, 2);
+        rig.reply("book<Idle|MPos:2,0,0|FS:0,0>").unwrap();
+        assert_eq!(rig.job.progress().acknowledged_lines, 1);
+        assert_eq!(rig.job.progress().sent_lines, 2);
+    }
+
     /// A job on a mock controller that reported `settings` before the job.
     struct Rig {
         job: JobController,

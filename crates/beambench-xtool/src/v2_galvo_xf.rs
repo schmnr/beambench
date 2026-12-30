@@ -23,8 +23,6 @@ use crate::v2_compiler::{
 
 /// Default diode framing power (`S64` = 6.4%) on F1 / F1 Ultra / F2 Ultra.
 pub const FRAME_S: i64 = 64;
-/// Default UV framing power (`S117` = 11.7%) on F2 Ultra UV (`GS009-4`).
-pub const FRAME_S_UV: i64 = 117;
 /// Default galvo framing speed (`1_440_000` mm/min = 24 m/s).
 pub const FRAME_F: f64 = 1_440_000.0;
 
@@ -315,10 +313,13 @@ fn galvo_motion_gcode(
 /// Build plain-text `tmpFrame.gcode` / `border.gcode` tracing `path` (top-left field mm).
 pub fn galvo_frame_gcode(path: &[(f64, f64)], config: &XToolV2CompileConfig) -> String {
     let mark = config.model.galvo_marker();
+    // Keep the XF member, but never supply a powered border or motion
+    // to a UV head, including when a saved frame power is nonzero.
+    if config.model.is_uv() {
+        return String::new();
+    }
     let frame_s = if config.frame_power_s > 0 {
         i64::from(config.frame_power_s.min(1000))
-    } else if config.model.is_uv() {
-        FRAME_S_UV
     } else {
         FRAME_S
     };
@@ -626,7 +627,7 @@ mod tests {
     }
 
     #[test]
-    fn f2_ultra_uv_uses_gs009_no_pulse_width_and_s117_frame() {
+    fn f2_ultra_uv_uses_gs009_without_pulse_width_or_a_powered_border() {
         let plan = make_plan(vec![vector_seg(
             "uv",
             "cut-uv",
@@ -661,11 +662,17 @@ mod tests {
                 .is_none()
         );
 
-        let frame = compile_v2_frame(&plan, &cfg).unwrap();
-        assert!(frame.contains("# GS009-4 HEAD"), "{frame}");
-        assert!(frame.contains("G21\nG90"), "{frame}");
-        assert!(frame.contains("S117F1440000"), "{frame}");
-        assert!(frame.contains("\"powerFactor\":0.117"), "{frame}");
+        assert!(entries["border.gcode"].is_empty());
+        assert!(compiled.frame_gcode.is_empty());
+        let mut saved = cfg;
+        saved.frame_power_s = 117;
+        assert!(compile_v2_frame(&plan, &saved).is_err());
+        assert!(
+            compile_v2_job(&plan, &saved)
+                .unwrap()
+                .frame_gcode
+                .is_empty()
+        );
     }
 
     #[test]

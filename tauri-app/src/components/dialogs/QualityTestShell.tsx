@@ -28,6 +28,7 @@ import {
   type QualityTestWarning,
 } from '../../types/machine';
 import type { Layer, Workspace } from '../../types/project';
+import { hasUvSource } from '../../utils/galvoSource';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { TestCellPicker } from './TestCellPicker';
 import { PreviewWindow } from './PreviewWindow';
@@ -205,6 +206,7 @@ export function QualityTestShell({
   // A galvo takes no G-code. The laser frames with its positioning light until
   // told to finish, as in the Laser panel.
   const isGalvo = useMachineStore(s => activeCapabilities(s).galvo);
+  const uvFrameBlocked = hasUvSource(activeProfile?.galvo);
   const isBsl = isGalvo && activeProfile?.firmware_type?.toLowerCase() === 'bsl';
   const [bslFraming, setBslFraming] = useState(false);
   // Closing the window must not leave the laser framing with no button to end it.
@@ -513,7 +515,7 @@ export function QualityTestShell({
                 icon={<Frame size={13} />}
                 data-testid={`qt-${toolKind}-frame`}
                 onClick={() => void (isBsl ? runBslFrame() : runFrame())}
-                disabled={liveDisabled}
+                disabled={uvFrameBlocked || liveDisabled}
               >
                 {t('dialog.quality_test.frame')}
               </DialogButton>
@@ -615,6 +617,9 @@ export function QualityTestShell({
               </div>
             </DialogNotice>
           </div>
+        )}
+        {uvFrameBlocked && (
+          <p role="status" className="text-hint text-bb-text-muted">{t('errors.uv_frame_disabled')}</p>
         )}
         {(outputGate || liveGate) && (
           <div className="mb-2">

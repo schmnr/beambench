@@ -467,9 +467,18 @@ pub fn compile_v2_job_for_profile(
 /// without a lifting table and have no recorded frame sequence.
 pub const XTOOL_V2_P2_NO_FRAME_MESSAGE: &str = "Framing is not supported on xTool P2 / P2S yet (framing is only recorded for xTool P3). Use the overview camera to check placement.";
 
-/// Whether framing is supported on this xTool V2 model (`false` for P2 / P2S).
+pub(crate) const fn v2_frame_blocker(model: XToolV2Model) -> Option<&'static str> {
+    if model.is_uv() {
+        Some(crate::ops::galvo_io::UV_FRAME_DISABLED)
+    } else if model.is_p2_style() {
+        Some(XTOOL_V2_P2_NO_FRAME_MESSAGE)
+    } else {
+        None
+    }
+}
+
 pub const fn v2_model_can_frame(model: XToolV2Model) -> bool {
-    !model.is_p2_style()
+    v2_frame_blocker(model).is_none()
 }
 
 /// Whether this xTool V2 model's built-in field camera photo should be rotated 180°.
@@ -508,8 +517,8 @@ pub fn prepare_v2_frame_for_profile(
     model: XToolV2Model,
     material_thickness_mm: f64,
 ) -> Result<XToolV2PreparedFrame, String> {
-    if !v2_model_can_frame(model) {
-        return Err(XTOOL_V2_P2_NO_FRAME_MESSAGE.to_string());
+    if let Some(reason) = v2_frame_blocker(model) {
+        return Err(reason.to_string());
     }
     let config = build_v2_compile_config(profile, model, material_thickness_mm, None)?;
     compile_v2_frame_trace(plan, &config)?;
@@ -928,8 +937,8 @@ impl XToolV2RuntimeSession {
     /// Upload and arm/start a frame trace on the xTool V2 controller.
     pub fn upload_frame(&mut self, frame: &XToolV2CompiledFrame) -> Result<V2DeviceState, String> {
         self.require_known_mode()?;
-        if !v2_model_can_frame(self.model) {
-            return Err(XTOOL_V2_P2_NO_FRAME_MESSAGE.to_string());
+        if let Some(reason) = v2_frame_blocker(self.model) {
+            return Err(reason.to_string());
         }
         let state = self
             .client

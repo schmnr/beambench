@@ -2853,6 +2853,16 @@ fn jcz_galvo_settings(
             ));
         }
     };
+    if kind != GalvoSourceKind::Uv
+        && profile
+            .preset_id
+            .as_deref()
+            .is_some_and(super::profiles::uv_galvo_preset)
+    {
+        return Err(ServiceError::invalid_input(
+            "This preset requires a UV source. Check the machine and select the matching preset.",
+        ));
+    }
     let mut settings = profile.galvo.clone().unwrap_or_default();
     (settings.field_width_mm, settings.field_height_mm) =
         (profile.bed_width_mm, profile.bed_height_mm);
@@ -4057,6 +4067,7 @@ fn leading_error_code(message: &str) -> Option<&str> {
 #[derive(Default)]
 struct BslProfileFacts {
     lens_maps: bool,
+    uv_source: bool,
     marking_sources_supported: bool,
     other_machine: bool,
 }
@@ -4064,6 +4075,7 @@ struct BslProfileFacts {
 impl BslProfileFacts {
     fn apply(self, session: &mut crate::bsl_runtime::BslStatusSession) {
         session.lens_maps = self.lens_maps;
+        session.uv_source = self.uv_source;
         session.marking_sources_supported = self.marking_sources_supported;
         session.other_machine = self.other_machine;
     }
@@ -4084,6 +4096,7 @@ fn active_profile_facts(ctx: &ServiceContext) -> BslProfileFacts {
             None => crate::ops::bsl_calibration::standard_grids(&profile)
                 .is_some_and(|grids| grids.is_ok()),
         },
+        uv_source: crate::ops::galvo_io::uses_uv(&profile),
         marking_sources_supported: crate::bsl_runtime::marking_profile_supported(&profile),
         other_machine: galvo.is_some_and(|galvo| galvo.other_bsl_machine),
     }
@@ -11282,6 +11295,7 @@ fn start_frame_with_policy(
                 .map_err(ServiceError::machine)?,
         ),
         MachineSessionHandle::Jcz(session) => {
+            crate::ops::galvo_io::require_frame_profile(&profile)?;
             require_absolute_coordinates_for_galvo(&project)?;
             let cylinder = jcz_cylinder_warp(&project, &profile)?;
             PreparedFrame::Jcz(Box::new(
@@ -11312,10 +11326,8 @@ fn start_frame_with_policy(
             return Err(invalid_capability("Frame", ControllerFamily::Gcode));
         }
         MachineSessionHandle::XToolV2(session) => {
-            if !session.capabilities().can_frame {
-                return Err(ServiceError::invalid_state(
-                    crate::xtool_v2_runtime::XTOOL_V2_P2_NO_FRAME_MESSAGE,
-                ));
+            if let Some(reason) = crate::xtool_v2_runtime::v2_frame_blocker(session.model()) {
+                return Err(ServiceError::invalid_state(reason));
             }
             let material_thickness_mm =
                 resolve_v2_material_thickness_mm(session.model(), project.material_height_mm)
@@ -13935,6 +13947,7 @@ pub fn frame_galvo_rotary_centerline(
 ) -> ServiceResult<Option<JobProgress>> {
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
     let profile = active_profile(ctx)?;
+    crate::ops::galvo_io::require_frame_profile(&profile)?;
     if !profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
             "Enable rotary mode before framing the rotary centerline.",

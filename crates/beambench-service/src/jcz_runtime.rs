@@ -80,10 +80,10 @@ pub fn jcz_board_key(
     (format!("jcz-{digest:x}"), source)
 }
 
-fn jcz_capabilities() -> DeviceCapabilities {
+fn jcz_capabilities(source: JczSourceMode) -> DeviceCapabilities {
     DeviceCapabilities {
         can_pause_resume: true,
-        can_frame: true,
+        can_frame: source != JczSourceMode::Uv,
         can_run_job: true,
         supports_rotary: true,
         ..DeviceCapabilities::disabled()
@@ -573,7 +573,7 @@ impl JczRuntimeSession {
     }
 
     pub fn capabilities(&self) -> DeviceCapabilities {
-        jcz_capabilities()
+        jcz_capabilities(self.session.config().source)
     }
 
     pub fn board_key(&self) -> &str {
@@ -623,6 +623,18 @@ impl JczRuntimeSession {
     pub fn write_port(&mut self, mask: u16) -> Result<(), String> {
         if !self.connected {
             return Err("Not connected".into());
+        }
+        if self.session.config().source == JczSourceMode::Uv {
+            let pointer = self
+                .settings
+                .pointer_port_bit
+                .unwrap_or(beambench_galvo::jcz::protocol::DEFAULT_POINTER_PORT_BIT);
+            if mask
+                .checked_shr(pointer.into())
+                .is_some_and(|bits| bits & 1 != 0)
+            {
+                return Err(crate::ops::galvo_io::UV_FRAME_DISABLED.into());
+            }
         }
         self.session
             .write_port(mask)
@@ -772,6 +784,9 @@ impl JczRuntimeSession {
     /// Accept a built job. Nothing is sent here: the job tick loop sends one
     /// small piece per tick, so Stop stays reachable between pieces.
     pub fn start_job(&mut self, built: JczBuiltJob) -> Result<JczRuntimeJob, String> {
+        if built.job.kind == JczJobKind::Frame && !self.capabilities().can_frame {
+            return Err(crate::ops::galvo_io::UV_FRAME_DISABLED.into());
+        }
         self.require_known_z()?;
         if let Some(plan) = &built.z_plan {
             if plan.z_axis != self.settings.z_axis || !plan.z_axis.enabled {

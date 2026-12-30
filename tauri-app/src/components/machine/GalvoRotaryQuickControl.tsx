@@ -1,3 +1,4 @@
+import { hasUvSource } from '../../utils/galvoSource';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCw, Scan, Square, TriangleAlert } from '../../icons';
@@ -240,7 +241,7 @@ export function GalvoRotaryQuickControl({
               fill
               data-testid="galvo-rotary-frame-centerline"
               icon={framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
-              disabled={!connected || busy !== null || (!framing && (!ready || disabled))}
+              disabled={!connected || busy !== null || (!framing && (!ready || disabled || hasUvSource(profile.galvo)))}
               onClick={() => void handleFrameCenterline()}
             >
               {framing

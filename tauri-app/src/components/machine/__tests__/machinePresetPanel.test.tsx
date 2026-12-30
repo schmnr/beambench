@@ -315,6 +315,27 @@ it('finds the requested MK3 wattage without applying a similar model', async () 
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });
 
+it.each(['ortur master 2 lu1-3', 'LU1-3', 'Ortur Laser Master 2 LU13', 'LU1 3'])(
+  'finds only the original Laser Master 2 for %s', query => {
+    const presets = [
+      preset('ortur_lm2', 'Ortur Laser Master 2 (original)'),
+      preset('ortur_lm2_s2', 'Ortur Laser Master 2 S2 (LU2-2 / LU2-4)'),
+      preset('ortur_lm2_pro_s1', 'Ortur Laser Master 2 Pro S1'),
+    ];
+    render(<MatchList query={query} presets={presets} galvos={[]} onChoose={vi.fn()} search />);
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual([
+      expect.stringContaining('Ortur Laser Master 2 (original)'),
+    ]);
+  },
+);
+
+it.each(['LU1-30', 'LU1-3 Pro', 'S2 LU1-3', 'LU1-3 10W', 'Ortur Master 3 LU1-3'])(
+  'keeps conflicting model and head constraints for %s', query => {
+    render(<MatchList query={query} presets={[preset('ortur_lm2', 'Ortur Laser Master 2 (original)')]} galvos={[]} search />);
+    expect(screen.queryByText('Ortur Laser Master 2 (original)')).toBeNull();
+  },
+);
+
 it('suggests the available S1 heads for ACMSR S1 without choosing one', () => {
   const presets = usbFlatbedPresetCases.map(item => preset(item.presetId, item.name));
   const onChoose = vi.fn();

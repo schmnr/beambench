@@ -239,7 +239,7 @@ impl XToolV2CompileConfig {
     pub fn for_model(model: XToolV2Model) -> Self {
         let (bed_width_mm, bed_height_mm) = model.default_bed_mm();
         let (frame_power_s, frame_speed_mm_min) = match model {
-            XToolV2Model::F2UltraUv => (v2_galvo_xf::FRAME_S_UV as u16, v2_galvo_xf::FRAME_F),
+            XToolV2Model::F2UltraUv => (0, v2_galvo_xf::FRAME_F),
             XToolV2Model::F1 | XToolV2Model::F1Ultra | XToolV2Model::F2Ultra => {
                 (v2_galvo_xf::FRAME_S as u16, v2_galvo_xf::FRAME_F)
             }
@@ -407,6 +407,9 @@ pub fn compile_v2_frame(
 ) -> Result<String, XToolV2CompileError> {
     validate_common_config(config)?;
     let outline = extract_frame_outline(plan, config)?;
+    if config.model.is_uv() {
+        return Err(XToolV2CompileError::UnsupportedFeature("UV framing".into()));
+    }
     match config.model.job_format() {
         XToolV2JobFormat::XfTar => Ok(v2_galvo_xf::galvo_frame_gcode(&outline, config)),
         XToolV2JobFormat::PSeriesBgcode => v2_pseries::compile_pseries_frame(&outline, config),

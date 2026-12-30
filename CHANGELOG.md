@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Physical framing is disabled for UV galvos because a pointer request may activate the working beam. Use the on-screen preview. This also applies to crosshairs, rotary centerlines and alignment frames.
+- Search for LU1-3 to find the original Ortur Laser Master 2 preset.
+- The Sculpfun V5 UV has a separate 70 × 70 mm preset. Use the factory correction for the fitted lens. Material tests start with a smaller grid on fields up to 70 mm.
+- GRBL streaming keeps the acknowledgement and position when a controller sends both on one line.
+
 - Manual GRBL connections and diagnostic reports distinguish a silent serial port from a reply without a valid status, including partial replies. An open port no longer prompts you to install a driver.
 
 ## 0.2.69

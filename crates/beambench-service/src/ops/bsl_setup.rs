@@ -2136,6 +2136,7 @@ mod tests {
         const SAVED: [f64; 11] = [5., 8., 12., 16., 20., 24., 28., 32., 36., 40., 44.];
         for (preset, kind, id, curve) in [
             ("sculpfun_v5", GalvoSourceKind::Uv, "uv", None),
+            ("sculpfun_v5_70mm", GalvoSourceKind::Uv, "uv", None),
             ("commarker_cox", GalvoSourceKind::Co2, "co2", Some(SAVED)),
         ] {
             let _guard = PersistTestGuard::new();

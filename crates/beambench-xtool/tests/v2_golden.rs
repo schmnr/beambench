@@ -468,11 +468,11 @@ fn golden_04_xf_f2_ultra_uv_gs009_and_uv_frame() {
         String::from_utf8(map["description.json"].clone()).unwrap(),
         headers["DESCRIPTION_JSON"]
     );
-    assert_eq!(
-        String::from_utf8(map["border.gcode"].clone()).unwrap(),
-        sections["BORDER_GCODE"]
-    );
-    assert_eq!(compiled.frame_gcode, sections["BORDER_GCODE"]);
+    // The recorded border carries power. Retain the motion fixture, but
+    // deliberately omit every frame command from UV archives.
+    assert!(!sections["BORDER_GCODE"].is_empty());
+    assert!(map["border.gcode"].is_empty());
+    assert!(compiled.frame_gcode.is_empty());
 }
 
 // ------------------------------------------------------------------ Case 5

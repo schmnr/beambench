@@ -1001,6 +1001,12 @@ mod tests {
         use beambench_core::{MaterialTestSettings, QualityTestRequest};
         let mut settings = MaterialTestSettings::default();
         settings.sample_entry.speed_mm_min = 60_000.0;
+        // Match the smaller starting grid used on short lenses, labels included.
+        if profile.bed_width_mm.min(profile.bed_height_mm) <= 70.0 {
+            settings.cell_w_mm = 6.;
+            settings.cell_h_mm = 6.;
+            settings.cell_spacing_mm = 2.;
+        }
         let request = QualityTestRequest::Material(settings);
         crate::ops::quality_test::offline_galvo_test(&request, profile)
     }
@@ -1023,6 +1029,7 @@ mod tests {
         // One of each kind of source, none with settings of its own.
         for (id, start_us, message) in [
             ("sculpfun_v5", 0, "use PWM"),
+            ("sculpfun_v5_70mm", 0, "use PWM"),
             ("commarker_cox", 0, "use PWM"),
             ("gweike_g2_pro", 8000, "standard fiber"),
             ("monport_gm_pro_mopa", 8000, "Single MOPA fiber group"),

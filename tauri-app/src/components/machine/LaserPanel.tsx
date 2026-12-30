@@ -1,3 +1,4 @@
+import { hasUvSource } from '../../utils/galvoSource';
 import { draftControls, optionsControls } from '../../commands/dialogControl';
 import { laserDialogs, productionPanel } from '../../commands/workspaceControls';
 import { BslSourcePass } from './BslSourcePass';
@@ -476,9 +477,26 @@ function LocalLaserPanel() {
     positioningReady;
   const canSendToController = isConnected && capabilities?.can_send_to_controller === true;
   const hasControllerStorage = isConnected && capabilities?.has_controller_storage === true;
-  const canConfigureFrame = capabilities?.can_frame === true && canUseMotionControls;
+  // Older setups can label a UV source as fiber. Check its preset too.
+  // The service checks both again before any physical frame.
+  const uvSource = isGalvo && hasUvSource(activeProfile?.galvo);
+  const checkPresetId = isConnected && (bslSession || jczSession) && !uvSource
+    ? activeProfile?.preset_id : null;
+  const [uvPresetId, setUvPresetId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!checkPresetId) return;
+    let current = true;
+    void machineService.getMachineProfilePresets().then(presets => {
+      const preset = presets.find(item => item.id === checkPresetId);
+      if (current) setUvPresetId(preset?.source_capabilities?.source_kind === 'uv' ? checkPresetId : null);
+    }).catch(() => { /* A failed lookup leaves the controller guard in effect. */ });
+    return () => { current = false; };
+  }, [checkPresetId]);
+  const uvFrameBlocked = uvSource || (!!checkPresetId && uvPresetId === checkPresetId) ||
+    (xtoolV2Session && xtoolV2Model === 'f2_ultra_uv');
+  const canConfigureFrame = !uvFrameBlocked && capabilities?.can_frame === true && canUseMotionControls;
   const showFrameControls =
-    isConnected && !isJobActive && !(isGalvo && activeProfile?.rotary_enabled) && ((!bslSession && !xtoolV2Session) || capabilities?.can_frame === true);
+    !uvFrameBlocked && isConnected && !isJobActive && !(isGalvo && activeProfile?.rotary_enabled) && ((!bslSession && !xtoolV2Session) || capabilities?.can_frame === true);
   const canFrame = canConfigureFrame && positioningReady && !loading;
   const canPause = jobProgress?.state === 'running';
   const showResume = pauseAvailable && jobProgress?.state === 'paused';
@@ -1284,7 +1302,7 @@ function LocalLaserPanel() {
               <BslLensField project={project} fieldWidthMm={bslProfile.galvo.field_width_mm}
                 fieldHeightMm={bslProfile.galvo.field_height_mm}
                 mirrorDistanceMm={bslProfile.galvo.mirror_distance_mm}>
-                {bslControls && <BslFramePreview projectId={project.metadata.project_id}
+                {bslControls && (!uvFrameBlocked || bslFrame) && <BslFramePreview projectId={project.metadata.project_id}
                   ready={effectiveSessionState === 'ready'} hasArtwork={hasArtwork} stop={emergencyStop} />}
               </BslLensField>
             )}
@@ -1385,6 +1403,10 @@ function LocalLaserPanel() {
 
         {/* Overrides while a job runs */}
         {isJobActive && capabilities?.can_adjust_overrides === true && <OverrideControls />}
+
+        {isConnected && uvFrameBlocked && !isJobActive && (
+          <p role="status" className="text-hint text-bb-text-muted">{t('errors.uv_frame_disabled')}</p>
+        )}
 
         {/* 4. Frame: Finish Framing during a continuous frame, the frame controls with no job */}
         {((isConnected && continuousFrame) || showFrameControls) && (

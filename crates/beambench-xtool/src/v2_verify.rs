@@ -155,6 +155,9 @@ pub(crate) fn read_xf(
             b"border.gcode" => {
                 let mut border = Vec::new();
                 entry.read_to_end(&mut border).map_err(|e| e.to_string())?;
+                if config.model.is_uv() && !border.is_empty() {
+                    return Err("A UV job must have an empty border.".into());
+                }
                 if border != job.frame_gcode.as_bytes() {
                     return Err("XF frame does not match the job.".into());
                 }

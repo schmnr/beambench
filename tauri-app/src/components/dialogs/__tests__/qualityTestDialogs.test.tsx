@@ -1180,6 +1180,21 @@ describe('Tests on a galvo laser', () => {
     expect(request.interval_min_mm).toBe(0.003);
   });
 
+  it('fits the default grid to a 70 mm UV lens and keeps screen preview available', async () => {
+    const profile = galvoProfile('bsl');
+    const galvo = profile.galvo!;
+    galvo.field_width_mm = galvo.field_height_mm = 70;
+    galvo.sources[0].kind = 'uv';
+    seedActiveProfile(profile);
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    expect((screen.getByTestId('qt-material-frame') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/UV framing is disabled/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    const request = await lastRequest('quality_test_preview');
+    expect(request).toMatchObject({ cell_w_mm: 6, cell_h_mm: 6, cell_spacing_mm: 2 });
+  });
+
   it('starts a never-used galvo test from galvo speeds', async () => {
     seedActiveProfile(galvoProfile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });

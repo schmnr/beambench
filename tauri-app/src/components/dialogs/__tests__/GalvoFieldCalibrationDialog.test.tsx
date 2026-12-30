@@ -148,9 +148,9 @@ function makeGalvoProfile(overrides: Record<string, unknown> = {}) {
           pulse_widths_ns: [20, 60, 200],
         },
         {
-          id: 'uv-1',
-          name: 'UV 355nm',
-          kind: 'uv',
+          id: 'diode-1',
+          name: 'Diode',
+          kind: 'diode',
           max_power_percent: 80,
           frequency_khz_min: 20,
           frequency_khz_max: 150,
@@ -345,6 +345,22 @@ describe('GalvoFieldCalibrationDialog', () => {
     expect((screen.getByTestId('galvo-field-cal-frame-button') as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId('galvo-field-cal-burn-button') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId('galvo-field-cal-machine-status').textContent).toMatch(/rotary mode/i);
+  });
+
+  it('blocks the frame on a mixed-source profile even with the fiber selected', async () => {
+    const profile = makeGalvoProfile();
+    profile.galvo!.sources[1].kind = 'uv';
+    useMachineStore.setState({
+      sessionState: 'ready', machineStatus: makeMachineStatus({ run_state: 'idle' }),
+      runtimeControllerModel: 'jcz_lmc', activeProfileId: profile.id, profiles: [profile],
+    });
+    render(<GalvoFieldCalibrationDialog onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('galvo-field-cal-summary')).toBeTruthy());
+    expect(screen.getByText(/UV framing is disabled/)).toBeTruthy();
+    const frame = screen.getByTestId('galvo-field-cal-frame-button') as HTMLButtonElement;
+    expect(frame.disabled).toBe(true);
+    fireEvent.click(frame);
+    expect(galvoFieldCalService.frameFieldCalPattern).not.toHaveBeenCalled();
   });
 
   it('stops a JCZ frame that resolves after unmount', async () => {

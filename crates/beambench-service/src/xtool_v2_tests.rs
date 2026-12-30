@@ -143,7 +143,10 @@ fn xtool_v2_presets_exist_and_compile_jobs_and_frames() {
         assert!(!is_engraving);
 
         let prepared_frame = prepare_v2_frame_for_profile(&plan, &applied.profile, model, 3.0);
-        if matches!(model, XToolV2Model::P2 | XToolV2Model::P2S) {
+        if matches!(
+            model,
+            XToolV2Model::P2 | XToolV2Model::P2S | XToolV2Model::F2UltraUv
+        ) {
             assert!(
                 prepared_frame.is_err(),
                 "{preset_id} must refuse framing fail-closed"
@@ -647,10 +650,10 @@ fn xtool_v2_cancel_while_arming_reports_an_unconfirmed_stop() {
 /// Cancelling a frame while it starts stops it and keeps the connection.
 #[test]
 fn xtool_v2_cancel_while_starting_a_frame_stops_it_and_stays_connected() {
-    let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F2UltraUv);
+    let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F2Ultra);
     cfg.arm_reply_delay = Duration::from_secs(8);
     let server = VirtualXToolV2::start(cfg).expect("start slow-framing laser");
-    let ctx = make_v2_service_ctx(XToolV2Model::F2UltraUv, None, Some(3.0));
+    let ctx = make_v2_service_ctx(XToolV2Model::F2Ultra, Some("test-pair-token"), Some(3.0));
     connect_v2_ctx(&ctx, server.port());
 
     let bg = Arc::clone(&ctx);
@@ -1111,7 +1114,21 @@ fn make_linear_grid_data0(gw: usize, gh: usize, x0: f64, y0: f64, x1: f64, y1: f
 }
 
 #[test]
-fn xtool_v2_p2_and_p2s_disable_and_refuse_framing_while_other_models_allow_it() {
+fn xtool_uv_framing_is_refused_before_upload() {
+    let server = VirtualXToolV2::start(VirtualXToolV2Config::for_model(
+        VirtualXToolV2Model::F2UltraUv,
+    ))
+    .unwrap();
+    let ctx = make_v2_service_ctx(XToolV2Model::F2UltraUv, None, Some(3.0));
+    connect_v2_ctx(&ctx, server.port());
+    let err = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
+    assert_eq!(err.message, crate::ops::galvo_io::UV_FRAME_DISABLED);
+    assert!(server.uploaded_files().is_empty());
+    assert_eq!(server.current_state().mode, V2WorkMode::Idle);
+}
+
+#[test]
+fn xtool_v2_p2_and_p2s_disable_and_refuse_framing() {
     use crate::xtool_v2_runtime::{XToolV2CompiledFrame, v2_model_can_frame};
     use beambench_xtool::v2::V2FrameTarget;
 
@@ -1123,7 +1140,6 @@ fn xtool_v2_p2_and_p2s_disable_and_refuse_framing_while_other_models_allow_it() 
         XToolV2Model::F1,
         XToolV2Model::F1Ultra,
         XToolV2Model::F2Ultra,
-        XToolV2Model::F2UltraUv,
     ] {
         assert!(v2_model_can_frame(model), "{model:?} should allow framing");
     }

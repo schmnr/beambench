@@ -517,6 +517,7 @@ pub fn galvo_frame_red_dot_test_square(
         ));
     }
     let (profile, settings) = require_flat_galvo_profile(ctx)?;
+    super::galvo_io::require_frame_profile(&profile)?;
     validate_red_dot_square_size(size_mm, &settings)?;
     validate_red_dot_pointer(offset_mm, scale_pct)?;
 

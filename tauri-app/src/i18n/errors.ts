@@ -237,6 +237,9 @@ export function wrapBackendError(detail: string): string {
   if (normalized.includes(GALVO_OUTPUT_MAY_BE_ACTIVE)) {
     return i18n.t('errors.galvo_output_may_be_active');
   }
+  if (normalized.includes('[uv_frame_disabled]')) {
+    return i18n.t('errors.uv_frame_disabled');
+  }
   if (!UNCONFIRMED_SAFETY_TEXT.test(normalized) && !SAFETY_TAG.test(normalized)) {
     const problem = focusProblem(normalized);
     if (problem) return asInstruction(i18n.t(focusProblems[problem]));
@@ -322,6 +325,9 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(GALVO_OUTPUT_MAY_BE_ACTIVE)) {
     return i18n.t('errors.galvo_output_may_be_active');
+  }
+  if (normalized.includes('[uv_frame_disabled]')) {
+    return i18n.t('errors.uv_frame_disabled');
   }
   if (normalized.includes(USB_ACCESS_REFUSED)) {
     return asInstruction(i18n.t('errors.usb_access_refused'));

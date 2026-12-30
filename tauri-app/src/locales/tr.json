@@ -5533,6 +5533,7 @@
     "mac_network_unreachable": "Mac’iniz lazere ulaşamadı. Lazerin açık ve aynı ağa bağlı olduğunu kontrol edin. Ardından Sistem Ayarları > Gizlilik ve Güvenlik > Yerel Ağ bölümünü açın ve Beam Bench’in açık olduğundan emin olun.",
     "lihuiyu_incompatible_windows_driver": "Bu Lihuiyu denetleyicisi uyumsuz bir Windows USB sürücüsü kullanıyor. Beam Bench, 1a86:5512 aygıtı için WinUSB gerektirir. Sürücüyü değiştirin, denetleyiciyi yeniden bağlayın ve ardından USB listesini yenileyin. Sürücüyü değiştirmek, özgün sürücü geri yüklenene kadar üretici yazılımının denetleyiciyi kullanmasını engelleyebilir.",
     "galvo_first_use_acknowledgement_required": "Bağlanmadan önce bu galvo kartının ilk kullanım uyarısını okuyup kabul edin.",
+    "uv_frame_disabled": "Çalışma ışını açılabileceğinden UV çerçeveleme devre dışı bırakıldı. Ekrandaki önizlemeyi kullanın.",
     "galvo_output_may_be_active": "Kart durdurmayı doğrulamadı. Lazer hâlâ etkin olabilir. Makinenin kendi durdurmasını kullanın, sonra yeniden bağlanın.",
     "ruida_unknown_variant": "Beam Bench henüz tanımadığı bir Ruida denetleyicisi buldu. Hiçbir dosya veya hareket komutu gönderilmedi. Denetleyici modelini ve panelinde gösterilen donanım yazılımını içeren bir hata raporu gönderin.",
     "ruida_probe_inconclusive": "Beam Bench, salt okunur Ruida uyumluluk denetimini tamamlayamadı. Hiçbir dosya veya hareket komutu gönderilmedi. Ağ bağlantısını kontrol edin ve sorun tekrarlanırsa bir hata raporu gönderin.",

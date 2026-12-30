@@ -64,7 +64,7 @@ fn frame_and_photograph(
                 "Connect the laser before aligning its camera.",
             ));
         };
-        board.require_supported_profile()?;
+        board.require_framing()?;
         board.reap_wait();
         if board.wait.is_none() && board.state().0 != SessionState::Ready {
             // A run that just ended leaves the board state unread until the next poll.
@@ -200,6 +200,7 @@ pub fn align_bsl_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<
     if initial.firmware_type == "bsl" && !super::marking_profile_supported(&initial) {
         return Err(ServiceError::invalid_state(super::NEEDS_OWN_SETTINGS));
     }
+    crate::ops::galvo_io::require_frame_profile(&initial)?;
     let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
     let profile = active_profile(ctx)?;
     if initial.id != profile.id

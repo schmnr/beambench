@@ -298,14 +298,23 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
   );
   const galvo = activeProfile?.galvo ?? null;
   const isBslGalvo = !!galvo && activeProfile?.firmware_type?.toLowerCase() === 'bsl';
-  const persisted = useMemo(
-    () =>
-      fitMaterialSettingsToMachine(
-        normalizeMaterialSettings(activeProfile?.quality_test_settings?.material),
-        activeProfile?.galvo,
-      ),
-    [activeProfile],
-  );
+  const persisted = useMemo(() => {
+    const initial = normalizeMaterialSettings(activeProfile?.quality_test_settings?.material);
+    const defaults = DEFAULT_MATERIAL_TEST_SETTINGS;
+    // Leave room for the axis labels on short lenses. Keep custom grids and
+    // imported recipes at their requested dimensions.
+    if (galvo && Math.min(galvo.field_width_mm, galvo.field_height_mm) <= 70 &&
+        initial.cell_w_mm === defaults.cell_w_mm && initial.cell_h_mm === defaults.cell_h_mm &&
+        initial.cell_spacing_mm === defaults.cell_spacing_mm &&
+        initial.x_axis.count === defaults.x_axis.count && initial.y_axis.count === defaults.y_axis.count &&
+        initial.x_axis.param === defaults.x_axis.param && initial.y_axis.param === defaults.y_axis.param &&
+        !initial.sample_entry.galvo && !activeProfile?.quality_test_settings?.active_material_recipe_id) {
+      initial.cell_w_mm = 6;
+      initial.cell_h_mm = 6;
+      initial.cell_spacing_mm = 2;
+    }
+    return fitMaterialSettingsToMachine(initial, galvo);
+  }, [activeProfile, galvo]);
   const recipes = activeProfile?.quality_test_settings?.material_recipes ?? [];
 
   const [settings, setSettings] = useState<MaterialTestSettings>(persisted);

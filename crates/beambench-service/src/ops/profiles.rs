@@ -4480,7 +4480,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             description: "xTool V2 TLS-WebSocket UV galvo profile (200 × 200 mm). Physical Beam Bench testing pending.",
             guidance_key: None,
             advisory_text: Some(
-                "Physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900). Rotary and untested galvo Z-stepping are disabled.",
+                "Physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900). Physical framing, rotary and galvo Z-stepping are disabled. Use the on-screen preview for placement.",
             ),
             firmware_type: "xtool_v2",
             default_baud_rate: 115200,
@@ -5158,7 +5158,7 @@ fn merge_profile_presets(
         short.description =
             "Beta. JCZ LMC UV galvo with the 70 mm lens. Physical testing pending.".into();
         short.advisory_text = Some(
-            "Import the factory correction file for the installed 70 mm lens. Check scale and axis orientation with laser-off framing before marking.".into(),
+            "Import the factory correction file for the installed 70 mm lens. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam.".into(),
         );
         short.bed_width_mm = 70.;
         short.bed_height_mm = 70.;
@@ -5187,6 +5187,29 @@ fn pulse_bsl_ids(profiles: Vec<DeclarativeMachineProfile>) -> HashSet<String> {
         })
         .map(|p| p.id)
         .collect()
+}
+
+/// Keep recognizing a saved UV preset if it leaves the online catalog.
+pub(super) fn uv_galvo_preset(id: &str) -> bool {
+    fn uv_ids(profiles: Vec<DeclarativeMachineProfile>) -> HashSet<String> {
+        profiles
+            .into_iter()
+            .filter(|p| {
+                matches!(p.controller_family.as_str(), "jcz" | "bsl")
+                    && p.source_capabilities
+                        .as_ref()
+                        .is_some_and(|s| s.source_kind == "uv")
+            })
+            .map(|p| p.id)
+            .collect()
+    }
+    static IDS: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(|| {
+        uv_ids(super::laser_catalog::embedded_catalog().declarative_profiles)
+    });
+    matches!(id, "commarker_omni_1_70mm" | "xtool_v2_f2_ultra_uv")
+        || IDS.contains(id)
+        || (crate::persist::laser_catalog_cache_path().is_some_and(|path| path.is_file())
+            && uv_ids(super::laser_catalog::catalog_declarative_profiles()).contains(id))
 }
 
 /// The bundled models are known even if a newer catalog drops one.
@@ -10064,7 +10087,7 @@ mod tests {
                 assert!(!crate::bsl_runtime::marking_profile_supported(&profile));
             }
         }
-        assert_eq!(pulsed, 9);
+        assert_eq!(pulsed, 10);
     }
 
     #[test]
@@ -10263,7 +10286,7 @@ mod tests {
             apply_preset_fields(&mut profile, preset);
             validate_profile(&profile).unwrap();
             if id.starts_with("commarker_omni_1") {
-                assert_eq!(profile.preset_version, Some(2), "{id}");
+                assert_eq!(profile.preset_version, Some(3), "{id}");
                 assert_eq!(profile.origin, WorkspaceOrigin::TopLeft);
                 assert!(profile.galvo.is_some() && profile.swap_xy);
                 assert!(preset.description.starts_with("Beta."), "{id}");
@@ -13174,7 +13197,17 @@ mod tests {
     }
 
     #[test]
-    fn monport_gq_and_xlaserlab_e3_are_listed_with_their_published_figures() {
+    fn v5_lenses_do_not_share_scale_or_mirror_corrections() {
+        let (wide, swap) = standard_mirrors("sculpfun_v5");
+        assert!(swap && wide.crossed);
+        assert_eq!(wide.scale_percent, 91.);
+        let (short, swap) = standard_mirrors("sculpfun_v5_70mm");
+        assert!(!swap && !short.crossed);
+        assert_eq!(short.scale_percent, 100.);
+    }
+
+    #[test]
+    fn galvo_presets_use_their_published_field_and_source_settings() {
         let presets = release_presets();
         for (id, firmware, lens_mm, frequency_khz, crossed_mirrors, pulsed) in [
             ("monport_gq20", "jcz", 110.0, (30.0, 60.0), true, false),
@@ -13182,6 +13215,8 @@ mod tests {
             ("monport_gq50", "jcz", 200.0, (50.0, 100.0), true, false),
             // A BSL laser's own settings already say how its mirrors sit.
             ("xlaserlab_e3", "bsl", 150.0, (40.0, 200.0), false, true),
+            ("sculpfun_v5", "bsl", 150.0, (30.0, 100.0), true, true),
+            ("sculpfun_v5_70mm", "bsl", 70.0, (30.0, 100.0), false, true),
         ] {
             let preset = presets
                 .iter()

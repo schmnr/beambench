@@ -1,3 +1,4 @@
+import { hasUvSource } from '../../utils/galvoSource';
 import { useCalibrationFrame } from '../../hooks/useCalibrationFrame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -168,7 +169,8 @@ export function GalvoRedDotAlignmentWizard({
     (!machineStatus || machineStatus.run_state === 'idle' || machineStatus.run_state === 'unknown') &&
     !isJobActive;
   const rotaryBlocked = profile.rotary_enabled === true;
-  const canOperateLaser = isConnected && isActiveProfile && !rotaryBlocked;
+  const uvFrameBlocked = hasUvSource(galvo);
+  const canOperateLaser = isConnected && isActiveProfile && !rotaryBlocked && !uvFrameBlocked;
   const canStartAction = canOperateLaser && isIdle;
 
   const stopFramingCleanly = useCallback(async () => {
@@ -337,7 +339,7 @@ export function GalvoRedDotAlignmentWizard({
   const offsetStepNumber = offsetStep === '1' ? 1 : 0.1;
   const scaleStepNumber = scaleStep === '1' ? 1 : 0.2;
 
-  const statusNotice = !isConnected
+  const statusNotice = uvFrameBlocked ? t('errors.uv_frame_disabled') : !isConnected
     ? t('dialog.galvo_red_dot_wizard.connect_required')
     : !isActiveProfile
       ? t('dialog.galvo_red_dot_wizard.activate_profile_required')
@@ -387,7 +389,7 @@ export function GalvoRedDotAlignmentWizard({
             <DialogButton
               tone="primary"
               data-testid="red-dot-wizard-next"
-              disabled={sizeMm < MIN_SQUARE_MM || sizeMm > maxSquareMm}
+              disabled={uvFrameBlocked || sizeMm < MIN_SQUARE_MM || sizeMm > maxSquareMm}
               onClick={() => {
                 setError('');
                 setStep(2);

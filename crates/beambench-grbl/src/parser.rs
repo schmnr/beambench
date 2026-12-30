@@ -36,6 +36,48 @@ pub struct StatusPositionFields {
     pub work_coordinate_offset: Option<MachinePosition>,
 }
 
+/// Some controllers append a realtime position report before terminating
+/// a reply. Only separate complete replies with a recognizable report.
+/// Never search arbitrary console text for an acknowledgement.
+pub(crate) fn appended_status(line: &str) -> Option<(&str, &str)> {
+    // A numeric setting cut short by a report may still parse as a number.
+    // Only the fixed-length acknowledgement has an unambiguous end.
+    let status = line.trim().strip_prefix("ok")?;
+    let report = status.strip_prefix('<')?.strip_suffix('>')?;
+    if report.contains(['<', '>']) || !report.bytes().all(|b| b.is_ascii_graphic()) {
+        return None;
+    }
+    let mut fields = report.split('|');
+    let state = fields.next()?;
+    if parse_run_state(state) == MachineRunState::Unknown
+        || state
+            .split_once(':')
+            .is_some_and(|(_, sub)| sub.parse::<u8>().is_err())
+    {
+        return None;
+    }
+    let position = fields.next()?;
+    let coords = position
+        .strip_prefix("MPos:")
+        .or_else(|| position.strip_prefix("WPos:"))?;
+    parse_reported_position(coords)?;
+    if !coords
+        .split(',')
+        .all(|v| v.parse::<f64>().is_ok_and(f64::is_finite))
+        || !fields.all(|field| {
+            field.split_once(':').is_some_and(|(key, value)| {
+                !key.is_empty()
+                    && key.bytes().all(|b| b.is_ascii_alphabetic())
+                    && (!value.is_empty() || key == "A")
+            })
+        })
+        || parse_status_report(report).invalid_spindle_speed
+    {
+        return None;
+    }
+    Some(("ok", status))
+}
+
 /// Parse a single line from GRBL into a structured response.
 pub fn parse_response(line: &str) -> GrblResponse {
     let trimmed = line.trim();

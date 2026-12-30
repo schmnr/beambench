@@ -1,3 +1,4 @@
+import { hasUvSource } from '../../utils/galvoSource';
 import { draftControls } from '../../commands/dialogControl';
 import { useCalibrationFrame } from '../../hooks/useCalibrationFrame';
 import { open, save } from '@tauri-apps/plugin-dialog';
@@ -157,6 +158,7 @@ export function GalvoFieldCalibrationDialog({
     return Math.max(MIN_GRID_SIZE_MM, limit);
   }, [activeGalvo?.field_height_mm, activeGalvo?.field_width_mm, fieldHeightMm, fieldWidthMm]);
 
+  const uvFrameBlocked = hasUvSource(activeGalvo);
   const initialSource = activeGalvo?.sources[0];
   const initialBurnDefaults = useMemo(() => safeDefaultsForSource(initialSource), [initialSource]);
 
@@ -300,7 +302,7 @@ export function GalvoFieldCalibrationDialog({
       }
       return;
     }
-    if (!canDirectOperate) return;
+    if (uvFrameBlocked || !canDirectOperate) return;
     setFramingBusy(true);
     try {
       await startFrame(() => galvoFieldCalService.frameFieldCalPattern(gridSizeMm));
@@ -715,6 +717,9 @@ export function GalvoFieldCalibrationDialog({
                   {t('dialog.galvo_field_cal.safety_eyewear')}
                 </DialogNotice>
 
+                {uvFrameBlocked && (
+                  <p role="status" className="text-hint text-bb-text-muted">{t('errors.uv_frame_disabled')}</p>
+                )}
                 {directBurnBlocker && (
                   <p
                     role="status"
@@ -817,7 +822,7 @@ export function GalvoFieldCalibrationDialog({
 
                 <div className="flex flex-wrap gap-2">
                   <DialogButton
-                    disabled={framingBusy || (!framing && !canDirectOperate)}
+                    disabled={framingBusy || (!framing && (uvFrameBlocked || !canDirectOperate))}
                     onClick={() => void handleToggleFrameGrid()}
                     data-testid="galvo-field-cal-frame-button"
                   >

@@ -38,6 +38,7 @@ vi.mock('../../../services/machineService', () => ({
     stepBslLift: vi.fn(),
     bslFocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
     rehearseBslFrame: vi.fn(),
+    getMachineProfilePresets: vi.fn().mockResolvedValue([]),
     rehearseBslArtwork: vi.fn(),
     home: vi.fn().mockResolvedValue(undefined),
     unlock: vi.fn().mockResolvedValue(undefined),
@@ -164,6 +165,29 @@ const setConnectedWithProject = () => {
 };
 
 describe('LaserPanel', () => {
+  it.each(['uv', 'fiber'])('blocks a UV preset saved with a %s source', async kind => {
+    if (kind === 'fiber') {
+      vi.mocked(machineService.getMachineProfilePresets).mockResolvedValueOnce([
+        { id: 'sculpfun_v5_70mm', source_capabilities: { source_kind: 'uv' } } as never,
+      ]);
+    }
+    setConnectedWithProject();
+    useMachineStore.setState({
+      activeProfileId: 'uv',
+      runtimeControllerModel: 'bsl',
+      capabilities: { ...grblCapabilities, can_frame: false },
+      profiles: [makeMachineProfile({
+        id: 'uv', firmware_type: 'bsl', preset_id: 'sculpfun_v5_70mm',
+        galvo: { field_width_mm: 70, field_height_mm: 70, sources: [{ id: 'uv', kind }] } as never,
+      })],
+    });
+    render(<LaserPanel />);
+    expect(await screen.findByText(/UV framing is disabled/)).toBeTruthy();
+    expect(screen.queryByTestId('bsl-frame-mode-toggle')).toBeNull();
+    expect(screen.queryByTestId('galvo-crosshair-frame-button')).toBeNull();
+    expect(screen.getByTestId('start-button')).toBeTruthy();
+  });
+
   it('groups a connected galvo panel into titled sections and hides gantry-only controls', () => {
     setConnectedWithProject();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false } });

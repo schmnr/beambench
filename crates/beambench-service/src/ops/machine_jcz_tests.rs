@@ -167,6 +167,17 @@ fn the_source_is_never_assumed() {
         ..GalvoConnectionOptions::default()
     };
     assert!(jcz_galvo_settings(&profile, &diode).is_err());
+    let uv = MachineProfile {
+        preset_id: Some("commarker_omni_1".into()),
+        ..profile
+    };
+    for kind in [GalvoSourceKind::Fiber, GalvoSourceKind::Co2] {
+        let wrong = GalvoConnectionOptions {
+            source_kind: Some(kind),
+            ..Default::default()
+        };
+        assert!(jcz_galvo_settings(&uv, &wrong).is_err());
+    }
 }
 
 #[test]
@@ -779,7 +790,7 @@ fn a_plain_galvo_project_marks_the_same_on_every_run() {
 }
 
 #[test]
-fn uv_jcz_connects_marks_frames_and_runs_frequency_test_without_fiber_mo() {
+fn uv_jcz_blocks_pointer_frames_but_marks_and_runs_frequency_tests() {
     use crate::ops::quality_test::{QualityTestLaunch, quality_test_start};
     use beambench_galvo::jcz::protocol::{uv_first_pulse_killer, uv_frequency, uv_power_ratio};
 
@@ -832,15 +843,40 @@ fn uv_jcz_connects_marks_frames_and_runs_frequency_test_without_fiber_mo() {
     }));
     assert!(board.with(|board| board.is_dark()));
 
-    // Continuous framing loops cleanly and emergency stop leaves port dark.
-    let id = frame(&ctx).continuous_frame.unwrap().id;
-    assert_ne!(id, uuid::Uuid::nil());
-    for _ in 0..20 {
-        let progress = tick_job(&ctx).unwrap().unwrap();
-        assert_ne!(progress.state, JobState::Failed);
+    let blocked = crate::ops::galvo_io::UV_FRAME_DISABLED;
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    use crate::ops::galvo_field_cal_ops::{
+        CrosshairTarget, galvo_frame_center_crosshair, galvo_frame_field_cal_pattern,
+    };
+    for result in [
+        galvo_frame_center_crosshair(&ctx, None, CrosshairTarget::FieldCenter, generation),
+        galvo_frame_field_cal_pattern(&ctx, 20., generation),
+        crate::ops::galvo_red_dot::galvo_frame_red_dot_test_square(
+            &ctx, 20., [0.; 2], [100.; 2], generation,
+        ),
+        frame_galvo_rotary_centerline(&ctx, generation),
+    ] {
+        assert_eq!(result.unwrap_err().message, blocked);
     }
-    emergency_stop(&ctx).unwrap();
-    assert!(board.with(|board| board.is_dark() && board.port_bits() == 0));
+    for mode in ["rectangular", "rubber_band", "contour"] {
+        assert_eq!(
+            frame_job(&ctx, mode, &[], false, None).unwrap_err().message,
+            blocked
+        );
+    }
+    {
+        let mut session = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Jcz(jcz)) = session.as_mut() else {
+            panic!()
+        };
+        assert!(!jcz.capabilities().can_frame);
+        let bit = beambench_galvo::jcz::protocol::DEFAULT_POINTER_PORT_BIT;
+        assert_eq!(jcz.set_output_bit(bit, true).unwrap_err(), blocked);
+        jcz.set_output_bit(bit, false).unwrap();
+    }
+    assert!(board.with(|board| board.is_dark()
+        && board.port_bits() == 0
+        && board.marks().len() == marks.len()));
 
     // A material test sweeping frequency produces distinct UV period and FPK words.
     let before_test = board.with(|board| board.marks().len());

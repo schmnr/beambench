@@ -233,6 +233,7 @@ pub(crate) fn preview_bsl_frame_of(
         .galvo
         .as_ref()
         .ok_or_else(|| ServiceError::invalid_state("Missing scanner settings."))?;
+    crate::ops::galvo_io::require_frame_profile(&profile)?;
     crate::ops::galvo_io::require_done_inactive(ctx)?;
     if let Some(galvo) = &profile.galvo {
         crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
@@ -301,7 +302,7 @@ pub fn update_bsl_frame(
         let Some(crate::runtime::MachineSessionHandle::Bsl(board)) = session.as_ref() else {
             return Err(stopped());
         };
-        board.require_supported_profile()?;
+        board.require_framing()?;
         board
             .live_frame
             .clone()
@@ -446,6 +447,7 @@ pub(crate) fn start_or_update_bsl_red_dot_frame(
     batch: MirrorList,
     generation: u64,
 ) -> ServiceResult<()> {
+    crate::ops::galvo_io::require_frame_profile(profile)?;
     crate::ops::galvo_io::require_done_inactive(ctx)?;
     if let Some(galvo) = &profile.galvo {
         crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
@@ -460,7 +462,7 @@ pub(crate) fn start_or_update_bsl_red_dot_frame(
                 "Connect a BSL or JCZ galvo laser before framing.",
             ));
         };
-        board.require_supported_profile()?;
+        board.require_framing()?;
         board.reap_wait();
         board
             .live_frame
@@ -514,6 +516,7 @@ pub(crate) fn start_bsl_static_frame(
     batch: MirrorList,
     generation: u64,
 ) -> ServiceResult<()> {
+    crate::ops::galvo_io::require_frame_profile(profile)?;
     crate::ops::galvo_io::require_done_inactive(ctx)?;
     if let Some(galvo) = &profile.galvo {
         crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
@@ -791,6 +794,25 @@ mod tests {
         let result =
             preview_bsl_rotary_centerline(&ctx, &profile, profile.galvo.as_ref().unwrap(), &[], 0);
         assert!(result.unwrap_err().message.contains("job-complete"));
+    }
+
+    #[test]
+    fn uv_preset_blocks_frames_even_with_legacy_source_settings() {
+        let profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            preset_id: Some("sculpfun_v5_70mm".into()),
+            galvo: Some(Default::default()),
+            ..Default::default()
+        };
+        let ctx = crate::ServiceContext::with_settings(beambench_core::AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..Default::default()
+        });
+        let error =
+            preview_bsl_frame_of(&ctx, ellipse_project(), FrameShape::Box, 0, None, None, &[])
+                .unwrap_err();
+        assert_eq!(error.message, crate::ops::galvo_io::UV_FRAME_DISABLED);
     }
 
     #[test]

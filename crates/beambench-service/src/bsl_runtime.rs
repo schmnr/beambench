@@ -129,7 +129,7 @@ pub(crate) fn preview_frame(
                 "Connect the laser before framing.",
             ));
         };
-        board.require_supported_profile()?;
+        board.require_framing()?;
         board.reap_wait();
         if board.state().0 != SessionState::Ready || board.marking_started || board.wait.is_some() {
             return Err(ServiceError::invalid_state(
@@ -200,7 +200,7 @@ pub(crate) fn start_live_red_dot_frame(
                 "Connect the laser before framing.",
             ));
         };
-        board.require_supported_profile()?;
+        board.require_framing()?;
         board.reap_wait();
         if board.state().0 != SessionState::Ready || board.marking_started || board.wait.is_some() {
             return Err(ServiceError::invalid_state(
@@ -759,6 +759,7 @@ pub struct BslStatusSession {
     /// for a profile that has them.
     pub(crate) lens_maps: bool,
     pub(crate) marking_sources_supported: bool,
+    pub(crate) uv_source: bool,
     /// The profile says this laser is not a Gweike G3. Set when the
     /// connection is opened.
     pub(crate) other_machine: bool,
@@ -856,6 +857,16 @@ impl BslStatusSession {
         .unwrap()
     }
 
+    pub(crate) fn require_framing(&self) -> ServiceResult<()> {
+        self.require_supported_profile()?;
+        if self.uv_source {
+            return Err(ServiceError::invalid_state(
+                crate::ops::galvo_io::UV_FRAME_DISABLED,
+            ));
+        }
+        Ok(())
+    }
+
     pub(crate) fn require_supported_profile(&self) -> ServiceResult<()> {
         if !self.marking_sources_supported {
             return Err(ServiceError::invalid_state(NEEDS_OWN_SETTINGS));
@@ -899,6 +910,7 @@ impl BslStatusSession {
             focus_revision: 0,
             files_silent_since: None,
             lens_maps: false,
+            uv_source: false,
             marking_sources_supported: false,
             other_machine: false,
             live_frame: None,
@@ -1224,6 +1236,8 @@ mod tests {
         for (kinds, preset, allowed) in [
             (vec![Fiber], None, true),
             (vec![Uv], None, true),
+            (vec![Diode, Uv], None, true),
+            (vec![Uv], Some("sculpfun_v5_70mm"), true),
             (vec![Diode], None, true),
             (vec![Co2], None, true),
             (vec![Fiber, Diode], None, true),
@@ -1255,6 +1269,16 @@ mod tests {
             let MachineSessionHandle::Bsl(session) = handle else {
                 panic!("connection changed")
             };
+            assert_eq!(
+                session.require_framing().is_ok(),
+                allowed && !kinds.contains(&Uv)
+            );
+            if kinds.contains(&Uv) {
+                assert_eq!(
+                    session.require_framing().unwrap_err().message,
+                    crate::ops::galvo_io::UV_FRAME_DISABLED
+                );
+            }
             session.lens_maps = true;
             let caps = handle.capabilities();
             assert_eq!(caps.can_run_job, allowed, "{kinds:?}");

@@ -20,7 +20,8 @@ Developers, dual-licensed `MIT OR Apache-2.0`; Beam Bench uses the MIT option).
    plain motion G-code, and `border.gcode`.
 4. `xf_f2u_uv_gs009.txt` — F2 Ultra UV (`GS009-4`, `200 x 200`, `G22`/`G0Q40`,
    no `G0H`, `"light":"uv"`) `.xf` archive and UV frame trace (`S117`,
-   `F1440000`).
+   `F1440000`). The UV test retains the recorded motion and checks that
+   the generated archive leaves the powered border empty.
 5. `xf_f2u_center_start_guard.txt` — regression fixture for the UV center-start
    stray-line guard: a path starting at the galvo field center `(100, 100)` must
    still emit an initial `G0X100Y100` jump from `(0, 0)` before the first `G1`

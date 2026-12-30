@@ -72,6 +72,9 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
   const tokens = words(query);
   // Search alias only. Keep the full model and head constraints for each suggestion.
   if (tokens[0] === 'acmsr' && tokens[1] === 's1') tokens[0] = 'acmer';
+  // Treat the complete head code as one token. Its 3 is not a model or wattage.
+  const head = tokens.indexOf('lu1');
+  if (head >= 0 && tokens[head + 1] === '3') tokens.splice(head, 2, 'lu13');
   const key = tokens.join('');
   if (key.length < MIN_QUERY_LENGTH) return [];
   const wattages = tokens.filter(token => /^\d+(?:\.\d+)?w$/.test(token));
@@ -106,7 +109,8 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
     ...presets.map((p) => ({ ...p, galvo: false, galvoMotion: ['jcz', 'bsl'].includes(p.firmware_type ?? '') })),
     ...galvos.map((p) => ({ ...p, galvo: true, galvoMotion: true })),
   ]
-    .filter((p) => matchesName(p.name))
+    .filter((p) => matchesName(p.name) ||
+      (p.id === 'ortur_lm2' && tokens.includes('lu13') && matchesName(`${p.name} LU13`)))
     .sort((a, b) => rank(a) - rank(b));
 }
 

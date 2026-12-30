@@ -21,6 +21,29 @@ use crate::error::{ServiceError, ServiceResult};
 use crate::jcz_runtime::JczRuntimeSession;
 use crate::runtime::MachineSessionHandle;
 
+pub(crate) const UV_FRAME_DISABLED: &str = "[uv_frame_disabled] UV framing is disabled because the working beam may turn on. Use the on-screen preview.";
+
+/// Pointer output does not establish that the optical path is safe on a UV head.
+/// Check all sources, including a UV preset saved with an older source type.
+pub(crate) fn uses_uv(profile: &MachineProfile) -> bool {
+    use beambench_core::galvo::GalvoSourceKind::Uv;
+    profile
+        .galvo
+        .as_ref()
+        .is_some_and(|galvo| galvo.sources.iter().any(|s| s.kind == Uv))
+        || profile
+            .preset_id
+            .as_deref()
+            .is_some_and(super::profiles::uv_galvo_preset)
+}
+
+pub(crate) fn require_frame_profile(profile: &MachineProfile) -> ServiceResult<()> {
+    if uses_uv(profile) {
+        return Err(ServiceError::invalid_state(UV_FRAME_DISABLED));
+    }
+    Ok(())
+}
+
 const DEFAULT_DETECT_TIMEOUT_MS: u64 = 8_000;
 const MIN_DETECT_TIMEOUT_MS: u64 = 1_000;
 const MAX_DETECT_TIMEOUT_MS: u64 = 30_000;

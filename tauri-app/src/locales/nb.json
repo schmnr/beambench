@@ -5533,6 +5533,7 @@
     "mac_network_unreachable": "Mac-en fikk ikke kontakt med laseren. Kontroller at laseren er på og koblet til samme nettverk. Åpne deretter Systeminnstillinger > Personvern og sikkerhet > Lokalt nettverk, og sørg for at Beam Bench er slått på.",
     "lihuiyu_incompatible_windows_driver": "Denne Lihuiyu-kontrolleren bruker en inkompatibel Windows USB-driver. Beam Bench krever WinUSB for enheten 1a86:5512. Bytt driver, koble til kontrolleren på nytt, og oppdater deretter USB-listen. Når driveren byttes, kan det hende at produsentens programvare ikke kan bruke kontrolleren før den opprinnelige driveren er gjenopprettet.",
     "galvo_first_use_acknowledgement_required": "Les og godta advarselen for første bruk av dette galvokortet før du kobler til.",
+    "uv_frame_disabled": "UV-innramming er deaktivert fordi arbeidsstrålen kan slå seg på. Bruk forhåndsvisningen på skjermen.",
     "galvo_output_may_be_active": "Kortet bekreftet ikke stoppen. Laseren kan fortsatt være aktiv. Bruk maskinens egen stopp, og koble deretter til på nytt.",
     "ruida_unknown_variant": "Beam Bench fant en Ruida-kontroller som den ennå ikke gjenkjenner. Ingen fil eller bevegelseskommando ble sendt. Send en feilrapport med kontrollermodellen og fastvaren som vises på panelet.",
     "ruida_probe_inconclusive": "Beam Bench kunne ikke fullføre den skrivebeskyttede kompatibilitetskontrollen for Ruida. Ingen fil eller bevegelseskommando ble sendt. Kontroller nettverkstilkoblingen, og send en feilrapport hvis det skjer igjen.",

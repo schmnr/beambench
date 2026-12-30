@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 10,
-  "published": "2026-12-29",
+  "serial": 11,
+  "published": "2026-12-30",
   "min_app_version": "0.0.0",
   "progress": [
     {
@@ -1069,7 +1069,7 @@
     },
     {
       "id": "aeon_pulsar_uv",
-      "version": 1,
+      "version": 2,
       "name": "Aeon Laser Pulsar UV (10W)",
       "manufacturer": "Aeon Laser",
       "model": "Pulsar UV (10W)",
@@ -1077,7 +1077,7 @@
         "en": "Documentation-based JCZ LMC UV galvo profile (110 x 110 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "110 x 110 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. For the JCZ (EZCad2) Pulsar UV only; not for the Pulsar MOPA."
+        "en": "110 x 110 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software. For the JCZ (EZCad2) Pulsar UV only; not for the Pulsar MOPA. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "jcz",
       "default_baud_rate": 0,
@@ -2609,7 +2609,7 @@
     },
     {
       "id": "cloudray_tr_uv",
-      "version": 1,
+      "version": 2,
       "name": "Cloudray TR / UV-P (UV)",
       "manufacturer": "Cloudray",
       "model": "TR / UV-P (5W / 10W / 15W UV)",
@@ -2617,7 +2617,7 @@
         "en": "Documentation-based BSL UV galvo profile (200 x 200 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "200 x 200 mm field, rear-left origin, 40-200 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "200 x 200 mm field, rear-left origin, 40-200 kHz UV source. Import your factory lens correction file from the bundled controller software. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -2655,7 +2655,7 @@
     },
     {
       "id": "cloudray_uv_10",
-      "version": 1,
+      "version": 2,
       "name": "Cloudray UV-10 (10W UV)",
       "manufacturer": "Cloudray",
       "model": "UV-10 (10W UV)",
@@ -2663,7 +2663,7 @@
         "en": "Documentation-based JCZ LMC UV galvo profile (200 x 200 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "200 x 200 mm field, rear-left origin, 40-200 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. This UV source uses fixed output power modulated by frequency and pulse width."
+        "en": "200 x 200 mm field, rear-left origin, 40-200 kHz UV source. Import your factory lens correction file from the bundled controller software. This UV source uses fixed output power modulated by frequency and pulse width. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "jcz",
       "default_baud_rate": 0,
@@ -2701,7 +2701,7 @@
     },
     {
       "id": "cloudray_uv_5",
-      "version": 1,
+      "version": 2,
       "name": "Cloudray UV-5 (3W / 5W UV)",
       "manufacturer": "Cloudray",
       "model": "UV-5 (3W / 5W UV)",
@@ -2709,7 +2709,7 @@
         "en": "Documentation-based JCZ LMC UV galvo profile (110 x 110 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "110 x 110 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. This UV source uses fixed output power modulated by frequency and pulse width."
+        "en": "110 x 110 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software. This UV source uses fixed output power modulated by frequency and pulse width. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "jcz",
       "default_baud_rate": 0,
@@ -3022,7 +3022,7 @@
     },
     {
       "id": "commarker_omni_1",
-      "version": 2,
+      "version": 3,
       "name": "ComMarker Omni 1 UV (150 mm lens)",
       "manufacturer": "ComMarker",
       "model": "Omni 1 (5W / 10W UV)",
@@ -3030,7 +3030,7 @@
         "en": "Beta. Documentation-based JCZ LMC UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 20-40 kHz UV source. Import the factory correction file for your installed lens. Check scale and axis orientation with laser-off framing before marking. The factory setup uses galvo 2 for X. For a 70 mm lens, use a 70 x 70 mm field and its matching correction file."
+        "en": "150 x 150 mm field, rear-left origin, 20-40 kHz UV source. Import the factory correction file for your installed lens. The factory setup uses galvo 2 for X. For a 70 mm lens, use a 70 x 70 mm field and its matching correction file. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "jcz",
       "default_baud_rate": 0,
@@ -3068,7 +3068,7 @@
     },
     {
       "id": "commarker_omni_x",
-      "version": 1,
+      "version": 2,
       "name": "ComMarker Omni X UV (150 mm lens)",
       "manufacturer": "ComMarker",
       "model": "Omni X (6W / 12W UV)",
@@ -3076,7 +3076,7 @@
         "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 20-200 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing. UV pulse-width control over USB is not yet mapped on BSL boards; adjust marking energy via frequency and speed. Adjust bed size or add Multi-Lens Slots for 70 mm or 250 mm (12 W) F-theta lenses."
+        "en": "150 x 150 mm field, rear-left origin, 20-200 kHz UV source. Import your factory lens correction file from the bundled controller software. Factory configuration swaps X/Y galvo axes (galvo 2 on X). UV pulse-width control over USB is not yet mapped on BSL boards; adjust marking energy via frequency and speed. Adjust bed size or add Multi-Lens Slots for 70 mm or 250 mm (12 W) F-theta lenses. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -3114,7 +3114,7 @@
     },
     {
       "id": "commarker_omni_xe",
-      "version": 1,
+      "version": 2,
       "name": "ComMarker Omni XE UV (250 mm lens)",
       "manufacturer": "ComMarker",
       "model": "Omni XE (6W / 12W UV)",
@@ -3122,7 +3122,7 @@
         "en": "Documentation-based BSL UV galvo profile (250 x 250 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "250 x 250 mm field, rear-left origin, 20-200 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing. UV pulse-width control over USB is not yet mapped on BSL boards; adjust marking energy via frequency and speed. Adjust bed size or add Multi-Lens Slots for 70 mm or 150 mm F-theta lenses."
+        "en": "250 x 250 mm field, rear-left origin, 20-200 kHz UV source. Import your factory lens correction file from the bundled controller software. Factory configuration swaps X/Y galvo axes (galvo 2 on X). UV pulse-width control over USB is not yet mapped on BSL boards; adjust marking energy via frequency and speed. Adjust bed size or add Multi-Lens Slots for 70 mm or 150 mm F-theta lenses. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -4831,7 +4831,7 @@
     },
     {
       "id": "monport_gm_pro_uv",
-      "version": 1,
+      "version": 2,
       "name": "Monport GM Pro UV (150 mm lens)",
       "manufacturer": "Monport",
       "model": "GM Pro UV (UV6 / UV10)",
@@ -4839,7 +4839,7 @@
         "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Adjust bed size to 70 x 70 mm if fitted with the 70 mm F-theta lens."
+        "en": "150 x 150 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software. Adjust bed size to 70 x 70 mm if fitted with the 70 mm F-theta lens. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -4877,7 +4877,7 @@
     },
     {
       "id": "monport_gm_uv",
-      "version": 1,
+      "version": 2,
       "name": "Monport GM UV (UV6 / UV10)",
       "manufacturer": "Monport",
       "model": "GM UV (UV6 / UV10)",
@@ -4885,7 +4885,7 @@
         "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "150 x 150 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -7982,7 +7982,7 @@
     },
     {
       "id": "sculpfun_v12",
-      "version": 1,
+      "version": 2,
       "name": "Sculpfun V12 UV (200 mm lens)",
       "manufacturer": "Sculpfun",
       "model": "V12 (12W UV)",
@@ -7990,7 +7990,7 @@
         "en": "Documentation-based BSL UV galvo profile (200 x 200 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "200 x 200 mm field, rear-left origin, 30-100 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing. Adjust bed size to 70 x 70 mm if fitted with the 70 mm F-theta lens."
+        "en": "200 x 200 mm field, rear-left origin, 30-100 kHz UV source. Import your factory lens correction file from the bundled controller software. Factory configuration swaps X/Y galvo axes (galvo 2 on X). Adjust bed size to 70 x 70 mm if fitted with the 70 mm F-theta lens. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -8028,7 +8028,7 @@
     },
     {
       "id": "sculpfun_v5",
-      "version": 1,
+      "version": 2,
       "name": "Sculpfun V5 UV (150 mm lens)",
       "manufacturer": "Sculpfun",
       "model": "V5 (5W UV)",
@@ -8036,7 +8036,7 @@
         "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 30-100 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing. Adjust bed size to 70 x 70 mm if fitted with the 70 mm F-theta lens."
+        "en": "150 x 150 mm field, rear-left origin, 30-100 kHz UV source. Import your factory lens correction file from the bundled controller software. Factory configuration swaps X/Y galvo axes (galvo 2 on X). For the 70 mm lens, select the separate 70 mm preset. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -8070,6 +8070,52 @@
           "Manufacturer published specifications for Sculpfun V5 UV (150 mm lens)"
         ],
         "firmware_scope": "BSL USB galvo controller (150 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "sculpfun_v5_70mm",
+      "version": 1,
+      "name": "Sculpfun V5 UV (70 mm lens)",
+      "manufacturer": "Sculpfun",
+      "model": "V5 (5W UV, 70 mm lens)",
+      "description": {
+        "en": "Documentation-based BSL UV galvo profile (70 x 70 mm field). Physical testing pending."
+      },
+      "advisory": {
+        "en": "70 x 70 mm field, rear-left origin, 30-100 kHz UV source. Use the factory correction for this lens. Verify scale and mirror orientation using the manufacturer’s procedure before marking. Do not reuse the 150 mm lens settings. Avoid physical framing as it may activate the UV beam."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 70.0,
+      "bed_height_mm": 70.0,
+      "max_speed_mm_min": 600000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "uv",
+        "frequency_min_khz": 30.0,
+        "frequency_max_khz": 100.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://eu.sculpfun.com/en-de/products/v5-uv-laser",
+          "Manufacturer specifications for the Sculpfun V5 UV with 70 x 70 mm field"
+        ],
+        "firmware_scope": "BSL USB galvo controller (70 mm F-theta lens)"
       }
     },
     {
@@ -8257,7 +8303,7 @@
     },
     {
       "id": "thunder_laser_aurora_uv",
-      "version": 1,
+      "version": 2,
       "name": "Thunder Laser Aurora UV (110 mm lens)",
       "manufacturer": "Thunder Laser",
       "model": "Aurora UV (5W)",
@@ -8265,7 +8311,7 @@
         "en": "Documentation-based JCZ LMC UV galvo profile (110 x 110 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "110 x 110 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. This UV source uses fixed output power modulated by frequency and pulse width. Adjust bed size for 150 mm or 200 mm F-theta lenses."
+        "en": "110 x 110 mm field, rear-left origin, 20-100 kHz UV source. Import your factory lens correction file from the bundled controller software. This UV source uses fixed output power modulated by frequency and pulse width. Adjust bed size for 150 mm or 200 mm F-theta lenses. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "jcz",
       "default_baud_rate": 0,
@@ -10682,7 +10728,7 @@
     },
     {
       "id": "xlaserlab_e3",
-      "version": 1,
+      "version": 2,
       "name": "XLaserlab E3 UV (7W / 10W)",
       "manufacturer": "XLaserlab",
       "model": "E3 (7W / 10W UV)",
@@ -10690,7 +10736,7 @@
         "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 40-200 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "150 x 150 mm field, rear-left origin, 40-200 kHz UV source. Import your factory lens correction file from the bundled controller software. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,

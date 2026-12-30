@@ -1,5 +1,9 @@
 import type { GalvoProfileSettings, GalvoProfileSource } from '../types/machine';
 
+export function hasUvSource(galvo?: GalvoProfileSettings | null) {
+  return galvo?.sources?.some(source => source.kind === 'uv') ?? false;
+}
+
 /** Match GalvoSource::max_job_frequency_khz without editing the saved profile. */
 export function jobSource(source?: GalvoProfileSource): GalvoProfileSource | undefined {
   const duration = source?.g3_pen_pulses?.pulse_width_us;
