@@ -1815,7 +1815,14 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         usb_flatbed!("neje_3_pro", "NEJE 3 Pro", 400, 410, 6000),
         usb_flatbed!("neje_3_max", "NEJE 3 Max", 810, 460, 6000),
         usb_flatbed!("neje_max_4", "NEJE Max 4", 750, 460, 6000),
-        usb_flatbed!("neje_max_4_v2", "NEJE Max 4 V2", 720, 450, 6000),
+        StaticProfilePreset {
+            description: "Beta. USB in GRBL mode. Physical testing pending.",
+            guidance_key: Some("neje_max_4_v2"),
+            advisory_text: Some(
+                "Switch the laser to GRBL mode first. 720 × 450 mm, front-left origin, S1000. USB 115200 baud. Verify $30 and $32=1. Homing and automatic air assist are off.",
+            ),
+            ..usb_flatbed!("neje_max_4_v2", "NEJE Max 4 V2", 720, 450, 6000)
+        },
         usb_flatbed!(
             "neje_max_4_v2_plus_extended",
             "NEJE Max 4 V2+ Extended (720 x 1030 mm)",
@@ -5251,6 +5258,7 @@ fn preset_swaps_axes(id: &str) -> bool {
             | "commarker_omni_1_70mm"
             | "commarker_omni_x"
             | "commarker_omni_xe"
+            | "commarker_omni_xe_150mm"
             | "commarker_titan_1"
             | "monport_gq20"
             | "monport_gq30"
@@ -5268,7 +5276,11 @@ pub(crate) fn standard_mirrors(
 ) -> (beambench_galvo::bsl::standard_lens::MirrorLayout, bool) {
     let mut mirrors = beambench_galvo::bsl::standard_lens::MirrorLayout::default();
     match preset_id {
-        "commarker_cox" | "commarker_omni_x" | "commarker_omni_xe" | "sculpfun_v12" => {
+        "commarker_cox"
+        | "commarker_omni_x"
+        | "commarker_omni_xe"
+        | "commarker_omni_xe_150mm"
+        | "sculpfun_v12" => {
             mirrors.crossed = true;
         }
         "sculpfun_v5" => {
@@ -9613,7 +9625,10 @@ mod tests {
                             WorkspaceOrigin::BottomLeft
                         };
                         let preset = catalog.iter().find(|p| p.id == id).unwrap();
-                        let key = if matches!(id, "neje_master_2" | "neje_master_2s") {
+                        let key = if id == "neje_max_4_v2" {
+                            assert!(preset.description.starts_with("Beta."));
+                            "neje_max_4_v2"
+                        } else if matches!(id, "neje_master_2" | "neje_master_2s") {
                             assert!(
                                 preset
                                     .advisory_text
@@ -10087,7 +10102,7 @@ mod tests {
                 assert!(!crate::bsl_runtime::marking_profile_supported(&profile));
             }
         }
-        assert_eq!(pulsed, 10);
+        assert_eq!(pulsed, 11);
     }
 
     #[test]
@@ -10111,7 +10126,12 @@ mod tests {
         };
         use std::cmp::Ordering::{Equal, Greater, Less};
         // The preset of the V12 swaps the axes and that of the COX does not.
-        for id in ["sculpfun_v12", "commarker_cox"] {
+        for id in [
+            "sculpfun_v12",
+            "commarker_cox",
+            "commarker_omni_xe",
+            "commarker_omni_xe_150mm",
+        ] {
             assert_eq!(at(id, 10.0, 0.0), (Equal, Greater), "{id} right");
             assert_eq!(at(id, 0.0, -10.0), (Greater, Equal), "{id} up");
         }
@@ -13216,6 +13236,14 @@ mod tests {
             // A BSL laser's own settings already say how its mirrors sit.
             ("xlaserlab_e3", "bsl", 150.0, (40.0, 200.0), false, true),
             ("sculpfun_v5", "bsl", 150.0, (30.0, 100.0), true, true),
+            (
+                "commarker_omni_xe_150mm",
+                "bsl",
+                150.0,
+                (20.0, 200.0),
+                true,
+                true,
+            ),
             ("sculpfun_v5_70mm", "bsl", 70.0, (30.0, 100.0), false, true),
         ] {
             let preset = presets
@@ -13229,7 +13257,13 @@ mod tests {
                 "{id}"
             );
             assert!(
-                preset.description.starts_with("Documentation-based"),
+                preset
+                    .description
+                    .starts_with(if id == "commarker_omni_xe_150mm" {
+                        "Beta."
+                    } else {
+                        "Documentation-based"
+                    }),
                 "{id}"
             );
             let mut profile = MachineProfile::default();

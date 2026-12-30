@@ -5,6 +5,7 @@ import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, Plus } from '../../icons';
+import { colorDefault, setColorDefault } from '../../utils/colorDefaults';
 import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
 import { projectService } from '../../services/projectService';
@@ -12,7 +13,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { resolveDestinationLayer, normColor } from '../../stores/layerFamilyResolver';
 import { PALETTE_COLORS } from '../../constants/palette';
-import { formatSpeedForDisplay } from '../../utils/speedUnits';
+import { formatSpeedForDisplay, speedUnitLabel } from '../../utils/speedUnits';
 import { useUiStore } from '../../stores/uiStore';
 import { ContextMenu } from '../shared/ContextMenu';
 import { IconButton } from '../shared/IconButton';
@@ -34,6 +35,10 @@ const LAYERS_PANEL_ID = 'cuts_layers';
  * action elsewhere in the UI. The `+` tab creates a layer using the first
  * unused palette color.
  */
+function notifySettingsError(error: unknown) {
+  useNotificationStore.getState().push(wrapBackendError(String(error)), 'error');
+}
+
 export function LayerTabs() {
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
@@ -120,10 +125,23 @@ export function LayerTabs() {
       contentKind: 'non_raster',
     });
     if (out.kind === 'needs_create') {
+      const existing = new Set(project.layers.map(l => l.id));
       await addLayer(out.suggestedName, out.operation);
-      const createdLayers = useProjectStore.getState().project?.layers ?? [];
-      const created = createdLayers[createdLayers.length - 1];
-      if (created) await updateLayer(created.id, { color_tag: out.colorTag });
+      const current = useProjectStore.getState().project;
+      if (!current || current.metadata.project_id !== project.metadata.project_id) return;
+      const added = current.layers.filter(l => !existing.has(l.id));
+      if (added.length !== 1) return;
+      const created = added[0];
+      if (!await updateLayer(created.id, { color_tag: out.colorTag })) return;
+      const entry = created.entries[0];
+      const saved = entry && colorDefault(current.machine_profile_id, out.colorTag, entry.operation);
+      const latest = useProjectStore.getState().project;
+      if (saved && latest && latest.metadata.project_id === current.metadata.project_id
+          && current.machine_profile_id === latest.machine_profile_id
+          && current.machine_profile_id === useMachineStore.getState().activeProfileId
+          && latest.layers.some(layer => layer.id === created.id && layer.entries[0]?.id === entry.id && layer.color_tag === out.colorTag)) {
+        await useProjectStore.getState().updateCutEntry(created.id, entry.id, saved);
+      }
     } else {
       selectLayer(out.layerId);
     }
@@ -331,6 +349,15 @@ export function LayerTabs() {
               selectObjects,
               selectedObjectIds,
               moveSelectedObjects: (layerId) => void reassignLayer(selectedObjectIds, layerId),
+              colorDefault: !ctxLayer.is_tool_layer && ctxLayer.entries.length === 1 && profile && profile.id === project.machine_profile_id
+                ? {
+                  speed: formatSpeedForDisplay(ctxLayer.entries[0].speed_mm_min, displayUnit, speedTimeUnit) + ' ' + speedUnitLabel(displayUnit, speedTimeUnit),
+                  saved: !!colorDefault(profile.id, ctxLayer.color_tag, ctxLayer.entries[0].operation),
+                  change(clear) {
+                    try { setColorDefault(profile.id, ctxLayer.color_tag, ctxLayer.entries[0], clear); }
+                    catch (error) { notifySettingsError(error); }
+                  },
+                } : undefined,
               copySettings: (layer) => { if (!layer.is_tool_layer) copyLayerSettings(layer.id); },
               pasteSettings: (layerId) => void pasteLayerSettings(layerId),
               startRename: (layerId) => {

@@ -1140,7 +1140,7 @@ pub(super) fn require_idle_ready_for_motion(
 ) -> ServiceResult<()> {
     require_ready_for_motion(session, action)?;
     if let MachineSessionHandle::Grbl(grbl) = session
-        && reports_live_output(grbl.last_status())
+        && (grbl.needs_output_confirmation() || reports_live_output(grbl.last_status()))
     {
         return Err(ServiceError::invalid_state(format!(
             "[controller_output_active] {action} requires the laser output to be off. Check the controller before moving."
@@ -7429,8 +7429,127 @@ pub fn run_preflight_check(ctx: &ServiceContext) -> ServiceResult<PreflightRepor
     run_preflight_check_with_options(ctx, &planning::SessionJobOptions::default())
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct GrblPositionReference {
+    generation: u64,
+    machine: Option<beambench_common::machine::MachinePosition>,
+    work: Option<beambench_common::machine::MachinePosition>,
+}
+
+fn grbl_position_reference(session: &MachineSessionHandle) -> Option<GrblPositionReference> {
+    let MachineSessionHandle::Grbl(grbl) = session else {
+        return None;
+    };
+    let status = grbl.last_status();
+    Some(GrblPositionReference {
+        generation: grbl.placement_generation(),
+        machine: grbl
+            .machine_position_valid()
+            .then_some(status.machine_position),
+        work: grbl.work_position_valid().then_some(status.work_position),
+    })
+}
+
+fn grbl_generation(session: &MachineSessionHandle) -> Option<u64> {
+    match session {
+        MachineSessionHandle::Grbl(grbl) => Some(grbl.placement_generation()),
+        _ => None,
+    }
+}
+
+/// Check the actual G21 path in machine space. A controller without homing
+/// or soft limits may power up with zero anywhere inside the bed.
+fn check_grbl_placement(
+    grbl: &GrblRuntimeSession,
+    work: Bounds,
+    profile: &MachineProfile,
+    powered_frame: bool,
+    trusted: bool,
+) -> ServiceResult<()> {
+    let settings = grbl.settings();
+    // The Beambox bridge can report only idle and speed. Its manual-home
+    // profile does not establish a GRBL coordinate reference. Keep the
+    // absolute workflow unless the controller itself reports limits.
+    let status_only_bridge = profile.preset_id.as_deref() == Some("flux_beambox")
+        && !grbl.machine_position_valid()
+        && !grbl.work_position_valid();
+    let referenced = settings.homing_enabled()
+        || settings.get(20) == Some(1.)
+        || (settings.get(22).is_none() && profile.homing_enabled && !status_only_bridge);
+    let known = grbl.machine_position_valid() && grbl.work_position_valid();
+    if powered_frame && (!trusted || !known) {
+        return Err(ServiceError::invalid_state(
+            "[frame_position_unverified] Powered framing needs a verified machine position. Turn off framing power and check the origin, or home the machine if it supports homing.",
+        ));
+    }
+    if !referenced {
+        return Ok(());
+    }
+    let Some(scale) = job_recovery::report_scale_mm(settings).filter(|_| known) else {
+        return Err(ServiceError::invalid_state(
+            "[frame_coordinates_unknown] Cannot verify machine travel. Check the machine and work positions and use millimeter status reports.",
+        ));
+    };
+    let status = grbl.last_status();
+    let m = job_recovery::position_in_mm(status.machine_position, scale);
+    let w = job_recovery::position_in_mm(status.work_position, scale);
+    let (_, sides) = grbl.jog_negative_axes();
+    let (width, height) = profile.workspace_dimensions_mm();
+    for (axis, low, high, shift, travel, bed, side) in [
+        (
+            "X",
+            work.min.x,
+            work.max.x,
+            m.x - w.x,
+            settings.max_travel_x(),
+            width,
+            sides[0],
+        ),
+        (
+            "Y",
+            work.min.y,
+            work.max.y,
+            m.y - w.y,
+            settings.max_travel_y(),
+            height,
+            sides[1],
+        ),
+    ] {
+        if profile.rotary_enabled
+            && match profile.rotary_axis {
+                beambench_core::RotaryAxis::X => axis == "X",
+                _ => axis == "Y",
+            }
+        {
+            continue;
+        }
+        let limit = travel
+            .filter(|v| v.is_finite() && *v > 0.)
+            .unwrap_or(bed)
+            .min(bed);
+        let (lo, hi) = (low + shift, high + shift);
+        // At machine zero either sign is possible, but no conventional
+        // GRBL travel interval contains points on both sides of zero.
+        let positive = side != Some(true) && lo >= -1e-6 && hi <= limit + 1e-6;
+        let negative = side != Some(false) && hi <= 1e-6 && lo >= -limit - 1e-6;
+        if side.is_none() && (positive || negative) && (lo.abs() > 1e-6 || hi.abs() > 1e-6) {
+            return Err(ServiceError::invalid_state(format!(
+                "Cannot determine the {axis} travel direction at machine zero. Verify the machine position and check the origin before starting."
+            )));
+        }
+        if !positive && !negative {
+            return Err(ServiceError::invalid_state(format!(
+                "The planned {axis} range {lo:.3} to {hi:.3} mm is outside machine travel ({limit:.3} mm). Check Start From, the job origin anchor and work zero."
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn relative_frame_fingerprint(
     ctx: &ServiceContext,
+    generation: Option<u64>,
+    selection_origin: Option<Bounds>,
     project: &Project,
     profile: &MachineProfile,
 ) -> ServiceResult<Option<String>> {
@@ -7449,7 +7568,7 @@ fn relative_frame_fingerprint(
     .ok_or_else(|| ServiceError::invalid_state("Relative positioning target is unavailable"))?;
     let (offset_x, offset_y) = profile.active_laser_offset_mm().unwrap_or((0.0, 0.0));
     Ok(Some(format!(
-        "{}:{:?}:{:?}:{:.3}:{:.3}:{}:{:.3}:{:.3}",
+        "{}:{:?}:{:?}:{:.3}:{:.3}:{}:{:.3}:{:.3}:{generation:?}:{selection_origin:?}",
         planning::revision_hash(project)?,
         project.start_from,
         project.job_origin,
@@ -7625,7 +7744,7 @@ fn run_preflight_check_with_plan(
             }
             Err(e) => return Err(e),
         };
-    run_preflight_for_snapshot(ctx, (plan, project_for_controller, profile))
+    run_preflight_for_snapshot(ctx, (plan, project_for_controller, profile), job_options)
 }
 
 /// A plan with the project and machine profile it was built from.
@@ -7636,6 +7755,7 @@ pub(crate) type JobSnapshot = (ExecutionPlan, Project, MachineProfile);
 fn run_preflight_for_snapshot(
     ctx: &ServiceContext,
     (plan, project_for_controller, profile): JobSnapshot,
+    job_options: &planning::SessionJobOptions,
 ) -> ServiceResult<(PreflightReport, Option<PreflightPlan>)> {
     let tool_layer_check = check_tool_layers(&project_for_controller);
     let mut session_guard = ctx.session.lock().map_err(|e| lock_err("session", e))?;
@@ -7664,7 +7784,24 @@ fn run_preflight_for_snapshot(
             ));
         }
     }
-    let relative_fingerprint = relative_frame_fingerprint(ctx, &project_for_controller, &profile)?;
+    let generation = grbl_generation(session);
+    let selected;
+    let (framed_project, selection_origin) = if generation.is_some()
+        && job_options.cut_selected_graphics
+        && project_for_controller.start_from != StartFromMode::AbsoluteCoords
+    {
+        let origin;
+        (selected, origin) =
+            planning::apply_session_job_options(project_for_controller.clone(), job_options)?;
+        // A selection may include a disabled layer. Only reuse its frame when
+        // Start uses the same anchor bounds, whichever origin option was chosen.
+        let bounds = origin.or_else(|| calculate_job_origin_bounds(&selected));
+        (&selected, bounds)
+    } else {
+        (&project_for_controller, None)
+    };
+    let relative_fingerprint =
+        relative_frame_fingerprint(ctx, generation, selection_origin, framed_project, &profile)?;
     let relative_untrusted = relative_fingerprint.is_some();
     let mut adjusted_plan;
     let plan_for_checks = if relative_untrusted {
@@ -7759,6 +7896,30 @@ fn run_preflight_for_snapshot(
             }
         }
     };
+
+    if let MachineSessionHandle::Grbl(grbl) = &*session {
+        let work = planning::plan_in_grbl_coordinates(
+            &plan,
+            &project_for_controller,
+            trusted_gcode_work_offset(ctx, session),
+        );
+        if let Err(error) = check_grbl_placement(
+            grbl,
+            calculate_plan_bounds(&work.segments),
+            &profile,
+            false,
+            false,
+        ) {
+            report.checks.push(PreflightCheck {
+                category: "positioning".into(),
+                description: "Motion fits controller travel".into(),
+                passed: false,
+                message: error.message,
+                detail: None,
+            });
+            report.outcome = PreflightOutcome::Fail;
+        }
+    }
 
     // A project can intentionally remain unbound when artwork is imported
     // before a machine connects. Its canvas may therefore be larger than the
@@ -8405,7 +8566,8 @@ pub(super) fn start_prepared_job(
     let gate = begin_job_launch(ctx, estop_generation)?;
     let session_epoch = launch.epoch;
     launch.check(ctx)?;
-    let (preflight, preflight_plan) = run_preflight_for_snapshot(ctx, snapshot)?;
+    let (preflight, preflight_plan) =
+        run_preflight_for_snapshot(ctx, snapshot, &planning::SessionJobOptions::default())?;
     if preflight.outcome == PreflightOutcome::Fail
         || (preflight.outcome == PreflightOutcome::PassWithWarnings
             && AUTOMATION_OUTPUT
@@ -8478,7 +8640,7 @@ fn launch_preflighted_job(
     // Read what the controller output depends on, then build it without the
     // session lock: compiling a large raster takes seconds, and Emergency Stop
     // needs that lock to reach the machine.
-    let (output_plan, session_inputs) = {
+    let (output_plan, session_inputs, placement_generation) = {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
         if let Some(test) = test {
@@ -8578,7 +8740,16 @@ fn launch_preflighted_job(
             }
             MachineSessionHandle::Galvo(_) => JobSessionInputs::Galvo,
         };
-        (output_plan, inputs)
+        if let MachineSessionHandle::Grbl(grbl) = session {
+            check_grbl_placement(
+                grbl,
+                calculate_plan_bounds(&output_plan.segments),
+                &profile,
+                false,
+                false,
+            )?;
+        }
+        (output_plan, inputs, grbl_position_reference(session))
     };
 
     // The previous job's recovery files go now that this job passed its
@@ -8719,6 +8890,7 @@ fn launch_preflighted_job(
                 gate,
                 *job,
                 session_epoch,
+                placement_generation,
                 &profile,
                 recording,
                 run,
@@ -8891,6 +9063,7 @@ pub(crate) fn launch_grbl_job(
     gate: JobLaunchGate<'_>,
     mut job: JobController,
     session_epoch: u64,
+    placement_generation: Option<GrblPositionReference>,
     profile: &MachineProfile,
     recording: job_recovery::NewJobRecording,
     run: Option<RunRecord>,
@@ -8913,6 +9086,13 @@ pub(crate) fn launch_grbl_job(
     if let Some(session) = session_lock.as_mut() {
         check_pending_grbl_replies(ctx, session)?;
         require_idle_ready_for_motion(session, "Start")?;
+        if placement_generation.is_some()
+            && grbl_position_reference(session) != placement_generation
+        {
+            return Err(ServiceError::invalid_state(
+                "The controller position reference changed. Check the placement and frame again.",
+            ));
+        }
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
     }
     if recording.raster_cluster_limit != 0
@@ -10394,6 +10574,7 @@ pub(crate) enum PreparedFrame {
         plan: ExecutionPlan,
         config: Box<beambench_grbl::GcodeConfig>,
         separate_status_queries: bool,
+        generation: u64,
     },
     Marlin(Vec<String>, f64),
     Smoothieware(Vec<String>, f64),
@@ -10428,8 +10609,15 @@ impl PreparedFrame {
     ) -> Result<ActiveJobHandle, FrameStartError> {
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
         if matches!(self, Self::Grbl { .. }) {
+            let before = grbl_position_reference(session);
             check_pending_grbl_replies(ctx, session)?;
             require_idle_ready_for_motion(session, "Frame")?;
+            if before != grbl_position_reference(session) {
+                return Err(ServiceError::invalid_state(
+                    "Position changed before framing. Check placement and frame again.",
+                )
+                .into());
+            }
         }
         match (self, &mut *session) {
             (
@@ -10437,9 +10625,13 @@ impl PreparedFrame {
                     plan,
                     config,
                     separate_status_queries,
+                    generation,
                 },
                 MachineSessionHandle::Grbl(grbl),
             ) => {
+                if grbl.placement_generation() != *generation {
+                    return Err(ServiceError::invalid_state("The controller position reference changed. Check the placement and frame again.").into());
+                }
                 let mut job = JobController::prepare(plan, config)
                     .map_err(|e| ServiceError::machine(format!("Frame prepare failed: {e}")))?;
                 ensure_no_emergency_stop_since(ctx, estop_generation)?;
@@ -11223,8 +11415,22 @@ fn start_frame_with_policy(
         .map_err(ServiceError::invalid_state)?;
     bind_live_gcode(&mut frame_gcode_config, &profile, session)?;
     let output_plan = controller_output_plan(ctx, &frame_plan, &project, session);
+    let generation = grbl_generation(session);
+    if generation.is_some() && frame_power == 0. && !machine_coordinates_valid(ctx) {
+        // A job header or footer can arm the beam even on a dry run.
+        with_automation_output(false, false, || {
+            check_frame_output(false, &mut frame_gcode_config)
+        })?;
+    }
     let prepared = match session {
         MachineSessionHandle::Grbl(grbl) => {
+            check_grbl_placement(
+                grbl,
+                calculate_plan_bounds(&output_plan.segments),
+                &profile,
+                frame_power > 0.,
+                machine_coordinates_valid(ctx),
+            )?;
             let mut config = frame_gcode_config;
             if config.custom_dialect.as_ref().is_some_and(|d| d.enabled) {
                 config.transfer_mode = beambench_core::TransferMode::Synchronous;
@@ -11248,6 +11454,7 @@ fn start_frame_with_policy(
             PreparedFrame::Grbl {
                 plan: output_plan,
                 config: Box::new(config),
+                generation: grbl.placement_generation(),
                 separate_status_queries: grbl.separate_status_queries(&profile),
             }
         }
@@ -11368,7 +11575,27 @@ fn start_frame_with_policy(
         estop_generation,
         FrameStartOptions {
             repeat: profile.frame_continuously && !laser_off_once,
-            relative_fingerprint: Some(&|| relative_frame_fingerprint(ctx, &project, &profile)),
+            relative_fingerprint: Some(&|| {
+                if generation.is_some() && !selected_object_ids.is_empty() {
+                    // Bind the dry run to the same visible objects as selected-only Start.
+                    let (selected, _) = planning::apply_session_job_options(
+                        project.clone(),
+                        &planning::SessionJobOptions {
+                            cut_selected_graphics: true,
+                            selected_object_ids: selected_object_ids.to_vec(),
+                            ..Default::default()
+                        },
+                    )?;
+                    return relative_frame_fingerprint(
+                        ctx,
+                        generation,
+                        Some(subject.raw_bounds),
+                        &selected,
+                        &profile,
+                    );
+                }
+                relative_frame_fingerprint(ctx, generation, None, &project, &profile)
+            }),
             bounds,
         },
     )
@@ -11397,6 +11624,12 @@ fn finish_frame_start(
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    let pending = if let Some(fingerprint) = options.relative_fingerprint {
+        clear_relative_frame_confirmation(ctx)?;
+        fingerprint()?
+    } else {
+        None
+    };
     let job = match prepared.start(ctx, session, estop_generation) {
         Ok(job) => job,
         Err(FrameStartError { error, sent: false }) => return Err(error),
@@ -11412,10 +11645,10 @@ fn finish_frame_start(
     };
     let mut progress = job.progress();
     clear_retained_terminal_job(ctx)?;
-    if let Some(fingerprint) = options.relative_fingerprint {
+    if options.relative_fingerprint.is_some() {
         *ctx.pending_relative_frame_confirmation
             .lock()
-            .map_err(|e| lock_err("pending_relative_frame_confirmation", e))? = fingerprint()?;
+            .map_err(|e| lock_err("pending_relative_frame_confirmation", e))? = pending;
     }
     progress.continuous_frame = install_job_resources(
         ctx,
@@ -11510,9 +11743,11 @@ fn start_grbl_frame_in_work_coordinates_inner(
         ));
     };
     bind_live_gcode(&mut config, &profile, session)?;
+    check_grbl_placement(grbl, *bounds, &profile, false, false)?;
     let prepared = PreparedFrame::Grbl {
         plan: frame_plan.clone(),
         config: Box::new(config),
+        generation: grbl.placement_generation(),
         separate_status_queries: grbl.separate_status_queries(&profile),
     };
     finish_frame_start(
@@ -21959,6 +22194,12 @@ pub(crate) mod tests {
             .unwrap()
             .rx
             .push_back("<Idle|MPos:0,0,0>".into());
+        assert!(jog().is_err());
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
         jog().unwrap();
     }
 
@@ -23025,6 +23266,7 @@ pub(crate) mod tests {
     #[test]
     fn rubber_band_frame_does_not_visit_the_origin_to_close_the_path() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
         let mut project = frame_project();
         project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
         project.objects[0].bounds =
@@ -23198,6 +23440,7 @@ pub(crate) mod tests {
             },
             idle,
         );
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
         let mut project = frame_project();
         project.start_from = StartFromMode::CurrentPosition;
         project.job_origin = beambench_common::AnchorPoint::Center;
@@ -23331,6 +23574,7 @@ pub(crate) mod tests {
             std::thread::yield_now();
         }
         let frame = PreparedFrame::Grbl {
+            generation: 0,
             plan: dummy_plan(),
             config: Box::new(GcodeConfig::default()),
             separate_status_queries: false,
@@ -23390,6 +23634,27 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn unverified_dry_frame_strips_job_hooks() {
+        let status = "<Idle|MPos:80,80,0|WCO:0,0,0|FS:0,0>";
+        let (ctx, transport) = ready_grbl_context_with_status(
+            MachineProfile {
+                job_header_gcode: "M3 S321".into(),
+                job_footer_gcode: "M4 S432".into(),
+                ..MachineProfile::default()
+            },
+            status,
+        );
+        *ctx.project.lock().unwrap() = Some(relative_frame_project(StartFromMode::UserOrigin));
+        let frame = frame_job(&ctx, "rectangular", &[], false, None).unwrap();
+        acknowledge_until_idle(&ctx, &transport, status, frame);
+        assert!(
+            sent_lines(&transport)
+                .iter()
+                .all(|line| !line.contains("S321") && !line.contains("S432"))
+        );
+    }
+
+    #[test]
     fn frame_that_fails_before_sending_keeps_the_connection() {
         let (ctx, transport) = ready_grbl_context(MachineProfile {
             bed_width_mm: 400.0,
@@ -23397,6 +23662,7 @@ pub(crate) mod tests {
             job_header_gcode: format!("; {}", "x".repeat(200)),
             ..MachineProfile::default()
         });
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
         *ctx.project.lock().unwrap() = Some(frame_project());
         let before = sent_lines(&transport).len();
         let error = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
@@ -23622,6 +23888,7 @@ pub(crate) mod tests {
                 .unwrap()
                 .status_on_query
                 .push_back(status.into());
+            ctx.machine_coordinates_valid.store(true, Ordering::Release);
             let mut project = frame_project();
             project.start_from = StartFromMode::CurrentPosition;
             project.job_origin = beambench_common::AnchorPoint::Center;
@@ -23678,6 +23945,7 @@ pub(crate) mod tests {
                             "Grbl 1.1f ['$' for help]",
                             "[VER:1.1f.20220618:]",
                             "[OPT:VML,35,254]",
+                            "$13=0",
                             "$22=1",
                             "$30=1000",
                             "$32=1",
@@ -23885,6 +24153,166 @@ pub(crate) mod tests {
                 .any(|line| line.starts_with("G0 X30.707 Y9.646")),
             "physical bed point (100,100) should be exported in the active GRBL work frame"
         );
+    }
+
+    #[test]
+    fn pending_work_only_updates_invalidate_dispatch_even_without_machine_coordinates() {
+        let (ctx, wire) =
+            ready_grbl_context_with_status(MachineProfile::default(), "<Idle|WPos:10,20,0|FS:0,0>");
+        let snapshot = || grbl_position_reference(ctx.session.lock().unwrap().as_ref().unwrap());
+        let before = snapshot();
+        wire.lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|WPos:11,20,0|FS:0,0>".into());
+        machine_status(&ctx).unwrap();
+        assert_ne!(before, snapshot());
+    }
+
+    #[test]
+    fn homing_to_exact_zero_does_not_prove_which_side_of_zero_is_inside() {
+        let zero = "<Idle|MPos:0,0,0|WCO:0,0,0|FS:0,0>";
+        let (ctx, wire) = ready_grbl_context_with_status(MachineProfile::default(), zero);
+        {
+            let mut port = wire.lock().unwrap();
+            port.rx.extend(["$13=0", "$22=1"].map(String::from));
+            port.status_on_query.push_back(zero.into());
+        }
+        home(&ctx).unwrap();
+        wire.lock().unwrap().rx.extend(["ok".into(), zero.into()]);
+        machine_status(&ctx).unwrap();
+        let guard = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_ref() else {
+            unreachable!()
+        };
+        assert!(grbl.homed_position().is_some());
+        for x in [-10_f64, 10.] {
+            let path = Bounds::new(Point2D::new(x.min(0.), 0.), Point2D::new(x.max(0.), 0.));
+            assert!(
+                check_grbl_placement(grbl, path, &MachineProfile::default(), true, true).is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn referenced_travel_waits_for_units_and_scales_inch_offsets() {
+        let (ctx, wire) = ready_grbl_context_with_status(
+            MachineProfile::default(),
+            "<Idle|MPos:1,1,0|WCO:1,1,0|FS:0,0>",
+        );
+        let fits = |width| {
+            let guard = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_ref() else {
+                unreachable!()
+            };
+            let path = Bounds::new(Point2D::zero(), Point2D::new(width, 10.));
+            check_grbl_placement(grbl, path, &MachineProfile::default(), false, false)
+        };
+        wire.lock()
+            .unwrap()
+            .rx
+            .extend(["$20=1", "$130=100", "$131=100"].map(String::from));
+        machine_status(&ctx).unwrap();
+        assert!(
+            fits(10.)
+                .unwrap_err()
+                .message
+                .contains("frame_coordinates_unknown")
+        );
+        wire.lock().unwrap().rx.push_back("$13=1".into());
+        machine_status(&ctx).unwrap();
+        fits(74.6).unwrap();
+        assert!(fits(74.7).is_err());
+    }
+
+    #[test]
+    fn relative_placement_checks_actual_machine_edges_before_streaming() {
+        for (status, expected) in [
+            ("<Idle|MPos:130,0,0|WCO:0,0,0|FS:0,0>", false),
+            ("<Idle|MPos:130,70,0|WCO:0,70,0|FS:0,0>", true),
+            ("<Idle|MPos:130,-70,0|WCO:0,-70,0|FS:0,0>", true),
+            ("<Idle|MPos:130,-180,0|WCO:0,-180,0|FS:0,0>", false),
+        ] {
+            let (ctx, wire) = ready_grbl_context_with_status(
+                MachineProfile {
+                    bed_width_mm: 400.,
+                    bed_height_mm: 400.,
+                    ..Default::default()
+                },
+                status,
+            );
+            wire.lock()
+                .unwrap()
+                .rx
+                .extend(["$13=0", "$22=1", "$130=400", "$131=200"].map(String::from));
+            machine_status(&ctx).unwrap();
+            let mut project = relative_frame_project(StartFromMode::UserOrigin);
+            project.objects[0].bounds = Bounds::new(
+                Point2D::new(38.638, 289.304),
+                Point2D::new(103.109, 390.674),
+            );
+            project.objects[0].data = ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 64.471,
+                height: 101.370,
+                corner_radius: 0.,
+            };
+            project.workspace.bed_height_mm = 400.;
+            project.job_origin = beambench_common::AnchorPoint::CenterLeft;
+            project.user_origin = Some((130., 0.));
+            *ctx.project.lock().unwrap() = Some(project);
+            let before = sent_lines(&wire);
+            let powered = frame_job(&ctx, "rectangular", &[], true, None).unwrap_err();
+            assert!(
+                powered.message.contains("frame_position_unverified"),
+                "{powered:?}"
+            );
+            assert_eq!(before, sent_lines(&wire));
+            let report = run_preflight_check(&ctx).unwrap();
+            assert_eq!(
+                report
+                    .checks
+                    .iter()
+                    .any(|c| c.message.contains("planned Y range")),
+                !expected,
+                "{status} {report:?}"
+            );
+            let frame = frame_job(&ctx, "rectangular", &[], false, None);
+            assert_eq!(frame.is_ok(), expected, "{status} {frame:?}");
+            if !expected {
+                assert!(frame.unwrap_err().message.contains("planned Y range"));
+                assert_eq!(before, sent_lines(&wire));
+            }
+        }
+    }
+
+    #[test]
+    fn selected_dry_frame_only_confirms_the_same_selection() {
+        let status = "<Idle|MPos:80,80,0|WCO:0,0,0|FS:0,0>";
+        let (ctx, transport) = ready_grbl_context_with_status(MachineProfile::default(), status);
+        let mut project = relative_frame_project(StartFromMode::UserOrigin);
+        let ids = vec![project.objects[0].id.to_string()];
+        let mut second = frame_project().objects.remove(0);
+        second.layer_id = project.objects[0].layer_id;
+        project.add_object(second);
+        *ctx.project.lock().unwrap() = Some(project);
+        let frame = frame_job(&ctx, "rectangular", &ids, false, None).unwrap();
+        acknowledge_until_idle(&ctx, &transport, status, frame);
+        let confirmed = |options: &planning::SessionJobOptions| {
+            let report = run_preflight_check_with_options(&ctx, options).unwrap();
+            report
+                .checks
+                .iter()
+                .find(|c| c.description.starts_with("Relative placement"))
+                .unwrap()
+                .passed
+        };
+        assert!(!confirmed(&planning::SessionJobOptions::default()));
+        assert!(confirmed(&planning::SessionJobOptions {
+            cut_selected_graphics: true,
+            selected_object_ids: ids,
+            ..Default::default()
+        }));
     }
 
     #[test]
@@ -24467,6 +24895,17 @@ pub(crate) mod tests {
             .unwrap()
             .status_on_query
             .push_back(status.into());
+        assert!(
+            frame_job(&ctx, "rectangular", &[], true, None)
+                .unwrap_err()
+                .message
+                .contains("frame_position_unverified")
+        );
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back(status.into());
         frame_job(&ctx, "rectangular", &[], false, None).unwrap();
     }
 
@@ -24933,6 +25372,7 @@ pub(crate) mod tests {
             ..MachineProfile::default()
         };
         let (ctx, transport) = ready_grbl_context(profile);
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
         *ctx.project.lock().unwrap() = Some(frame_project());
 
         frame_job(&ctx, "rectangular", &[], false, None).unwrap();
@@ -25893,8 +26333,9 @@ pub(crate) mod tests {
                         [
                             "Grbl 1.1h",
                             "$32=1",
+                            "$13=0",
                             "$22=1",
-                            "<Idle|MPos:0,0,0|WCO:0,0,0|FS:0,0>",
+                            "<Idle|MPos:1,1,0|WCO:0,0,0|FS:0,0>",
                         ]
                         .map(str::to_owned),
                     );
@@ -26684,8 +27125,9 @@ pub(crate) mod tests {
         let mut transport = MockSerialTransport::new("mock");
         transport.enqueue_response("Grbl 1.1h");
         transport.enqueue_response("$32=1");
+        transport.enqueue_response("$13=0");
         transport.enqueue_response("$22=1");
-        transport.enqueue_response("<Idle|MPos:0.000,0.000,0.000|FS:0,0>");
+        transport.enqueue_response("<Idle|MPos:1,1,0|WCO:0,0,0|FS:0,0>");
         let mut session = GrblSession::new(Box::new(transport));
         session.connect().unwrap();
         session.poll().unwrap();
@@ -27109,6 +27551,7 @@ pub(crate) mod tests {
                 gate,
                 job,
                 0,
+                None,
                 &MachineProfile::default(),
                 job_recovery::NewJobRecording::none(),
                 None,
@@ -27219,8 +27662,9 @@ pub(crate) mod tests {
         let mut transport = MockSerialTransport::new("mock");
         transport.enqueue_response("Grbl 1.1h");
         transport.enqueue_response("$32=1");
+        transport.enqueue_response("$13=0");
         transport.enqueue_response("$22=1");
-        transport.enqueue_response("<Idle|MPos:0.000,0.000,0.000|FS:0,0>");
+        transport.enqueue_response("<Idle|MPos:1,1,0|WCO:0,0,0|FS:0,0>");
         let mut session = GrblSession::new(Box::new(transport));
         session.connect().unwrap();
         session.poll().unwrap();
@@ -27334,6 +27778,8 @@ pub(crate) mod tests {
 
     use crate::ops::job_recovery::store as recovery_store;
 
+    // After homing the fixture observes a point inside the positive travel
+    // interval before returning to zero, where direction alone is ambiguous.
     pub(crate) const RECOVERY_IDLE: &str =
         "<Idle|MPos:0.000,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0|Ov:100,100,100>";
     pub(crate) const RECOVERY_RUN: &str = "<Run|MPos:5.000,6.000,0.000|FS:1000,0|Ov:110,100,100>";
@@ -27395,7 +27841,7 @@ pub(crate) mod tests {
         wire.lock()
             .unwrap()
             .rx
-            .extend(["ok", idle].map(String::from));
+            .extend(["ok", idle, "<Idle|MPos:1,1,0|FS:0,0>", idle].map(String::from));
         session.poll().unwrap();
         assert!(session.homed_position().is_some());
         *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Grbl(session.into()));
@@ -27593,7 +28039,7 @@ pub(crate) mod tests {
             wire.lock()
                 .unwrap()
                 .rx
-                .extend(["ok", idle].map(String::from));
+                .extend(["ok", idle, "<Idle|MPos:1,1,0|FS:0,0>", idle].map(String::from));
             session.poll().unwrap();
             assert!(session.homed_position().is_some());
         }

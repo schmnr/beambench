@@ -100,6 +100,16 @@
     "scale": "Passend maken",
     "read_only": "Automatische plaatsing is niet beschikbaar voor dit ontwerp."
   },
+  "workshop": {
+    "frame_estimate": "Geschat kader in werkcoördinaten",
+    "crossing": "Controleer de taakoorsprong en het ankerpunt. Het kader overschrijdt het machinenulpunt.",
+    "by_size": "Selecteren op grootte",
+    "before": "Voor",
+    "after": "Na",
+    "save_color": "Opslaan als kleurstandaard",
+    "clear_color": "Kleurstandaard wissen",
+    "rotate_image": "Camerabeeld roteren"
+  },
   "common": {
     "machine_unsupported": "Niet ondersteund op deze machine",
     "apply": "Toepassen",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Fysieke test in afwachting.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Stel het nulpunt linksvoor in met de laserstip zonder correctie voor het dradenkruis. Stel focus en lucht in op de machine. Controleer het kader met de laser uit. Maak na annuleren opnieuw verbinding."
           },
+          "neje_max_4_v2": {
+            "description": "Bèta. USB in GRBL-modus. Fysieke tests volgen nog.",
+            "advisory": "Zet de laser eerst in GRBL-modus. 720 × 450 mm, oorsprong linksvoor, S1000. USB 115200 baud. Controleer $30 en $32=1. Homing en automatische luchtondersteuning staan uit."
+          },
           "usb_flatbed": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "{width} x {height} mm, oorsprong linksvoor, S{scale} (USB {baud} bit/s). Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "Huidige positie heeft een aangesloten machine nodig met een gerapporteerde positie.",
     "frame_trace_too_many_shapes": "Deze taak heeft te veel losse vormen om ze in één ronde te volgen. Gebruik in plaats daarvan het frame Omtrek of Rechthoek.",
     "frame_trace_galvo_only": "Het frame Volgen is voor galvolasers. Gebruik in plaats daarvan het frame Omtrek of Rechthoek.",
+    "frame_position_unverified": "Kaderen met laservermogen vereist een gecontroleerde machinepositie. Zet het kadervermogen uit en controleer de oorsprong, of voer homing uit als de machine dit ondersteunt.",
+    "frame_coordinates_unknown": "Kan het werkbereik van de machine niet verifiëren. Controleer de machine- en werkpositie en gebruik millimeter-statusrapporten.",
     "frame_nothing_selected": "Selecteer iets om te omkaderen of zet Alleen selectie uit.",
     "frame_not_running": "Het omkaderen is gestopt.",
     "dxf_no_usable_geometry": "Het DXF-bestand bevat geen bruikbare 2D-vectorgeometrie.",

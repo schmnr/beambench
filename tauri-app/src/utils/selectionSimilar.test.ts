@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeProject, makeProjectObject } from '../test-utils/projectFixtures';
-import { selectSimilarObjectIds } from './selectionSimilar';
+import { selectBySize, selectSimilarObjectIds } from './selectionSimilar';
 
 const bounds = (x: number, y: number, width: number, height: number) => ({
   min: { x, y }, max: { x: x + width, y: y + height },
@@ -18,6 +18,12 @@ describe('selectSimilarObjectIds', () => {
       { id: 'layer-1', name: 'Line', entries: [], enabled: true, order_index: 0, color_tag: '#000', visible: true, is_tool_layer: false },
       { id: 'layer-2', name: 'Fill', entries: [], enabled: true, order_index: 1, color_tag: '#f00', visible: true, is_tool_layer: false },
     ],
+  });
+
+  it('selects by independent dimensions with an inclusive tolerance', () => {
+    expect(selectBySize(project, 20.02, 10, 0.02, null)).toEqual(['c']);
+    expect(selectBySize(project, 10, 20, 0.02, null)).toEqual([]);
+    expect(selectBySize(project, 20.1, 10, 0.02, null)).toEqual([]);
   });
 
   it('matches layer, type, size, and circle diameter from the anchor', () => {

@@ -648,6 +648,7 @@ fn start_job_continue_with(
         gate,
         job,
         verified.epoch,
+        None,
         &verified.profile,
         recording,
         // Finishing a stopped job finishes its part.
@@ -903,10 +904,15 @@ mod tests {
             };
             session.mark_ready().unwrap();
             session.home().unwrap();
-            wire.lock()
-                .unwrap()
-                .rx
-                .extend(["ok", RECOVERY_IDLE].map(String::from));
+            wire.lock().unwrap().rx.extend(
+                [
+                    "ok",
+                    RECOVERY_IDLE,
+                    "<Idle|MPos:1,1,0|FS:0,0>",
+                    RECOVERY_IDLE,
+                ]
+                .map(String::from),
+            );
             session.poll().unwrap();
         }
         ctx.machine_coordinates_valid

@@ -100,6 +100,16 @@
     "scale": "Prilagodi velikost",
     "read_only": "Samodejna postavitev te risbe ni na voljo."
   },
+  "workshop": {
+    "frame_estimate": "Ocenjeni okvir v delovnih koordinatah",
+    "crossing": "Preverite izhodišče opravila in sidrno točko. Okvir prečka strojno ničlo.",
+    "by_size": "Izberi po velikosti",
+    "before": "Prej",
+    "after": "Potem",
+    "save_color": "Shrani kot privzeto za barvo",
+    "clear_color": "Počisti privzeto za barvo",
+    "rotate_image": "Zavrti sliko kamere"
+  },
   "common": {
     "machine_unsupported": "Ta naprava tega ne podpira",
     "apply": "Uporabi",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Fizični preizkus še ni opravljen.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Z lasersko točko nastavite ničlo spredaj levo brez odmika križca. Ostrino in zrak nastavite na stroju. Okvir preverite z izklopljenim laserjem. Po preklicu se znova povežite."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB v načinu GRBL. Fizično testiranje še sledi.",
+            "advisory": "Laser najprej preklopite v način GRBL. 720 × 450 mm, izhodišče spredaj levo, S1000. USB 115200 baud. Preverite $30 in $32=1. Vrnitev v izhodišče in samodejno dovajanje zraka sta izklopljena."
+          },
           "usb_flatbed": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče spredaj levo, S{scale} (USB {baud} bit/s). Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "Trenutni položaj potrebuje povezan stroj s prijavljenim položajem.",
     "frame_trace_too_many_shapes": "To opravilo ima preveč ločenih oblik, da bi jim sledili v enem krogu. Namesto tega uporabite okvir Obris ali Pravokotnik.",
     "frame_trace_galvo_only": "Okvir Sled je namenjen galvo laserjem. Namesto tega uporabite okvir Obris ali Pravokotnik.",
+    "frame_position_unverified": "Okvirjanje z vklopljenim laserjem zahteva preverjen položaj stroja. Izklopite moč okvirjanja in preverite izhodišče ali izvedite vrnitev v izhodišče, če jo stroj podpira.",
+    "frame_coordinates_unknown": "Hoda stroja ni mogoče preveriti. Preverite strojni in delovni položaj ter uporabljajte poročila stanja v milimetrih.",
     "frame_nothing_selected": "Izberite nekaj za okvirjanje ali izklopite Samo izbor.",
     "frame_not_running": "Okvirjanje se je ustavilo.",
     "dxf_no_usable_geometry": "Datoteka DXF ne vsebuje uporabne 2D-vektorske geometrije.",

@@ -588,7 +588,7 @@ mod tests {
     fn the_embedded_catalog_parses_with_nothing_skipped() {
         let catalog = parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).unwrap();
         assert!(catalog.skipped.is_empty(), "{:?}", catalog.skipped);
-        assert_eq!(catalog.serial, 11);
+        assert_eq!(catalog.serial, 12);
         let aliencell: Vec<_> = catalog
             .declarative_profiles
             .iter()
@@ -609,7 +609,11 @@ mod tests {
                 profile.id
             );
         }
-        for id in ["commarker_omni_x", "commarker_omni_xe"] {
+        for id in [
+            "commarker_omni_x",
+            "commarker_omni_xe",
+            "commarker_omni_xe_150mm",
+        ] {
             let omni = catalog
                 .declarative_profiles
                 .iter()

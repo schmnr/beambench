@@ -100,6 +100,8 @@ pub struct GrblSession {
     homed_position: Option<MachinePosition>,
     /// An alarm halted the machine in a way that may have lost its position.
     position_lost: bool,
+    placement_generation: u64,
+    needs_output_confirmation: bool,
     jog_strategy: GrblJogStrategy,
     /// Help requests this session sent whose text has not come back yet.
     help_requests: usize,
@@ -159,6 +161,8 @@ impl GrblSession {
             homing_completed: false,
             homed_position: None,
             position_lost: false,
+            placement_generation: 0,
+            needs_output_confirmation: false,
             jog_strategy: GrblJogStrategy::RealtimeJ,
             help_requests: 0,
             line_is_shared: false,
@@ -218,6 +222,19 @@ impl GrblSession {
     /// or by a reported `MPos` combined with a known `WCO`.
     pub fn work_position_valid(&self) -> bool {
         self.work_position_valid
+    }
+
+    /// Invalidates previously checked motion, even when a reset restores the same WCO.
+    pub fn placement_generation(&self) -> u64 {
+        self.placement_generation
+    }
+
+    pub fn needs_output_confirmation(&self) -> bool {
+        self.needs_output_confirmation
+    }
+
+    fn invalidate_placement(&mut self) {
+        self.placement_generation = self.placement_generation.wrapping_add(1);
     }
 
     pub fn machine_position_valid(&self) -> bool {
@@ -538,6 +555,10 @@ impl GrblSession {
 
         match response {
             GrblResponse::Banner(_) => {
+                self.invalidate_placement();
+                if self.session_state() != SessionState::WaitingForBanner {
+                    self.needs_output_confirmation = true;
+                }
                 self.raster_cluster_limit = 0;
                 self.last_identity_probe = None;
                 self.active_alarm_code = None;
@@ -580,10 +601,12 @@ impl GrblSession {
                 let positions = parser::parse_status_position_fields(report);
                 if let Some(offset) = positions.work_coordinate_offset {
                     if self.last_work_coordinate_offset != Some(offset) {
+                        self.invalidate_placement();
                         self.work_sides = JogSides::default();
                     }
                     self.last_work_coordinate_offset = Some(offset);
                 } else if report.split('|').any(|field| field.starts_with("WCO:")) {
+                    self.invalidate_placement();
                     // Omission is normal. A corrupted update could describe a
                     // different offset, so discard any previous conversion.
                     self.last_work_coordinate_offset = None;
@@ -679,6 +702,7 @@ impl GrblSession {
                             if self.homing_acknowledged || self.homing_state_observed =>
                         {
                             self.homing_started_at = None;
+                            self.invalidate_placement();
                             self.homing_completed = true;
                             // Do not save a carried-forward position from before `$H`.
                             // WPos needs a WCO from this same report: homing can
@@ -721,7 +745,12 @@ impl GrblSession {
                 {
                     self.work_offset_since_homing = Some(offset);
                 }
+                if self.last_status_reported_output_off {
+                    self.needs_output_confirmation = false;
+                }
                 if merged.run_state == MachineRunState::Alarm {
+                    self.invalidate_placement();
+                    self.needs_output_confirmation = !self.last_status_reported_output_off;
                     if let Some(code) = merged.run_substate {
                         self.active_alarm_code = Some(code);
                         self.position_lost |= alarm_may_lose_position(code);
@@ -763,9 +792,10 @@ impl GrblSession {
                 self.last_status = merged;
             }
             GrblResponse::Setting(num, val) => {
-                if matches!(*num, 13 | 22..=27 | 100..=102 | 130..=132)
+                if matches!(*num, 10 | 13 | 20..=27 | 100..=102 | 130..=132)
                     && self.settings.get(*num) != Some(*val)
                 {
+                    self.invalidate_placement();
                     self.clear_pending_homing();
                 }
                 self.settings.set(*num, *val);
@@ -784,6 +814,8 @@ impl GrblSession {
                 }
             }
             GrblResponse::Alarm(code) => {
+                self.invalidate_placement();
+                self.needs_output_confirmation = true;
                 self.active_alarm_code = Some(*code);
                 let message = parser::alarm_message(*code);
                 warn!(code, description = message, "GRBL alarm received");
@@ -792,6 +824,8 @@ impl GrblSession {
                 self.state_machine.force(SessionState::Alarm);
             }
             GrblResponse::AlarmText(text) => {
+                self.invalidate_placement();
+                self.needs_output_confirmation = true;
                 self.active_alarm_code = None;
                 warn!(description = text.as_str(), "GRBL alarm received");
                 self.position_lost = true;
@@ -805,6 +839,9 @@ impl GrblSession {
                 // A rejection is not an Idle report. Keep motion blocked until
                 // the next actual status, even if this was a delayed error.
                 warn!(reply = raw_line, "GRBL rejected homing");
+                self.invalidate_placement();
+                self.position_lost = true;
+                self.last_status.run_state = MachineRunState::Unknown;
                 self.clear_pending_homing();
             }
             _ => {}
@@ -2080,6 +2117,33 @@ mod tests {
         session.connect().unwrap();
         session.poll().unwrap();
         session
+    }
+
+    #[test]
+    fn alarm_and_restart_invalidate_placement_and_require_fresh_output_evidence() {
+        for event in ["ALARM:2", "Grbl 1.1h ['$' for help]"] {
+            let mut transport = MockSerialTransport::new("mock");
+            for line in [
+                "Grbl 1.1h ['$' for help]",
+                "<Idle|MPos:130,0,0|FS:0,0|WCO:0,0,0>",
+                event,
+                "<Idle|MPos:130,0,0>",
+                "<Idle|MPos:130,0,0|FS:0,0>",
+            ] {
+                transport.enqueue_response(line);
+            }
+            let mut session = GrblSession::new(Box::new(transport));
+            session.connect().unwrap();
+            session.poll_response().unwrap();
+            session.poll_response().unwrap();
+            let generation = session.placement_generation();
+            session.poll_response().unwrap();
+            assert_ne!(generation, session.placement_generation());
+            session.poll_response().unwrap();
+            assert!(session.needs_output_confirmation());
+            session.poll_response().unwrap();
+            assert!(!session.needs_output_confirmation());
+        }
     }
 
     #[test]

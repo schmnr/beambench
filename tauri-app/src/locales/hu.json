@@ -100,6 +100,16 @@
     "scale": "Méretezés a területhez",
     "read_only": "A rajz automatikus elhelyezése nem érhető el."
   },
+  "workshop": {
+    "frame_estimate": "Becsült keret munkakoordinátákban",
+    "crossing": "Ellenőrizd a feladat kezdőpontját és a horgonypontot. A keret átlépi a gépi nullapontot.",
+    "by_size": "Kijelölés méret alapján",
+    "before": "Előtte",
+    "after": "Utána",
+    "save_color": "Mentés szín alapértelmezéseként",
+    "clear_color": "Szín alapértelmezésének törlése",
+    "rotate_image": "Kamerakép forgatása"
+  },
   "common": {
     "machine_unsupported": "Ez a gép nem támogatja",
     "apply": "Alkalmaz",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · A gépi teszt még hátravan.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. A bal első nullpontot a lézerponttal állítsa be, célkereszt-eltolás nélkül. A fókuszt és a levegőt a gépen állítsa be. Kikapcsolt lézerrel ellenőrizze a keretet. Megszakítás után csatlakozzon újra."
           },
+          "neje_max_4_v2": {
+            "description": "Béta. USB GRBL módban. Fizikai tesztelésre vár.",
+            "advisory": "Először kapcsold a lézert GRBL módba. 720 × 450 mm, bal első kezdőpont, S1000. USB 115200 baud. Ellenőrizd a $30 és $32=1 értékeket. A nullpont-felvétel és az automatikus levegőrásegítés ki van kapcsolva."
+          },
           "usb_flatbed": {
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "{width} x {height} mm, elöl bal oldali origó, S{scale} (USB {baud} bit/s). Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "Az Aktuális pozícióhoz egy csatlakoztatott gépre van szükség egy jelentett pozícióval.",
     "frame_trace_too_many_shapes": "Ebben a munkában túl sok különálló alakzat van ahhoz, hogy egy körben követni lehessen. Használd helyette a(z) Körvonal vagy a(z) Téglalap keretet.",
     "frame_trace_galvo_only": "A(z) Követés keret galvo lézerekhez való. Használd helyette a(z) Körvonal vagy a(z) Téglalap keretet.",
+    "frame_position_unverified": "A lézerrel végzett keretezéshez ellenőrzött gépi pozíció szükséges. Kapcsold ki a keretezési teljesítményt és ellenőrizd a kezdőpontot, vagy végezz nullpont-felvételt, ha a gép támogatja.",
+    "frame_coordinates_unknown": "A gép mozgástartománya nem ellenőrizhető. Ellenőrizd a gépi és a munkapozíciót, és használj milliméteres állapotjelentéseket.",
     "frame_nothing_selected": "Jelöljön ki valamit a keretezéshez, vagy kapcsolja ki a Csak a kijelölés beállítást.",
     "frame_not_running": "A keretezés leállt.",
     "dxf_no_usable_geometry": "A DXF-fájl nem tartalmaz használható 2D vektorgeometriát.",

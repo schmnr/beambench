@@ -100,6 +100,16 @@
     "scale": "Přizpůsobit velikost",
     "read_only": "Tuto kresbu nelze umístit automaticky."
   },
+  "workshop": {
+    "frame_estimate": "Odhadovaný rámec v pracovních souřadnicích",
+    "crossing": "Zkontrolujte počátek úlohy a kotvu. Rámec překračuje strojní nulu.",
+    "by_size": "Vybrat podle velikosti",
+    "before": "Před",
+    "after": "Po",
+    "save_color": "Uložit jako výchozí pro barvu",
+    "clear_color": "Vymazat výchozí pro barvu",
+    "rotate_image": "Otočit obraz kamery"
+  },
   "common": {
     "machine_unsupported": "Na tomto stroji není podporováno",
     "apply": "Použít",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Fyzické testování zatím neproběhlo.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Levý přední počátek nastavte podle bodu laseru bez korekce zaměřovače. Zaostření a ofuk nastavte na stroji. Obrys zkontrolujte s vypnutým laserem. Po zrušení se znovu připojte."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB v režimu GRBL. Čeká na fyzické testování.",
+            "advisory": "Nejprve přepněte laser do režimu GRBL. 720 × 450 mm, počátek vlevo vpředu, S1000. USB 115200 baud. Ověřte $30 a $32=1. Referenční pojezd a automatický ofuk jsou vypnuté."
+          },
           "usb_flatbed": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vpředu vlevo, S{scale} (USB {baud} bit/s). Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "Aktuální pozice potřebuje připojený stroj s nahlášenou pozicí.",
     "frame_trace_too_many_shapes": "Tato úloha má příliš mnoho samostatných tvarů na obkreslení v jedné smyčce. Použijte místo toho rám Obrys nebo Obdélník.",
     "frame_trace_galvo_only": "Rám Stopa je určen pro galvo lasery. Použijte místo toho rám Obrys nebo Obdélník.",
+    "frame_position_unverified": "Rámování se zapnutým laserem vyžaduje ověřenou polohu stroje. Vypněte výkon rámování a zkontrolujte počátek, nebo proveďte referenční pojezd, pokud jej stroj podporuje.",
+    "frame_coordinates_unknown": "Nelze ověřit pojezd stroje. Zkontrolujte strojní a pracovní polohu a použijte hlášení stavu v milimetrech.",
     "frame_nothing_selected": "Vyberte něco k orámování, nebo vypněte Jen výběr.",
     "frame_not_running": "Rámování se zastavilo.",
     "dxf_no_usable_geometry": "Soubor DXF neobsahuje žádnou použitelnou 2D vektorovou geometrii.",

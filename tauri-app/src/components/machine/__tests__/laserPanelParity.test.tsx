@@ -694,7 +694,7 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(banner).toHaveTextContent(/Laser-on frame will fire at low power/);
     expect(banner).toHaveAttribute('role', 'alert');
     expect(banner.className).toContain('bg-bb-error-bg');
-    fireEvent.click(frame());
+    fireEvent.click(frame(), { shiftKey: true });
     await act(async () => {});
     expect(machineService.frameJob).toHaveBeenCalledWith('rectangular', undefined, true, 1000);
   });

@@ -75,6 +75,7 @@ import {
 import { useResolvedUiThemeStore } from '../../theme';
 import { stateTone } from '../machine/stateColors';
 import { ContextMenu } from '../shared/ContextMenu';
+import { SelectBySize } from './SelectBySize';
 import { useCanvasContextMenu } from './useCanvasContextMenu';
 import { TextEditOverlay } from './TextEditOverlay';
 import { SelectionPickerPopover } from './SelectionPickerPopover';
@@ -555,6 +556,7 @@ export function Canvas() {
     menuState,
     handleContextMenu,
     closeMenu,
+    sizeDialog, setSizeDialog,
     traceImageObjectId,
     closeTraceDialog,
     adjustImageObjectId,
@@ -2297,6 +2299,7 @@ export function Canvas() {
       {menuState.visible && (
         <ContextMenu x={menuState.x} y={menuState.y} items={menuState.items} onClose={closeMenu} />
       )}
+      {sizeDialog && sizeDialog === project?.metadata.project_id && activeTool !== 'node' && <SelectBySize close={() => setSizeDialog(null)} />}
       {traceImageObjectId && (
         <TraceImageDialog objectId={traceImageObjectId} onClose={closeTraceDialog} />
       )}

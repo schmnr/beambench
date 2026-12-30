@@ -3173,6 +3173,7 @@ fn encode_rgba_png(image: RgbaImage) -> Result<Vec<u8>, String> {
 }
 
 fn crop_raster_image_to_mask(
+    keep_outside: bool,
     image_obj: &ProjectObject,
     image_bytes: &[u8],
     mask_path: &VecPath,
@@ -3218,7 +3219,7 @@ fn crop_raster_image_to_mask(
             } else {
                 image_obj.transform.apply_around_center(&local, &center)
             };
-            if point_in_any_polyline(world, &polylines) {
+            if point_in_any_polyline(world, &polylines) != keep_outside {
                 if masked.get_pixel(x, y)[3] > 0 {
                     visible = true;
                     min_x = min_x.min(x);
@@ -3257,6 +3258,17 @@ fn crop_raster_image_to_mask(
         crop_height,
         new_bounds,
     ))
+}
+
+fn set_cropped_bounds(object: &mut ProjectObject, cropped_bounds: Bounds) {
+    let center = |b: &Bounds| Point2D::new((b.min.x + b.max.x) / 2., (b.min.y + b.max.y) / 2.);
+    let pivot = center(&cropped_bounds);
+    let actual = object
+        .transform
+        .apply_around_center(&pivot, &center(&object.bounds));
+    object.transform.tx = actual.x - pivot.x;
+    object.transform.ty = actual.y - pivot.y;
+    object.bounds = cropped_bounds;
 }
 
 pub fn crop_image(
@@ -3308,8 +3320,10 @@ pub fn crop_image(
             .ok_or("Image asset data not found")?;
         let mask_path = object_to_world_vecpath_resolved(&mask_obj, project)
             .ok_or("Mask object is not a vector type")?;
+        let keep_outside = matches!(&image_obj.data, ObjectData::RasterImage { masks, .. }
+            if masks.iter().any(|m| m.object_id == mask_oid && m.polarity == ImageMaskPolarity::KeepOutside));
         let (cropped_bytes, width_px, height_px, cropped_bounds) =
-            crop_raster_image_to_mask(&image_obj, &image_bytes, &mask_path)?;
+            crop_raster_image_to_mask(keep_outside, &image_obj, &image_bytes, &mask_path)?;
 
         svc.push_project_undo_snapshot(project)
             .map_err(|e| e.to_string())?;
@@ -3331,13 +3345,26 @@ pub fn crop_image(
                 original_width_px: width_px,
                 original_height_px: height_px,
                 adjustments,
-                masks: Vec::new(),
+                masks: match &image_obj.data {
+                    ObjectData::RasterImage { masks, .. } => masks
+                        .iter()
+                        .filter(|mask| mask.object_id != mask_oid)
+                        .cloned()
+                        .collect(),
+                    _ => unreachable!(),
+                },
             };
-            object.bounds = cropped_bounds;
+            // Cropping moves the local pivot. Keep each retained pixel at
+            // the same world position even on a scaled or rotated image.
+            set_cropped_bounds(object, cropped_bounds);
             object.tabs.clear();
             object.start_point_edits.clear();
         }
-        project.remove_object(mask_oid);
+        // A shared mask still controls the appearance of the other images.
+        if !project.objects.iter().any(|obj| matches!(&obj.data, ObjectData::RasterImage { masks, .. }
+            if masks.iter().any(|m| m.object_id == mask_oid))) {
+            project.remove_object(mask_oid);
+        }
         let (dest_layer, _rerouted) = crate::resolve_layer_for_object(
             project,
             image_obj.layer_id,
@@ -4737,6 +4764,71 @@ mod tests {
             }
             other => panic!("Expected rectangle vector path after unfillet, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn asymmetric_crop_keeps_the_world_position_of_a_rotated_scaled_pixel() {
+        let (mut project, layer) = test_project();
+        let id = add_rect(&mut project, layer, 0., 0., 12., 8.);
+        let obj = project.find_object_mut(id).unwrap();
+        obj.transform.a = 0.;
+        obj.transform.b = 2.;
+        obj.transform.c = -1.5;
+        obj.transform.d = 0.;
+        obj.transform.tx = 7.;
+        let pixel = Point2D::new(2., 3.);
+        let before = obj
+            .transform
+            .apply_around_center(&pixel, &Point2D::new(6., 4.));
+        set_cropped_bounds(obj, Bounds::new(Point2D::new(1., 2.), Point2D::new(7., 8.)));
+        assert_eq!(
+            obj.transform
+                .apply_around_center(&pixel, &Point2D::new(4., 5.)),
+            before
+        );
+    }
+
+    #[test]
+    fn crop_preserves_shared_mask_and_respects_inversion() {
+        let svc = Arc::new(ServiceContext::new());
+        let (mut project, layer) = test_project();
+        let img = add_raster(&mut project, layer);
+        let other = add_raster(&mut project, layer);
+        let mask = add_rect(&mut project, layer, 0., 0., 10., 50.);
+        let pixels = image::RgbaImage::from_pixel(10, 10, image::Rgba([10, 20, 30, 255]));
+        let bytes = encode_rgba_png(pixels).unwrap();
+        let asset = Asset::new(
+            "test.png".to_string(),
+            AssetMediaType::Png,
+            bytes.len() as u64,
+            Some(10),
+            Some(10),
+        );
+        let key = asset.id.to_string();
+        project.add_asset(asset, bytes);
+        for id in [img, other] {
+            let ObjectData::RasterImage { asset_key, .. } =
+                &mut project.find_object_mut(id).unwrap().data
+            else {
+                unreachable!()
+            };
+            *asset_key = key.clone();
+            assign_image_mask_refs(&mut project, id, vec![mask], ImageMaskPolarity::KeepOutside)
+                .unwrap();
+        }
+        *svc.project.lock().unwrap() = Some(project);
+        let cropped = crop_image(&svc, img.to_string(), mask.to_string()).unwrap();
+        assert_eq!(cropped.bounds.min.x, 10.);
+        assert_eq!(cropped.bounds.width(), 40.);
+        assert!(
+            svc.project
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .find_object(mask)
+                .is_some()
+        );
     }
 
     #[test]

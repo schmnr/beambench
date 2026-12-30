@@ -100,6 +100,16 @@
     "scale": "Adatta alle dimensioni",
     "read_only": "Il posizionamento automatico non è disponibile per questo disegno."
   },
+  "workshop": {
+    "frame_estimate": "Cornice stimata in coordinate di lavoro",
+    "crossing": "Controlla l'origine del lavoro e l'ancoraggio. La cornice attraversa lo zero macchina.",
+    "by_size": "Seleziona per dimensione",
+    "before": "Prima",
+    "after": "Dopo",
+    "save_color": "Salva come predefinito colore",
+    "clear_color": "Cancella predefinito colore",
+    "rotate_image": "Ruota immagine fotocamera"
+  },
   "common": {
     "machine_unsupported": "Non supportato su questa macchina",
     "apply": "Applica",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Prova fisica in attesa.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Imposta lo zero anteriore sinistro con il punto laser senza compensazione del mirino. Regola fuoco e aria sulla macchina. Verifica la cornice a laser spento. Riconnettiti dopo l’annullamento."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB in modalità GRBL. In attesa di test fisici.",
+            "advisory": "Passa prima il laser alla modalità GRBL. 720 × 450 mm, origine anteriore sinistra, S1000. USB 115200 baud. Verifica $30 e $32=1. Homing e assistenza aria automatica sono disattivati."
+          },
           "usb_flatbed": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "{width} x {height} mm, origine anteriore sinistra, S{scale} (USB {baud} bit/s). Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "La posizione attuale necessita di una macchina connessa con una posizione segnalata.",
     "frame_trace_too_many_shapes": "Questo lavoro ha troppe forme separate per tracciarle in un solo giro. Usa invece la cornice Contorno o Rettangolo.",
     "frame_trace_galvo_only": "La cornice Traccia è per i laser galvo. Usa invece la cornice Contorno o Rettangolo.",
+    "frame_position_unverified": "L'inquadratura con potenza attiva richiede una posizione macchina verificata. Disattiva la potenza di inquadratura e controlla l'origine, oppure esegui l'homing se la macchina lo supporta.",
+    "frame_coordinates_unknown": "Impossibile verificare la corsa della macchina. Controlla la posizione macchina e di lavoro e usa i report di stato in millimetri.",
     "frame_nothing_selected": "Seleziona qualcosa da incorniciare o disattiva Solo selezione.",
     "frame_not_running": "L'inquadratura si è fermata.",
     "dxf_no_usable_geometry": "Il file DXF non contiene geometria vettoriale 2D utilizzabile.",

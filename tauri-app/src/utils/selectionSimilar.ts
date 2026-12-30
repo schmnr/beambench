@@ -69,3 +69,15 @@ export function selectSimilarObjectIds(
     isolationRootId,
   );
 }
+
+export function selectBySize(project: Project, width: number, height: number, tolerance: number, isolationRootId: string | null) {
+  if (![width, height, tolerance].every(value => Number.isFinite(value) && value >= 0)) return [];
+  const visibleLayers = new Set(project.layers.filter(layer => layer.visible !== false).map(layer => layer.id));
+  const matching = project.objects.filter(obj => {
+    if (!obj.visible || obj.locked || !visibleLayers.has(obj.layer_id)) return false;
+    const { min, max } = computeVisualBoundsWorld(obj, project.objects);
+    return Math.abs(max.x - min.x - width) <= tolerance + 1e-9 &&
+      Math.abs(max.y - min.y - height) <= tolerance + 1e-9;
+  });
+  return normalizeSelectionMembersWithinIsolation(project, matching.map(obj => obj.id), isolationRootId);
+}

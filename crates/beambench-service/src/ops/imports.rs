@@ -494,7 +494,14 @@ fn build_trace_config(input: &TraceImageInput) -> TraceConfig {
 fn build_preview_trace_config(input: &TraceImageInput) -> TraceConfig {
     let mut config = build_trace_config(input);
     config.supersample_factor = 1;
-    config.optimizer_run_limit = 2;
+    // The comparison view requests a zero-tolerance preview to inspect
+    // the original curve nodes without either simplification pass.
+    if input.opttolerance == 0.0 {
+        config.opticurve = false;
+        config.optimizer_run_limit = 1;
+    } else {
+        config.optimizer_run_limit = 2;
+    }
     config
 }
 
@@ -1684,16 +1691,7 @@ fn import_pending_guarded(
         let oversize_payload = {
             let bed_w = project.workspace.bed_width_mm;
             let bed_h = project.workspace.bed_height_mm;
-            let mut union: Option<Bounds> = None;
-            for obj in &imported_objects {
-                union = Some(match union {
-                    None => obj.bounds,
-                    Some(b) => Bounds::new(
-                        Point2D::new(b.min.x.min(obj.bounds.min.x), b.min.y.min(obj.bounds.min.y)),
-                        Point2D::new(b.max.x.max(obj.bounds.max.x), b.max.y.max(obj.bounds.max.y)),
-                    ),
-                });
-            }
+            let union = imported_objects.iter().map(ProjectObject::world_bounds).reduce(|a,b|a.union(&b));
             union
                 .filter(|b| b.width() > bed_w + 0.01 || b.height() > bed_h + 0.01)
                 .map(|b| {

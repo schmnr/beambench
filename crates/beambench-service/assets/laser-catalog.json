@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "serial": 11,
+  "serial": 12,
   "published": "2026-12-30",
   "min_app_version": "0.0.0",
   "progress": [
@@ -3110,6 +3110,51 @@
           "Manufacturer published specifications for ComMarker Omni X UV (150 mm lens)"
         ],
         "firmware_scope": "BSL USB galvo controller (150 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "commarker_omni_xe_150mm",
+      "version": 1,
+      "name": "ComMarker Omni XE UV (150 mm lens)",
+      "manufacturer": "ComMarker",
+      "model": "Omni XE UV (150 mm lens)",
+      "description": {
+        "en": "Beta. BSL USB marking with the 150 mm UV lens. Physical testing pending."
+      },
+      "advisory": {
+        "en": "150 x 150 mm, rear-left origin. Use only with the 150 mm lens and BSL controller. Import the factory correction for this lens and verify scale and orientation. X and Y are swapped. USB pulse-width control is unavailable. Physical framing is disabled because it may activate the UV beam."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 150.0,
+      "bed_height_mm": 150.0,
+      "max_speed_mm_min": 600000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "uv",
+        "frequency_min_khz": 20.0,
+        "frequency_max_khz": 200.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://support.commarker.com/hc/en-us/articles/51023159717401-Parameters-About-ComMarker-Omni-XE"
+        ],
+        "firmware_scope": "BSL USB galvo controller with the 150 mm UV lens"
       }
     },
     {

@@ -2,11 +2,16 @@
 
 ## Unreleased
 
+- GRBL framing and Start check the planned travel against reported machine limits and work offsets, including inch reports. The Laser panel shows an estimated range for relative frames. Powered framing requires a verified position. Changing the power choice requires a new confirmation.
+- On unhomed GRBL machines, a beam-off frame skips custom job commands. A selected-only frame confirms only the matching graphics. Alarms, resets and work offset changes invalidate earlier confirmations.
+- Added a Beta ComMarker Omni XE UV 150 × 150 mm preset for BSL USB marking. Import the correction for the fitted lens. The NEJE Max 4 V2 720 × 450 mm preset is now Beta for USB in GRBL mode.
+- Select artwork by size and tolerance, save speed and power defaults by machine, layer color and operation, and size a grid to the bed. Large shifted grids calculate their footprint faster.
+- Compare trace nodes before and after optimization, cancel a preview and retry. Crop an image from the canvas menu without shifting rotated pixels or deleting another image’s mask.
+- Adjust the camera overlay rotation numerically around its center. Oversize import warnings account for transformed artwork. Canvas menus use the right-click position when the desktop reports missing menu coordinates.
 - Physical framing is disabled for UV galvos because a pointer request may activate the working beam. Use the on-screen preview. This also applies to crosshairs, rotary centerlines and alignment frames.
 - Search for LU1-3 to find the original Ortur Laser Master 2 preset.
 - The Sculpfun V5 UV has a separate 70 × 70 mm preset. Use the factory correction for the fitted lens. Material tests start with a smaller grid on fields up to 70 mm.
 - GRBL streaming keeps the acknowledgement and position when a controller sends both on one line.
-
 - Manual GRBL connections and diagnostic reports distinguish a silent serial port from a reply without a valid status, including partial replies. An open port no longer prompts you to install a driver.
 
 ## 0.2.69

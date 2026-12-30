@@ -100,6 +100,16 @@
     "scale": "Ajustar tamanho",
     "read_only": "O posicionamento automático não está disponível para esta arte."
   },
+  "workshop": {
+    "frame_estimate": "Quadro estimado em coordenadas de trabalho",
+    "crossing": "Verifique a origem do trabalho e a âncora. O quadro cruza o zero da máquina.",
+    "by_size": "Selecionar por tamanho",
+    "before": "Antes",
+    "after": "Depois",
+    "save_color": "Salvar como padrão da cor",
+    "clear_color": "Limpar padrão da cor",
+    "rotate_image": "Girar imagem da câmera"
+  },
   "common": {
     "machine_unsupported": "Não disponível nesta máquina",
     "apply": "Aplicar",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Teste físico pendente.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Defina o zero dianteiro esquerdo pelo ponto do laser, sem compensação da mira. Ajuste o foco e o ar na máquina. Verifique o contorno com o laser desligado. Reconecte após cancelar."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB no modo GRBL. Testes físicos pendentes.",
+            "advisory": "Coloque o laser no modo GRBL primeiro. 720 × 450 mm, origem frontal esquerda, S1000. USB 115200 baud. Verifique $30 e $32=1. O homing e a assistência de ar automática estão desativados."
+          },
           "usb_flatbed": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "{width} x {height} mm, origem frontal esquerda, S{scale} (USB {baud} bit/s). Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "A Posição Atual precisa de uma máquina conectada com uma posição informada.",
     "frame_trace_too_many_shapes": "Este trabalho tem formas separadas demais para traçar em uma única volta. Use a moldura Contorno ou Retângulo.",
     "frame_trace_galvo_only": "A moldura Traço é para lasers galvo. Use a moldura Contorno ou Retângulo.",
+    "frame_position_unverified": "O enquadramento com potência precisa de uma posição verificada da máquina. Desligue a potência de enquadramento e verifique a origem, ou faça o homing se a máquina tiver suporte.",
+    "frame_coordinates_unknown": "Não é possível verificar o curso da máquina. Verifique as posições da máquina e de trabalho e use relatórios de status em milímetros.",
     "frame_nothing_selected": "Selecione algo para enquadrar ou desative Somente seleção.",
     "frame_not_running": "O enquadramento parou.",
     "dxf_no_usable_geometry": "O arquivo DXF não contém geometria vetorial 2D utilizável.",

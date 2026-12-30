@@ -6,6 +6,7 @@ interface LayerMenuCallbacks {
   toggleEnabled: (layerId: string, enabled: boolean) => void;
   toggleVisible: (layerId: string, visible: boolean) => void;
   selectObjects: (objectIds: string[]) => void;
+  colorDefault?: { speed: string; saved: boolean; change: (clear: boolean) => void };
   copySettings?: (layer: Layer) => void;
   pasteSettings?: (layerId: string) => void;
   startRename?: (layerId: string) => void;
@@ -119,6 +120,15 @@ export function buildLayerContextMenuItems(
         disabled: layer.is_tool_layer || !callbacks.hasClipboard,
         onClick: () => callbacks.pasteSettings!(layer.id),
       });
+    }
+
+    const defaults = callbacks.colorDefault;
+    if (defaults) {
+      const entry = layer.entries[0];
+      items.push({ id: 'save-color-default',
+        label: t('workshop.save_color') + ' · ' + defaults.speed + ' · ' + entry.power_percent + '%',
+        onClick: () => defaults.change(false) });
+      if (defaults.saved) items.push({ id: 'clear-color-default', label: t('workshop.clear_color'), onClick: () => defaults.change(true) });
     }
 
     if (callbacks.startRename) {

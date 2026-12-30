@@ -169,6 +169,16 @@
     "scale": "Scale to fit",
     "read_only": "Automatic placement is unavailable for this artwork."
   },
+  "workshop": {
+    "frame_estimate": "Estimated frame in work coordinates",
+    "crossing": "Check the job origin and the anchor. The frame crosses machine zero.",
+    "by_size": "Select by size",
+    "before": "Before",
+    "after": "After",
+    "save_color": "Save as color default",
+    "clear_color": "Clear color default",
+    "rotate_image": "Rotate camera image"
+  },
   "common": {
     "machine_unsupported": "Unsupported on this machine",
     "apply": "Apply",
@@ -4895,6 +4905,10 @@
             "description": "Snapmaker 2.0 USB · Physical testing pending.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Use the laser spot for front-left zero. No crosshair offset. Set focus and air on the machine. Frame with the laser off. Reconnect after cancel."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB in GRBL mode. Physical testing pending.",
+            "advisory": "Switch the laser to GRBL mode first. 720 × 450 mm, front-left origin, S1000. USB 115200 baud. Verify $30 and $32=1. Homing and automatic air assist are off."
+          },
           "usb_flatbed": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
             "advisory": "{width} x {height} mm, front-left origin, S{scale} (USB {baud} baud). Verify $30 and laser mode $32=1. Homing and automatic air assist are off."
@@ -5581,6 +5595,8 @@
     "current_position_unavailable": "Current Position needs a connected machine with a reported position.",
     "frame_trace_too_many_shapes": "This job has too many separate shapes to trace in one loop. Use the Outline or Box frame instead.",
     "frame_trace_galvo_only": "The Trace frame is for galvo lasers. Use the Outline or Box frame instead.",
+    "frame_position_unverified": "Powered framing needs a verified machine position. Turn off framing power and check the origin, or home the machine if it supports homing.",
+    "frame_coordinates_unknown": "Cannot verify machine travel. Check the machine and work positions and use millimeter status reports.",
     "frame_nothing_selected": "Select something to frame, or switch Selection only off.",
     "frame_not_running": "Framing has stopped.",
     "dxf_no_usable_geometry": "The DXF file contains no usable 2D vector geometry.",

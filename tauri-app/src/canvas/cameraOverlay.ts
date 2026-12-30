@@ -562,7 +562,7 @@ export function rotateCameraOverlayTransform(
   });
 }
 
-function transformKeepingCameraCenter(
+export function transformKeepingCameraCenter(
   widthPx: number,
   heightPx: number,
   startTransform: SimilarityTransform,

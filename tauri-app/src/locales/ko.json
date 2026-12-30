@@ -100,6 +100,16 @@
     "scale": "크기 맞추기",
     "read_only": "이 도안은 자동으로 배치할 수 없습니다."
   },
+  "workshop": {
+    "frame_estimate": "작업 좌표 기준 예상 프레임",
+    "crossing": "작업 원점과 기준점을 확인하세요. 프레임이 기계 영점을 넘어갑니다.",
+    "by_size": "크기로 선택",
+    "before": "이전",
+    "after": "이후",
+    "save_color": "색상 기본값으로 저장",
+    "clear_color": "색상 기본값 지우기",
+    "rotate_image": "카메라 이미지 회전"
+  },
   "common": {
     "machine_unsupported": "이 기기에서는 지원되지 않음",
     "apply": "적용",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · 실기 테스트 대기 중.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. 레이저 점으로 왼쪽 앞 원점을 설정하세요. 십자선 오프셋은 적용되지 않습니다. 기기에서 초점과 공기를 조절하세요. 레이저를 끄고 외곽을 확인하세요. 취소 후 다시 연결하세요."
           },
+          "neje_max_4_v2": {
+            "description": "베타. GRBL 모드의 USB 연결. 실기 테스트 대기 중.",
+            "advisory": "먼저 레이저를 GRBL 모드로 전환하세요. 720 × 450 mm, 왼쪽 앞 원점, S1000. USB 115200 보드. $30과 $32=1을 확인하세요. 홈 복귀와 자동 에어 어시스트는 꺼져 있습니다."
+          },
           "usb_flatbed": {
             "description": "문서에 기반한 GRBL 1.1 USB 프리셋입니다. 실제 장비 테스트는 아직 진행되지 않았습니다.",
             "advisory": "{width} x {height} mm, 왼쪽 앞 원점, S{scale} (USB {baud} bit/s). $30과 레이저 모드 $32=1을 확인하세요. 원점 복귀와 자동 에어 어시스트는 꺼져 있습니다."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "현재 위치에는 보고된 위치와 연결된 기계가 필요합니다.",
     "frame_trace_too_many_shapes": "이 작업에는 분리된 도형이 너무 많아 한 바퀴에 따라갈 수 없습니다. 대신 윤곽 또는 사각형 프레임을 사용하세요.",
     "frame_trace_galvo_only": "따라가기 프레임은 갈보 레이저용입니다. 대신 윤곽 또는 사각형 프레임을 사용하세요.",
+    "frame_position_unverified": "출력을 켠 프레이밍을 하려면 확인된 기계 위치가 필요합니다. 프레이밍 출력을 끄고 원점을 확인하거나, 홈 복귀를 지원하는 경우 기계를 홈으로 이동하세요.",
+    "frame_coordinates_unknown": "기계 이동 범위를 확인할 수 없습니다. 기계 위치와 작업 위치를 확인하고 밀리미터 상태 보고를 사용하세요.",
     "frame_nothing_selected": "프레임 표시할 항목을 선택하거나 '선택 항목만'을 끄세요.",
     "frame_not_running": "프레임 표시가 중지되었습니다.",
     "dxf_no_usable_geometry": "DXF 파일에 사용할 수 있는 2D 벡터 형상이 없습니다.",

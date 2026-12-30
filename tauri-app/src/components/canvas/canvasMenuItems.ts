@@ -22,6 +22,7 @@ import { APP_COMMANDS } from '../../commands/appCommandIds';
 import { getEffectiveHotkey } from '../../commands/commandRegistry';
 
 export interface CanvasMenuCallbacks {
+  onSize?: () => void;
   onTraceImage?: () => void;
   onAdjustImage?: () => void;
   onSaveProcessedBitmap?: () => void;
@@ -198,6 +199,7 @@ export function buildCanvasContextMenuItems(t: TFunction, ctx: SelectionContext,
         ? runNodeEditAction('select_all')
         : useProjectStore.getState().selectAllObjects(),
     },
+    ...(callbacks?.onSize && !nodeMode ? [{ id: 'select-by-size', label: t('workshop.by_size'), onClick: callbacks.onSize }] : []),
     {
       type: 'submenu',
       id: 'select-similar',
@@ -331,6 +333,10 @@ export function buildCanvasContextMenuItems(t: TFunction, ctx: SelectionContext,
             }
           },
         } as ContextMenuEntry]
+      : []),
+    ...(ctx.canMutate && ctx.imageMaskTargetId && ctx.imageMaskObjectIds.length === 1 && !ctx.imageMaskSelectionHasInvalidMasks
+      ? [{ id: 'crop-image', label: t('menus.tools.crop_image'),
+           onClick: () => void useProjectStore.getState().cropImage(ctx.imageMaskTargetId!, ctx.imageMaskObjectIds[0]) } as ContextMenuEntry]
       : []),
     ...(ctx.canRemoveImageMask
       ? [{

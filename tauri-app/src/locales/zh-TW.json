@@ -100,6 +100,16 @@
     "scale": "縮放至合適大小",
     "read_only": "無法自動放置此圖稿。"
   },
+  "workshop": {
+    "frame_estimate": "工作座標系下的預估邊框",
+    "crossing": "請檢查工作原點與錨點。邊框跨越了機器零點。",
+    "by_size": "依尺寸選取",
+    "before": "之前",
+    "after": "之後",
+    "save_color": "儲存為顏色預設值",
+    "clear_color": "清除顏色預設值",
+    "rotate_image": "旋轉相機畫面"
+  },
   "common": {
     "machine_unsupported": "此機器不支援",
     "apply": "套用",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · 尚未進行實機測試。",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. 使用雷射光點設定左前方零點，不套用十字線偏移。在機器上調整焦距與氣輔。關閉雷射後檢查邊框。取消後請重新連線。"
           },
+          "neje_max_4_v2": {
+            "description": "測試版。GRBL 模式下的 USB 連線。待實機測試。",
+            "advisory": "請先將雷射切換至 GRBL 模式。720 × 450 mm，左前原點，S1000。USB 115200 鮑率。請確認 $30 與 $32=1。回零與自動吹氣已關閉。"
+          },
           "usb_flatbed": {
             "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，原點位於左前方，S{scale} (USB {baud} bit/s)。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。"
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "目前位置需要具有報告位置的連接機器。",
     "frame_trace_too_many_shapes": "此工作的獨立形狀過多，無法在一圈內描完。請改用「輪廓」或「矩形」框架。",
     "frame_trace_galvo_only": "「描邊」框架僅適用於振鏡雷射。請改用「輪廓」或「矩形」框架。",
+    "frame_position_unverified": "開啟功率走框需要已確認的機器位置。請關閉走框功率並檢查原點，或在機器支援時執行回零。",
+    "frame_coordinates_unknown": "無法驗證機器行程。請檢查機器位置與工作位置，並使用公釐單位的狀態回報。",
     "frame_nothing_selected": "請選取要顯示邊框的物件，或關閉「僅選取物件」。",
     "frame_not_running": "邊框顯示已停止。",
     "dxf_no_usable_geometry": "DXF 檔案不包含可用的 2D 向量幾何圖形。",

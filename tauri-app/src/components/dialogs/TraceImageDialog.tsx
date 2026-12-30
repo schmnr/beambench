@@ -207,7 +207,9 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
   const [showPoints, setShowPoints] = useState(false);
 
   // Preview state
-  const [previewData, setPreviewData] = useState<{ paths: ParsedTracePath[]; sourceWidth: number; sourceHeight: number } | null>(null);
+  const [previewData, setPreviewData] = useState<{ paths: ParsedTracePath[]; nodeCount: number; sourceWidth: number; sourceHeight: number } | null>(null);
+  const [beforeOptimization, setBeforeOptimization] = useState(false);
+  const [previewCancelled, setPreviewCancelled] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -379,16 +381,19 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
     const myId = nextTracePreviewRequestId();
     requestIdRef.current = myId;
     setPreviewError(null);
+    setPreviewCancelled(false);
     // Supersede any expensive in-flight preview immediately instead of
     // allowing it to run for the full debounce interval.
     void importService.cancelTraceImagePreview(myId).catch(() => undefined);
     const timer = setTimeout(() => {
       setPreviewLoading(true);
-      importService.traceImagePreview(objectId, threshold, cutoff, turdsize, alphamax, opttolerance, traceAlpha, sketchTrace, myId, boundary)
+      importService.traceImagePreview(objectId, threshold, cutoff, turdsize, alphamax, beforeOptimization ? 0 : opttolerance, traceAlpha, sketchTrace, myId, boundary)
         .then((data) => {
           if (myId !== requestIdRef.current) return;
+          const paths = parseTracePaths(data.paths);
           setPreviewData({
-            paths: parseTracePaths(data.paths),
+            paths,
+            nodeCount: paths.reduce((n, path) => n + extractTraceNodes(path.commands).length, 0),
             sourceWidth: data.source_width,
             sourceHeight: data.source_height,
           });
@@ -403,7 +408,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
         });
     }, 500);
     return () => clearTimeout(timer);
-  }, [objectId, threshold, cutoff, turdsize, alphamax, opttolerance, traceAlpha, sketchTrace, boundary, previewRefreshToken, t]);
+  }, [objectId, threshold, cutoff, turdsize, alphamax, opttolerance, beforeOptimization, traceAlpha, sketchTrace, boundary, previewRefreshToken, t]);
 
   useEffect(() => () => {
     const cancelId = nextTracePreviewRequestId();
@@ -665,7 +670,17 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
     if (!submitting) onClose();
   };
 
+  const cancelPreview = () => {
+    const id = nextTracePreviewRequestId();
+    requestIdRef.current = id;
+    void importService.cancelTraceImagePreview(id).catch(() => undefined);
+    setPreviewLoading(false);
+    setPreviewData(null);
+    setPreviewCancelled(true);
+  };
+
   const resetTraceSettings = () => {
+    setBeforeOptimization(false);
     setThreshold(128);
     setCutoff(0);
     setTurdsize(2);
@@ -713,7 +728,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
           zoom: adjustZoom, panX: x => setPan({ ...pan, x }), panY: y => setPan({ ...pan, y }),
           x: x => changeBoundary({ x }), y: y => changeBoundary({ y }),
           width: width => changeBoundary({ width }), height: height => changeBoundary({ height }),
-        }, submitting ? undefined : handleSubmit),
+        }, submitting || beforeOptimization ? undefined : handleSubmit),
         actions: submitting ? {} : { clear_boundary: clearBoundary, fit: resetView, reset: resetTraceSettings, retry: retryPreview, actual_size: () => adjustZoom(oneToOneZoom) },
       }}
       title={t('dialog.trace_image.title')}
@@ -745,7 +760,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
             tone={DIALOG_TONE.primary}
             data-testid="trace-submit"
             onClick={() => void handleSubmit()}
-            disabled={submitting}
+            disabled={submitting || beforeOptimization}
             icon={submitting ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : undefined}
           >
             {submitting ? t('dialog.trace_image.tracing') : t('common.ok')}
@@ -761,10 +776,13 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
               {previewLoading ? (
                 <span>{t('dialog.trace_image.tracing')}</span>
               ) : previewData ? (
-                <span className="truncate">{t('dialog.trace_image.paths_found', { count: previewData.paths.length })}</span>
+                <><span className="truncate">{t('dialog.trace_image.paths_found', { count: previewData.paths.length })}</span>
+                <span className="truncate">{t('status.nodes', {count: previewData.nodeCount})}</span></>
               ) : (
                 <span>{t('menus.view.preview')}</span>
               )}
+              {previewLoading && <Button data-testid="cancel-trace-preview" onClick={cancelPreview} disabled={submitting}>{t('common.cancel')}</Button>}
+              {previewCancelled && <Button onClick={retryPreview}>{t('menus.view.preview')}</Button>}
               {hasBoundary && <Crop size={13} className="shrink-0 text-bb-accent" />}
             </div>
             <div className="flex-1" />
@@ -851,6 +869,15 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
             >
               {t('dialog.trace_image.clear_boundary')}
             </Button>
+            <div className="flex gap-1" role="group" aria-label={t('dialog.trace_image.optimize')}>
+              {[true, false].map(before => (
+                <Button key={String(before)} aria-pressed={beforeOptimization === before}
+                  className="px-2 text-label aria-pressed:bg-bb-hover aria-pressed:text-bb-accent"
+                  disabled={submitting || beforeOptimization === before} onClick={() => { setBeforeOptimization(before); setPreviewData(null); setPreviewRefreshToken(v => v+1); }}>
+                  {t(before ? 'workshop.before' : 'workshop.after')}
+                </Button>
+              ))}
+            </div>
             <span className="ml-auto text-hint text-bb-text-dim">{t('dialog.trace_image.pan_hint')}</span>
           </div>
         </section>
@@ -932,7 +959,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
             />
           </Section>
           <Section>
-            <Button disabled={submitting} onClick={() => void handleSubmit(true)}>
+            <Button disabled={submitting || beforeOptimization} onClick={() => void handleSubmit(true)}>
               {t('dialog.trace_image.colors', 'Separate flat colors')}
             </Button>
             <p className="text-hint text-bb-text-muted">

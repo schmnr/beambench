@@ -200,6 +200,7 @@ fn bsl_uv_and_co2_presets_supply_a_marking_trace() {
         "commarker_cox",
         "commarker_omni_x",
         "commarker_omni_xe",
+        "commarker_omni_xe_150mm",
         "monport_gm_pro_uv",
         "monport_gm_uv",
         "sculpfun_v12",

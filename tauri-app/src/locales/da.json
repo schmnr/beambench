@@ -100,6 +100,16 @@
     "scale": "Tilpas størrelse",
     "read_only": "Automatisk placering er ikke tilgængelig for dette motiv."
   },
+  "workshop": {
+    "frame_estimate": "Anslået ramme i arbejdskoordinater",
+    "crossing": "Tjek jobnulpunktet og ankerpunktet. Rammen krydser maskinens nulpunkt.",
+    "by_size": "Vælg efter størrelse",
+    "before": "Før",
+    "after": "Efter",
+    "save_color": "Gem som farvestandard",
+    "clear_color": "Ryd farvestandard",
+    "rotate_image": "Roter kamerabillede"
+  },
   "common": {
     "machine_unsupported": "Understøttes ikke på denne maskine",
     "apply": "Anvend",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Afventer fysisk test.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Brug laserpletten som nulpunkt forrest til venstre uden korrektion for sigtekorset. Indstil fokus og luft på maskinen. Kontrollér rammen med slukket laser. Forbind igen efter annullering."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB i GRBL-tilstand. Afventer fysisk test.",
+            "advisory": "Skift laseren til GRBL-tilstand først. 720 × 450 mm, nulpunkt forrest til venstre, S1000. USB 115200 baud. Kontrollér $30 og $32=1. Homing og automatisk luftassistance er slået fra."
+          },
           "usb_flatbed": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "{width} x {height} mm, nulpunkt forrest til venstre, S{scale} (USB {baud} bit/s). Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "Aktuel position kræver en tilsluttet maskine med en rapporteret position.",
     "frame_trace_too_many_shapes": "Dette job har for mange separate former til at følge dem i én omgang. Brug rammen Omrids eller Rektangel i stedet.",
     "frame_trace_galvo_only": "Rammen Spor er til galvolasere. Brug rammen Omrids eller Rektangel i stedet.",
+    "frame_position_unverified": "Rammetest med laser kræver en verificeret maskinposition. Slå lasereffekt under rammetest fra, og tjek nulpunktet, eller udfør homing, hvis maskinen understøtter det.",
+    "frame_coordinates_unknown": "Kan ikke verificere maskinens bevægelsesområde. Tjek maskin- og arbejdspositionen, og brug statusrapporter i millimeter.",
     "frame_nothing_selected": "Markér noget at indramme, eller slå Kun markering fra.",
     "frame_not_running": "Indramningen er stoppet.",
     "dxf_no_usable_geometry": "DXF-filen indeholder ingen brugbar 2D-vektorgeometri.",

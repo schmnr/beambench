@@ -100,6 +100,16 @@
     "scale": "缩放以适合",
     "read_only": "无法自动放置此图稿。"
   },
+  "workshop": {
+    "frame_estimate": "工作坐标系下的预估边框",
+    "crossing": "请检查任务原点和锚点。边框跨越了机器零点。",
+    "by_size": "按尺寸选择",
+    "before": "之前",
+    "after": "之后",
+    "save_color": "保存为颜色默认值",
+    "clear_color": "清除颜色默认值",
+    "rotate_image": "旋转相机画面"
+  },
   "common": {
     "machine_unsupported": "此设备不支持",
     "apply": "应用",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · 尚未进行实机测试。",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. 使用激光光斑设置左前方零点，不应用十字线偏移。在机器上调节焦距和气辅。关闭激光后检查边框。取消后请重新连接。"
           },
+          "neje_max_4_v2": {
+            "description": "测试版。GRBL 模式下的 USB 连接。待真机测试。",
+            "advisory": "请先将激光器切换至 GRBL 模式。720 × 450 mm，左前原点，S1000。USB 115200 波特率。请确认 $30 与 $32=1。回零与自动吹气已关闭。"
+          },
           "usb_flatbed": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "{width} x {height} mm，原点位于左前方，S{scale} (USB {baud} bit/s)。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。"
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "当前位置需要具有报告位置的连接机器。",
     "frame_trace_too_many_shapes": "此作业的独立形状过多，无法在一圈内描完。请改用“轮廓”或“矩形”边框。",
     "frame_trace_galvo_only": "“描边”边框仅适用于振镜激光器。请改用“轮廓”或“矩形”边框。",
+    "frame_position_unverified": "带功率走框需要已确认的机器位置。请关闭走框功率并检查原点，或在机器支持时执行回零。",
+    "frame_coordinates_unknown": "无法验证机器行程。请检查机器位置和工作位置，并使用毫米单位的状态报告。",
     "frame_nothing_selected": "请选择要显示边框的对象，或关闭“仅选中对象”。",
     "frame_not_running": "边框显示已停止。",
     "dxf_no_usable_geometry": "DXF 文件不包含可用的二维矢量几何图形。",

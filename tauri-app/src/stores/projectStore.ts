@@ -1,6 +1,7 @@
 import { variableTextService } from '../services/variableTextService';
 import type { VariableTextConfig } from '../types/variableText';
 import { libraryService, type LibraryFile, type LibraryProvider } from '../services/connectedLibraryService';
+import { colorDefault } from '../utils/colorDefaults';
 import { cutEntryTemplate } from '../utils/materialPresets';
 import { isUserCancel } from '../utils/userCancel';
 import { create } from 'zustand';
@@ -1371,7 +1372,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
                 power_percent: sourceEntry.power_percent,
                 power_min_percent: sourceEntry.power_min_percent,
               }
-            : undefined;
+            : await activeColorDefault(project0.machine_profile_id, req.colorTag, req.operation);
           createLayerSpec = {
             name: req.suggestedName,
             operation: req.operation,
@@ -4236,6 +4237,14 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
 const RASTER_IMPORT_EXTS = ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'tif', 'tiff', 'webp', 'tga'];
 const GCODE_IMPORT_EXTS = ['gc', 'gcode', 'nc', 'ngc'];
 
+// Resolve the machine lazily to avoid a cycle between the two stores.
+async function activeColorDefault(profile: string | null, color: string, operation: string) {
+  const saved = colorDefault(profile, color, operation);
+  if (!saved) return;
+  const { useMachineStore } = await import('./machineStore');
+  return profile === useMachineStore.getState().activeProfileId ? saved : undefined;
+}
+
 function importExtOf(name: string): string {
   return name.split('.').pop()?.toLowerCase() ?? '';
 }
@@ -4298,6 +4307,8 @@ async function importArtworkBatch(
       operation: destination.operation,
       color_tag: destination.colorTag,
     };
+    const saved = await activeColorDefault(projectSnapshot.machine_profile_id, destination.colorTag, destination.operation);
+    if (!source && saved) createLayer.entry_patch = saved;
     if (source && destination.operation !== 'tool') {
       createLayer.entry_patch = {
         speed_mm_min: source.speed_mm_min,

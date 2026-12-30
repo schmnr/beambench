@@ -100,6 +100,16 @@
     "scale": "Sığdır",
     "read_only": "Bu çizim otomatik olarak yerleştirilemiyor."
   },
+  "workshop": {
+    "frame_estimate": "Çalışma koordinatlarında tahmini çerçeve",
+    "crossing": "İş başlangıç noktasını ve çapa noktasını kontrol edin. Çerçeve makine sıfırını geçiyor.",
+    "by_size": "Boyuta göre seç",
+    "before": "Önce",
+    "after": "Sonra",
+    "save_color": "Renk varsayılanı olarak kaydet",
+    "clear_color": "Renk varsayılanını temizle",
+    "rotate_image": "Kamera görüntüsünü döndür"
+  },
   "common": {
     "machine_unsupported": "Bu makinede desteklenmiyor",
     "apply": "Uygula",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Fiziksel test bekleniyor.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Sol ön sıfır noktasını lazer noktasıyla ayarlayın. Artı işareti ofseti uygulanmaz. Odak ve havayı makinede ayarlayın. Lazer kapalıyken çerçeveyi kontrol edin. İptalden sonra yeniden bağlanın."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. GRBL modunda USB. Fiziksel test bekleniyor.",
+            "advisory": "Önce lazeri GRBL moduna geçirin. 720 × 450 mm, ön sol başlangıç noktası, S1000. USB 115200 baud. $30 ve $32=1 değerlerini doğrulayın. Ana konuma gitme ve otomatik hava desteği kapalı."
+          },
           "usb_flatbed": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, sol ön başlangıç noktası, S{scale} (USB {baud} bit/s). $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "Geçerli Konum, rapor edilen konuma sahip bağlı bir makineye ihtiyaç duyar.",
     "frame_trace_too_many_shapes": "Bu işte tek turda izlenemeyecek kadar çok ayrı şekil var. Bunun yerine Dış hat veya Dikdörtgen çerçevesini kullanın.",
     "frame_trace_galvo_only": "İzle çerçevesi galvo lazerler içindir. Bunun yerine Dış hat veya Dikdörtgen çerçevesini kullanın.",
+    "frame_position_unverified": "Güçlü çerçeveleme için doğrulanmış bir makine konumu gerekir. Çerçeveleme gücünü kapatıp başlangıç noktasını kontrol edin veya makine destekliyorsa ana konuma gönderin.",
+    "frame_coordinates_unknown": "Makine hareket aralığı doğrulanamıyor. Makine ve çalışma konumlarını kontrol edin ve milimetre cinsinden durum raporları kullanın.",
     "frame_nothing_selected": "Çerçevelenecek bir şey seçin veya Yalnızca seçim'i kapatın.",
     "frame_not_running": "Çerçeveleme durdu.",
     "dxf_no_usable_geometry": "DXF dosyasında kullanılabilir 2B vektör geometrisi yok.",

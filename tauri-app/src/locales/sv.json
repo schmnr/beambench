@@ -100,6 +100,16 @@
     "scale": "Anpassa storlek",
     "read_only": "Automatisk placering är inte tillgänglig för det här motivet."
   },
+  "workshop": {
+    "frame_estimate": "Uppskattad ram i arbetskoordinater",
+    "crossing": "Kontrollera jobborigo och ankarpunkten. Ramen korsar maskinnollan.",
+    "by_size": "Markera efter storlek",
+    "before": "Före",
+    "after": "Efter",
+    "save_color": "Spara som färgstandard",
+    "clear_color": "Rensa färgstandard",
+    "rotate_image": "Rotera kamerabild"
+  },
   "common": {
     "machine_unsupported": "Stöds inte på den här maskinen",
     "apply": "Tillämpa",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Väntar på fysiskt test.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Ställ in nollpunkten längst fram till vänster med laserpunkten utan hårkorsförskjutning. Ställ in fokus och luft på maskinen. Kontrollera ramen med lasern avstängd. Anslut igen efter avbrott."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB i GRBL-läge. Fysisk testning återstår.",
+            "advisory": "Ställ lasern i GRBL-läge först. 720 × 450 mm, origo fram till vänster, S1000. USB 115200 baud. Kontrollera $30 och $32=1. Hemkörning och automatisk luftassistans är avstängda."
+          },
           "usb_flatbed": {
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "{width} x {height} mm, origo fram till vänster, S{scale} (USB {baud} bit/s). Kontrollera $30 och laserläge $32=1. Referenskörning och automatisk luftassistans är avstängda."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "Aktuell position behöver en ansluten maskin med en rapporterad position.",
     "frame_trace_too_many_shapes": "Det här jobbet har för många separata former för att följa dem i ett varv. Använd ramen Kontur eller Rektangel i stället.",
     "frame_trace_galvo_only": "Ramen Spår är för galvolasrar. Använd ramen Kontur eller Rektangel i stället.",
+    "frame_position_unverified": "Ramning med effekt kräver en verifierad maskinposition. Stäng av ramningseffekten och kontrollera origo, eller kör hemkörning om maskinen stöder det.",
+    "frame_coordinates_unknown": "Kan inte verifiera maskinens rörelseområde. Kontrollera maskin- och arbetspositionen och använd statusrapporter i millimeter.",
     "frame_nothing_selected": "Markera något att rama in eller stäng av Endast markering.",
     "frame_not_running": "Inramningen har stoppats.",
     "dxf_no_usable_geometry": "DXF-filen innehåller ingen användbar 2D-vektorgeometri.",

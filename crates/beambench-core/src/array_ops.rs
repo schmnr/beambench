@@ -86,14 +86,7 @@ fn default_text_increment() -> i64 {
     1
 }
 
-fn effective_grid_spacing(
-    sources: &[ProjectObject],
-    config: &GridArrayConfig,
-) -> Option<(f64, f64)> {
-    if sources.is_empty() {
-        return None;
-    }
-    let cb = combined_bounds(sources);
+fn effective_grid_spacing(cb: Bounds, config: &GridArrayConfig) -> (f64, f64) {
     let combined_width = cb.width();
     let combined_height = cb.height();
     let eff_h = match config.spacing_mode {
@@ -104,7 +97,7 @@ fn effective_grid_spacing(
         SpacingMode::CenterToCenter => config.v_spacing_mm,
         SpacingMode::EdgeToEdge => config.v_spacing_mm + combined_height,
     };
-    Some((eff_h, eff_v))
+    (eff_h, eff_v)
 }
 
 fn grid_cell_translation(
@@ -142,29 +135,26 @@ pub fn grid_array_layout_bounds(
     if sources.is_empty() {
         return None;
     }
-    let (eff_h, eff_v) = effective_grid_spacing(sources, config)?;
+    Some(grid_extents(combined_bounds(sources), config))
+}
 
-    let mut min_x = f64::INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
-
-    for row in 0..config.rows.max(1) {
-        for col in 0..config.cols.max(1) {
+// Cell translation is linear within each row parity. Both extremes occur
+// at an end column in the first or last row of one of those two sets.
+fn grid_extents(bounds: Bounds, config: &GridArrayConfig) -> Bounds {
+    let (eff_h, eff_v) = effective_grid_spacing(bounds, config);
+    let last_row = config.rows.saturating_sub(1);
+    let last_col = config.cols.saturating_sub(1);
+    let mut result = bounds;
+    for row in [0, 1.min(last_row), last_row.saturating_sub(1), last_row] {
+        for col in [0, last_col] {
             let (tx, ty) = grid_cell_translation(config, eff_h, eff_v, row, col);
-            for source in sources {
-                min_x = min_x.min(source.bounds.min.x + tx);
-                min_y = min_y.min(source.bounds.min.y + ty);
-                max_x = max_x.max(source.bounds.max.x + tx);
-                max_y = max_y.max(source.bounds.max.y + ty);
-            }
+            result.min.x = result.min.x.min(bounds.min.x + tx);
+            result.min.y = result.min.y.min(bounds.min.y + ty);
+            result.max.x = result.max.x.max(bounds.max.x + tx);
+            result.max.y = result.max.y.max(bounds.max.y + ty);
         }
     }
-
-    Some(Bounds::new(
-        Point2D::new(min_x, min_y),
-        Point2D::new(max_x, max_y),
-    ))
+    result
 }
 
 fn layout_fits_total(bounds: Bounds, config: &GridArrayConfig) -> bool {
@@ -208,6 +198,7 @@ pub fn fit_grid_array_counts(
         return (config.rows.max(1), config.cols.max(1));
     }
 
+    let source_bounds = combined_bounds(sources);
     let mut best: Option<(u32, u32, f64)> = None;
     let row_range = if matches!(config.sizing_mode_y, GridArraySizingMode::Total) {
         1..=max_axis_count.max(1)
@@ -225,9 +216,7 @@ pub fn fit_grid_array_counts(
             let mut candidate = config.clone();
             candidate.rows = rows;
             candidate.cols = cols;
-            let Some(bounds) = grid_array_layout_bounds(sources, &candidate) else {
-                continue;
-            };
+            let bounds = grid_extents(source_bounds, &candidate);
             if !layout_fits_total(bounds, &candidate) {
                 continue;
             }
@@ -320,9 +309,7 @@ fn grid_array_with_context(
     if sources.is_empty() {
         return vec![];
     }
-    let Some((eff_h, eff_v)) = effective_grid_spacing(sources, config) else {
-        return vec![];
-    };
+    let (eff_h, eff_v) = effective_grid_spacing(combined_bounds(sources), config);
 
     let mut results = Vec::new();
     let mut copy_index: usize = 0;
@@ -1709,6 +1696,55 @@ mod tests {
 
         assert_eq!(fitted.0, 2);
         assert_eq!(fitted.1, 1);
+    }
+
+    #[test]
+    fn endpoint_extents_match_every_copy_of_shifted_reversed_grids() {
+        let source = make_test_object(0.0, 0.0, 10.0, 10.0);
+        let mut config = GridArrayConfig {
+            rows: 2,
+            cols: 5,
+            sizing_mode_x: GridArraySizingMode::Total,
+            sizing_mode_y: GridArraySizingMode::Count,
+            total_width_mm: Some(20.0),
+            total_height_mm: None,
+            h_spacing_mm: 10.0,
+            v_spacing_mm: 10.0,
+            spacing_mode: SpacingMode::CenterToCenter,
+            mirror_alternate_cols: false,
+            mirror_alternate_rows: false,
+            x_col_shift_mm: 0.0,
+            y_row_shift_mm: 0.0,
+            half_shift: true,
+            reverse_h: false,
+            reverse_v: false,
+            random_orientation: false,
+            random_seed: 0,
+            group_results: false,
+            create_virtual: false,
+            auto_increment_text: false,
+            text_increment: 1,
+        };
+
+        config.x_col_shift_mm = -1.35;
+        config.y_row_shift_mm = 2.5;
+        for rows in 1..=7 {
+            for cols in 1..=6 {
+                for reverse in [true, false] {
+                    config.rows = rows;
+                    config.cols = cols;
+                    config.reverse_h = reverse;
+                    config.reverse_v = !reverse;
+                    let sources = std::slice::from_ref(&source);
+                    let bounds = grid_array_layout_bounds(sources, &config).unwrap();
+                    let mut all = grid_array(sources, &config);
+                    all.push(source.clone());
+                    let expected = combined_bounds(&all);
+                    assert!(bounds.min.distance_to(&expected.min) < 1e-8);
+                    assert!(bounds.max.distance_to(&expected.max) < 1e-8);
+                }
+            }
+        }
     }
 
     #[test]

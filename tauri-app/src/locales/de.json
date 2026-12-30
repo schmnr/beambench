@@ -100,6 +100,16 @@
     "scale": "Passend skalieren",
     "read_only": "Die automatische Platzierung ist für dieses Motiv nicht verfügbar."
   },
+  "workshop": {
+    "frame_estimate": "Geschätzter Rahmen in Arbeitskoordinaten",
+    "crossing": "Prüfe Job-Ursprung und Ankerpunkt. Der Rahmen überschreitet den Maschinennullpunkt.",
+    "by_size": "Nach Größe auswählen",
+    "before": "Vorher",
+    "after": "Nachher",
+    "save_color": "Als Farbstandard speichern",
+    "clear_color": "Farbstandard löschen",
+    "rotate_image": "Kamerabild drehen"
+  },
   "common": {
     "machine_unsupported": "Auf dieser Maschine nicht unterstützt",
     "apply": "Anwenden",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Praxistest steht aus.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Nullpunkt vorne links mit dem Laserpunkt setzen. Kein Fadenkreuzversatz. Fokus und Luft am Gerät einstellen. Rahmen bei ausgeschaltetem Laser prüfen. Nach Abbruch neu verbinden."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB im GRBL-Modus. Physischer Test steht noch aus.",
+            "advisory": "Schalte den Laser zuerst in den GRBL-Modus. 720 × 450 mm, Ursprung vorne links, S1000. USB 115200 Baud. Prüfe $30 und $32=1. Homing und automatische Luftunterstützung sind aus."
+          },
           "usb_flatbed": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "{width} x {height} mm, Ursprung vorne links, S{scale} (USB {baud} bit/s). $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "Für die aktuelle Position ist eine verbundene Maschine mit einer gemeldeten Position erforderlich.",
     "frame_trace_too_many_shapes": "Dieser Auftrag hat zu viele einzelne Formen, um sie in einer Runde nachzufahren. Verwende stattdessen den Rahmen Umriss oder Rechteck.",
     "frame_trace_galvo_only": "Der Rahmen Kontur ist für Galvo-Laser gedacht. Verwende stattdessen den Rahmen Umriss oder Rechteck.",
+    "frame_position_unverified": "Rahmenfahrt mit Leistung erfordert eine bestätigte Maschinenposition. Schalte die Rahmenleistung aus und prüfe den Ursprung, oder führe eine Referenzfahrt durch, falls die Maschine dies unterstützt.",
+    "frame_coordinates_unknown": "Verfahrweg der Maschine kann nicht geprüft werden. Prüfe Maschinen- und Arbeitsposition und verwende Statusmeldungen in Millimetern.",
     "frame_nothing_selected": "Wähle etwas zum Umrahmen aus oder schalte Nur Auswahl aus.",
     "frame_not_running": "Die Rahmenfahrt wurde beendet.",
     "dxf_no_usable_geometry": "Die DXF-Datei enthält keine verwendbare 2D-Vektorgeometrie.",

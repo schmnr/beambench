@@ -238,7 +238,7 @@ pub(crate) fn selected_objects_with_children(
         .collect()
 }
 
-fn apply_session_job_options(
+pub(super) fn apply_session_job_options(
     mut project: Project,
     options: &SessionJobOptions,
 ) -> ServiceResult<(Project, Option<Bounds>)> {

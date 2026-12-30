@@ -5,6 +5,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useAppStore } from '../../stores/appStore';
 import { notifyObjectLocked } from '../../utils/transformLocks';
+import { Button } from '../shared/Button';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
 import { Select } from '../shared/Select';
@@ -214,6 +215,16 @@ export function GridArrayPropertiesSection({ objectIds, onClose, className }: Gr
       className={className}
     >
       <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.grid_array.section_grid_size')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <Button disabled={!project} onClick={() => {
+          if (!project) return;
+          setSizingModeX(MODE_TOTAL);
+          setSizingModeY(MODE_TOTAL);
+          setTotalWidth(project.workspace.bed_width_mm);
+          setTotalHeight(project.workspace.bed_height_mm);
+        }}>{t('panels.machine.camera.fit_to_bed')}</Button>
+        <div className="text-hint tabular-nums text-bb-text-muted">
+          {effectiveCols} × {effectiveRows} = {effectiveRows * effectiveCols} · {toDisplay(footprint.width)} × {toDisplay(footprint.height)} {lengthUnitLabel(displayUnit)}
+        </div>
         <Select
           label={t('dialog.grid_array.x_axis_mode')}
           value={sizingModeX}

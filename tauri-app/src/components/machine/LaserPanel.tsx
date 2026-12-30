@@ -1,3 +1,4 @@
+import { FramePlacement } from './FramePlacement';
 import { hasUvSource } from '../../utils/galvoSource';
 import { draftControls, optionsControls } from '../../commands/dialogControl';
 import { laserDialogs, productionPanel } from '../../commands/workspaceControls';
@@ -342,6 +343,8 @@ function LocalLaserPanel() {
   const chosenFrameMode = useMachineStore((s) => s.frameMode);
   const setFrameMode = useMachineStore((s) => s.setFrameMode);
   const frameNotice = useMachineStore((s) => s.frameNotice);
+  const inchReports = useMachineStore(s => Number(s.controllerSettings?.['$13']) === 1);
+  const machineCoordinatesValid = useMachineStore(s => s.machineCoordinatesValid);
   const frameSelectedOnly = useMachineStore((s) => s.frameSelectedOnly);
   const setFrameSelectedOnly = useMachineStore((s) => s.setFrameSelectedOnly);
   const [startInFlight, setStartInFlight] = useState(false);
@@ -613,9 +616,14 @@ function LocalLaserPanel() {
 
   const handleFrameClick = (shiftKey: boolean) => {
     useAutoStartStore.getState().stop(true);
-    const armed = !laserOffFrameOnly && (profileLaserOnFraming || laserFrameRequested || shiftKey || frameShiftArmed);
+    // Check the modifier on the click itself. Hover state can outlive Shift.
+    const armed = !laserOffFrameOnly && (profileLaserOnFraming || laserFrameRequested || shiftKey);
     if (frameConfirm) {
-      void handleFrame(frameLaserOnConfirm || armed);
+      if (armed !== frameLaserOnConfirm) {
+        setFrameLaserOnConfirm(armed);
+        return;
+      }
+      void handleFrame(armed);
     } else {
       setFrameLaserOnConfirm(armed);
       setFrameConfirm(true);
@@ -1433,6 +1441,13 @@ function LocalLaserPanel() {
 
         {showFrameControls && (
           <>
+            {activeFeatures.grbl && activeProfile && project && !activeProfile.rotary_enabled && !isAbsoluteStart && (
+              <FramePlacement project={project} selection={frameSelectedOnly ? selectedObjectIds : null}
+                status={machineStatus} scale={inchReports ? 25.4 : 1} profile={activeProfile} powered={laserOnFramingArmed} />
+            )}
+            {activeFeatures.grbl && !machineCoordinatesValid && laserOnFramingArmed && (
+              <div className="text-hint text-bb-warning-fg">{t('errors.frame_position_unverified')}</div>
+            )}
             {frameModeControl(!canFrame)}
             <NumberInput
               wrapLabel

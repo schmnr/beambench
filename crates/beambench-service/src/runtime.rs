@@ -1489,9 +1489,11 @@ impl MachineSessionHandle {
                 if session.work_position_valid() && session.machine_position_valid() =>
             {
                 let status = session.last_status();
+                let scale = crate::ops::job_recovery::live::report_scale_mm(session.settings())
+                    .unwrap_or(1.);
                 Some((
-                    status.machine_position.x - status.work_position.x,
-                    status.machine_position.y - status.work_position.y,
+                    (status.machine_position.x - status.work_position.x) * scale,
+                    (status.machine_position.y - status.work_position.y) * scale,
                 ))
             }
             Self::Grbl(_) => None,
@@ -1644,7 +1646,13 @@ impl MachineSessionHandle {
                     let fresh =
                         baseline.is_some_and(|count| session.position_report_count() != count);
                     if reply.is_none() && fresh && session.work_position_valid() {
-                        return Ok(Some(session.last_status().work_position));
+                        let scale =
+                            crate::ops::job_recovery::live::report_scale_mm(session.settings())
+                                .unwrap_or(1.);
+                        return Ok(Some(crate::ops::job_recovery::live::position_in_mm(
+                            session.last_status().work_position,
+                            scale,
+                        )));
                     }
                     let now = Instant::now();
                     if now >= deadline {

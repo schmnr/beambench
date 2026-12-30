@@ -8,7 +8,7 @@ import { selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore
 import { useProjectStore } from '../../stores/projectStore';
 import type { CameraFrameHandle } from '../../types/camera';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
-import { drawCameraWorkArea, frameMatchesSavedMapping } from '../../canvas/cameraOverlay';
+import { transformKeepingCameraCenter, drawCameraWorkArea, frameMatchesSavedMapping } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { useCameraToneFilter } from './CameraToneFilter';
 import { rangeTrackBackground } from '../shared/RangeInput';
@@ -439,6 +439,24 @@ export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
         disabled={!canAdjust}
         onClick={() => overlayAdjustMode ? exitOverlayAdjust() : beginOverlayAdjust(workspace)}
       />
+      {overlayAdjustMode && draftOverlayTransform && frame && (
+        <NumberInput
+          label={labelWithUnit(t('workshop.rotate_image'), '°')}
+          value={draftOverlayTransform.rotation_deg}
+          step={0.1}
+          disabled={!enabled}
+          onChange={rotation_deg => {
+            const current = useCameraStore.getState();
+            const draft = current.draftOverlayTransform;
+            if (!draft || !current.overlayAdjustMode || current.overlayState?.frame?.handle_id !== frame.handle_id) return;
+            const warp = savedMappingApplies ? savedAlignment?.image_warp : null;
+            useCameraStore.getState().setDraftOverlayTransform(transformKeepingCameraCenter(
+              warp?.output_width_px ?? frame.width_px, warp?.output_height_px ?? frame.height_px,
+              draft, { scale: draft.scale, rotation_deg },
+            ));
+          }}
+        />
+      )}
       <ToolButton label={t('panels.machine.camera.fit_to_bed')} icon={<FitToBed size={16} aria-hidden />}
         disabled={!canFit} onClick={() => fitDraftOverlayToWorkspace(workspace)} />
       <ToolButton label={t('panels.machine.camera.save_alignment')} icon={<Save size={16} aria-hidden />}

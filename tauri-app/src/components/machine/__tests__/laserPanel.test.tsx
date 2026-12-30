@@ -1033,11 +1033,22 @@ describe('LaserPanel', () => {
     });
     expect(screen.getByText('Confirm Laser Frame')).toBeDefined();
 
-    fireEvent.click(screen.getByText('Confirm Laser Frame'));
+    fireEvent.click(screen.getByText('Confirm Laser Frame'), { shiftKey: true });
 
     await waitFor(() => {
       expect(machineService.frameJob).toHaveBeenCalledWith('rectangular', undefined, true, 1000);
     });
+  });
+
+  it('requires a fresh confirmation if Shift changes in either direction', () => {
+    setConnectedWithProject();
+    render(<LaserPanel />);
+    const button = screen.getByTestId('frame-button');
+    fireEvent.click(button);
+    fireEvent.click(button, { shiftKey: true });
+    expect(screen.getByText('Confirm Laser Frame')).toBeDefined();
+    fireEvent.click(button);
+    expect(machineService.frameJob).not.toHaveBeenCalled();
   });
 
   it('offers a visible one-shot low-power laser frame option', async () => {

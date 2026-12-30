@@ -100,6 +100,16 @@
     "scale": "Ajustar tamaño",
     "read_only": "No se puede colocar este diseño automáticamente."
   },
+  "workshop": {
+    "frame_estimate": "Marco estimado en coordenadas de trabajo",
+    "crossing": "Comprueba el origen del trabajo y el anclaje. El marco cruza el cero de máquina.",
+    "by_size": "Seleccionar por tamaño",
+    "before": "Antes",
+    "after": "Después",
+    "save_color": "Guardar como predeterminado de color",
+    "clear_color": "Borrar predeterminado de color",
+    "rotate_image": "Girar imagen de la cámara"
+  },
   "common": {
     "machine_unsupported": "No disponible en esta máquina",
     "apply": "Aplicar",
@@ -4649,6 +4659,10 @@
             "description": "Snapmaker 2.0 USB · Pendiente de prueba física.",
             "advisory": "{width} × {height} mm · USB {baud} · S{scale}. Fija el cero delantero izquierdo con el punto láser, sin compensación de la cruceta. Ajusta el enfoque y el aire en la máquina. Comprueba el marco con el láser apagado. Vuelve a conectar tras cancelar."
           },
+          "neje_max_4_v2": {
+            "description": "Beta. USB en modo GRBL. Pruebas físicas pendientes.",
+            "advisory": "Cambia primero el láser al modo GRBL. 720 × 450 mm, origen delantero izquierdo, S1000. USB 115200 baudios. Comprueba $30 y $32=1. El homing y la asistencia de aire automática están desactivados."
+          },
           "usb_flatbed": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen delantero izquierdo, S{scale} (USB {baud} bit/s). Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados."
@@ -5550,6 +5564,8 @@
     "current_position_unavailable": "La posición actual necesita una máquina conectada con una posición informada.",
     "frame_trace_too_many_shapes": "Este trabajo tiene demasiadas formas separadas para trazarlas en una sola vuelta. Usa el marco Contorno o Rectángulo.",
     "frame_trace_galvo_only": "El marco Trazo es para láseres galvo. Usa el marco Contorno o Rectángulo.",
+    "frame_position_unverified": "El encuadre con potencia requiere una posición verificada de la máquina. Desactiva la potencia de encuadre y comprueba el origen, o haz homing si la máquina lo admite.",
+    "frame_coordinates_unknown": "No se puede verificar el recorrido de la máquina. Comprueba las posiciones de máquina y de trabajo y utiliza informes de estado en milímetros.",
     "frame_nothing_selected": "Selecciona algo para enmarcar o desactiva Solo selección.",
     "frame_not_running": "El enmarcado se ha detenido.",
     "dxf_no_usable_geometry": "El archivo DXF no contiene geometría vectorial 2D utilizable.",

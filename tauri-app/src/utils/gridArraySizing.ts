@@ -23,22 +23,15 @@ interface FootprintBounds {
   height: number;
 }
 
-function effectiveSpacing(
-  objects: ProjectObject[],
-  spacingMode: GridSpacingMode,
-  hSpacingMm: number,
-  vSpacingMm: number,
-): { effH: number; effV: number } {
-  const minX = Math.min(...objects.map((object) => object.bounds.min.x));
-  const minY = Math.min(...objects.map((object) => object.bounds.min.y));
-  const maxX = Math.max(...objects.map((object) => object.bounds.max.x));
-  const maxY = Math.max(...objects.map((object) => object.bounds.max.y));
-  const width = maxX - minX;
-  const height = maxY - minY;
-  return {
-    effH: spacingMode === 'edgeToEdge' ? hSpacingMm + width : hSpacingMm,
-    effV: spacingMode === 'edgeToEdge' ? vSpacingMm + height : vSpacingMm,
-  };
+function sourceSize(objects: ProjectObject[]) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const { bounds } of objects) {
+    minX = Math.min(minX, bounds.min.x);
+    minY = Math.min(minY, bounds.min.y);
+    maxX = Math.max(maxX, bounds.max.x);
+    maxY = Math.max(maxY, bounds.max.y);
+  }
+  return { width: maxX - minX, height: maxY - minY };
 }
 
 function gridCellTranslation(
@@ -65,25 +58,27 @@ export function computeGridArrayFootprint(
   if (objects.length === 0) {
     return { width: 0, height: 0 };
   }
-  const { effH, effV } = effectiveSpacing(objects, params.spacingMode, params.hSpacingMm, params.vSpacingMm);
-  let minX = Number.POSITIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
+  return gridExtents(sourceSize(objects), params);
+}
 
-  for (let row = 0; row < Math.max(1, params.rows); row += 1) {
-    for (let col = 0; col < Math.max(1, params.cols); col += 1) {
+function gridExtents(size: FootprintBounds, params: GridArraySizingParams) {
+  const edge = params.spacingMode === 'edgeToEdge';
+  const effH = params.hSpacingMm + (edge ? size.width : 0);
+  const effV = params.vSpacingMm + (edge ? size.height : 0);
+  let minX = 0, minY = 0, maxX = 0, maxY = 0;
+  const last = Math.max(0, params.rows - 1);
+  // Half-shift gives odd and even rows different x offsets. Only their
+  // endpoints can be extrema, even with reversed axes and negative spacing.
+  for (const row of [0, Math.min(1, last), Math.max(0, last - 1), last]) {
+    for (const col of [0, Math.max(0, params.cols - 1)]) {
       const { tx, ty } = gridCellTranslation(params, row, col, effH, effV);
-      for (const object of objects) {
-        minX = Math.min(minX, object.bounds.min.x + tx);
-        minY = Math.min(minY, object.bounds.min.y + ty);
-        maxX = Math.max(maxX, object.bounds.max.x + tx);
-        maxY = Math.max(maxY, object.bounds.max.y + ty);
-      }
+      minX = Math.min(minX, tx);
+      minY = Math.min(minY, ty);
+      maxX = Math.max(maxX, tx);
+      maxY = Math.max(maxY, ty);
     }
   }
-
-  return { width: maxX - minX, height: maxY - minY };
+  return { width: size.width + maxX - minX, height: size.height + maxY - minY };
 }
 
 function fitsTotals(footprint: FootprintBounds, params: GridArraySizingParams): boolean {
@@ -117,6 +112,7 @@ export function fitGridArrayCounts(
     return { rows: Math.max(1, params.rows), cols: Math.max(1, params.cols) };
   }
 
+  const size = sourceSize(objects);
   let best: { rows: number; cols: number; leftover: number } | null = null;
   const rowValues = params.sizingModeY === 'total'
     ? Array.from({ length: maxAxisCount }, (_, index) => index + 1)
@@ -128,7 +124,7 @@ export function fitGridArrayCounts(
   for (const rows of rowValues) {
     for (const cols of colValues) {
       const candidate = { ...params, rows, cols };
-      const footprint = computeGridArrayFootprint(objects, candidate);
+      const footprint = gridExtents(size, candidate);
       if (!fitsTotals(footprint, candidate)) {
         continue;
       }

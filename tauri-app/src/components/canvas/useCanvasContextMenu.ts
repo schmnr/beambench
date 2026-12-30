@@ -20,9 +20,16 @@ const HIDDEN: MenuState = { visible: false, x: 0, y: 0, items: [] };
 export function useCanvasContextMenu() {
   const { t } = useTranslation();
   const [menuState, setMenuState] = useState<MenuState>(HIDDEN);
+  const [sizeDialog, setSizeDialog] = useState<string | null>(null);
   const [traceImageObjectId, setTraceImageObjectId] = useState<string | null>(null);
   const [adjustImageObjectId, setAdjustImageObjectId] = useState<string | null>(null);
   const menuVisibleRef = useRef(false);
+  const pointer = useRef<PointerEvent | null>(null);
+  useEffect(() => {
+    const remember = (e: PointerEvent) => { pointer.current = e.button === 2 ? e : null; };
+    window.addEventListener('pointerdown', remember, true);
+    return () => window.removeEventListener('pointerdown', remember, true);
+  }, []);
 
   const closeMenu = useCallback(() => {
     menuVisibleRef.current = false;
@@ -43,7 +50,9 @@ export function useCanvasContextMenu() {
         uiState.panelLayout.hiddenPanelIds,
         ps.project?.assets ?? [],
       );
+      const documentId = ps.project?.metadata.project_id;
       const items = buildCanvasContextMenuItems(t, ctx, {
+        onSize: documentId ? () => setSizeDialog(documentId) : undefined,
         onTraceImage: () => {
           if (ctx.canTraceImage && ctx.selectedObjectIds.length === 1) {
             setTraceImageObjectId(ctx.selectedObjectIds[0]);
@@ -62,10 +71,14 @@ export function useCanvasContextMenu() {
       });
 
       menuVisibleRef.current = true;
+      const down = pointer.current;
+      pointer.current = null;
+      const useDown = !e.clientX && !e.clientY && down && down.target === e.target
+        && Math.abs(e.timeStamp - down.timeStamp) < 1500;
       setMenuState({
         visible: true,
-        x: e.clientX,
-        y: e.clientY,
+        x: useDown ? down.clientX : e.clientX,
+        y: useDown ? down.clientY : e.clientY,
         items,
       });
     },
@@ -86,7 +99,7 @@ export function useCanvasContextMenu() {
   const closeAdjustDialog = useCallback(() => setAdjustImageObjectId(null), []);
 
   return {
-    menuState, handleContextMenu, closeMenu,
+    menuState, handleContextMenu, closeMenu, sizeDialog, setSizeDialog,
     traceImageObjectId, closeTraceDialog,
     adjustImageObjectId, openAdjustImage: setAdjustImageObjectId, closeAdjustDialog,
   };

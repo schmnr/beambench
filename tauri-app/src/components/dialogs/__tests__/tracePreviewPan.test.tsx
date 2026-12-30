@@ -41,6 +41,18 @@ afterEach(() => {
 });
 
 describe('TraceImageDialog pan while zoomed', () => {
+  it('compares node optimization without changing the submitted setting', async () => {
+    const trace = vi.spyOn(importService, 'traceImagePreview').mockResolvedValue({
+      paths: ['M10 10 L200 10 L200 200 Z'], source_width: 256, source_height: 256,
+    });
+    render(<TraceImageDialog objectId="obj-1" onClose={vi.fn()} />);
+    for (const [label, tolerance] of [['Before', 0], ['After', 0.2]] as const) {
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      await waitFor(() => expect(trace.mock.calls[trace.mock.calls.length - 1]?.[5]).toBe(tolerance), { timeout: 3000 });
+      expect((screen.getByTestId('trace-submit') as HTMLButtonElement).disabled).toBe(tolerance === 0);
+    }
+  });
+
   it('space+left-drag pans the preview after zooming in', async () => {
     const traceSpy = vi.spyOn(importService, 'traceImagePreview').mockResolvedValue({
       paths: ['M10 10 L200 10 L200 200 L10 200 Z'],
