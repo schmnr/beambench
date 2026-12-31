@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Preverjanje krmilnika…",
+    "control_failed": "Dejanje ni potrjeno. Preverite ploščo in po potrebi uporabite fizični gumb za zaustavitev.",
+    "stop_warning": "V nujnem primeru uporabite fizični gumb za zaustavitev. Zaustavitev prek USB lahko zamuja do konca trenutnega premika ali pa ne uspe.",
+    "stop_sent": "Zaustavitev zahtevana. Povezava USB se lahko prekine za več sekund. Na plošči preverite, ali se je stroj ustavil.",
+    "stop": "Zahtevaj zaustavitev prek USB (Eksperimentalno)",
+    "zero_sent": "Premik zahtevan. Potrdite dokončanje na plošči in pred nadaljevanjem znova preberite položaj.",
+    "zero_check": "To premakne glavo na X0 Y0 brez referenciranja. Na nadzorni plošči potrdite, da je stroj že referenciran, je v mirovanju brez začasno ustavljenega opravila, napajalnik laserja je onemogočen in pot je prosta. Ostanite ob fizičnem gumbu za zaustavitev. Želite premakniti zdaj?",
+    "zero": "Premakni v zadnjo desno ničlo (Eksperimentalno)"
+  },
   "agentAccess": {
     "cut_selected": "Izreži le izbrano",
     "selection_origin": "Uporabi izhodišče izbora",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Preberi stanje po vklopu",
       "different_laser": "Ta krmilnik se ne ujema s shranjenim laserjem.",
       "discovery": {
+        "dismiss_usb": "Pozabi ta opomnik",
+        "resume_usb": "Nadaljuj nastavitev USB za to napravo",
+        "continue_usb": "Po ponovnem zagonu sistema Windows znova povežite ta laser, odprite iskanje laserjev in izberite isto napravo USB. Pred snemanjem preverite gonilnik. Snemanje vedno zahteva vašo odobritev.",
         "title": "Lasersko odkritje",
         "checking": "Preverjanje podpore za snemanje Windows ...",
         "driver": "BeamBench lahko namestite USBPcap 1.5.4.0 prek Windows Package Manager in nastavite snemanje za ta laser. Windows ponovno zagon je potreben po namestitvi gonilnika.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "Mojega laserja ni na seznamu"
       },
       "material_library": {
+        "pulse_invalid": "Pred shranjevanjem preverite frekvenco in širino impulza za vsak laserski vir.",
+        "no_matches": "Ni združljivih sprememb. Preverite operacije, debelino, vir, profil in podvojene recepte.",
+        "skipped_entries": "Preskočeni podsloji",
+        "review_matching": "Uporabim ustrezno hitrost, moč, število prehodov in podprte nastavitve impulzov? Pred zagonom preverite spremembe. En Razveljavi obnovi vse spremenjene sloje.",
+        "apply_matching": "Uporabi na ustreznih slojih",
         "collapse_all": "Strni vse",
         "expand_all": "Razširi vse",
         "deleted_notice": "Izbrisano: {name}",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "Ukaz za izklop izhoda je potrjen. Počakajte, da krmilnik počisti opozorilo, preden znova zahtevate premik.",
+      "request_off": "Zahtevaj izklop izhoda (M5 S0)",
       "brltty_message": "BRLTTY deluje, serijska vrata USB pa niso na voljo. Morda uporablja vmesnik; preverite dnevnik.",
       "brltty_help": "Odpravljanje težav z BRLTTY",
       "brltty_check": "Poiščite prevzem te naprave USB s strani BRLTTY, ki mu sledi prekinitev serijske povezave:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Neprepoznano stanje krmilnika BSL. Po potrebi uporabite fizični gumb za zaustavitev. Neposredno preverite stroj. Pošljite podatke o plošči in USB-posnetek nedejavne povezave iz proizvajalčeve programske opreme.",
+    "frame_no_artwork": "Dodajte vidno grafiko na omogočen izhodni sloj ali izberite predmete in vklopite Samo izbor.",
     "job_preparation_stopped": "Med pripravo opravila je bila pritisnjena zaustavitev v sili. Nič ni bilo poslano.",
     "sleep_protection_failed": "Med tem opravilom ni bilo mogoče preprečiti prehoda računalnika v stanje spanja. Računalnik naj ostane buden do konca opravila.",
     "project_file_missing": "Ta projektna datoteka je bila premaknjena ali izbrisana, zato je bila odstranjena iz menija {recent}. Poiščite jo z {open}.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Windows ni mogel zagnati serijskega vmesnika USB na vratih {port}. Odklopite kabel USB laserja in ga znova priklopite, poskusite z drugimi vrati ali kablom USB in nato poskusite znova. Če se težava ponavlja, znova namestite serijski gonilnik USB laserja (CH340 pri večini diodnih laserjev).",
     "serial_protocol_unrecognized": "Laser je odgovoril, vendar Beam Bench ni prepoznal njegovega krmilnika. Preverite hitrost prenosa (baud) v profilu stroja (večina laserjev GRBL uporablja 115200) in zaprite drugo lasersko programsko opremo, ki uporablja ta vrata. Če še vedno ne deluje, odprite Ročna povezava pod Poveži ter sami izberite vrata in hitrost.",
     "network_grbl_no_status": "Krmilnik na tem naslovu ni odgovoril kot laser GRBL. Preverite naslov IP in vrata, zaprite druge aplikacije, ki so povezane z njim (veliko modulov Wi-Fi dovoli le eno povezavo hkrati), in poskusite znova.",
-    "controller_output_unconfirmed": "Premik je blokiran. Krmilnik javlja aktiven izhod pri ničelni moči. Preverite laser. Če težava ostaja, izklopite in vklopite laser ter se znova povežite.",
-    "controller_output_active": "Laser sporoča, da je žarek vklopljen. Izklopite in znova vklopite laser, nato se povežite.",
+    "controller_output_unconfirmed": "Krmilnik poroča o omogočenem izhodu pri ničelni moči. Preverite laser. Če stroj miruje, odprite Diagnostiko povezave in zahtevajte izklop izhoda. Če opozorilo ne izgine, pred ponovno povezavo izklopite in znova vklopite laser.",
+    "controller_output_active": "Beam Bench ni mogel potrditi, da je laserski izhod izklopljen. Preverite krmilnik. Pred ponovno povezavo izklopite in znova vklopite laser.",
     "controller_busy_on_connect": "Laser je zaseden z opravilom ali premikom. Ustavite ga na napravi ali počakajte, da konča, nato se povežite.",
     "controller_paused_on_connect": "Laser je začasno ustavljen. Na stroju ustavite morebitno začasno prekinjeno opravilo in se znova povežite, ko laser miruje.",
     "no_active_machine_profile": "Noben stroj še ni nastavljen. Najprej dodajte ali izberite profil stroja.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Predogled gostitelja · {host}"
   },
   "personalization": {
+    "fit_hint": "Za daljša imena pred ustvarjanjem kopij v Lastnostih besedila nastavite Širino polja in vklopite Stisni za prileganje. Višina črk ostane enaka.",
     "title": "Prilagodi besedilo...",
     "create": "Ustvari kopije",
     "load": "Naloži CSV...",

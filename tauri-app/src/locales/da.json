@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Kontrollerer controller…",
+    "control_failed": "Handling ikke bekræftet. Kontroller panelet, og brug det fysiske stop om nødvendigt.",
+    "stop_warning": "Brug det fysiske stop i en nødsituation. USB-stop kan blive forsinket, indtil den aktuelle bevægelse er afsluttet, eller mislykkes.",
+    "stop_sent": "Stop anmodet. USB kan afbryde forbindelsen i flere sekunder. Bekræft på panelet, at maskinen er stoppet.",
+    "stop": "Anmod om USB-stop (Eksperimentel)",
+    "zero_sent": "Flytning anmodet. Bekræft fuldførelsen på panelet, og læs positionen igen, før du fortsætter.",
+    "zero_check": "Dette flytter hovedet til X0 Y0 uden referencekørsel. Bekræft på panelet, at maskinen allerede har udført referencekørsel, er inaktiv uden nogen opgave på pause, at laserstrømforsyningen er deaktiveret, og at banen er fri. Bliv ved den fysiske stopknap. Flyt nu?",
+    "zero": "Flyt til bagerste højre nulpunkt (Eksperimentel)"
+  },
   "agentAccess": {
     "cut_selected": "Skær kun det markerede",
     "selection_origin": "Brug markeringens nulpunkt",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Aflæs status efter opstart",
       "different_laser": "Denne controller matcher ikke den gemte laser.",
       "discovery": {
+        "dismiss_usb": "Glem denne påmindelse",
+        "resume_usb": "Fortsæt USB-opsætning for denne enhed",
+        "continue_usb": "Når Windows er genstartet, skal du tilslutte denne laser igen, åbne lasersøgning og vælge den samme USB-enhed. Kontroller driveren før optagelse. Optagelse kræver altid din godkendelse.",
         "title": "Laser opdagelse",
         "checking": "Tjek Windows optagelse support ...",
         "driver": "BeamBench kan installere USBPcap 1.5.4.0 via Windows Package Manager og indstille optagelse for denne laser. En Windows genstart er nødvendig efter installationen af driveren.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "Min laser er ikke på listen"
       },
       "material_library": {
+        "pulse_invalid": "Kontroller frekvens og pulsbredde for hver laserkilde, før du gemmer.",
+        "no_matches": "Ingen kompatible ændringer. Kontroller handlinger, tykkelse, kilde, profil og duplikerede opskrifter.",
+        "skipped_entries": "Oversprungne underlag",
+        "review_matching": "Anvend matchende hastighed, effekt, gennemløb og understøttede pulsindstillinger? Kontroller ændringerne, før du kører. Ét Fortryd gendanner alle berørte lag.",
+        "apply_matching": "Anvend på matchende lag",
         "collapse_all": "Fold alle sammen",
         "expand_all": "Fold alle ud",
         "deleted_notice": "Slettede {name}",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "Kommandoen til at slå udgangen fra er bekræftet. Vent på, at controlleren rydder advarslen, før du anmoder om bevægelse igen.",
+      "request_off": "Anmod om at slå udgang fra (M5 S0)",
       "brltty_message": "BRLTTY kører, og USB-serielporten er utilgængelig. BRLTTY bruger muligvis adapteren; kontrollér loggen.",
       "brltty_help": "Fejlfinding af BRLTTY",
       "brltty_check": "Se efter, om BRLTTY overtager denne USB-enhed, efterfulgt af en afbrudt seriel forbindelse:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Ukendt tilstand for BSL-controller. Brug det fysiske stop om nødvendigt. Kontroller maskinen direkte. Send kortoplysningerne og en USB-optagelse af en inaktiv forbindelse fra producentens software.",
+    "frame_no_artwork": "Tilføj synlig grafik til et aktiveret outputlag, eller vælg objekter, og slå Kun markering til.",
     "job_preparation_stopped": "Nødstoppet blev aktiveret, mens jobbet blev klargjort. Intet blev sendt.",
     "sleep_protection_failed": "Kunne ikke forhindre computeren i at gå i dvale under dette job. Hold computeren vågen, indtil jobbet er færdigt.",
     "project_file_missing": "Projektfilen er flyttet eller slettet, så den er fjernet fra {recent}. Brug {open} for at finde den.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Windows kunne ikke starte den serielle USB-adapter på {port}. Tag laserens USB-kabel ud, og sæt det i igen, prøv en anden USB-port eller et andet kabel, og prøv derefter igen. Hvis det bliver ved med at mislykkes, skal du geninstallere laserens serielle USB-driver (CH340 på de fleste diodelasere).",
     "serial_protocol_unrecognized": "Laseren svarede, men Beam Bench genkendte ikke dens controller. Kontroller baudhastigheden i maskinprofilen (de fleste GRBL-lasere bruger 115200), og luk anden lasersoftware, der bruger denne port. Hvis det stadig mislykkes, så åbn Manuel forbindelse under Forbind, og vælg selv port og hastighed.",
     "network_grbl_no_status": "Controlleren på denne adresse svarede ikke som en GRBL-laser. Kontroller IP-adressen og porten, luk andre apps, der er forbundet til den (mange Wi-Fi-moduler tillader kun én forbindelse ad gangen), og prøv igen.",
-    "controller_output_unconfirmed": "Bevægelse blokeret. Styringen melder aktiv udgang ved nul effekt. Kontrollér laseren. Hvis problemet fortsætter, skal du slukke og tænde laseren og oprette forbindelse igen.",
-    "controller_output_active": "Laseren melder, at strålen er tændt. Sluk laseren, tænd den igen, og opret derefter forbindelse.",
+    "controller_output_unconfirmed": "Controlleren rapporterer, at udgangen er aktiveret ved nul effekt. Kontrollér laseren. Hvis maskinen er i tomgang, skal du åbne Forbindelsesdiagnostik for at anmode om at slå udgangen fra. Hvis advarslen fortsætter, skal du slukke og tænde laseren, før du opretter forbindelse igen.",
+    "controller_output_active": "Beam Bench kunne ikke bekræfte, at laserudgangen er slået fra. Kontroller controlleren. Sluk og tænd laseren igen, før du opretter forbindelse på ny.",
     "controller_busy_on_connect": "Laseren er optaget af et job eller en bevægelse. Stop den på maskinen, eller vent til den er færdig, og opret derefter forbindelse.",
     "controller_paused_on_connect": "Laseren er sat på pause. Stop eventuelle opgaver, der er sat på pause, på maskinen, og opret forbindelse igen, når laseren er inaktiv.",
     "no_active_machine_profile": "Der er endnu ikke opsat nogen maskine. Tilføj eller vælg først en maskinprofil.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Værtens forhåndsvisning · {host}"
   },
   "personalization": {
+    "fit_hint": "Ved længere navne skal du angive Boksbredde og slå Tilpas bredde til i Tekstegenskaber, før du opretter kopier. Bogstavhøjden forbliver den samme.",
     "title": "Tilpas tekst...",
     "create": "Opret kopier",
     "load": "Indlæs CSV...",

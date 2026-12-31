@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Vezérlő ellenőrzése…",
+    "control_failed": "A művelet nincs megerősítve. Ellenőrizze a kezelőpanelt, és szükség esetén használja a fizikai leállítót.",
+    "stop_warning": "Vészhelyzetben használja a fizikai leállítót. Az USB-leállítás az aktuális mozgás végéig késhet, vagy sikertelen lehet.",
+    "stop_sent": "Leállítás kérve. Az USB több másodpercre megszakadhat. A kezelőpanelen ellenőrizze, hogy a gép leállt-e.",
+    "stop": "USB-leállítás kérése (Kísérleti)",
+    "zero_sent": "Mozgatás kérve. Erősítse meg a befejezést a kezelőpanelen, és folytatás előtt olvassa be újra a pozíciót.",
+    "zero_check": "Ez referenciapont-felvétel nélkül az X0 Y0 pozícióba mozgatja a fejet. Ellenőrizze a panelen, hogy a gép már elvégezte a referenciapont-felvételt, készenléti állapotban van szüneteltetett feladat nélkül, a lézer tápegysége ki van kapcsolva, és az útvonal szabad. Maradjon a fizikai leállítógombnál. Mozgatás most?",
+    "zero": "Mozgatás a hátsó jobb nullapontra (Kísérleti)"
+  },
   "agentAccess": {
     "cut_selected": "Csak a kijelölt elemek vágása",
     "selection_origin": "A kijelölés kezdőpontjának használata",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Állapot lekérdezése bekapcsolás után",
       "different_laser": "Ez a vezérlő nem egyezik a mentett lézer vezérlőjével.",
       "discovery": {
+        "dismiss_usb": "Emlékeztető elfelejtése",
+        "resume_usb": "Az eszköz USB-beállításának folytatása",
+        "continue_usb": "A Windows újraindítása után csatlakoztassa újra ezt a lézert, nyissa meg a lézerkeresést, és válassza ki ugyanazt az USB-eszközt. Rögzítés előtt ellenőrizze az illesztőprogramot. A rögzítéshez mindig az Ön jóváhagyása szükséges.",
         "title": "Laser felfedezés",
         "checking": "A Windows felvételi támogatás ellenőrzése...",
         "driver": "A BeamBench telepítheti a USBPcap 1.5.4.0 rendszert a Windows Package Manager segítségével, és beállíthatja a felvételt erre a lézerre. A Windows újraindítása a vezérlő telepítése után szükséges.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "A lézerem nincs a listán"
       },
       "material_library": {
+        "pulse_invalid": "Mentés előtt ellenőrizze a frekvenciát és az impulzusszélességet minden lézerforrásnál.",
+        "no_matches": "Nincsenek kompatibilis módosítások. Ellenőrizze a műveleteket, a vastagságot, a forrást, a profilt és a duplikált recepteket.",
+        "skipped_entries": "Kihagyott alrétegek",
+        "review_matching": "Alkalmazza az egyező sebességet, teljesítményt, áthaladásokat és támogatott impulzusbeállításokat? Futtatás előtt ellenőrizze a módosításokat. Egyetlen Visszavonás az összes érintett réteget visszaállítja.",
+        "apply_matching": "Alkalmazás az egyező rétegekre",
         "collapse_all": "Összes összecsukása",
         "expand_all": "Összes kibontása",
         "deleted_notice": "Törölve: {name}",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "A kimenet kikapcsolási parancsa nyugtázva. Várja meg, amíg a vezérlő törli a figyelmeztetést, mielőtt újra mozgást kérne.",
+      "request_off": "Kimenet kikapcsolásának kérése (M5 S0)",
       "brltty_message": "A BRLTTY fut, és az USB-soros port nem érhető el. Lehet, hogy lefoglalta az adaptert; ellenőrizze a naplót.",
       "brltty_help": "BRLTTY-hibaelhárítás",
       "brltty_check": "Keresse a naplóban, hogy a BRLTTY átvette-e ezt az USB-eszközt, majd megszakadt-e a soros kapcsolat:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Ismeretlen BSL-vezérlőállapot. Szükség esetén használja a fizikai leállítót. Ellenőrizze közvetlenül a gépet. Küldje el a vezérlőkártya adatait és egy üresjárati kapcsolat USB-rögzítését a gyártó szoftveréből.",
+    "frame_no_artwork": "Adjon látható grafikát egy engedélyezett kimeneti réteghez, vagy jelöljön ki objektumokat, és kapcsolja be a Csak kijelölés lehetőséget.",
     "job_preparation_stopped": "A feladat előkészítése közben megnyomták a vészleállítót. Semmi sem lett elküldve.",
     "sleep_protection_failed": "Nem sikerült megakadályozni a számítógép alvó módba lépését a feladat alatt. Tartsa ébren a számítógépet a feladat befejezéséig.",
     "project_file_missing": "Ezt a projektfájlt áthelyezték vagy törölték, ezért eltávolítottuk innen: {recent}. A(z) {open} paranccsal keresheti meg.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "A Windows nem tudta elindítani az USB soros adaptert ezen a porton: {port}. Húzza ki, majd dugja vissza a lézer USB-kábelét, próbáljon másik USB-portot vagy kábelt, majd próbálja újra. Ha a hiba továbbra is fennáll, telepítse újra a lézer USB soros illesztőprogramját (a legtöbb diódalézernél CH340).",
     "serial_protocol_unrecognized": "A lézer válaszolt, de a Beam Bench nem ismerte fel a vezérlőjét. Ellenőrizze az átviteli sebességet (baud) a gépprofilban (a legtöbb GRBL lézer 115200-at használ), és zárjon be minden más lézerszoftvert, amely ezt a portot használja. Ha továbbra sem sikerül, nyissa meg a Csatlakozás alatti Kézi csatlakozás részt, és válassza ki saját maga a portot és a sebességet.",
     "network_grbl_no_status": "Az ezen a címen lévő vezérlő nem GRBL lézerként válaszolt. Ellenőrizze az IP-címet és a portot, zárja be a hozzá csatlakozó többi alkalmazást (sok Wi-Fi-modul egyszerre csak egy kapcsolatot enged), majd próbálja újra.",
-    "controller_output_unconfirmed": "A mozgás letiltva. A vezérlő nulla teljesítménynél aktív kimenetet jelez. Ellenőrizze a lézert. Ha a hiba fennáll, kapcsolja ki, majd be a lézert, és csatlakozzon újra.",
-    "controller_output_active": "A lézer azt jelzi, hogy a sugár be van kapcsolva. Kapcsolja ki, majd újra be a lézert, és ezután csatlakozzon.",
+    "controller_output_unconfirmed": "A vezérlő nulla teljesítménnyel engedélyezett kimenetet jelez. Ellenőrizze a lézert. Ha a gép tétlen, nyissa meg a Kapcsolati diagnosztika panelt a kimenet kikapcsolásának kéréséhez. Ha a figyelmeztetés továbbra is fennáll, kapcsolja ki, majd vissza a lézert az újracsatlakozás előtt.",
+    "controller_output_active": "A Beam Bench nem tudta megerősíteni, hogy a lézerkimenet ki van kapcsolva. Ellenőrizze a vezérlőt. Újracsatlakozás előtt kapcsolja ki, majd újra be a lézert.",
     "controller_busy_on_connect": "A lézer egy munkával vagy mozgással van elfoglalva. Állítsa le a gépen, vagy várja meg, amíg befejezi, és ezután csatlakozzon.",
     "controller_paused_on_connect": "A lézer szünetel. Állítsa le a gépen az esetlegesen szüneteltetett feladatot, majd csatlakozzon újra, amikor a lézer nyugalmi állapotba kerül.",
     "no_active_machine_profile": "Még nincs beállítva gép. Először adjon hozzá vagy válasszon ki egy gépprofilt.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Gazdagép előnézete · {host}"
   },
   "personalization": {
+    "fit_hint": "Hosszabb nevekhez a másolatok létrehozása előtt állítsa be a Dobozszélesség értéket, és kapcsolja be az Összenyomás illesztéshez beállítást a Szövegtulajdonságoknál. A betűmagasság változatlan marad.",
     "title": "Szöveg személyre szabása...",
     "create": "Másolatok létrehozása",
     "load": "CSV betöltése...",

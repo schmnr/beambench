@@ -171,6 +171,26 @@ describe('ConnectionDiagnosticsPanel', () => {
     window.removeEventListener('beam-bench-open-feedback-report', openHandler);
   });
 
+  it('uses a neutral report title after connecting and offers explicit output recovery', async () => {
+    vi.mocked(feedbackService.getConnectionDiagnostics).mockResolvedValue({
+      ...snapshot,
+      machine: {...snapshot.machine, connected:true, session_state:'connected', run_state:'idle'},
+      known_issues:[{code:'controller_output_unconfirmed', severity:'warning', message:'Enabled at zero'}],
+    });
+    const handler=vi.fn();
+    window.addEventListener('beam-bench-open-feedback-report',handler);
+    try {
+      render(<ConnectionDiagnosticsPanel />);
+      expect(await screen.findByRole('button',{name:/M5 S0/})).toBeDefined();
+      fireEvent.click(screen.getByRole('button',{name:'Send to Beam Bench'}));
+      expect(handler).toHaveBeenCalledWith(expect.objectContaining({
+        detail:expect.objectContaining({title:'Connection diagnostics'}),
+      }));
+    } finally {
+      window.removeEventListener('beam-bench-open-feedback-report', handler);
+    }
+  });
+
   it('stops polling when unmounted', async () => {
     const clearIntervalSpy = vi.spyOn(window, 'clearInterval');
     const { unmount } = render(<ConnectionDiagnosticsPanel />);

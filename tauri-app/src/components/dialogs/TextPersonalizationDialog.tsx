@@ -210,6 +210,7 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
             </>}
             {config.mode === 'merge_csv' && <>
               <DialogButton onClick={() => void loadCsv()}>{t('personalization.load')}</DialogButton>
+              <p className="text-hint text-bb-text-muted">{t('personalization.fit_hint')}</p>
               <p className="break-words text-hint text-bb-text-muted">{rowCount ? t('panels.variable_text.csv_loaded', { name: config.source.csvPath?.split(/[/\\]/).pop() ?? '', count: rowCount }) : t('panels.variable_text.no_csv')}</p>
               <div className="flex flex-wrap gap-1">{headers.map((header) => <DialogButton key={header} onClick={() => setConfig((current) => ({ ...current, template: `${current.template}{CSV:${header}}` }))}>{header}</DialogButton>)}</div>
               {rowCount > 0 && <NumberInput label={t('personalization.first_row')} value={(config.source.current ?? 0) + 1} min={1} max={rowCount} onChange={(value) => patchSource({ current: Math.floor(value) - 1 })} />}

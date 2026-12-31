@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Verificando o controlador…",
+    "control_failed": "Ação não confirmada. Verifique o painel e use a parada física se necessário.",
+    "stop_warning": "Use a parada física em caso de emergência. A parada via USB pode atrasar até o fim do movimento atual ou falhar.",
+    "stop_sent": "Parada solicitada. A conexão USB pode ser desconectada por vários segundos. Verifique no painel se a máquina parou.",
+    "stop": "Solicitar parada via USB (Experimental)",
+    "zero_sent": "Movimento solicitado. Confirme a conclusão no painel e leia a posição novamente antes de continuar.",
+    "zero_check": "Isso move o cabeçote para X0 Y0 sem referenciamento. Confirme no painel que a máquina já foi referenciada, está ociosa sem nenhum trabalho pausado, a fonte de alimentação do laser está desativada e o trajeto está livre. Permaneça junto ao botão físico de parada. Mover agora?",
+    "zero": "Mover para zero traseiro direito (Experimental)"
+  },
   "agentAccess": {
     "cut_selected": "Cortar apenas a seleção",
     "selection_origin": "Usar a origem da seleção",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Ler status após ligar o laser",
       "different_laser": "Este controlador não corresponde ao laser salvo.",
       "discovery": {
+        "dismiss_usb": "Esquecer este lembrete",
+        "resume_usb": "Continuar configuração USB para este dispositivo",
+        "continue_usb": "Após reiniciar o Windows, reconecte este laser, abra a descoberta de laser e selecione o mesmo dispositivo USB. Verifique o driver antes de gravar. A gravação sempre requer sua aprovação.",
         "title": "Descoberta de Laser",
         "checking": "Verificação de suporte de gravação do Windows...",
         "driver": "BeamBench pode instalar USBPcap 1.5.4.0 através do Windows Package Manager e configurar a gravação para este laser. É necessário reiniciar o Windows após a instalação do driver.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "Meu laser não está na lista"
       },
       "material_library": {
+        "pulse_invalid": "Verifique a frequência e a largura de pulso de cada fonte de laser antes de salvar.",
+        "no_matches": "Nenhuma alteração compatível. Verifique operações, espessura, fonte, perfil e receitas duplicadas.",
+        "skipped_entries": "Subcamadas ignoradas",
+        "review_matching": "Aplicar as configurações correspondentes de velocidade, potência, passadas e pulso suportadas? Verifique as alterações antes de executar. Um único Desfazer restaura todas as camadas afetadas.",
+        "apply_matching": "Aplicar às camadas correspondentes",
         "collapse_all": "Recolher tudo",
         "expand_all": "Expandir tudo",
         "deleted_notice": "{name} excluído",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "Comando de desligamento da saída confirmado. Aguarde o controlador limpar o aviso antes de solicitar movimento novamente.",
+      "request_off": "Solicitar desligamento da saída (M5 S0)",
       "brltty_message": "BRLTTY está em execução e a porta serial USB está indisponível. Ele pode estar usando o adaptador; confira o registro.",
       "brltty_help": "Resolver problemas com BRLTTY",
       "brltty_check": "Procure uma tomada de controle deste dispositivo USB pelo BRLTTY, seguida de desconexão serial:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Estado do controlador BSL não reconhecido. Use a parada física se necessário. Verifique a máquina diretamente. Envie os detalhes da placa e uma gravação USB de uma conexão ociosa a partir do software do fabricante.",
+    "frame_no_artwork": "Adicione arte visível a uma camada de saída ativada ou selecione objetos e ative Apenas seleção.",
     "job_preparation_stopped": "A parada de emergência foi acionada durante a preparação do trabalho. Nada foi enviado.",
     "sleep_protection_failed": "Não foi possível impedir que o computador entrasse em suspensão durante este trabalho. Mantenha o computador ativo até o término do trabalho.",
     "project_file_missing": "Este arquivo de projeto foi movido ou excluído, por isso foi removido de {recent}. Use {open} para encontrá-lo.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "O Windows não conseguiu iniciar o adaptador serial USB em {port}. Desconecte o cabo USB do laser e conecte-o novamente, tente outra porta ou outro cabo USB e tente de novo. Se o problema continuar, reinstale o driver serial USB do laser (CH340 na maioria dos lasers de diodo).",
     "serial_protocol_unrecognized": "O laser respondeu, mas o Beam Bench não reconheceu o controlador. Verifique a taxa de transmissão (baud) no perfil da máquina (a maioria dos lasers GRBL usa 115200) e feche qualquer outro software de laser que esteja usando esta porta. Se ainda falhar, abra Conexão manual abaixo de Conectar e escolha você mesmo a porta e a velocidade.",
     "network_grbl_no_status": "O controlador neste endereço não respondeu como um laser GRBL. Verifique o endereço IP e a porta, feche outros aplicativos conectados a ele (muitos módulos Wi-Fi permitem apenas uma conexão por vez) e tente novamente.",
-    "controller_output_unconfirmed": "Movimento bloqueado. O controlador indica saída ativa com potência zero. Verifique o laser. Se o problema persistir, desligue o laser, ligue-o e conecte novamente.",
-    "controller_output_active": "O laser informa que o feixe está ligado. Desligue e ligue o laser novamente e depois conecte.",
+    "controller_output_unconfirmed": "O controlador relata saída habilitada com potência zero. Verifique o laser. Com a máquina ociosa, abra o Diagnóstico de conexão para solicitar o desligamento da saída. Se o aviso persistir, desligue e ligue o laser antes de reconectar.",
+    "controller_output_active": "O Beam Bench não pôde confirmar que a saída do laser está desligada. Verifique o controlador. Desligue e ligue o laser novamente antes de reconectar.",
     "controller_busy_on_connect": "O laser está ocupado com um trabalho ou um movimento. Pare-o na máquina ou aguarde até terminar e depois conecte.",
     "controller_paused_on_connect": "O laser está em pausa. Interrompa qualquer trabalho pausado na máquina e reconecte quando o laser estiver ocioso.",
     "no_active_machine_profile": "Nenhuma máquina foi configurada ainda. Adicione ou selecione primeiro um perfil de máquina.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Visualização do host · {host}"
   },
   "personalization": {
+    "fit_hint": "Para nomes mais longos, defina Largura da caixa e ative Comprimir para caber em Propriedades do texto antes de criar cópias. A altura das letras permanece a mesma.",
     "title": "Personalizar texto...",
     "create": "Criar cópias",
     "load": "Carregar CSV...",

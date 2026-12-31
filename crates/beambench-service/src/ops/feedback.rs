@@ -156,8 +156,24 @@ pub fn build_bundle(
         .map(|project| build_project_metadata(ctx, project));
     let connection_events = ctx.recent_connection_events();
     let ports_detected = detect_ports(ctx);
-    let (machine, test_summary) = machine_snapshot(ctx, &ports_detected, &connection_events);
-    let known_issues = known_issues_for(&machine, &connection_events);
+    let (machine, test_summary, output_warning) =
+        machine_snapshot(ctx, &ports_detected, &connection_events);
+    let mut known_issues = known_issues_for(&machine, &connection_events);
+    known_issues.extend(output_warning);
+    if let (Some(project), Some(x), Some(y)) = (
+        &project,
+        machine.controller_travel_x_mm,
+        machine.controller_travel_y_mm,
+    ) {
+        let w = project.workspace.bed_width_mm;
+        let h = project.workspace.bed_height_mm;
+        if x > 0. && y > 0. && ((w - x).abs() > 0.1 || (h - y).abs() > 0.1) {
+            known_issues.push(KnownIssueWarning {
+                code: "workspace_travel_mismatch".into(), severity: "warning".into(),
+                message: format!("Project workspace {w} × {h} mm differs from controller travel {x} × {y} mm. Check placement and travel limits before moving."),
+            });
+        }
+    }
     let locale = ctx
         .settings
         .lock()
@@ -1052,7 +1068,7 @@ fn machine_snapshot(
     ctx: &ServiceContext,
     ports: &[DiagnosticPort],
     connection_events: &[DiagnosticConnectionEvent],
-) -> (DiagnosticMachine, Option<String>) {
+) -> (DiagnosticMachine, Option<String>, Option<KnownIssueWarning>) {
     use crate::runtime::MachineSessionHandle;
     let profile = ctx.settings.lock().ok().and_then(|settings| {
         settings.active_profile_id.and_then(|id| {
@@ -1187,7 +1203,7 @@ fn machine_snapshot(
                     .or_else(|| Some("Disconnected".to_owned()))
             },
         };
-        return (machine, None);
+        return (machine, None, None);
     };
 
     let controller_info = session.controller_info().unwrap_or_default();
@@ -1315,7 +1331,45 @@ fn machine_snapshot(
             .clone()
             .or_else(|| handshake_message(session.session_state(), &controller_info)),
     };
-    (machine, summary)
+    let output_warning = match session {
+        MachineSessionHandle::Grbl(grbl)
+            if grbl.needs_output_confirmation()
+                || super::machine::reports_live_output(grbl.last_status()) =>
+        {
+            Some(KnownIssueWarning {
+                code: if super::machine::can_request_output_off(grbl)
+                    && !ctx.macro_running.load(std::sync::atomic::Ordering::Acquire)
+                    && ctx.job.try_lock().is_ok_and(|job| job.is_none())
+                    && ctx
+                        .active_laser_fire
+                        .try_lock()
+                        .is_ok_and(|fire| fire.is_none())
+                {
+                    "controller_output_unconfirmed"
+                } else {
+                    "controller_output_not_verified"
+                }
+                .into(),
+                severity: "warning".into(),
+                message: format!(
+                    "Output off unconfirmed. GRBL output {}, speed {}. Check the controller before moving.",
+                    match status.spindle_enabled {
+                        Some(true) => "enabled",
+                        Some(false) => "disabled",
+                        None => "unknown",
+                    },
+                    if status.invalid_spindle_speed {
+                        "invalid".to_owned()
+                    } else {
+                        grbl.reported_spindle_speed()
+                            .map_or_else(|| "not reported".into(), |v| v.to_string())
+                    }
+                ),
+            })
+        }
+        _ => None,
+    };
+    (machine, summary, output_warning)
 }
 
 #[derive(Default)]

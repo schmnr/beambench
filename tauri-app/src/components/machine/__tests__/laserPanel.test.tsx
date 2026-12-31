@@ -20,6 +20,7 @@ import {
   makeMachineProfile,
   makeMachineStatus,
   makeProject,
+  makeProjectObject,
 } from '../../../test-utils/projectFixtures';
 
 vi.mock('../../../hooks/useMachinePolling', () => ({
@@ -147,7 +148,7 @@ afterEach(() => {
   useAutoStartStore.setState(initialAutoStartState, true);
 });
 
-const setConnectedWithProject = () => {
+const setConnectedWithProject = (artwork = false) => {
   useMachineStore.setState({
     sessionState: 'ready',
     machineStatus: makeMachineStatus({ run_state: 'idle' }),
@@ -156,8 +157,7 @@ const setConnectedWithProject = () => {
   });
   useProjectStore.setState({
     project: makeProject({
-      layers: [],
-      objects: [],
+      ...(artwork ? { objects: [makeProjectObject({id: "star"})] } : { layers: [], objects: [] }),
       start_from: 'absolute_coords',
       job_origin: 'top_left',
     }),
@@ -450,7 +450,7 @@ describe('LaserPanel', () => {
 
   it('keeps developer tools out of Run and honors BSL job capabilities', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false } });
     render(<LaserPanel />);
     expect(screen.queryByRole('region', { name: 'Service tools' })).toBeNull();
@@ -633,7 +633,7 @@ describe('LaserPanel', () => {
   });
 
   it('edits the shared framing speed beside Frame and sends the new value', async () => {
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     vi.mocked(machineService.frameJob).mockResolvedValueOnce(makeJobProgress({ state: 'running' }));
     render(<LaserPanel />);
     const input = screen.getByRole('spinbutton', { name: /^Speed/ });
@@ -850,7 +850,7 @@ describe('LaserPanel', () => {
   });
 
   it('frames the whole job unless Selection only is on, then only the selection', async () => {
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     useProjectStore.setState({ selectedObjectIds: ['star'] });
     vi.mocked(machineService.frameJob).mockResolvedValue(makeJobProgress({ state: 'completed' }));
     render(<LaserPanel />);
@@ -868,7 +868,7 @@ describe('LaserPanel', () => {
   });
 
   it('finishes the active continuous lap and waits for completion and idle before enabling Start', async () => {
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     const progress = makeJobProgress({
       state: 'running',
       continuous_frame: { id: 'frame-1', finishing: false },
@@ -982,7 +982,7 @@ describe('LaserPanel', () => {
   });
 
   it('confirming a frame records the frame job so polling continues streaming it', async () => {
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     const progress = makeJobProgress({ state: 'running', sent_lines: 3, acknowledged_lines: 1 });
     vi.mocked(machineService.frameJob).mockResolvedValueOnce(progress);
 
@@ -1006,7 +1006,7 @@ describe('LaserPanel', () => {
   });
 
   it('keeps D1 framing laser-off even with Shift held', async () => {
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     useMachineStore.setState({ controllerSelection: { mode: 'known_driver', driver: 'xtool_d1' } });
     vi.mocked(machineService.frameJob).mockResolvedValueOnce(makeJobProgress({ state: 'ready_to_run' }));
     render(<LaserPanel />);
@@ -1020,7 +1020,7 @@ describe('LaserPanel', () => {
   });
 
   it('shift-held frame shows laser-on state before confirmation and passes the one-shot override', async () => {
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     vi.mocked(machineService.frameJob).mockResolvedValueOnce(makeJobProgress({ state: 'running' }));
     render(<LaserPanel />);
 
@@ -1041,7 +1041,7 @@ describe('LaserPanel', () => {
   });
 
   it('requires a fresh confirmation if Shift changes in either direction', () => {
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     render(<LaserPanel />);
     const button = screen.getByTestId('frame-button');
     fireEvent.click(button);
@@ -1052,7 +1052,7 @@ describe('LaserPanel', () => {
   });
 
   it('offers a visible one-shot low-power laser frame option', async () => {
-    setConnectedWithProject();
+    setConnectedWithProject(true);
     vi.mocked(machineService.frameJob).mockResolvedValueOnce(makeJobProgress({ state: 'running' }));
     render(<LaserPanel />);
 

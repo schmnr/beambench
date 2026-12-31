@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "正在检查控制器…",
+    "control_failed": "操作未确认。请检查面板，如有需要请使用物理停止按钮。",
+    "stop_warning": "紧急情况下请使用物理停止按钮。USB 停止可能会延迟至当前移动结束，或可能失败。",
+    "stop_sent": "已请求停止。USB 可能会断开连接数秒。请在面板上确认机器已停止。",
+    "stop": "请求 USB 停止（实验性）",
+    "zero_sent": "已请求移动。继续前，请在面板上确认移动已完成并重新读取位置。",
+    "zero_check": "此操作将不执行回零，直接将激光头移动至 X0 Y0。请在面板上确认设备已完成回零、处于空闲状态且无暂停的任务、激光电源已禁用且移动路径畅通。请守在物理停止按钮旁。立即移动？",
+    "zero": "移动到右后方零点（实验性）"
+  },
   "agentAccess": {
     "cut_selected": "仅切割选中的图形",
     "selection_origin": "使用选区原点",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "读取通电后的状态",
       "different_laser": "此控制器与已记住的激光机不匹配。",
       "discovery": {
+        "dismiss_usb": "忽略此提醒",
+        "resume_usb": "继续此设备的 USB 设置",
+        "continue_usb": "重启 Windows 后，重新连接此激光器，打开激光器发现并选择相同的 USB 设备。录制前请检查驱动程序。录制始终需要您的批准。",
         "title": "激光探测",
         "checking": "查看 Windows 录制支持",
         "driver": "BeamBench 可以通过 Windows Package Manager 安装 USBPcap 1.5.4.0 并为此激光设置录制。 驱动程序安装后需要重新启动 Windows。",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "我的激光机不在列表中"
       },
       "material_library": {
+        "pulse_invalid": "保存前请检查每个激光源的频率和脉宽。",
+        "no_matches": "没有兼容的更改。请检查操作、厚度、激光源、配置文件和重复配方。",
+        "skipped_entries": "已跳过的子图层",
+        "review_matching": "是否应用匹配的速度、功率、遍数及支持的脉冲设置？运行前请检查更改。一次撤销即可恢复所有受影响的图层。",
+        "apply_matching": "应用到匹配的图层",
         "collapse_all": "全部折叠",
         "expand_all": "全部展开",
         "deleted_notice": "已删除 {name}",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "关闭输出命令已确认。请等待控制器清除警告后再请求移动。",
+      "request_off": "请求关闭输出 (M5 S0)",
       "brltty_message": "BRLTTY 正在运行，USB 串口不可用。它可能占用了适配器，请查看日志确认。",
       "brltty_help": "排查 BRLTTY 问题",
       "brltty_check": "查找 BRLTTY 占用此 USB 设备后串口断开的记录：",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "无法识别的 BSL 控制器状态。如有需要，请使用物理停止按钮。请直接检查设备。请发送主板信息以及使用制造商软件录制的空闲连接 USB 记录。",
+    "frame_no_artwork": "向已启用的输出图层添加可见图形，或选择对象并开启仅选中项。",
     "job_preparation_stopped": "准备任务时按下了紧急停止。未发送任何内容。",
     "sleep_protection_failed": "无法阻止计算机在此任务期间进入睡眠。请让计算机保持唤醒状态，直到任务结束。",
     "project_file_missing": "此项目文件已被移动或删除，因此已从“{recent}”中移除。请使用“{open}”查找它。",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Windows 无法启动 {port} 上的 USB 串口适配器。请拔下激光器的 USB 线并重新插入，尝试更换 USB 端口或 USB 线，然后重试。如果问题仍然存在，请重新安装激光器的 USB 串口驱动程序（大多数二极管激光器使用 CH340）。",
     "serial_protocol_unrecognized": "激光器已响应，但 Beam Bench 无法识别其控制器。请检查机器配置文件中的波特率（大多数 GRBL 激光器使用 115200），并关闭正在使用此端口的其他激光软件。 如果仍然失败，请打开“连接”下方的“手动连接”，自行选择端口和速率。",
     "network_grbl_no_status": "此地址的控制器没有以 GRBL 激光器的方式响应。请检查 IP 地址和端口，关闭连接到它的其他应用（许多 Wi-Fi 模块一次只允许一个连接），然后重试。",
-    "controller_output_unconfirmed": "已阻止移动。控制器报告功率为零，但输出仍处于启用状态。请检查激光器。如果问题仍然存在，请关闭激光器再重新开启，然后重新连接。",
-    "controller_output_active": "激光器报告光束处于开启状态。请关闭激光器电源再重新打开，然后连接。",
+    "controller_output_unconfirmed": "控制器报告输出在零功率下处于启用状态。请检查激光器。如果设备处于空闲状态，请打开连接诊断以请求关闭输出。如果警告仍然存在，请在重新连接前关闭并重新开启激光器。",
+    "controller_output_active": "Beam Bench 无法确认激光输出已关闭。请检查控制器。重新连接前，请关闭激光器并重新开启。",
     "controller_busy_on_connect": "激光器正在执行作业或移动。请在机器上停止，或等待其完成，然后连接。",
     "controller_paused_on_connect": "激光机已暂停。如有暂停的任务，请在机器上停止该任务，待激光机空闲后重新连接。",
     "no_active_machine_profile": "尚未设置任何机器。请先添加或选择一个机器配置文件。",
@@ -5827,6 +5849,7 @@
     "preview_title": "主机预览 · {host}"
   },
   "personalization": {
+    "fit_hint": "对于较长的名称，请在创建副本前，于文本属性中设置框宽并开启压缩以适配。字母高度保持不变。",
     "title": "个性化文本...",
     "create": "创建副本",
     "load": "加载 CSV...",

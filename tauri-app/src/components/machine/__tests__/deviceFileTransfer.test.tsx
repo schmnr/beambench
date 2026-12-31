@@ -8,7 +8,7 @@ import { DeviceFileTransfer } from '../DeviceFileTransfer';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ ask: vi.fn() }));
-vi.mock('../../../stores/remoteHostStore', () => ({ useRemoteHostStore: () => false }));
+vi.mock('../../../stores/remoteHostStore', () => ({ useRemoteHostStore: Object.assign(() => false, {getState: () => ({enabled: false})}) }));
 
 afterEach(() => {
   cleanup();
@@ -179,4 +179,26 @@ it.each([true, false])('keeps an uncertain receipt visible until release (stored
   await screen.findByText('Send job file');
   expect(screen.queryByText(transfer_error)).toBeNull();
   expect(invoke).toHaveBeenLastCalledWith('lumos_monitor', { request: { token: 'ticket', action: 'release_after_check' } });
+});
+
+it('requires a separate confirmation before a rear-right move and never sends a job', async () => {
+  renderTransfer('monport_reno45_pro');
+  const move = screen.getByRole('button', {name: /Move to rear-right/});
+  vi.mocked(ask).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  fireEvent.click(move);
+  await waitFor(() => expect(move.hasAttribute('disabled')).toBe(false));
+  expect(invoke).not.toHaveBeenCalled();
+  fireEvent.click(move);
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('topwisdom_panel_control',
+    expect.objectContaining({action: 'confirmed_zero'})));
+  expect(invoke).toHaveBeenCalledOnce();
+});
+
+it('requests stop directly and does not offer unverified motion on a Reno65', async () => {
+  renderTransfer('monport_reno65_pro');
+  expect(screen.queryByRole('button', {name: /Move to rear-right/})).toBeNull();
+  fireEvent.click(screen.getByRole('button', {name: /Request USB stop/}));
+  expect(ask).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenCalledWith('topwisdom_panel_control', expect.objectContaining({action: 'stop'}));
+  expect((await screen.findByRole('status')).textContent).toContain('Verify');
 });

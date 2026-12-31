@@ -29,6 +29,22 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
   const warning = wifi
     ? t('transfer.lumos_warning', 'Use a trusted local network. Transfer is unencrypted. Verify the installed head yourself. The controller does not confirm it. Check focus and job. The new file replaces the pending file. Start only with the machine button.')
     : t('transfer.topwisdom_warning', 'Verify the controller is idle at its panel. USB sends to controller memory only. Job state and acceptance cannot be verified. No Start command will be sent.');
+  async function panelControl(zero: boolean) {
+    if (busy || wifi) return;
+    setBusy(true);
+    setResult('');
+    try {
+      if (zero && !await ask([profile.name, t('transfer.zero_check')].join('\n'), {kind: 'warning'})) return;
+      if (useRemoteHostStore.getState().enabled || useLumos.getState().view) return;
+      await invoke('topwisdom_panel_control', {profileId: profile.id, action: zero ? 'confirmed_zero' : 'stop'});
+      setResult(t(zero ? 'transfer.zero_sent' : 'transfer.stop_sent'));
+    } catch (error) {
+      setResult([t('transfer.control_failed'), String(error)].join(' '));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function readBoard() {
     if (busy || wifi) return;
     setBusy(true);
@@ -36,7 +52,7 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
     try {
       const board = await invoke<{width_mm: number; height_mm: number; x_mm: number; y_mm: number}>('read_topwisdom_usb');
       const { width_mm: width, height_mm: height, x_mm: x, y_mm: y } = board;
-      const valid = width === profile.bed_width_mm && height === profile.bed_height_mm &&
+      const valid = Math.abs(width - profile.bed_width_mm) < 0.0005 && Math.abs(height - profile.bed_height_mm) < 0.0005 &&
         x >= 0 && x <= width && y >= 0 && y <= height;
       setResult([
         width + ' × ' + height + ' mm', 'X ' + x + ' mm', 'Y ' + y + ' mm',
@@ -130,11 +146,17 @@ export function DeviceFileTransfer({ profile, projectId, options }: Props) {
           }}
         />
       )}
+      {!wifi && <>
+        <p className="text-hint text-bb-warning-fg">{t('transfer.stop_warning')}</p>
+        <Button disabled={busy} onClick={() => void panelControl(false)}>{t('transfer.stop')}</Button>
+        {preset === 'monport_reno45_pro' && <Button disabled={busy || profile.rotary_enabled}
+          onClick={() => void panelControl(true)}>{t('transfer.zero')}</Button>}
+      </>}
       {!wifi && <Button disabled={busy} onClick={() => void readBoard()}>
         {t('transfer.snapshot_button', 'Read bed and head position')}
       </Button>}
       <Button disabled={busy || (wifi && !address.trim())} onClick={() => void send()}>
-        {busy ? t('transfer.busy', 'Sending…') : t('transfer.send', 'Send job file')}
+        {busy ? wifi ? t('transfer.busy', 'Sending…') : t('transfer.checking') : t('transfer.send', 'Send job file')}
       </Button>
       {fiber && <Button disabled={busy || !address.trim()} onClick={() => void send(true)}>
         {t('transfer.frame', 'Frame bounds (Experimental)')}

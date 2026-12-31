@@ -1142,6 +1142,9 @@ pub(super) fn require_idle_ready_for_motion(
     if let MachineSessionHandle::Grbl(grbl) = session
         && (grbl.needs_output_confirmation() || reports_live_output(grbl.last_status()))
     {
+        if enabled_at_zero(grbl) {
+            return Err(ServiceError::invalid_state(OUTPUT_UNCONFIRMED));
+        }
         return Err(ServiceError::invalid_state(format!(
             "[controller_output_active] {action} requires the laser output to be off. Check the controller before moving."
         )));
@@ -1995,6 +1998,28 @@ fn try_grbl_status_handshake(
         Some("Sending a read-only GRBL-family status query".to_string()),
         None,
     );
+    let record_failure = |code: &str, error: ServiceError| {
+        let detail = if error.message.starts_with('[') {
+            error.message.clone()
+        } else {
+            format!("[{code}] {}", error.message)
+        };
+        let stage = if code == "serial_status_rejected" {
+            "status_check_failed"
+        } else if code == "serial_validation_failed" {
+            "validation_failed"
+        } else {
+            "status_query_failed"
+        };
+        ctx.push_connection_event(
+            stage,
+            Some(port_name.clone()),
+            Some(baud_rate),
+            None,
+            Some(detail),
+        );
+        error
+    };
     let retry_deadline = Instant::now() + GRBL_WRITE_RETRY_WINDOW;
     let mut result = session.poll_status();
     let mut logged_retry = false;
@@ -2020,7 +2045,10 @@ fn try_grbl_status_handshake(
     }
     if let Err(error) = result {
         if !matches!(error, GrblError::Transport(SerialError::WriteFailed(_))) {
-            return Err(ServiceError::machine(error.to_string()));
+            return Err(record_failure(
+                "serial_status_query_failed",
+                ServiceError::machine(error.to_string()),
+            ));
         }
         let message = format!(
             "Beam Bench opened {port_name} at {baud_rate} baud but could not send the GRBL status query. Reconnect the laser and check which serial port appears."
@@ -2037,9 +2065,12 @@ fn try_grbl_status_handshake(
     }
     let deadline = Instant::now() + GRBL_STATUS_PROBE_TIMEOUT;
     while session.status_report_count() == status_count && Instant::now() < deadline {
-        session
-            .poll()
-            .map_err(|error| ServiceError::machine(error.to_string()))?;
+        session.poll().map_err(|error| {
+            record_failure(
+                "serial_status_read_failed",
+                ServiceError::machine(error.to_string()),
+            )
+        })?;
         if session.status_report_count() == status_count {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -2048,10 +2079,16 @@ fn try_grbl_status_handshake(
     if session.status_report_count() > status_count {
         // A positive GRBL status ends auto-detection, even when the laser
         // is paused. Do not probe its identity or reopen it as another driver.
-        check_grbl_connect_state(&mut session, "during the serial status query")?;
+        check_grbl_connect_state(&mut session, "during the serial status query")
+            .map_err(|error| record_failure("serial_status_rejected", error))?;
         session
             .begin_validation_from_fresh_status(status_count)
-            .map_err(|error| ServiceError::machine(error.to_string()))?;
+            .map_err(|error| {
+                record_failure(
+                    "serial_validation_failed",
+                    ServiceError::machine(error.to_string()),
+                )
+            })?;
         ctx.push_connection_event(
             "protocol_response",
             Some(port_name),
@@ -2221,7 +2258,16 @@ fn windows_rejected_serial_settings(error: &ServiceError) -> bool {
 /// for a reset and keeps repeating the last programmed power in every status
 /// report, so that number is not evidence of a live beam. Refusing to connect
 /// would take away the only way to send the reset from the app.
-fn reports_live_output(status: &MachineStatus) -> bool {
+pub(super) fn enabled_at_zero(session: &GrblSession) -> bool {
+    let status = session.last_status();
+    status.spindle_enabled == Some(true)
+        && !status.invalid_spindle_speed
+        && session.reported_spindle_speed() == Some(0.0)
+}
+
+const OUTPUT_UNCONFIRMED: &str = "[controller_output_unconfirmed] The controller reports output enabled at zero power. Check the laser and reconnect if this persists.";
+
+pub(super) fn reports_live_output(status: &MachineStatus) -> bool {
     status.invalid_spindle_speed
         || !status.spindle_speed.is_finite()
         || status.spindle_enabled == Some(true)
@@ -2235,8 +2281,11 @@ fn check_grbl_connect_state(session: &mut GrblSession, context: &str) -> Service
         MachineRunState::Hold => format!(
             "[controller_paused_on_connect] Controller reported Hold {context}. Stop any paused job at the machine, then reconnect when idle."
         ),
+        MachineRunState::Idle | MachineRunState::Alarm if enabled_at_zero(session) => {
+            OUTPUT_UNCONFIRMED.to_owned()
+        }
         MachineRunState::Idle | MachineRunState::Alarm if reports_live_output(status) => format!(
-            "[controller_output_active] Controller reported active output {context}; switch the laser off and on before connecting"
+            "[controller_output_active] Controller reported possible active output {context}. Switch the laser off and on before connecting"
         ),
         MachineRunState::Idle | MachineRunState::Alarm => return Ok(()),
         _ => format!(
@@ -5126,11 +5175,7 @@ fn connect_serial_manually_with(
                 Some(message.clone()),
                 Some(format!("[{code}] {message}")),
             );
-            let error = if received {
-                format!("[serial_data_no_status] {message}")
-            } else {
-                format!("[manual_connect_no_status] {message}")
-            };
+            let error = format!("[{code}] {message}");
             return Err(ServiceError::machine(error));
         }
     };
@@ -6361,12 +6406,18 @@ pub fn session_state(ctx: &ServiceContext) -> ServiceResult<SessionState> {
     }
 }
 
+enum Disarm {
+    Only,
+    BeforeHome,
+}
+
 /// Idle is a motion state, not a guarantee that a laser is off. Even when
 /// the board omits power from status, it must acknowledge M5 before motion.
-fn disarm_before_home(
+fn request_grbl_disarm(
     ctx: &ServiceContext,
     grbl: &mut GrblRuntimeSession,
     generation: u64,
+    purpose: Disarm,
 ) -> ServiceResult<()> {
     ensure_no_emergency_stop_since(ctx, generation)?;
     let deadline = Instant::now() + Duration::from_millis(900);
@@ -6381,6 +6432,8 @@ fn disarm_before_home(
         {
             Some(GrblResponse::Ok) if !acknowledged => acknowledged = true,
             Some(GrblResponse::Status(_))
+                if matches!(purpose, Disarm::Only) && can_request_output_off(grbl) => {}
+            Some(GrblResponse::Status(_))
                 if grbl.last_status().run_state == MachineRunState::Idle
                     && !reports_live_output(grbl.last_status()) => {}
             Some(GrblResponse::Message(_) | GrblResponse::Feedback(_)) => {}
@@ -6390,7 +6443,7 @@ fn disarm_before_home(
         }
     }
     Err(ServiceError::invalid_state(
-        "Home cancelled. The controller did not confirm laser off before homing. Check the machine and reconnect before retrying.",
+        "The controller did not acknowledge the output-off command. Check the machine and reconnect before retrying.",
     ))
 }
 
@@ -6424,6 +6477,11 @@ fn confirm_grbl_home_ready(
                 .poll_response()
                 .map_err(|e| ServiceError::machine(e.to_string()))?
             {
+                Some(GrblResponse::Status(_))
+                    if grbl.last_status().run_state == expected && enabled_at_zero(grbl) =>
+                {
+                    return Err(ServiceError::invalid_state(OUTPUT_UNCONFIRMED));
+                }
                 Some(GrblResponse::Status(_))
                     if grbl.last_status().run_state == expected
                         && !reports_live_output(grbl.last_status()) =>
@@ -6469,6 +6527,67 @@ fn confirm_grbl_home_ready(
     Ok(())
 }
 
+pub(super) fn can_request_output_off(grbl: &GrblRuntimeSession) -> bool {
+    grbl.session_state() == SessionState::Ready
+        && grbl.last_status().run_state == MachineRunState::Idle
+        && !grbl.needs_output_confirmation()
+        && enabled_at_zero(grbl)
+}
+
+/// Operator-requested recovery only. An acknowledgement cannot clear the
+/// accessory latch. Normal polling must observe it off before any later move.
+pub fn request_output_off(ctx: &ServiceContext) -> ServiceResult<()> {
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let job = lock_job_unless_macro(ctx)?;
+    if job.is_some() {
+        return Err(ServiceError::invalid_state(
+            "Stop the job at the machine first.",
+        ));
+    }
+    let _fire_guard = refuse_motion_during_test_fire(ctx)?;
+    let mut guard = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+        return Err(ServiceError::invalid_state("No GRBL session."));
+    };
+    let blocked = || {
+        ServiceError::invalid_state(
+            "Check the current controller state before requesting output off.",
+        )
+    };
+    if !can_request_output_off(grbl) {
+        return Err(blocked());
+    }
+    let deadline = Instant::now() + Duration::from_millis(750);
+    let mut asked = false;
+    let mut confirmed = false;
+    loop {
+        ensure_no_emergency_stop_since(ctx, generation)?;
+        if Instant::now() >= deadline {
+            return Err(blocked());
+        }
+        match grbl
+            .poll_response()
+            .map_err(|e| ServiceError::machine(e.to_string()))?
+        {
+            Some(GrblResponse::Status(_)) if can_request_output_off(grbl) => confirmed = asked,
+            Some(GrblResponse::Message(_) | GrblResponse::Feedback(_)) => {}
+            Some(_) => return Err(blocked()),
+            None if confirmed && can_request_output_off(grbl) => break,
+            None if !asked && grbl.status_response_wait_age().is_none() => {
+                grbl.poll_status()
+                    .map_err(|e| ServiceError::machine(e.to_string()))?;
+                asked = true;
+            }
+            None => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    request_grbl_disarm(ctx, grbl, generation, Disarm::Only)
+        .inspect_err(|_| grbl.mark_command_uncertain())?;
+    ensure_no_emergency_stop_since(ctx, generation)?;
+    grbl.poll_status()
+        .map_err(|e| ServiceError::machine(e.to_string()))
+}
+
 pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
     let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     // Keep the job lock through dispatch, as Start and Frame do, so a job
@@ -6510,6 +6629,16 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
         && session.session_state() == SessionState::Alarm
         && session.machine_status().run_state == MachineRunState::Alarm;
     if !grbl_homing_lock {
+        if let MachineSessionHandle::Grbl(grbl) = session
+            && grbl.session_state() == SessionState::Ready
+            && grbl.last_status().run_state == MachineRunState::Idle
+            && enabled_at_zero(grbl)
+        {
+            // Refresh the accessory latch without queuing or replaying Home.
+            grbl.poll_status()
+                .map_err(|e| ServiceError::machine(e.to_string()))?;
+            return Err(ServiceError::invalid_state(OUTPUT_UNCONFIRMED));
+        }
         require_idle_ready_for_motion(session, "Home")?;
     }
     if let MachineSessionHandle::Grbl(grbl) = session {
@@ -6522,7 +6651,7 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
                 ));
             }
         } else {
-            disarm_before_home(ctx, grbl, generation)
+            request_grbl_disarm(ctx, grbl, generation, Disarm::BeforeHome)
                 .inspect_err(|_| grbl.mark_command_uncertain())?;
             require_idle_ready_for_motion(session, "Home")?;
         }
@@ -6841,14 +6970,11 @@ fn check_pending_grbl_replies(
         // Normal polling keeps the interlock until an accessory update clears it.
         if grbl.session_state() == SessionState::Ready
             && grbl.last_status().run_state == MachineRunState::Idle
-            && grbl.last_status().spindle_enabled == Some(true)
-            && grbl.reported_spindle_speed() == Some(0.0)
+            && enabled_at_zero(grbl)
         {
             grbl.poll_status()
                 .map_err(|error| ServiceError::machine(error.to_string()))?;
-            return Err(ServiceError::invalid_state(
-                "[controller_output_unconfirmed] Motion blocked. The controller still reports output enabled at zero power. Check the laser and reconnect if this persists.",
-            ));
+            return Err(ServiceError::invalid_state(OUTPUT_UNCONFIRMED));
         }
     }
     Ok(())
@@ -10381,7 +10507,9 @@ fn frame_objects(
         (selected, physical)
     };
     if physical_objects.is_empty() {
-        return Err(ServiceError::invalid_state("No objects to frame"));
+        return Err(ServiceError::invalid_state(
+            "[frame_no_artwork] No objects to frame. Add visible artwork to an enabled output layer or select objects to frame.",
+        ));
     }
     let physical_objects = physical_objects
         .into_iter()
@@ -12969,7 +13097,10 @@ fn check_grbl_stop_status(status: &MachineStatus) -> Result<(), String> {
         return Err("controller still reports active motion after the stop".into());
     }
     if reports_live_output(status) {
-        return Err("controller still reports active laser output after the stop".into());
+        return Err(format!(
+            "controller did not confirm output off after the stop (enabled={:?}, last speed={}, invalid={})",
+            status.spindle_enabled, status.spindle_speed, status.invalid_spindle_speed
+        ));
     }
     Ok(())
 }
@@ -15132,6 +15263,9 @@ pub(crate) mod tests {
             .unwrap()
             .rx
             .push_back("<Idle|Ov:100,100,100>".into());
+        // The blocked request used its own status refresh. A new Home
+        // still requires a separate fresh response after the accessory clears.
+        idle_on_home_query(&transport);
         home(&ctx).unwrap();
     }
 
@@ -16348,7 +16482,7 @@ pub(crate) mod tests {
         .unwrap_err();
 
         assert!(
-            error.message.starts_with("[manual_connect_no_status] "),
+            error.message.starts_with("[serial_open_no_response] "),
             "{error}"
         );
         assert!(error.message.contains("115200"), "{error}");
@@ -21815,7 +21949,10 @@ pub(crate) mod tests {
             "<Idle|MPos:0,0,0>".into(),
         ]);
         let error = confirm_grbl_reset_until(grbl, baseline, true, || false).unwrap_err();
-        assert!(error.contains("active laser output"), "{error}");
+        assert!(
+            error.contains("did not confirm output off") && error.contains("last speed=150"),
+            "{error}"
+        );
         assert_ne!(grbl.session_state(), SessionState::Ready);
     }
 
@@ -25216,6 +25353,132 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn enabled_zero_handshake_has_a_terminal_event_and_no_motion() {
+        let ctx = ServiceContext::new();
+        let transport = MockSerialTransport::new("COM3");
+        let handle = transport.handle();
+        handle.enqueue_response("<Idle|FS:0,0|Ov:100,100,100|A:S>");
+        let error = try_grbl_status_handshake(&ctx, 115_200, transport)
+            .err()
+            .unwrap();
+        assert!(error.message.contains("controller_output_unconfirmed"));
+        assert!(handle.sent_lines().is_empty());
+        let events = ctx.recent_connection_events();
+        let last = events.last().unwrap();
+        assert_eq!(last.stage, "status_check_failed");
+        assert_eq!(
+            last.error_code.as_deref(),
+            Some("controller_output_unconfirmed")
+        );
+    }
+
+    #[test]
+    fn diagnostics_report_enabled_zero_and_workspace_mismatch_without_changing_profile() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let mut project = Project::new("Workspace");
+        project.workspace.bed_width_mm = 400.;
+        project.workspace.bed_height_mm = 400.;
+        *ctx.project.lock().unwrap() = Some(project);
+        transport.lock().unwrap().rx.extend([
+            "$130=390.000".into(),
+            "$131=410.000".into(),
+            "<Idle|FS:0,0|Ov:100,100,100|A:S>".into(),
+        ]);
+        machine_status(&ctx).unwrap();
+        let snapshot = crate::ops::feedback::get_connection_diagnostics(&ctx).unwrap();
+        assert!(
+            snapshot
+                .known_issues
+                .iter()
+                .any(|w| w.code == "controller_output_unconfirmed"
+                    && w.message.contains("enabled, speed 0"))
+        );
+        assert!(
+            snapshot
+                .known_issues
+                .iter()
+                .any(|w| w.code == "workspace_travel_mismatch")
+        );
+        assert_eq!(
+            ctx.project
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .workspace
+                .bed_width_mm,
+            400.
+        );
+        assert!(sent_lines(&transport).is_empty());
+    }
+
+    #[test]
+    fn explicit_output_off_requires_fresh_idle_zero_and_never_replays_motion() {
+        for (status, allowed) in [
+            ("<Idle|FS:0,0>", true),
+            ("<Idle|FS:0,10>", false),
+            ("<Run|FS:0,0>", false),
+            ("<Idle|FS:0,bad>", false),
+            ("<Idle|F:0>", false),
+            ("<Alarm|FS:0,0>", false),
+        ] {
+            let (ctx, transport) = ready_grbl_context_with_status(
+                MachineProfile::default(),
+                "<Idle|FS:0,0|Ov:100,100,100|A:S>",
+            );
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .extend([status.into(), "<Idle|FS:0,0>".into()]);
+            let result = request_output_off(&ctx);
+            assert_eq!(result.is_ok(), allowed, "{status} {result:?}");
+            if allowed {
+                assert!(
+                    home(&ctx)
+                        .unwrap_err()
+                        .message
+                        .contains("controller_output_unconfirmed")
+                );
+                assert_eq!(sent_lines(&transport), ["M5 S0"]);
+            } else {
+                assert!(sent_lines(&transport).is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn home_needs_an_explicit_clear_after_periodic_enabled_status() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        {
+            let mut state = transport.lock().unwrap();
+            state
+                .rx
+                .push_back("<Idle|MPos:0,0,0|FS:0,0|Pn:P|Ov:100,100,100|A:S>".into());
+            state.status_on_query.extend([
+                "<Idle|FS:0,0>".into(),
+                "<Idle|FS:0,0|Ov:100,100,100>".into(),
+            ]);
+        }
+        for _ in 0..2 {
+            assert!(
+                home(&ctx)
+                    .unwrap_err()
+                    .message
+                    .contains("controller_output_unconfirmed")
+            );
+            assert!(sent_lines(&transport).is_empty());
+        }
+        machine_status(&ctx).unwrap();
+        assert!(sent_lines(&transport).is_empty());
+        let lock = ctx.session.lock().unwrap();
+        assert_eq!(
+            lock.as_ref().unwrap().machine_status().spindle_enabled,
+            Some(false)
+        );
+    }
+
+    #[test]
     fn idle_enabled_spindle_needs_explicit_clear_and_a_new_move_request() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
         let go = || {
@@ -27467,7 +27730,7 @@ pub(crate) mod tests {
 
         let err = frame_objects(&planning::current_project(&ctx).unwrap(), &[]).unwrap_err();
 
-        assert!(err.to_string().contains("No objects to frame"));
+        assert!(err.to_string().contains("[frame_no_artwork]"));
     }
 
     #[test]

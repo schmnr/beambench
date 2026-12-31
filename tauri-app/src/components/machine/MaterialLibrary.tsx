@@ -1,3 +1,5 @@
+import { MatchingMaterialButton } from './MatchingMaterialButton';
+import { GalvoEntryControls } from '../properties/GalvoEntryControls';
 import { ToolButton } from '../shared/ToolButton';
 import { pinSource, khz, ns } from '../../utils/marking';
 import { machineCapabilities } from '../../utils/machineCapabilities';
@@ -142,6 +144,8 @@ export function MaterialLibrary() {
   const [importError, setImportError] = useState<string | null>(null);
   const [opFilter, setOpFilter] = useState<string>('all');
   const [deviceFilter, setDeviceFilter] = useState<string>('all');
+  const widthErrors = useRef(new Set<number>());
+  const [editEntries, setEditEntries] = useState<MaterialPreset['entries']>();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingPreset, setEditingPreset] = useState<MaterialPreset | null>(null);
   // The preset just added: its editor scrolls into view and takes focus once.
@@ -291,6 +295,7 @@ export function MaterialLibrary() {
   }
 
   const hasUnsavedChanges = editingPreset !== null && (
+      editEntries !== editingPreset.entries ||
       editName !== editingPreset.name ||
       editMaterial !== editingPreset.material ||
       editThickness !== formatThickness(editingPreset.thickness_mm) ||
@@ -305,6 +310,8 @@ export function MaterialLibrary() {
     setPendingEditPreset(null);
     setEditingId(preset.id);
     setEditingPreset(preset);
+    setEditEntries(preset.entries);
+    widthErrors.current.clear();
     setEditName(preset.name);
     setEditMaterial(preset.material);
     setEditThickness(formatThickness(preset.thickness_mm));
@@ -326,6 +333,12 @@ export function MaterialLibrary() {
 
   async function handleSaveEdit() {
     if (editingId == null || editingPreset == null) return;
+    if (widthErrors.current.size > 0 || (editEntries !== editingPreset.entries && (
+      !profile || (editingPreset.device_profile && editingPreset.device_profile !== profile.name) ||
+      editEntries?.some((entry, i) => entry !== editingPreset.entries?.[i] && !canCapture(entry))))) {
+      useNotificationStore.getState().push(t('panels.machine.material_library.pulse_invalid'), 'warning');
+      return;
+    }
     const nextSpeed = Number(editSpeed);
     const originalSpeedDisplay = formatSpeedForDisplay(
       editingPreset.speed_mm_min,
@@ -335,6 +348,7 @@ export function MaterialLibrary() {
 
     const saved = await savePreset(updateMaterialPrimary({
       ...editingPreset,
+      ...(editEntries && {entries: editEntries}),
       id: editingId,
       name: editName,
       material: editMaterial,
@@ -590,6 +604,8 @@ export function MaterialLibrary() {
                 {thickness}
               </div>
             )}
+          {profile && project && !editingId && <MatchingMaterialButton profile={profile} group={groupPresets}
+            projectId={project.metadata.project_id} thickness={thickness} />}
           {groupPresets.map((preset) =>
             editingId === preset.id ? (
               <div
@@ -624,6 +640,22 @@ export function MaterialLibrary() {
                 <Field label={t('panels.machine.material_library.passes')}>
                   <PlainInput className="w-24 text-right tabular-nums" inputMode="numeric" value={editPasses} onChange={(e) => setEditPasses(e.target.value)} />
                 </Field>
+                {features.galvo && profile?.galvo && (!preset.device_profile || preset.device_profile === profile.name) &&
+                  editEntries?.map((entry, index) => {
+                    const source = features.source(entry.galvo);
+                    if (!source || entry.operation === 'tool') return null;
+                    return <GalvoEntryControls key={index}
+                      title={'#' + (index + 1) + ' · ' + operationLabel(entry.operation, t)}
+                      profile={profile.galvo} bsl={features.bsl} fixedSource
+                      settings={entry.galvo}
+                      onWidthError={error => {
+                        if (error) widthErrors.current.add(index);
+                        else widthErrors.current.delete(index);
+                      }}
+                      onChange={settings => setEditEntries(entries => entries?.map((item,i) =>
+                        i === index ? { ...item, galvo: {...settings, source_id: source.id} } : item))}
+                    />;
+                  })}
                 <Field label={t('panels.machine.material_library.notes')}>
                   <PlainInput className="w-40" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
                 </Field>
@@ -643,13 +675,13 @@ export function MaterialLibrary() {
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium text-bb-text">{preset.name}</div>
-                  {preset.entries?.[0]?.galvo?.source_id && (
-                    <div className="truncate text-hint text-bb-text-muted">
-                      {preset.entries[0].galvo.source_id}
-                      {preset.entries[0].galvo.frequency_khz != null && <> · {khz(preset.entries[0].galvo.frequency_khz)}</>}
-                      {preset.entries[0].galvo.pulse_width_ns != null && <> · {ns(preset.entries[0].galvo.pulse_width_ns)}</>}
+                  {preset.entries?.map(({galvo}, index) => galvo && (
+                    <div key={index} className="truncate text-hint text-bb-text-muted">
+                      #{index + 1} {galvo.source_id}
+                      {galvo.frequency_khz != null && <> · {khz(galvo.frequency_khz)}</>}
+                      {galvo.pulse_width_ns != null && <> · {ns(galvo.pulse_width_ns)}</>}
                     </div>
-                  )}
+                  ))}
                   {!!preset.entries?.length && <div className="truncate text-hint text-bb-text-muted">{t(preset.entries.length > 1 ? 'panels.layer_settings.sub_layers_count' : 'panels.layer_settings.single_sub_layer', { count: preset.entries.length })}</div>}
                   <div className="truncate text-hint text-bb-text-muted">
                     {preset.material}

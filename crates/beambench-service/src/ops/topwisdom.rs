@@ -1,4 +1,4 @@
-//! Local USB snapshots and job staging. Position is not an indication of job state.
+//! Local USB inspection, panel controls and job staging. Position is not an indication of job state.
 use nusb::{
     MaybeFuture,
     transfer::{Buffer, Bulk, In, Out},
@@ -80,13 +80,134 @@ fn snapshot(
 /// Read one idle controller by explicit request only. Leave drivers, machine
 /// settings, saved profiles and the active session untouched.
 pub fn read_topwisdom_usb() -> Result<TopWisdomSnapshot, String> {
-    exchange_with_board(None)
+    exchange_with_board(Request::Inspect)?.ok_or_else(|| "Missing USB snapshot.".into())
 }
 
 /// Transfer to controller memory only. There is no documented idle or
 /// execution acknowledgement, so this path never issues a start or motion.
 pub(super) fn stage(bytes: &[u8], bed: [f64; 2]) -> Result<TopWisdomSnapshot, String> {
-    exchange_with_board(Some((bytes, bed)))
+    exchange_with_board(Request::Stage(bytes, bed))?.ok_or_else(|| "Missing USB snapshot.".into())
+}
+
+enum Request<'a> {
+    Inspect,
+    Stage(&'a [u8], [f64; 2]),
+    Stop,
+    Zero(&'a dyn Fn() -> bool),
+}
+
+fn matching_bed(board: &TopWisdomSnapshot, bed: [f64; 2]) -> bool {
+    (board.width_mm - bed[0]).abs() < 0.0005 && (board.height_mm - bed[1]).abs() < 0.0005
+}
+
+fn in_bed(board: &TopWisdomSnapshot) -> bool {
+    (0.0..=board.width_mm).contains(&board.x_mm) && (0.0..=board.height_mm).contains(&board.y_mm)
+}
+
+fn panel_bed(profile: &beambench_core::MachineProfile, zero: bool) -> Result<[f64; 2], String> {
+    let bed = match profile.preset_id.as_deref() {
+        Some("monport_reno45_pro") => [400., 300.],
+        Some("monport_reno65_pro") if !zero => [600., 400.],
+        _ => return Err("Unsupported TopWisdom panel control.".into()),
+    };
+    if profile.firmware_type != "topwisdom"
+        || (zero
+            && (profile.rotary_enabled
+                || profile.swap_xy
+                || profile.enable_laser_offset
+                || profile.supports_z_moves
+                || profile.origin != beambench_core::WorkspaceOrigin::TopRight
+                || [profile.bed_width_mm, profile.bed_height_mm] != bed
+                || !(3000.0..=36000.0).contains(&profile.max_speed_mm_min)))
+    {
+        return Err("Check the stock TopWisdom profile and rear-right zero.".into());
+    }
+    Ok(bed)
+}
+
+/// Local IPC only. No panel command is inferred from a transfer or a status read.
+pub fn panel_control(
+    ctx: &crate::ServiceContext,
+    profile_id: String,
+    action: String,
+) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    let zero = match action.as_str() {
+        "confirmed_zero" => true,
+        "stop" => false,
+        _ => return Err("Unknown TopWisdom action.".into()),
+    };
+    static STOP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    if !zero {
+        STOP.fetch_add(1, Ordering::AcqRel);
+    }
+    let epoch = STOP.load(Ordering::Acquire);
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let _gate = ctx
+        .controller_connection_gate
+        .try_lock()
+        .map_err(|_| "Controller busy.")?;
+    if ctx
+        .session
+        .try_lock()
+        .map_err(|_| "Controller busy.")?
+        .is_some()
+        || ctx
+            .pending_controller_connection
+            .try_lock()
+            .map_err(|_| "Controller busy.")?
+            .is_some()
+        || ctx.job.try_lock().map_err(|_| "Job busy.")?.is_some()
+    {
+        return Err("Disconnect the current controller before using TopWisdom USB.".into());
+    }
+    super::device_transfer::require_no_monitor(ctx).map_err(|e| e.to_string())?;
+    let profile = super::machine::active_profile(ctx).map_err(|e| e.to_string())?;
+    if profile.id.to_string() != profile_id {
+        return Err("Active profile changed.".into());
+    }
+    panel_bed(&profile, zero)?;
+    let current = || {
+        STOP.load(Ordering::Acquire) == epoch
+            && ctx.emergency_stop_generation.load(Ordering::Acquire) == generation
+            && super::machine::active_profile(ctx)
+                .is_ok_and(|p| p.id == profile.id && panel_bed(&p, true).is_ok())
+    };
+    exchange_with_board(if zero {
+        Request::Zero(&current)
+    } else {
+        Request::Stop
+    })?;
+    Ok(())
+}
+
+fn send_zero(
+    before: &TopWisdomSnapshot,
+    after: &TopWisdomSnapshot,
+    current: &dyn Fn() -> bool,
+    mut write: impl FnMut(&[u8]) -> Result<(), String>,
+) -> Result<(), String> {
+    if before != after || !matching_bed(after, [400., 300.]) || !in_bed(after) || !current() {
+        return Err("Check profile, travel, position and idle state before moving.".into());
+    }
+    if after.x_mm == 0. && after.y_mm == 0. {
+        return Ok(());
+    }
+    // Set 50 mm/s and zero both power limits for both tubes before XY travel.
+    let mut setup = vec![0xc5, 2];
+    for shift in [28, 21, 14, 7, 0] {
+        setup.push(((50000_u32 >> shift) & 127) as u8);
+    }
+    for channel in [1, 2, 8, 3] {
+        setup.extend([0xc0, channel, 0, 0]);
+    }
+    write(&setup)?;
+    if !current() {
+        return Err("Move cancelled.".into());
+    }
+    let mut origin = [0; 11];
+    origin[0] = 0x85;
+    write(&origin)
 }
 
 fn stage_blocks(
@@ -95,12 +216,7 @@ fn stage_blocks(
     board: &TopWisdomSnapshot,
     mut write: impl FnMut(&[u8]) -> Result<(), String>,
 ) -> Result<(), String> {
-    if data.is_empty()
-        || board.width_mm != expected[0]
-        || board.height_mm != expected[1]
-        || !(0.0..=board.width_mm).contains(&board.x_mm)
-        || !(0.0..=board.height_mm).contains(&board.y_mm)
-    {
+    if data.is_empty() || !matching_bed(board, expected) || !in_bed(board) {
         return Err(
             "Check controller travel, head position and selected TopWisdom profile.".into(),
         );
@@ -113,7 +229,7 @@ fn stage_blocks(
     Ok(())
 }
 
-fn exchange_with_board(job: Option<(&[u8], [f64; 2])>) -> Result<TopWisdomSnapshot, String> {
+fn exchange_with_board(request: Request<'_>) -> Result<Option<TopWisdomSnapshot>, String> {
     static USB: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _usb = USB.try_lock().map_err(|_| "TopWisdom USB is busy.")?;
     let mut devices = nusb::list_devices()
@@ -163,29 +279,53 @@ fn exchange_with_board(job: Option<(&[u8], [f64; 2])>) -> Result<TopWisdomSnapsh
             })
         })
     };
-    let first = read(&mut output)?;
-    if let Some((bytes, bed)) = job {
-        std::thread::sleep(Duration::from_millis(350));
-        let second = read(&mut output)?;
-        if first != second {
-            return Err(
-                "TopWisdom position or travel changed. Wait for the machine to stop.".into(),
-            );
+    let command = |output: &mut nusb::Endpoint<Bulk, Out>, payload: &[u8]| {
+        let wire = payload.iter().map(|b| b ^ 0x63).collect::<Vec<_>>();
+        let result =
+            output.transfer_blocking(Buffer::from(wire.as_slice()), Duration::from_millis(500));
+        result.status.map_err(|e| e.to_string())?;
+        if result.actual_len != payload.len() {
+            return Err("Short USB write.".into());
         }
-        stage_blocks(bytes, bed, &second, |block| {
-            let result = output.transfer_blocking(Buffer::from(block), Duration::from_secs(10));
-            result.status.map_err(|e| e.to_string())?;
-            if result.actual_len != block.len() {
-                return Err("Short USB write.".into());
-            }
-            Ok(())
-        })?;
-        // Re-query on the same interface. A stable readback proves communication
-        // survived the write but cannot establish job acceptance.
-        let after = read(&mut output);
-        verify_readback(&second, after)?;
+        Ok(())
+    };
+    // Stop must not wait for register replies from a busy controller.
+    if matches!(request, Request::Stop) {
+        command(&mut output, &[0xd1, 1])?;
+        return Ok(None);
     }
-    Ok(first)
+    let first = read(&mut output)?;
+    match request {
+        Request::Stop => unreachable!(),
+        Request::Zero(current) => {
+            std::thread::sleep(Duration::from_millis(350));
+            let second = read(&mut output)?;
+            send_zero(&first, &second, current, |data| command(&mut output, data))?;
+        }
+        Request::Inspect => {}
+        Request::Stage(bytes, bed) => {
+            std::thread::sleep(Duration::from_millis(350));
+            let second = read(&mut output)?;
+            if first != second {
+                return Err(
+                    "TopWisdom position or travel changed. Wait for the machine to stop.".into(),
+                );
+            }
+            stage_blocks(bytes, bed, &second, |block| {
+                let result = output.transfer_blocking(Buffer::from(block), Duration::from_secs(10));
+                result.status.map_err(|e| e.to_string())?;
+                if result.actual_len != block.len() {
+                    return Err("Short USB write.".into());
+                }
+                Ok(())
+            })?;
+            // Re-query on the same interface. A stable readback proves communication
+            // survived the write but cannot establish job acceptance.
+            let after = read(&mut output);
+            verify_readback(&second, after)?;
+        }
+    }
+    Ok(Some(first))
 }
 
 fn verify_readback(
@@ -203,17 +343,29 @@ fn read_pair(
     deadline: Instant,
     mut read: impl FnMut(Duration) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::with_capacity(18);
-    while bytes.len() < 18 {
+    // A previous move can finish after the operator closes the panel.
+    // Only a single exact zero-destination completion may precede a pair.
+    let mut bytes = Vec::with_capacity(29);
+    let mut prefix = 0;
+    while bytes.len() < 18 + prefix {
         let timeout = deadline.saturating_duration_since(Instant::now());
         if timeout.is_zero() {
             return Err("Timed out reading TopWisdom USB.".into());
         }
         let reply = read(timeout)?;
-        if reply.is_empty() || reply.len() > 18 - bytes.len() {
+        if bytes.is_empty() && reply.first() == Some(&0x85) {
+            prefix = 11;
+        }
+        if reply.is_empty() || reply.len() > 18 + prefix - bytes.len() {
             return Err("Unexpected TopWisdom USB reply length.".into());
         }
         bytes.extend_from_slice(&reply);
+    }
+    if prefix > 0 {
+        if bytes[1..prefix].iter().any(|b| *b != 0) {
+            return Err("Unexpected TopWisdom move completion.".into());
+        }
+        bytes.drain(..prefix);
     }
     Ok(bytes)
 }
@@ -221,6 +373,59 @@ fn read_pair(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zero_requires_stable_in_range_readings_and_never_retries() {
+        let board = TopWisdomSnapshot {
+            width_mm: 400.,
+            height_mm: 300.,
+            x_mm: 1.,
+            y_mm: 2.,
+        };
+        let mut writes = vec![];
+        send_zero(&board, &board, &|| true, |bytes| {
+            writes.push(bytes.to_vec());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            writes[0],
+            [
+                197, 2, 0, 0, 3, 6, 80, 192, 1, 0, 0, 192, 2, 0, 0, 192, 8, 0, 0, 192, 3, 0, 0
+            ]
+        );
+        assert_eq!(writes[1], [133, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(writes.len(), 2);
+        for x in [2., -1., 401.] {
+            let changed = TopWisdomSnapshot { x_mm: x, ..board };
+            assert!(send_zero(&board, &changed, &|| true, |_| panic!()).is_err());
+        }
+        let count = std::cell::Cell::new(0);
+        assert!(
+            send_zero(&board, &board, &|| count.get() == 0, |_| {
+                count.set(count.get() + 1);
+                Ok(())
+            })
+            .is_err()
+        );
+        assert_eq!(count.get(), 1);
+        assert!(
+            send_zero(&board, &board, &|| true, |b| {
+                assert_eq!(b[0], 197);
+                Err("lost".into())
+            })
+            .is_err()
+        );
+        let mut profile =
+            super::super::profiles::profile_from_preset_for_test("monport_reno45_pro");
+        assert!(panel_bed(&profile, true).is_ok());
+        profile.rotary_enabled = true;
+        assert!(panel_bed(&profile, true).is_err());
+        assert!(panel_bed(&profile, false).is_ok());
+        let other = super::super::profiles::profile_from_preset_for_test("monport_reno65_pro");
+        assert!(panel_bed(&other, true).is_err());
+        assert_eq!(panel_bed(&other, false).unwrap(), [600., 400.]);
+    }
+
     #[test]
     fn staging_does_not_retry_unknown_writes_or_send_start() {
         let board = TopWisdomSnapshot {
@@ -274,6 +479,19 @@ mod tests {
                 bytes
             );
         }
+        let mut completion = vec![0x85];
+        completion.extend([0; 10]);
+        completion.extend(&bytes);
+        for split in 1..completion.len() {
+            let (a, b) = completion.split_at(split);
+            let mut chunks = [a, b].into_iter();
+            assert_eq!(
+                read_pair(deadline, |_| Ok(chunks.next().unwrap().to_vec())).unwrap(),
+                bytes
+            );
+        }
+        completion[1] = 1;
+        assert!(read_pair(deadline, |_| Ok(completion.clone())).is_err());
         assert!(read_pair(deadline, |_| Ok(vec![])).is_err());
         assert!(read_pair(deadline, |_| Ok(vec![0; 10])).is_err());
         assert!(read_pair(Instant::now(), |_| panic!("expired")).is_err());

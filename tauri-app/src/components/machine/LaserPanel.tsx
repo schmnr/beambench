@@ -500,7 +500,14 @@ function LocalLaserPanel() {
   const canConfigureFrame = !uvFrameBlocked && capabilities?.can_frame === true && canUseMotionControls;
   const showFrameControls =
     !uvFrameBlocked && isConnected && !isJobActive && !(isGalvo && activeProfile?.rotary_enabled) && ((!bslSession && !xtoolV2Session) || capabilities?.can_frame === true);
-  const canFrame = canConfigureFrame && positioningReady && !loading;
+  const outputLayers = new Set(project?.layers.filter(layer =>
+    layer.enabled && !layer.is_tool_layer && layer.entries[0]?.operation !== 'tool' &&
+    layer.entries.some(entry => entry.output_enabled)).map(layer => layer.id));
+  // An explicit selection may include tool geometry. The planner expands groups.
+  const frameTarget = project?.objects.some(object => frameSelectedOnly
+    ? selectedObjectIds.includes(object.id)
+    : object.visible && object.data.type !== 'group' && outputLayers.has(object.layer_id));
+  const canFrame = canConfigureFrame && positioningReady && frameTarget && !loading;
   const canPause = jobProgress?.state === 'running';
   const showResume = pauseAvailable && jobProgress?.state === 'paused';
   // A galvo laser can still report idle while the desktop writes a list.
@@ -995,7 +1002,7 @@ function LocalLaserPanel() {
         onMouseMove={(e) => setFrameShiftArmed(e.shiftKey)}
         onMouseLeave={() => setFrameShiftArmed(false)}
         onClick={(e) => handleFrameClick(e.shiftKey)}
-        // Disabled until User Origin is set; a disabled control keeps its native title.
+        // Disabled until User Origin is set. Keep its native title.
         title={
           positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title')
         }
@@ -1422,6 +1429,11 @@ function LocalLaserPanel() {
         {/* 4. Frame: Finish Framing during a continuous frame, the frame controls with no job */}
         {((isConnected && continuousFrame) || showFrameControls) && (
           <SectionCard galvo={isGalvo} title={t('panels.machine.laser.frame')} actions={frameActions}>
+        {!continuousFrame && !frameTarget && (
+          <p role="status" className="text-hint text-bb-text-muted">
+            {t(frameSelectedOnly ? 'errors.frame_nothing_selected' : 'errors.frame_no_artwork')}
+          </p>
+        )}
         {isConnected && continuousFrame && (
           <>
             {/* A galvo frame follows the artwork and the shape chosen here. */}

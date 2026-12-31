@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- GRBL diagnostics distinguish output enabled at zero power from a firing beam. On an idle controller such as the Ortur Laser Master 2 S2, request output off in Connection Diagnostics. Home and movement stay blocked until the controller clears the enable flag.
+- Connection reports record failed GRBL status checks, flag differences between project size and controller travel, and use a neutral title when already connected.
+- Frame explains when there is no artwork to trace. Selection only still accepts selected tool geometry.
+- Added experimental TopWisdom USB Stop requests for the Monport Reno45 Pro and Reno65 Pro families. On the Reno45 Pro, a separately confirmed move returns to rear-right zero without homing. Verify idle and position at the panel. Use the physical stop in an emergency.
+- Added an experimental Nortd Labs Lasersaur 90 W preset for GRBL conversions. Check USB speed, power scale, travel and axis directions on your build.
+- Unknown BSL states now point to controller diagnostics. Windows laser discovery can remind you to continue USB setup for the same device after restarting.
+- Review and apply matching material settings across sub-layers with one Undo. Edit frequency and supported pulse widths for each galvo recipe step.
+- CSV personalization explains how to fit longer names in a fixed width while preserving letter height.
+
 - Undoing a new layer returns to the previous active layer. Redo respects later layer selections.
 - Set the part offset direction for a nonzero kerf. In Preview, turn on Show kerf offsets to see which contours are parts or holes, the direction of each offset and its size. An enclosing rectangle on the same cut can change which contours count as holes.
 - Place and move holding tabs on open paths. Automatic tabs still apply only to closed contours.

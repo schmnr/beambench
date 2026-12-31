@@ -332,7 +332,7 @@ impl StatusReply {
             (false, 3 | 4) => Ok(ListState::Running),
             (false, 6) => Ok(ListState::Paused),
             (ready, activity) => Err(format!(
-                "The laser reported a state Beam Bench does not know yet (ready {}, activity {activity}).",
+                "[bsl_state_unknown] The laser reported a state Beam Bench does not know yet (ready {}, activity {activity}).",
                 u8::from(ready)
             )),
         }
@@ -2463,6 +2463,7 @@ mod tests {
         for (ready, activity) in [(1, 6), (1, 4), (0, 0), (0, 1), (1, 9), (0, 9)] {
             let error =
                 status_with(&mut FakePipe::answering([reply(ready, activity)])).unwrap_err();
+            assert!(error.contains("[bsl_state_unknown]"), "{error}");
             assert!(error.contains(&format!("activity {activity}")), "{error}");
         }
     }

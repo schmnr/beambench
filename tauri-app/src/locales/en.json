@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Checking controller…",
+    "control_failed": "Action unconfirmed. Check the panel and use the physical stop if needed.",
+    "stop_warning": "Use the physical stop in an emergency. USB stop may be delayed until the current move ends or may fail.",
+    "stop_sent": "Stop requested. USB may disconnect for several seconds. Verify the machine has stopped at the panel.",
+    "stop": "Request USB stop (Experimental)",
+    "zero_sent": "Move requested. Confirm completion at the panel and read the position again before continuing.",
+    "zero_check": "This moves the head to X0 Y0 without homing. Confirm at the panel that the machine has already been homed, is idle with no paused job, the laser power supply is disabled and the path is clear. Stay at the physical stop. Move now?",
+    "zero": "Move to rear-right zero (Experimental)"
+  },
   "agentAccess": {
     "cut_selected": "Cut selected graphics only",
     "selection_origin": "Use selection origin",
@@ -2115,6 +2125,9 @@
       "title_sent": "Sent",
       "remote_mode_blocked": "Switch remote mode off to scan this computer",
       "discovery": {
+        "dismiss_usb": "Forget this reminder",
+        "resume_usb": "Continue USB setup for this device",
+        "continue_usb": "After restarting Windows, reconnect this laser, open laser discovery and select the same USB device. Check the driver before recording. Recording always requires your approval.",
         "title": "Laser Discovery",
         "checking": "Checking Windows recording support…",
         "driver": "BeamBench can install USBPcap 1.5.4.0 through Windows Package Manager and set up recording for this laser. A Windows restart is required after driver installation.",
@@ -3295,6 +3308,8 @@
       "resize_bottom": "Resize bottom dock"
     },
     "diagnostics": {
+      "off_requested": "Output-off command acknowledged. Wait for the controller to clear the warning before requesting motion again.",
+      "request_off": "Request output off (M5 S0)",
       "brltty_message": "BRLTTY is running and the USB serial port is unavailable. It may be claiming the adapter; check the log to confirm.",
       "brltty_help": "Troubleshoot BRLTTY",
       "brltty_check": "Look for BRLTTY claiming this USB device, followed by a serial disconnect:",
@@ -5058,6 +5073,11 @@
         "laser_not_listed": "My laser is not listed"
       },
       "material_library": {
+        "pulse_invalid": "Check the frequency and pulse width for each laser source before saving.",
+        "no_matches": "No compatible changes. Check operations, thickness, source, profile and duplicate recipes.",
+        "skipped_entries": "Skipped sub-layers",
+        "review_matching": "Apply matching speed, power, passes and supported pulse settings? Check the changes before running. One Undo restores all affected layers.",
+        "apply_matching": "Apply to matching layers",
         "collapse_all": "Collapse all",
         "expand_all": "Expand all",
         "deleted_notice": "Deleted {name}",
@@ -5572,6 +5592,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Unrecognized BSL controller state. Use the physical stop if needed. Check the machine directly. Send the board details and a USB recording of an idle connection from the manufacturer's software.",
+    "frame_no_artwork": "Add visible artwork to an enabled output layer or select objects and turn on Selection only.",
     "job_preparation_stopped": "Emergency stop was pressed while the job was being prepared. Nothing was sent.",
     "sleep_protection_failed": "Could not prevent computer sleep during this job. Keep the computer awake until the job ends.",
     "project_file_missing": "This project file was moved or deleted, so it was removed from {recent}. Use {open} to find it.",
@@ -5689,8 +5711,8 @@
     "serial_device_not_functioning": "Windows could not start the USB serial adapter on {port}. Unplug the laser's USB cable and plug it back in, try a different USB port or cable, then try again. If it keeps failing, reinstall the laser's USB serial driver (CH340 on most diode lasers).",
     "serial_protocol_unrecognized": "The laser answered, but Beam Bench did not recognize its controller. Check the baud rate in the machine profile (most GRBL lasers use 115200) and close any other laser software using this port. If it still fails, open Manual connection below Connect and choose the port and speed yourself.",
     "network_grbl_no_status": "The controller at this address did not answer as a GRBL laser. Check the IP address and port, close other apps connected to it (many Wi-Fi modules allow only one connection at a time), and try again.",
-    "controller_output_unconfirmed": "Motion blocked. The controller still reports output enabled at zero power. Check the laser. If this persists, switch it off and on and reconnect.",
-    "controller_output_active": "The laser reports that its beam is on. Switch the laser off and on again, then connect.",
+    "controller_output_unconfirmed": "The controller reports output enabled at zero power. Check the laser. For an idle machine, open Connection Diagnostics to request output off. If the warning persists, switch the laser off and on before reconnecting.",
+    "controller_output_active": "Beam Bench could not confirm that laser output is off. Check the controller. Switch the laser off and on again before reconnecting.",
     "controller_busy_on_connect": "The laser is busy with a job or a move. Stop it at the machine or wait for it to finish, then connect.",
     "controller_paused_on_connect": "The laser is paused. Stop any paused job at the machine, then reconnect when the laser is idle.",
     "no_active_machine_profile": "No machine is set up yet. Add or select a machine profile first.",
@@ -5896,6 +5918,7 @@
     "preview_title": "Host preview · {host}"
   },
   "personalization": {
+    "fit_hint": "For longer names, set Box width and turn on Squeeze to fit in Text properties before creating copies. Letter height stays the same.",
     "title": "Personalize Text...",
     "create": "Create copies",
     "load": "Load CSV...",

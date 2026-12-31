@@ -47,6 +47,7 @@ import::import_pdf_file existing
 import::import_svg_file existing
 import::pick_and_import_files edit
 machine::apply_machine_profile_preset existing
+machine::apply_matching_material interactive
 machine::apply_material_preset existing
 machine::backup_bsl_board run
 machine::begin_controller_connection existing
@@ -82,10 +83,12 @@ machine::machine_home existing
 machine::machine_unlock existing
 machine::pause_job existing
 machine::read_topwisdom_usb existing
+machine::request_output_off interactive
 machine::resume_job existing
 machine::run_macro existing
 machine::run_preflight_check existing
 machine::send_device_file interactive
+machine::topwisdom_panel_control interactive
 machine::send_gcode_line existing
 machine::set_active_profile existing
 machine::set_feed_override existing

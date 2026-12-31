@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Kontrola řídicí jednotky…",
+    "control_failed": "Akce nebyla potvrzena. Zkontrolujte panel a v případě potřeby použijte fyzické zastavení.",
+    "stop_warning": "V nouzové situaci použijte fyzické zastavení. Zastavení přes USB může být zpožděno až do dokončení aktuálního pohybu nebo může selhat.",
+    "stop_sent": "Zastavení vyžádáno. USB se může na několik sekund odpojit. Ověřte na panelu, že se stroj zastavil.",
+    "stop": "Vyžádat zastavení přes USB (Experimentální)",
+    "zero_sent": "Přesun vyžádán. Potvrďte dokončení na panelu a před pokračováním znovu načtěte polohu.",
+    "zero_check": "Tímto přesunete hlavu na X0 Y0 bez návratu do výchozí polohy. Na panelu ověřte, že stroj již provedl návrat do výchozí polohy, je v klidu bez pozastavené úlohy, napájecí zdroj laseru je vypnutý a dráha je volná. Zůstaňte u fyzického tlačítka stop. Přesunout nyní?",
+    "zero": "Přesunout do zadní pravé nuly (Experimentální)"
+  },
   "agentAccess": {
     "cut_selected": "Řezat pouze výběr",
     "selection_origin": "Použít počátek výběru",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Načíst stav po zapnutí",
       "different_laser": "Tento řadič neodpovídá uloženému laseru.",
       "discovery": {
+        "dismiss_usb": "Zapomenout tuto připomínku",
+        "resume_usb": "Pokračovat v nastavení USB pro toto zařízení",
+        "continue_usb": "Po restartování systému Windows znovu připojte tento laser, otevřete vyhledávání laserů a vyberte stejné zařízení USB. Před záznamem zkontrolujte ovladač. Záznam vždy vyžaduje vaše schválení.",
         "title": "Laserové objevování",
         "checking": "Podpora Windows nahrávání...",
         "driver": "BeamBench může nainstalovat USBPcap 1.5.4.0 prostřednictvím Windows Package Manager a nastavit záznam pro tento laser. Po instalaci ovladače je nutné restartovat systém Windows.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "Můj laser není v seznamu"
       },
       "material_library": {
+        "pulse_invalid": "Před uložením zkontrolujte frekvenci a šířku pulzu pro každý zdroj laseru.",
+        "no_matches": "Žádné kompatibilní změny. Zkontrolujte operace, tloušťku, zdroj, profil a duplicitní recepty.",
+        "skipped_entries": "Přeskočené podvrstvy",
+        "review_matching": "Použít odpovídající rychlost, výkon, průchody a podporovaná nastavení pulzů? Před spuštěním zkontrolujte změny. Jedním krokem Zpět obnovíte všechny dotčené vrstvy.",
+        "apply_matching": "Použít na odpovídající vrstvy",
         "collapse_all": "Sbalit vše",
         "expand_all": "Rozbalit vše",
         "deleted_notice": "Odstraněno: {name}",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "Příkaz k vypnutí výstupu byl potvrzen. Než znovu požádáte o pohyb, počkejte, až řídicí jednotka varování vymaže.",
+      "request_off": "Požádat o vypnutí výstupu (M5 S0)",
       "brltty_message": "BRLTTY běží a sériový port USB není dostupný. BRLTTY možná zabírá adaptér; ověřte to v protokolu.",
       "brltty_help": "Řešení problémů s BRLTTY",
       "brltty_check": "Hledejte převzetí tohoto zařízení USB programem BRLTTY následované odpojením sériového portu:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Nerozpoznaný stav řídicí jednotky BSL. V případě potřeby použijte fyzické zastavení. Zkontrolujte stroj přímo. Odešlete údaje o desce a záznam USB nečinného připojení ze softwaru výrobce.",
+    "frame_no_artwork": "Přidejte viditelnou grafiku do povolené výstupní vrstvy nebo vyberte objekty a zapněte možnost Pouze výběr.",
     "job_preparation_stopped": "Během přípravy úlohy bylo stisknuto nouzové zastavení. Nic nebylo odesláno.",
     "sleep_protection_failed": "Během této úlohy se nepodařilo zabránit uspání počítače. Udržujte počítač vzhůru až do dokončení úlohy.",
     "project_file_missing": "Tento soubor projektu byl přesunut nebo odstraněn, proto byl odebrán z nabídky {recent}. Najděte ho pomocí {open}.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Systém Windows nedokázal spustit sériový adaptér USB na portu {port}. Odpojte kabel USB laseru a znovu jej připojte, zkuste jiný port nebo kabel USB a akci opakujte. Pokud potíže přetrvávají, přeinstalujte sériový ovladač USB laseru (u většiny diodových laserů CH340).",
     "serial_protocol_unrecognized": "Laser odpověděl, ale Beam Bench nerozpoznal jeho řadič. Zkontrolujte přenosovou rychlost v profilu stroje (většina laserů GRBL používá 115200) a zavřete jiný laserový software, který tento port používá. Pokud to stále nejde, otevřete Ruční připojení pod tlačítkem Připojit a vyberte port a rychlost sami.",
     "network_grbl_no_status": "Řadič na této adrese neodpověděl jako laser GRBL. Zkontrolujte IP adresu a port, zavřete jiné aplikace, které jsou k němu připojené (mnoho modulů Wi-Fi povoluje jen jedno připojení najednou), a zkuste to znovu.",
-    "controller_output_unconfirmed": "Pohyb zablokován. Řídicí jednotka hlásí aktivní výstup při nulovém výkonu. Zkontrolujte laser. Pokud problém trvá, laser vypněte, zapněte a znovu připojte.",
-    "controller_output_active": "Laser hlásí, že je paprsek zapnutý. Vypněte a znovu zapněte laser a potom se připojte.",
+    "controller_output_unconfirmed": "Řídicí jednotka hlásí zapnutý výstup s nulovým výkonem. Zkontrolujte laser. Pokud je stroj v klidu, otevřete Diagnostiku připojení a požádejte o vypnutí výstupu. Pokud varování přetrvává, před opětovným připojením laser vypněte a znovu zapněte.",
+    "controller_output_active": "Beam Bench nemohl potvrdit, že je výstup laseru vypnutý. Zkontrolujte řídicí jednotku. Před opětovným připojením laser vypněte a znovu zapněte.",
     "controller_busy_on_connect": "Laser je zaneprázdněn úlohou nebo pohybem. Zastavte ho na stroji nebo počkejte, až skončí, a potom se připojte.",
     "controller_paused_on_connect": "Laser je pozastavený. Na stroji zastavte případnou pozastavenou úlohu a znovu se připojte, až bude laser v klidu.",
     "no_active_machine_profile": "Zatím není nastaven žádný stroj. Nejprve přidejte nebo vyberte profil stroje.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Náhled hostitele · {host}"
   },
   "personalization": {
+    "fit_hint": "U delších jmen nastavte před vytvořením kopií ve Vlastnostech textu Šířku pole a zapněte Přizpůsobit šířce. Výška písmen zůstane stejná.",
     "title": "Přizpůsobit text...",
     "create": "Vytvořit kopie",
     "load": "Načíst CSV...",

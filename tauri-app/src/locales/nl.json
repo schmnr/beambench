@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Controller controleren…",
+    "control_failed": "Actie niet bevestigd. Controleer het paneel en gebruik indien nodig de fysieke stopknop.",
+    "stop_warning": "Gebruik in een noodgeval de fysieke stopknop. Een USB-stop kan vertraagd zijn tot de huidige beweging is voltooid of kan mislukken.",
+    "stop_sent": "Stop aangevraagd. De USB-verbinding kan enkele seconden wegvallen. Controleer op het paneel of de machine is gestopt.",
+    "stop": "USB-stop aanvragen (Experimenteel)",
+    "zero_sent": "Verplaatsing aangevraagd. Bevestig de voltooiing op het paneel en lees de positie opnieuw uit voordat u doorgaat.",
+    "zero_check": "Hiermee wordt de kop zonder referentierit naar X0 Y0 verplaatst. Bevestig op het paneel dat de machine al een referentierit heeft uitgevoerd, inactief is zonder gepauzeerde taak, de laservoeding is uitgeschakeld en de baan vrij is. Blijf bij de fysieke stopknop. Nu verplaatsen?",
+    "zero": "Verplaats naar nulpunt rechtsachter (Experimenteel)"
+  },
   "agentAccess": {
     "cut_selected": "Alleen selectie snijden",
     "selection_origin": "Nulpunt van selectie gebruiken",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Status uitlezen na het inschakelen",
       "different_laser": "Deze controller komt niet overeen met de opgeslagen laser.",
       "discovery": {
+        "dismiss_usb": "Deze herinnering vergeten",
+        "resume_usb": "Doorgaan met USB-installatie voor dit apparaat",
+        "continue_usb": "Sluit deze laser na het opnieuw opstarten van Windows weer aan, open laserdetectie en selecteer hetzelfde USB-apparaat. Controleer het stuurprogramma vóór de opname. Voor een opname is altijd uw goedkeuring vereist.",
         "title": "Laser ontdekking",
         "checking": "Controleer Windows opname ondersteuning...",
         "driver": "BeamBench kan USBPcap 1.5.4.0 installeren via Windows Package Manager en opnemen voor deze laser. Een Windows herstart is vereist na de installatie van de driver.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "Mijn laser staat niet in de lijst"
       },
       "material_library": {
+        "pulse_invalid": "Controleer de frequentie en pulsbreedte voor elke laserbron voordat u opslaat.",
+        "no_matches": "Geen compatibele wijzigingen. Controleer bewerkingen, dikte, bron, profiel en dubbele recepten.",
+        "skipped_entries": "Overgeslagen sublagen",
+        "review_matching": "Overeenkomende snelheid, vermogen, doorgangen en ondersteunde pulsinstellingen toepassen? Controleer de wijzigingen voordat u start. Met één keer Ongedaan maken worden alle gewijzigde lagen hersteld.",
+        "apply_matching": "Toepassen op overeenkomende lagen",
         "collapse_all": "Alles inklappen",
         "expand_all": "Alles uitklappen",
         "deleted_notice": "{name} verwijderd",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "Opdracht voor uitschakelen van uitgang bevestigd. Wacht tot de controller de waarschuwing wist voordat u opnieuw om beweging vraagt.",
+      "request_off": "Uitgang uitschakelen aanvragen (M5 S0)",
       "brltty_message": "BRLTTY is actief en de USB-seriële poort is niet beschikbaar. Mogelijk neemt BRLTTY de adapter over; controleer het logboek.",
       "brltty_help": "Problemen met BRLTTY oplossen",
       "brltty_check": "Zoek naar BRLTTY dat dit USB-apparaat overneemt, gevolgd door een verbroken seriële verbinding:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Niet-herkende status van de BSL-controller. Gebruik indien nodig de fysieke stopknop. Controleer de machine rechtstreeks. Stuur de printplaatgegevens en een USB-opname van een inactieve verbinding vanuit de software van de fabrikant.",
+    "frame_no_artwork": "Voeg zichtbaar ontwerp toe aan een ingeschakelde uitvoerlaag of selecteer objecten en schakel Alleen selectie in.",
     "job_preparation_stopped": "De noodstop is ingedrukt terwijl de opdracht werd voorbereid. Er is niets verzonden.",
     "sleep_protection_failed": "De slaapstand van de computer kon tijdens deze opdracht niet worden voorkomen. Houd de computer wakker totdat de opdracht klaar is.",
     "project_file_missing": "Dit projectbestand is verplaatst of verwijderd en daarom uit {recent} gehaald. Gebruik {open} om het te zoeken.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Windows kon de seriële USB-adapter op {port} niet starten. Koppel de USB-kabel van de laser los en sluit deze opnieuw aan, probeer een andere USB-poort of -kabel en probeer het daarna opnieuw. Als het probleem aanhoudt, installeer dan het seriële USB-stuurprogramma van de laser opnieuw (CH340 bij de meeste diodelasers).",
     "serial_protocol_unrecognized": "De laser antwoordde, maar Beam Bench herkende de controller niet. Controleer de baudrate in het machineprofiel (de meeste GRBL-lasers gebruiken 115200) en sluit andere lasersoftware die deze poort gebruikt. Lukt het nog steeds niet, open dan Handmatige verbinding onder Verbinden en kies zelf de poort en snelheid.",
     "network_grbl_no_status": "De controller op dit adres antwoordde niet als een GRBL-laser. Controleer het IP-adres en de poort, sluit andere apps die ermee verbonden zijn (veel wifi-modules staan maar één verbinding tegelijk toe) en probeer het opnieuw.",
-    "controller_output_unconfirmed": "Beweging geblokkeerd. De controller meldt een actieve uitgang bij nul vermogen. Controleer de laser. Als dit aanhoudt, zet de laser uit en weer aan en maak opnieuw verbinding.",
-    "controller_output_active": "De laser meldt dat de straal aan staat. Zet de laser uit en weer aan en maak daarna verbinding.",
+    "controller_output_unconfirmed": "De controller meldt dat de uitgang is ingeschakeld met nul vermogen. Controleer de laser. Open bij een inactieve machine Verbindingsdiagnose om het uitschakelen van de uitgang aan te vragen. Als de waarschuwing aanhoudt, schakel de laser dan uit en weer in voordat u opnieuw verbinding maakt.",
+    "controller_output_active": "Beam Bench kon niet bevestigen dat de laseruitvoer uit staat. Controleer de controller. Schakel de laser uit en weer in voordat u opnieuw verbinding maakt.",
     "controller_busy_on_connect": "De laser is bezig met een taak of een beweging. Stop hem op de machine of wacht tot hij klaar is en maak daarna verbinding.",
     "controller_paused_on_connect": "De laser is gepauzeerd. Stop een eventuele gepauzeerde taak op de machine en maak opnieuw verbinding zodra de laser inactief is.",
     "no_active_machine_profile": "Er is nog geen machine ingesteld. Voeg eerst een machineprofiel toe of selecteer er een.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Hostvoorbeeld · {host}"
   },
   "personalization": {
+    "fit_hint": "Stel voor langere namen Vakbreedte in en schakel Samendrukken om te passen in bij Teksteigenschappen voordat u kopieën maakt. De letterhoogte blijft gelijk.",
     "title": "Tekst personaliseren...",
     "create": "Kopieën maken",
     "load": "CSV laden...",

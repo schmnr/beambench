@@ -1,4 +1,4 @@
-import { DiscoverySetup } from '../onboarding/DiscoverySetup';
+import { DiscoverySetup, DiscoveryReminder } from '../onboarding/DiscoverySetup';
 import { invoke } from '../../../services/invoke';
 vi.mock('../../../services/invoke', async (original) => ({
   ...await original<typeof import('../../../services/invoke')>(), invoke: vi.fn(),
@@ -1628,6 +1628,23 @@ describe('Windows discovery enrollment',()=>{
     expect(useOnboardingStore.getState().busy).toBe(false);
     expect(screen.getByRole('status').textContent).toMatch(state==='driver'?/restart Windows/:/enabled for this device/);
     expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it('offers a device-specific reminder without starting a capture or reinstalling', async () => {
+    useOnboardingStore.setState({advancedCapture:false});
+    await view('driver');
+    vi.mocked(invoke).mockResolvedValueOnce('restart');
+    await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Enable Laser Discovery'})));
+    cleanup();
+    render(<DiscoveryReminder vid={1204} pid={4101}/>);
+    expect(screen.queryByText(/Continue USB setup/)).toBeNull();
+    render(<DiscoveryReminder vid={1204} pid={4100}/>);
+    fireEvent.click(screen.getByText(/Continue USB setup/));
+    expect(useOnboardingStore.getState().advancedCapture).toBe(true);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    useOnboardingStore.setState({advancedCapture:false});
+    cleanup();
+    render(<DiscoveryReminder vid={1204} pid={4100}/>);
+    expect(screen.queryByText(/Continue USB setup/)).toBeNull();
   });
   it.each(['unsigned','different','previous','version','missing'])('does not overwrite %s',async state=>{
     await view(state);

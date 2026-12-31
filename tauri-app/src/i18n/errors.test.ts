@@ -477,6 +477,7 @@ const REPORTED_MESSAGE_CODES = [
   'current_position_unavailable',
   'frame_trace_too_many_shapes',
   'frame_trace_galvo_only',
+  'frame_no_artwork',
   'frame_nothing_selected',
   'frame_not_running',
   'network_grbl_no_status',
@@ -652,6 +653,7 @@ describe('BSL handshake diagnostic codes', () => {
   it.each([
     'bsl_status_timeout',
     'bsl_unexpected_reply',
+    'bsl_state_unknown',
     'bsl_setup_send_timeout',
     'bsl_setup_receive_timeout',
   ])('localizes [%s] cleanly while keeping it reportable', (code) => {
@@ -663,6 +665,7 @@ describe('BSL handshake diagnostic codes', () => {
 
   it.each([
     'Stop unconfirmed: [bsl_status_timeout] The laser did not answer the status request: timed out',
+    'Stop unconfirmed: [bsl_state_unknown] Unrecognized activity',
     'Stop unconfirmed: [bsl_unexpected_reply] The laser answered, but not with a status reply',
     'Oscillator shutdown unconfirmed: [bsl_status_timeout] The laser did not answer the status request: timed out',
     'Oscillator shutdown unconfirmed: [bsl_unexpected_reply] The laser answered, but not with a status reply',

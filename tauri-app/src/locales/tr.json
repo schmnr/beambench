@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Kontrolcü kontrol ediliyor…",
+    "control_failed": "İşlem doğrulanamadı. Paneli kontrol edin ve gerekirse fiziksel durdurma düğmesini kullanın.",
+    "stop_warning": "Acil durumda fiziksel durdurma düğmesini kullanın. USB durdurma, mevcut hareket bitene kadar gecikebilir veya başarısız olabilir.",
+    "stop_sent": "Durdurma istendi. USB bağlantısı birkaç saniyeliğine kesilebilir. Makinenin durduğunu panelden doğrulayın.",
+    "stop": "USB durdurma iste (Deneysel)",
+    "zero_sent": "Taşıma istendi. Devam etmeden önce panelden tamamlandığını doğrulayın ve konumu yeniden okuyun.",
+    "zero_check": "Bu işlem, kafayı referans almadan X0 Y0 konumuna hareket ettirir. Panelden makinenin daha önce referans aldığını, duraklatılmış bir iş olmadan boşta olduğunu, lazer güç kaynağının devre dışı olduğunu ve hareket yolunun engelsiz olduğunu doğrulayın. Fiziksel durdurma düğmesinin yanında kalın. Şimdi hareket ettirilsin mi?",
+    "zero": "Arka sağ sıfır noktasına taşı (Deneysel)"
+  },
   "agentAccess": {
     "cut_selected": "Yalnızca seçili şekilleri kes",
     "selection_origin": "Seçimin başlangıç noktasını kullan",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Güç açıldıktan sonra durumu oku",
       "different_laser": "Bu denetleyici kayıtlı lazerle eşleşmiyor.",
       "discovery": {
+        "dismiss_usb": "Bu hatırlatıcıyı unut",
+        "resume_usb": "Bu aygıt için USB kurulumuna devam et",
+        "continue_usb": "Windows yeniden başlatıldıktan sonra bu lazeri yeniden bağlayın, lazer bulma ekranını açın ve aynı USB aygıtını seçin. Kayıttan önce sürücüyü kontrol edin. Kayıt her zaman onayınızı gerektirir.",
         "title": "Laser keşif",
         "checking": "Windows kayıt desteği kontrolü...",
         "driver": "BeamBench Windows Package Manager aracılığıyla USBPcap 1.5.4.0'u kurabilir ve bu lazer için kayıt ayarlayabilir. Windows sürücüsü yükledikten sonra yeniden başlatılmalıdır.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "Lazerim listede yok"
       },
       "material_library": {
+        "pulse_invalid": "Kaydetmeden önce her lazer kaynağı için frekans ve darbe genişliğini kontrol edin.",
+        "no_matches": "Uyumlu değişiklik yok. İşlemleri, kalınlığı, kaynağı, profili ve yinelenen reçeteleri kontrol edin.",
+        "skipped_entries": "Atlanan alt katmanlar",
+        "review_matching": "Eşleşen hız, güç, geçiş sayısı ve desteklenen darbe ayarları uygulansın mı? Çalıştırmadan önce değişiklikleri kontrol edin. Tek bir Geri Al işlemi etkilenen tüm katmanları geri yükler.",
+        "apply_matching": "Eşleşen katmanlara uygula",
         "collapse_all": "Tümünü daralt",
         "expand_all": "Tümünü genişlet",
         "deleted_notice": "{name} silindi",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "Çıkışı kapatma komutu onaylandı. Yeniden hareket istemeden önce denetleyicinin uyarıyı temizlemesini bekleyin.",
+      "request_off": "Çıkışı kapatma isteği gönder (M5 S0)",
       "brltty_message": "BRLTTY çalışıyor ve USB seri bağlantı noktası kullanılamıyor. Adaptörü BRLTTY kullanıyor olabilir; doğrulamak için günlüğü kontrol edin.",
       "brltty_help": "BRLTTY sorunlarını gider",
       "brltty_check": "BRLTTY’nin bu USB aygıtını devralıp ardından seri bağlantının kesildiğini gösteren kayıtları arayın:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Tanınmayan BSL kontrolcü durumu. Gerekirse fiziksel durdurma düğmesini kullanın. Makineyi doğrudan kontrol edin. Kart ayrıntılarını ve üreticinin yazılımından boşta bir bağlantının USB kaydını gönderin.",
+    "frame_no_artwork": "Etkin bir çıktı katmanına görünür çizim ekleyin veya nesneleri seçip Yalnızca seçim seçeneğini açın.",
     "job_preparation_stopped": "İş hazırlanırken acil durdurma düğmesine basıldı. Hiçbir şey gönderilmedi.",
     "sleep_protection_failed": "Bu iş sırasında bilgisayarın uyku moduna geçmesi engellenemedi. İş bitene kadar bilgisayarı uyanık tutun.",
     "project_file_missing": "Bu proje dosyası taşındı veya silindi, bu yüzden {recent} listesinden kaldırıldı. Bulmak için {open} seçeneğini kullanın.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Windows, {port} üzerindeki USB seri bağdaştırıcısını başlatamadı. Lazerin USB kablosunu çıkarıp yeniden takın, başka bir USB bağlantı noktası veya kablosu deneyin ve ardından yeniden deneyin. Sorun devam ederse lazerin USB seri sürücüsünü yeniden yükleyin (çoğu diyot lazerde CH340).",
     "serial_protocol_unrecognized": "Lazer yanıt verdi, ancak Beam Bench denetleyicisini tanımadı. Makine profilindeki baud hızını kontrol edin (çoğu GRBL lazer 115200 kullanır) ve bu bağlantı noktasını kullanan diğer lazer yazılımlarını kapatın. Hâlâ olmuyorsa Bağlan düğmesinin altındaki Elle bağlantı bölümünü açın ve bağlantı noktasını ve hızı kendiniz seçin.",
     "network_grbl_no_status": "Bu adresteki denetleyici bir GRBL lazer olarak yanıt vermedi. IP adresini ve bağlantı noktasını kontrol edin, ona bağlı diğer uygulamaları kapatın (birçok Wi-Fi modülü aynı anda yalnızca bir bağlantıya izin verir) ve yeniden deneyin.",
-    "controller_output_unconfirmed": "Hareket engellendi. Kontrolcü sıfır güçte çıkışın etkin olduğunu bildiriyor. Lazeri kontrol edin. Sorun sürerse lazeri kapatıp açın ve yeniden bağlanın.",
-    "controller_output_active": "Lazer, ışının açık olduğunu bildiriyor. Lazeri kapatıp yeniden açın, ardından bağlanın.",
+    "controller_output_unconfirmed": "Denetleyici, çıkışın sıfır güçte etkin olduğunu bildiriyor. Lazeri kontrol edin. Makine boştaysa çıkışı kapatma isteği göndermek için Bağlantı Tanılama'yı açın. Uyarı devam ederse yeniden bağlanmadan önce lazeri kapatıp açın.",
+    "controller_output_active": "Beam Bench lazer çıkışının kapalı olduğunu doğrulayamadı. Kontrolcüyü kontrol edin. Yeniden bağlanmadan önce lazeri kapatıp tekrar açın.",
     "controller_busy_on_connect": "Lazer bir iş veya hareketle meşgul. Makineden durdurun veya bitmesini bekleyin, ardından bağlanın.",
     "controller_paused_on_connect": "Lazer duraklatıldı. Makinede duraklatılmış bir iş varsa durdurun ve lazer boştayken yeniden bağlanın.",
     "no_active_machine_profile": "Henüz bir makine ayarlanmadı. Önce bir makine profili ekleyin veya seçin.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Ana bilgisayar önizlemesi · {host}"
   },
   "personalization": {
+    "fit_hint": "Daha uzun adlar için kopya oluşturmadan önce Metin özellikleri bölümünde Kutu genişliği değerini ayarlayın ve Sığdırmak için sıkıştır seçeneğini açın. Harf yüksekliği aynı kalır.",
     "title": "Metni kişiselleştir...",
     "create": "Kopyaları oluştur",
     "load": "CSV yükle...",

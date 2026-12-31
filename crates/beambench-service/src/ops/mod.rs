@@ -21,6 +21,7 @@ pub mod imports;
 pub mod job_recovery;
 pub mod laser_catalog;
 pub mod machine;
+pub mod material_batch;
 pub mod nesting;
 pub mod offline_exporters;
 pub mod onboarding;

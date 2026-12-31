@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
+import { useMachineStore } from "../../../stores/machineStore";
 import { open } from '@tauri-apps/plugin-dialog';
 import '@testing-library/jest-dom/vitest';
 
@@ -10,7 +11,7 @@ import { useProjectStore } from '../../../stores/projectStore.js';
 import { useNotificationStore } from '../../../stores/notificationStore.js';
 import type { MaterialPreset } from '../../../types/material.js';
 import type { Project } from '../../../types/project.js';
-import { makeLayer, makeProject, makeRasterSettings } from '../../../test-utils/projectFixtures.js';
+import { makeLayer, makeProject, makeRasterSettings, makeMachineProfile } from '../../../test-utils/projectFixtures.js';
 import { defaultVectorSettings } from '../../../types/cutEntryDefaults';
 import { withMaterialEntries } from '../../../utils/materialPresets';
 import { chooseOptionByValue, optionLabels, selectedOptionLabel } from '../../../test-utils/selectHelpers';
@@ -530,5 +531,50 @@ describe('MaterialLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }));
     expect(screen.queryByText('Discard unsaved material preset changes?')).toBeNull();
     expect(screen.getByDisplayValue('Dirty Preset')).toBeDefined();
+  });
+});
+
+describe('matching material settings', () => {
+  const machine = useMachineStore.getState();
+  afterEach(() => { cleanup(); useMachineStore.setState(machine, true); });
+
+  it('reviews one thickness group and cancels before changing anything', async () => {
+    const profile = makeMachineProfile();
+    useMachineStore.setState({profiles:[profile],activeProfileId:profile.id});
+    seedStores({project:makeProject(),presets:[samplePresets[0]]});
+    vi.mocked(invoke).mockResolvedValueOnce({revision:'review', skipped:1, changes:[
+      {layer:'Interior', number:2, preset:'Test', previous:{speed:1000,minimum:0,power:50,passes:1},next:{speed:600,power:40,minimum:0,passes:2}},
+    ]});
+    render(<MaterialLibrary/>);
+    fireEvent.click(screen.getByRole('button',{name:'Apply to matching layers'}));
+    const review = await screen.findByTestId('material-match-review');
+    expect(review.textContent).toContain('Interior #2');
+    fireEvent.click(within(review).getByRole('button',{name:'Cancel'}));
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenCalledWith('apply_matching_material',expect.objectContaining({ids:['p1'],reviewed:null}));
+  });
+
+  it('edits the second frequency without changing the first or offering BSL UV pulse width', async () => {
+    const profile=makeMachineProfile({firmware_type:'bsl',galvo:{
+      field_width_mm:110,field_height_mm:110,swap_xy:false,flip_x:false,flip_y:false,
+      sources:[{id:'uv',name:'UV',kind:'uv',max_power_percent:100,frequency_khz_min:20,frequency_khz_max:100,default_frequency_khz:40}],
+    }});
+    useMachineStore.setState({profiles:[profile],activeProfileId:profile.id});
+    const recipe=withMaterialEntries(samplePresets[0],[30,40].map(frequency_khz=>({
+      ...makeLayer().entries[0],galvo:{source_id:'uv',frequency_khz},
+    })));
+    const savePreset=vi.fn().mockResolvedValue(true);
+    seedStores({presets:[recipe],savePreset});
+    render(<MaterialLibrary/>);
+    fireEvent.click(screen.getByRole('button',{name:'Edit'}));
+    const inputs=screen.getAllByLabelText('Frequency (kHz)');
+    expect(inputs).toHaveLength(2);
+    expect(screen.queryByText(/Q-Pulse Width/)).toBeNull();
+    fireEvent.focus(inputs[1]);
+    fireEvent.change(inputs[1],{target:{value:'50'}});
+    fireEvent.blur(inputs[1]);
+    await act(async()=>{fireEvent.click(screen.getByText('Save'));});
+    const saved=savePreset.mock.calls[0][0] as MaterialPreset;
+    expect(saved.entries?.map(e=>e.galvo?.frequency_khz)).toEqual([30,50]);
   });
 });

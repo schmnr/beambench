@@ -5426,7 +5426,8 @@ fn safe_frame_defaults(preset: &MachineProfilePreset) -> bool {
     aliencell_usb_id(&preset.id)
         || matches!(
             preset.id.as_ref(),
-            "monport_mega"
+            "nortd_lasersaur_grbl"
+                | "monport_mega"
                 | "monport_mega_s"
                 | "monport_mega_lite"
                 | "flux_beambox"
@@ -5561,6 +5562,18 @@ fn incompatible_saved_driver(profile: &MachineProfile, preset: &MachineProfilePr
     }
 }
 
+fn preset_acceleration(profile: &MachineProfile, preset: &MachineProfilePreset) -> Option<f64> {
+    if preset.id == "nortd_lasersaur_grbl" {
+        Some(150.)
+    } else if profile.preset_id.as_deref() == Some("nortd_lasersaur_grbl")
+        && profile.acceleration_mm_s2 == 150.
+    {
+        Some(0.)
+    } else {
+        None
+    }
+}
+
 fn diff_for_profile(
     profile: &MachineProfile,
     preset: &MachineProfilePreset,
@@ -5570,8 +5583,19 @@ fn diff_for_profile(
         &mut diff,
         "grbl_use_controller_bed",
         &profile.grbl_use_controller_bed,
-        &(preset.id == "generic_grbl_diode"),
+        &(matches!(
+            preset.id.as_ref(),
+            "generic_grbl_diode" | "nortd_lasersaur_grbl"
+        )),
     );
+    if let Some(acceleration) = preset_acceleration(profile, preset) {
+        push_diff(
+            &mut diff,
+            "acceleration_mm_s2",
+            &profile.acceleration_mm_s2,
+            &acceleration,
+        );
+    }
     if let Some(galvo) = catalog_galvo(preset) {
         push_diff(
             &mut diff,
@@ -5801,9 +5825,15 @@ pub(super) fn apply_preset_fields(profile: &mut MachineProfile, preset: &Machine
     if incompatible_saved_driver(profile, preset) {
         profile.connection_preference = None;
     }
+    if let Some(acceleration) = preset_acceleration(profile, preset) {
+        profile.acceleration_mm_s2 = acceleration;
+    }
     profile.preset_id = Some(preset.id.to_string());
     profile.preset_version = Some(preset.version);
-    profile.grbl_use_controller_bed = preset.id == "generic_grbl_diode";
+    profile.grbl_use_controller_bed = matches!(
+        preset.id.as_ref(),
+        "generic_grbl_diode" | "nortd_lasersaur_grbl"
+    );
     profile.bed_width_mm = preset.bed_width_mm;
     profile.bed_height_mm = preset.bed_height_mm;
     profile.max_speed_mm_min = preset.max_speed_mm_min;
@@ -10422,6 +10452,33 @@ mod tests {
             assert_eq!(profile.s_value_max, 1000);
             assert!(!profile.home_on_connect && !profile.homing_enabled);
         }
+    }
+
+    #[test]
+    fn lasersaur_is_an_explicit_grbl_conversion_with_passive_defaults() {
+        let mut profile = MachineProfile {
+            home_on_connect: true,
+            ..Default::default()
+        };
+        let preset = find_preset("nortd_lasersaur_grbl").unwrap();
+        apply_preset_fields(&mut profile, &preset);
+        assert_eq!(preset.firmware_type, "grbl");
+        assert_eq!(
+            preset.source_capabilities.as_ref().unwrap().source_kind,
+            "co2"
+        );
+        assert_eq!(profile.origin, WorkspaceOrigin::TopLeft);
+        assert_eq!((profile.bed_width_mm, profile.bed_height_mm), (1200., 600.));
+        assert_eq!(
+            (profile.max_speed_mm_min, profile.acceleration_mm_s2),
+            (5000., 150.)
+        );
+        assert!(profile.grbl_use_controller_bed && !profile.home_on_connect);
+        assert!(profile.air_assist_on_gcode.is_empty());
+        assert!(diff_for_profile(&profile, &preset).is_empty());
+        assert!(!profile.laser_on_when_framing && !profile.frame_continuously);
+        apply_preset_fields(&mut profile, &find_preset("generic_grbl_diode").unwrap());
+        assert_eq!(profile.acceleration_mm_s2, 0.);
     }
 
     #[test]

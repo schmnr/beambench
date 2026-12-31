@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "serial": 12,
+  "serial": 14,
   "published": "2026-12-30",
-  "min_app_version": "0.0.0",
+  "min_app_version": "0.2.70",
   "progress": [
     {
       "fingerprint_key": "usb:04b4:1004",
@@ -5696,6 +5696,51 @@
           "Manufacturer published specifications for Monport X3 200W MOPA (600 x 600 mm)"
         ],
         "firmware_scope": "BSL USB galvo controller (600 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "nortd_lasersaur_grbl",
+      "version": 1,
+      "name": "Nortd Labs Lasersaur 90W (GRBL conversion)",
+      "manufacturer": "Nortd Labs",
+      "model": "Lasersaur 90W (GRBL conversion)",
+      "description": {
+        "en": "Experimental. USB serial for a 90 W CO₂ Lasersaur converted to GRBL. Physical testing pending."
+      },
+      "advisory": {
+        "en": "GRBL conversion only. Excludes the original controller and grblHAL conversions. Confirm rear-left zero, 1200 × 600 mm travel ($130 and $131), laser mode ($32=1), baud and power scale ($30) before use. 115200 baud and S1000 are starting values. Use a new profile. Keep automatic homing, powered framing and air assist off. Verify jog directions before a job."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 115200,
+      "bed_width_mm": 1200.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 5000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "Nortd Labs Lasersaur 90 W GRBL conversion specifications",
+          "https://github.com/gnea/grbl/wiki/Grbl-v1.1-Configuration"
+        ],
+        "firmware_scope": "GRBL USB serial conversion only"
       }
     },
     {

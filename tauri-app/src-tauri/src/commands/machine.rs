@@ -577,6 +577,30 @@ pub async fn lumos_monitor(
 }
 
 #[tauri::command]
+pub async fn request_output_off(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
+    let ctx = svc.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        beambench_service::ops::machine::request_output_off(&ctx).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn topwisdom_panel_control(
+    svc: State<'_, Arc<ServiceContext>>,
+    profile_id: String,
+    action: String,
+) -> Result<(), String> {
+    let ctx = svc.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        beambench_service::ops::topwisdom::panel_control(&ctx, profile_id, action)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn read_topwisdom_usb(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_service::ops::topwisdom::TopWisdomSnapshot, String> {
@@ -1342,6 +1366,17 @@ pub fn delete_material_preset(
     let presets = svc.get_materials()?;
     persist::save_material_presets(&presets)
         .map_err(|e| format!("Failed to persist materials: {e}"))
+}
+
+#[tauri::command]
+pub fn apply_matching_material(
+    svc: State<'_, Arc<ServiceContext>>,
+    project_id: String,
+    profile_id: String,
+    ids: Vec<Uuid>,
+    reviewed: Option<String>,
+) -> Result<beambench_service::ops::material_batch::Review, String> {
+    beambench_service::ops::material_batch::apply(&svc, project_id, profile_id, ids, reviewed)
 }
 
 #[tauri::command]

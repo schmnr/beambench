@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "正在檢查控制器…",
+    "control_failed": "操作未確認。請檢查面板，如有需要請使用實體停止按鈕。",
+    "stop_warning": "緊急情況下請使用實體停止按鈕。USB 停止可能會延遲至目前移動結束，或可能失敗。",
+    "stop_sent": "已要求停止。USB 可能會中斷連線數秒。請在面板上確認機器已停止。",
+    "stop": "要求 USB 停止（實驗性）",
+    "zero_sent": "已要求移動。繼續前，請在面板上確認已完成並重新讀取位置。",
+    "zero_check": "此操作將不先回原點，直接將雷射頭移動至 X0 Y0。請在面板上確認機台已完成回原點、處於閒置狀態且無暫停的工作、雷射電源已停用且移動路徑暢通。請守在實體停止按鈕旁。立即移動？",
+    "zero": "移動至右後方零點（實驗性）"
+  },
   "agentAccess": {
     "cut_selected": "僅切割選取的圖形",
     "selection_origin": "使用選取範圍的原點",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "讀取通電後的狀態",
       "different_laser": "此控制器與已記住的雷射機不相符。",
       "discovery": {
+        "dismiss_usb": "忘記此提醒",
+        "resume_usb": "繼續此裝置的 USB 設定",
+        "continue_usb": "重新啟動 Windows 後，請重新連接此雷射，開啟雷射探索並選擇相同的 USB 裝置。錄製前請檢查驅動程式。錄製一律需要您的核准。",
         "title": "激光探測",
         "checking": "查看 Windows 錄製支持",
         "driver": "BeamBench 可以通過 Windows Package Manager 安裝 USBPcap 1.5.4.0 併爲此激光設置錄製。 驅動程序安裝後需要重新啓動 Windows。",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "我的雷射機不在清單中"
       },
       "material_library": {
+        "pulse_invalid": "儲存前請檢查每個雷射源的頻率與脈衝寬度。",
+        "no_matches": "沒有相容的變更。請檢查操作、厚度、雷射源、設定檔與重複配方。",
+        "skipped_entries": "已略過的子圖層",
+        "review_matching": "是否套用相符的速度、功率、次數與支援的脈衝設定？執行前請檢查變更。一次復原即可還原所有受影響的圖層。",
+        "apply_matching": "套用至相符的圖層",
         "collapse_all": "全部收合",
         "expand_all": "全部展開",
         "deleted_notice": "已刪除 {name}",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "關閉輸出命令已確認。請等待控制器清除警告後，再要求移動。",
+      "request_off": "要求關閉輸出 (M5 S0)",
       "brltty_message": "BRLTTY 正在執行，USB 序列埠無法使用。它可能占用了轉接器，請查看日誌確認。",
       "brltty_help": "排查 BRLTTY 問題",
       "brltty_check": "尋找 BRLTTY 占用此 USB 裝置後序列埠斷線的紀錄：",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "無法辨識的 BSL 控制器狀態。如有需要，請使用實體停止按鈕。請直接檢查機器。請傳送主機板資訊以及使用製造商軟體錄製的閒置連線 USB 記錄。",
+    "frame_no_artwork": "請將可見圖形加入已啟用的輸出圖層，或選取物件並開啟僅選取項目。",
     "job_preparation_stopped": "準備工作時按下了緊急停止。未傳送任何內容。",
     "sleep_protection_failed": "無法阻止電腦在此工作期間進入睡眠。請讓電腦保持喚醒狀態，直到工作結束。",
     "project_file_missing": "此專案檔案已被移動或刪除，因此已從「{recent}」中移除。請使用「{open}」尋找它。",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Windows 無法啟動 {port} 上的 USB 序列轉接器。請拔下雷射機的 USB 線並重新插入，嘗試更換 USB 連接埠或 USB 線，然後再試一次。如果問題仍然存在，請重新安裝雷射機的 USB 序列驅動程式（大多數二極體雷射機使用 CH340）。",
     "serial_protocol_unrecognized": "雷射機已回應，但 Beam Bench 無法辨識其控制器。請檢查機器設定檔中的鮑率（大多數 GRBL 雷射機使用 115200），並關閉正在使用此連接埠的其他雷射軟體。 如果仍然失敗，請開啟「連線」下方的「手動連線」，自行選擇連接埠和速率。",
     "network_grbl_no_status": "此位址的控制器沒有以 GRBL 雷射機的方式回應。請檢查 IP 位址和連接埠，關閉連線到它的其他應用程式（許多 Wi-Fi 模組一次只允許一個連線），然後重試。",
-    "controller_output_unconfirmed": "已阻止移動。控制器回報功率為零，但輸出仍啟用。請檢查雷射。如果問題持續，請關閉雷射再重新開啟，然後重新連線。",
-    "controller_output_active": "雷射回報光束處於開啟狀態。請關閉雷射電源再重新開啟，然後連線。",
+    "controller_output_unconfirmed": "控制器回報輸出在零功率下處於啟用狀態。請檢查雷射。若機器處於閒置狀態，請開啟連線診斷以要求關閉輸出。若警告持續存在，請先關閉並重新開啟雷射，再重新連線。",
+    "controller_output_active": "Beam Bench 無法確認雷射輸出已關閉。請檢查控制器。重新連線前，請將雷射關閉後再重新開啟。",
     "controller_busy_on_connect": "雷射正在執行工作或移動。請在機器上停止，或等待其完成，然後連線。",
     "controller_paused_on_connect": "雷射機已暫停。如有暫停的工作，請在機器上停止該工作，待雷射機閒置後再重新連線。",
     "no_active_machine_profile": "尚未設定任何機器。請先新增或選擇一個機器設定檔。",
@@ -5827,6 +5849,7 @@
     "preview_title": "主機預覽 · {host}"
   },
   "personalization": {
+    "fit_hint": "對於較長的名稱，請在建立副本前，於文字屬性中設定方塊寬度並開啟壓縮以符合寬度。字元高度維持不變。",
     "title": "個人化文字...",
     "create": "建立副本",
     "load": "載入 CSV...",

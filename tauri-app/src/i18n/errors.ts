@@ -86,7 +86,7 @@ const PDF_NO_READABLE_PAGES =
 const SERIAL_STATUS_WRITE_FAILED = /\[serial_status_write_failed\] Beam Bench opened (.+?) at \d+ baud /u;
 const SERIAL_OPEN_NO_RESPONSE = '[serial_open_no_response]';
 const SERIAL_PROTOCOL_UNRECOGNIZED = '[serial_protocol_unrecognized]';
-const MANUAL_CONNECT_NO_STATUS = /\[(manual_connect_no_status|serial_data_no_status)\] (.+?) opened at (\d+) baud/u;
+const MANUAL_CONNECT_NO_STATUS = /\[(manual_connect_no_status|serial_open_no_response|serial_data_no_status)\] (.+?) opened at (\d+) baud/u;
 const MANUAL_CONNECT_POWER_SCALE_UNCONFIRMED = '[manual_connect_power_scale_unconfirmed]';
 const RASTER_MOTION_OFF_BED =
   /^\[raster_motion_off_bed\] Raster motion spans ([-\d.]+) to ([-\d.]+)mm on the 0 to ([\d.]+)mm ([XY]) axis \(([\d.]+)mm of overscan/u;
@@ -104,9 +104,9 @@ const UNCONFIRMED_SAFETY_TEXT =
  * message.
  */
 const BSL_HANDSHAKE_CODE =
-  /^\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout)\]/u;
+  /^\[(bsl_status_timeout|bsl_state_unknown|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout)\]/u;
 const EMBEDDED_BSL_CODE =
-  /\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout)\]\s*/gu;
+  /\[(bsl_status_timeout|bsl_state_unknown|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout)\]\s*/gu;
 /** Any leading `[code]` tag: meant for matching here, never for display. */
 const ERROR_CODE_TAG = /^\[[a-z0-9_]+\]\s*/u;
 
@@ -143,6 +143,7 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   current_position_unavailable: { instruction: true },
   frame_trace_too_many_shapes: { instruction: true },
   frame_trace_galvo_only: { instruction: true },
+  frame_no_artwork: { instruction: true },
   frame_nothing_selected: { instruction: true },
   preferences_no_profiles: { instruction: true },
   preferences_connected: { instruction: true },

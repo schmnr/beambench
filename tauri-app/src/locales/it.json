@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Controllo del controller…",
+    "control_failed": "Azione non confermata. Controlla il pannello e usa l'arresto fisico se necessario.",
+    "stop_warning": "Usa l'arresto fisico in caso di emergenza. L'arresto USB potrebbe essere ritardato fino al termine del movimento corrente o potrebbe non riuscire.",
+    "stop_sent": "Arresto richiesto. La connessione USB potrebbe disconnettersi per diversi secondi. Verifica sul pannello che la macchina si sia fermata.",
+    "stop": "Richiedi arresto USB (Sperimentale)",
+    "zero_sent": "Spostamento richiesto. Conferma il completamento sul pannello e rileggi la posizione prima di continuare.",
+    "zero_check": "Questa operazione sposta la testa su X0 Y0 senza ricerca dello zero. Conferma sul pannello che la macchina abbia già eseguito la ricerca dello zero, sia inattiva senza lavori in pausa, che l'alimentatore del laser sia disabilitato e che il percorso sia libero. Rimani vicino al pulsante di arresto fisico. Spostare ora?",
+    "zero": "Sposta sullo zero posteriore destro (Sperimentale)"
+  },
   "agentAccess": {
     "cut_selected": "Taglia solo la selezione",
     "selection_origin": "Usa l’origine della selezione",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Leggi lo stato dopo l’accensione",
       "different_laser": "Questo controller non corrisponde al laser memorizzato.",
       "discovery": {
+        "dismiss_usb": "Dimentica questo promemoria",
+        "resume_usb": "Continua la configurazione USB per questo dispositivo",
+        "continue_usb": "Dopo aver riavviato Windows, ricollega questo laser, apri il rilevamento laser e seleziona lo stesso dispositivo USB. Controlla il driver prima di registrare. La registrazione richiede sempre la tua approvazione.",
         "title": "La scoperta laser",
         "checking": "Il supporto per la registrazione di Windows...",
         "driver": "BeamBench può installare USBPcap 1.5.4.0 tramite Windows Package Manager e impostare la registrazione per questo laser. È necessario riavviare Windows dopo l'installazione del driver.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "Il mio laser non è nell'elenco"
       },
       "material_library": {
+        "pulse_invalid": "Controlla la frequenza e la larghezza d'impulso per ciascuna sorgente laser prima di salvare.",
+        "no_matches": "Nessuna modifica compatibile. Controlla operazioni, spessore, sorgente, profilo e ricette duplicate.",
+        "skipped_entries": "Sottolivelli ignorati",
+        "review_matching": "Applicare velocità, potenza, passaggi e impostazioni di impulso supportate corrispondenti? Controlla le modifiche prima dell'esecuzione. Un solo Annulla ripristina tutti i livelli interessati.",
+        "apply_matching": "Applica ai livelli corrispondenti",
         "collapse_all": "Comprimi tutto",
         "expand_all": "Espandi tutto",
         "deleted_notice": "{name} eliminato",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "Comando di spegnimento uscita confermato. Attendi che il controller cancelli l'avviso prima di richiedere nuovamente un movimento.",
+      "request_off": "Richiedi spegnimento uscita (M5 S0)",
       "brltty_message": "BRLTTY è in esecuzione e la porta seriale USB non è disponibile. Potrebbe aver preso il controllo dell’adattatore; controlla il registro.",
       "brltty_help": "Risoluzione dei problemi BRLTTY",
       "brltty_check": "Cerca nel registro se BRLTTY prende il controllo di questo dispositivo USB, seguito da una disconnessione seriale:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Stato del controller BSL non riconosciuto. Usa l'arresto fisico se necessario. Controlla direttamente la macchina. Invia i dettagli della scheda e una registrazione USB di una connessione inattiva dal software del produttore.",
+    "frame_no_artwork": "Aggiungi grafica visibile a un livello di output abilitato oppure seleziona degli oggetti e attiva Solo selezione.",
     "job_preparation_stopped": "È stato premuto l’arresto di emergenza durante la preparazione del lavoro. Non è stato inviato nulla.",
     "sleep_protection_failed": "Non è stato possibile impedire la sospensione del computer durante questo lavoro. Mantieni il computer attivo fino al termine del lavoro.",
     "project_file_missing": "Questo file di progetto è stato spostato o eliminato, quindi è stato rimosso da {recent}. Usa {open} per trovarlo.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Windows non è riuscito ad avviare l’adattatore seriale USB su {port}. Scollegare il cavo USB del laser e ricollegarlo, provare un’altra porta o un altro cavo USB, quindi riprovare. Se il problema persiste, reinstallare il driver seriale USB del laser (CH340 sulla maggior parte dei laser a diodo).",
     "serial_protocol_unrecognized": "Il laser ha risposto, ma Beam Bench non ha riconosciuto il suo controller. Verificare la velocità in baud nel profilo della macchina (la maggior parte dei laser GRBL usa 115200) e chiudere qualsiasi altro software laser che usa questa porta. Se continua a non funzionare, apri Connessione manuale sotto Connetti e scegli tu porta e velocità.",
     "network_grbl_no_status": "Il controller a questo indirizzo non ha risposto come un laser GRBL. Verificare l’indirizzo IP e la porta, chiudere le altre app collegate (molti moduli Wi-Fi consentono una sola connessione alla volta) e riprovare.",
-    "controller_output_unconfirmed": "Movimento bloccato. Il controller segnala un’uscita attiva a potenza zero. Controlla il laser. Se il problema persiste, spegnilo, riaccendilo e riconnettiti.",
-    "controller_output_active": "Il laser segnala che il raggio è acceso. Spegni e riaccendi il laser, poi connettiti.",
+    "controller_output_unconfirmed": "Il controller segnala l'uscita abilitata a potenza zero. Controlla il laser. Se la macchina è inattiva, apri Diagnostica connessione per richiedere lo spegnimento dell'uscita. Se l'avviso persiste, spegni e riaccendi il laser prima di riconnetterti.",
+    "controller_output_active": "Beam Bench non ha potuto confermare che l'uscita laser sia spenta. Controlla il controller. Spegni e riaccendi il laser prima di riconnetterti.",
     "controller_busy_on_connect": "Il laser è occupato con un lavoro o un movimento. Fermalo dalla macchina o attendi che finisca, poi connettiti.",
     "controller_paused_on_connect": "Il laser è in pausa. Interrompi eventuali lavori in pausa dalla macchina, poi riconnettiti quando il laser è inattivo.",
     "no_active_machine_profile": "Nessuna macchina è ancora configurata. Aggiungere o selezionare prima un profilo macchina.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Anteprima dell’host · {host}"
   },
   "personalization": {
+    "fit_hint": "Per nomi più lunghi, imposta Larghezza casella e attiva Comprimi per adattare nelle Proprietà testo prima di creare copie. L'altezza delle lettere rimane invariata.",
     "title": "Personalizza testo...",
     "create": "Crea copie",
     "load": "Carica CSV...",

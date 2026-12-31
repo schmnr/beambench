@@ -1,7 +1,7 @@
 import { discoveredSerialPortName } from '../../../utils/serialPorts';
 import { TextInput } from '../../shared/TextInput';
 import { Select } from '../../shared/Select';
-import { DiscoverySetup } from './DiscoverySetup';
+import { DiscoverySetup, DiscoveryReminder } from './DiscoverySetup';
 import { EvidenceGuide } from './EvidenceGuide';
 import { SessionPanel } from './SessionPanel';
 import { correlate } from '../../../services/laserEvidenceCorrelation';
@@ -182,6 +182,8 @@ export function EvidencePanel() {
           {t('dialog.onboarding.evidence.usbWindowsOnly')}
         </DialogNotice>
       )}
+      {!advanced && !busy && canRecordLiveUsb && target && /Windows/i.test(navigator.userAgent) && '__TAURI_INTERNALS__' in window &&
+        <DiscoveryReminder key={target.vendor_id+'-'+target.product_id} vid={target.vendor_id} pid={target.product_id} />}
       {advanced && canRecordLiveUsb && target && /Windows/i.test(navigator.userAgent) && '__TAURI_INTERNALS__' in window &&
         <DiscoverySetup key={target.vendor_id+'-'+target.product_id} vid={target.vendor_id} pid={target.product_id} />}
       {(advanced || data.request) && <>

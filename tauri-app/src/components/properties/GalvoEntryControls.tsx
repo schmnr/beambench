@@ -19,6 +19,7 @@ import { CUT_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 
 interface Props {
   bsl?: boolean;
+  fixedSource?: boolean;
   /** Highest rate applied to a fixed pen during a Material Test. */
   widthFrequencyKhz?: number;
   onWidthError?: (message: string | null) => void;
@@ -44,7 +45,7 @@ export const DEFAULT_GALVO_WOBBLE: GalvoWobble = { enabled: false, diameter_mm: 
 const WOBBLE_DIAMETER_MM = { min: 0.01, max: 5 };
 const WOBBLE_STEP_MM = { min: 0.005, max: 5 };
 
-export function GalvoEntryControls({ profile, settings, onChange, widthFrequencyKhz, onWidthError, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, timing: offerTiming = false, waits: offerWaits = false, displayUnit = 'mm', speedTimeUnit = 'minutes' }: Props) {
+export function GalvoEntryControls({ fixedSource = false, profile, settings, onChange, widthFrequencyKhz, onWidthError, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, timing: offerTiming = false, waits: offerWaits = false, displayUnit = 'mm', speedTimeUnit = 'minutes' }: Props) {
   const { t } = useTranslation();
   const sources = profile?.sources ?? offlineSources;
   const sourceFor = (id?: string | null) =>
@@ -107,12 +108,12 @@ export function GalvoEntryControls({ profile, settings, onChange, widthFrequency
 
   const fields = (
     <>
-      <Select wrapLabel
+      {fixedSource && source ? <span className="text-hint">{sourceLabel(source)}</span> : <Select wrapLabel
         label={t('dialog.preview.galvo_source')}
         value={sourceValue}
         options={sourceOptions}
         onChange={selectSource}
-      />
+      />}
       {!bsl && (
         <GalvoCutFields
           settings={settings}
@@ -154,7 +155,7 @@ export function GalvoEntryControls({ profile, settings, onChange, widthFrequency
           fieldWidthClassName={fieldWidthClassName}
           onChange={pulse_width_ns => onChange({ ...settings, pulse_width_ns })}
         />
-      ) : bsl && (Boolean(widths?.length) || width != null) && (
+      ) : bsl && source?.kind !== 'uv' && (Boolean(widths?.length) || width != null) && (
         <Select wrapLabel
           label={t('dialog.preview.galvo_pulse_width')}
           value={widthValue}

@@ -496,7 +496,12 @@ mod tests {
 
         let body = collect_body(response).await;
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(json["error"]["message"], "No objects to frame");
+        assert!(
+            json["error"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("[frame_no_artwork] ")
+        );
     }
 
     #[test]

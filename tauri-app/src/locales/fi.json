@@ -1,4 +1,14 @@
 {
+  "transfer": {
+    "checking": "Tarkistetaan ohjainta…",
+    "control_failed": "Toimintoa ei vahvistettu. Tarkista paneeli ja käytä tarvittaessa fyysistä pysäytystä.",
+    "stop_warning": "Käytä fyysistä pysäytystä hätätilanteessa. USB-pysäytys voi viivästyä nykyisen liikkeen loppuun asti tai epäonnistua.",
+    "stop_sent": "Pysäytys pyydetty. USB-yhteys voi katketa useiksi sekunneiksi. Varmista paneelista, että kone on pysähtynyt.",
+    "stop": "Pyydä USB-pysäytystä (Kokeellinen)",
+    "zero_sent": "Siirto pyydetty. Varmista valmistuminen paneelista ja lue sijainti uudelleen ennen jatkamista.",
+    "zero_check": "Tämä siirtää pään sijaintiin X0 Y0 ilman kotiutusta. Vahvista ohjauspaneelista, että kone on jo kotiutettu, on valmiustilassa ilman tauolla olevaa työtä, laserin virtalähde on pois käytöstä ja liikerata on vapaa. Pysy fyysisen pysäytyspainikkeen luona. Siirretäänkö nyt?",
+    "zero": "Siirry takaoikeaan nollapisteeseen (Kokeellinen)"
+  },
   "agentAccess": {
     "cut_selected": "Leikkaa vain valitut kohteet",
     "selection_origin": "Käytä valinnan nollapistettä",
@@ -2154,6 +2164,9 @@
       "cold_start_status": "Lue tila virran kytkemisen jälkeen",
       "different_laser": "Tämä ohjain ei vastaa tallennettua laseria.",
       "discovery": {
+        "dismiss_usb": "Unohda tämä muistutus",
+        "resume_usb": "Jatka tämän laitteen USB-asennusta",
+        "continue_usb": "Kun Windows on käynnistynyt uudelleen, yhdistä tämä laser takaisin, avaa lasereiden etsintä ja valitse sama USB-laite. Tarkista ajuri ennen tallennusta. Tallennus vaatii aina hyväksyntäsi.",
         "title": "Laser löydö",
         "checking": "Tarkista Windowsin tallennus tuki...",
         "driver": "BeamBench pystyy asentamaan USBPcap 1.5.4.0 Windows Package Managerin kautta ja asentamaan tämän laserin tallennuksen. Windowsin uudelleenkäynnistys on tarpeen kuljettajan asennuksen jälkeen.",
@@ -4812,6 +4825,11 @@
         "laser_not_listed": "Laserini ei ole luettelossa"
       },
       "material_library": {
+        "pulse_invalid": "Tarkista taajuus ja pulssinleveys jokaiselle laserlähteelle ennen tallennusta.",
+        "no_matches": "Ei yhteensopivia muutoksia. Tarkista toiminnot, paksuus, lähde, profiili ja päällekkäiset reseptit.",
+        "skipped_entries": "Ohitetut alatasot",
+        "review_matching": "Käytetäänkö vastaavaa nopeutta, tehoa, yliajoja ja tuettuja pulssiasetuksia? Tarkista muutokset ennen ajamista. Yksi Kumoa-toiminto palauttaa kaikki muutetut tasot.",
+        "apply_matching": "Käytä vastaaviin tasoihin",
         "collapse_all": "Tiivistä kaikki",
         "expand_all": "Laajenna kaikki",
         "deleted_notice": "Poistettu: {name}",
@@ -5091,6 +5109,8 @@
       }
     },
     "diagnostics": {
+      "off_requested": "Lähdön sammutuskomento kuitattu. Odota, että ohjain poistaa varoituksen, ennen kuin pyydät liikettä uudelleen.",
+      "request_off": "Pyydä lähdön sammutusta (M5 S0)",
       "brltty_message": "BRLTTY on käynnissä, eikä USB-sarjaportti ole käytettävissä. BRLTTY saattaa varata sovittimen. Varmista asia lokista.",
       "brltty_help": "BRLTTY-vianmääritys",
       "brltty_check": "Etsi lokista BRLTTY:n tekemä tämän USB-laitteen varaus ja sitä seuraava sarjayhteyden katkeaminen:",
@@ -5503,6 +5523,8 @@
     }
   },
   "errors": {
+    "bsl_state_unknown": "Tunnistamaton BSL-ohjaimen tila. Käytä tarvittaessa fyysistä pysäytystä. Tarkista kone suoraan. Lähetä kortin tiedot ja USB-tallenne lepotilassa olevasta yhteydestä valmistajan ohjelmistosta.",
+    "frame_no_artwork": "Lisää näkyvää grafiikkaa käytössä olevaan tulostustasoon tai valitse kohteita ja ota Vain valinta käyttöön.",
     "job_preparation_stopped": "Hätäpysäytystä painettiin työn valmistelun aikana. Mitään ei lähetetty.",
     "sleep_protection_failed": "Tietokoneen lepotilaan siirtymistä ei voitu estää tämän työn aikana. Pidä tietokone hereillä työn loppuun asti.",
     "project_file_missing": "Tämä projektitiedosto on siirretty tai poistettu, joten se poistettiin valikosta {recent}. Etsi se valitsemalla {open}.",
@@ -5620,8 +5642,8 @@
     "serial_device_not_functioning": "Windows ei voinut käynnistää USB-sarjasovitinta portissa {port}. Irrota laserin USB-kaapeli ja kytke se takaisin, kokeile toista USB-porttia tai -kaapelia ja yritä sitten uudelleen. Jos ongelma jatkuu, asenna laserin USB-sarja-ajuri uudelleen (useimmissa diodilasereissa CH340).",
     "serial_protocol_unrecognized": "Laser vastasi, mutta Beam Bench ei tunnistanut sen ohjainta. Tarkista koneprofiilin baudinopeus (useimmat GRBL-laserit käyttävät arvoa 115200) ja sulje muut tätä porttia käyttävät laserohjelmat. Jos se ei vieläkään onnistu, avaa Manuaalinen yhteys Yhdistä-painikkeen alta ja valitse portti ja nopeus itse.",
     "network_grbl_no_status": "Tämän osoitteen ohjain ei vastannut GRBL-laserina. Tarkista IP-osoite ja portti, sulje muut siihen yhdistetyt sovellukset (monet Wi-Fi-moduulit sallivat vain yhden yhteyden kerrallaan) ja yritä uudelleen.",
-    "controller_output_unconfirmed": "Liike estetty. Ohjain ilmoittaa lähdön olevan päällä nollateholla. Tarkista laser. Jos ongelma jatkuu, katkaise virta, kytke se takaisin ja muodosta yhteys uudelleen.",
-    "controller_output_active": "Laser ilmoittaa, että säde on päällä. Sammuta laser, käynnistä se uudelleen ja yhdistä sitten.",
+    "controller_output_unconfirmed": "Ohjain ilmoittaa, että lähtö on käytössä nollateholla. Tarkista laser. Jos kone on valmiustilassa, avaa Yhteyden diagnostiikka ja pyydä lähdön sammutusta. Jos varoitus ei poistu, katkaise laserista virta ja kytke se takaisin päälle ennen uudelleenyhdistämistä.",
+    "controller_output_active": "Beam Bench ei voinut varmistaa, että laserin lähtö on pois päältä. Tarkista ohjain. Sammuta laser ja käynnistä se uudelleen ennen uutta yhdistämistä.",
     "controller_busy_on_connect": "Laser on varattu työhön tai liikkeeseen. Pysäytä se laitteesta tai odota, että se on valmis, ja yhdistä sitten.",
     "controller_paused_on_connect": "Laser on taukotilassa. Lopeta mahdollinen keskeytetty työ laitteesta ja yhdistä uudelleen, kun laser on lepotilassa.",
     "no_active_machine_profile": "Konetta ei ole vielä määritetty. Lisää tai valitse ensin koneprofiili.",
@@ -5827,6 +5849,7 @@
     "preview_title": "Isännän esikatselu · {host}"
   },
   "personalization": {
+    "fit_hint": "Aseta pidempiä nimiä varten Kentän leveys ja ota Purista sopivaksi käyttöön Tekstin ominaisuuksissa ennen kopioiden luomista. Kirjainten korkeus pysyy samana.",
     "title": "Mukauta tekstiä...",
     "create": "Luo kopiot",
     "load": "Lataa CSV...",

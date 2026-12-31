@@ -289,6 +289,20 @@ describe('Laser panel parity: connected and idle', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
+  it('disables empty framing and allows explicitly selected tool geometry', async () => {
+    await renderLaser(() => {
+      connectedIdle();
+      useProjectStore.setState({project:makeProject({objects:[]})});
+    });
+    expect(screen.getByTestId('frame-button')).toBeDisabled();
+    const project = makeProject();
+    project.layers[0].is_tool_layer = true;
+    await act(async () => {useProjectStore.setState({project,selectedObjectIds:[project.objects[0].id]});});
+    expect(screen.getByTestId('frame-button')).toBeDisabled();
+    await act(async () => {useMachineStore.setState({frameSelectedOnly:true});});
+    expect(screen.getByTestId('frame-button')).toBeEnabled();
+  });
+
   it('3.7 Frame, frame mode, laser-on toggle and frame speed', async () => {
     await renderLaser(connectedIdle);
     expect(screen.getByTestId('frame-button')).toBeEnabled();

@@ -9,6 +9,7 @@ import {
   makeMachineProfile,
   makeMachineStatus,
   makeProject,
+  makeProjectObject,
 } from '../../../test-utils/projectFixtures';
 import type { DeviceCapabilities, GcodeLaserSource } from '../../../types/machine';
 
@@ -78,7 +79,7 @@ function setupPanel(opts: {
   layer.entries[0].gcode_source_id = opts.layerSourceId ?? null;
   const project = makeProject({
     layers: [layer],
-    objects: [],
+    objects: [makeProjectObject({layer_id:layer.id})],
     assets: [],
   });
   useProjectStore.setState({ project, selectedLayerId: 'l1' });
