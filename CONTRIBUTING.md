@@ -77,6 +77,24 @@ Windows release packages need the static-runtime Cargo configuration in
 portable release package use different runtime-linking settings. Linux CI also
 runs the [optimized GLib iterator probe](docs/dependency-security.md).
 
+### How CI selects checks
+
+Pull requests compare the tested merge to its base. Pushes compare against the
+last successful push on `main`, so a canceled or failed run cannot hide a pending
+change. Checks accumulate across changed paths, including deleted files.
+
+- Documentation-only edits run the CI policy tests. UI changes run the frontend
+  suite, lint, performance budgets, type check and build.
+- Editor and machine code also run virtual controller checks. Rust changes run
+  the workspace checks, controller simulations and frontend contracts.
+- Platform and startup changes add relevant native checks. Windows frontend
+  tests run independently of the native builds.
+- Manual CI, version bumps, dependency and workflow changes, unknown paths and
+  unavailable history select all checks. A scoped run cannot qualify a release.
+
+Run `python3 scripts/test-ci.py` after changing selection or release checks.
+See [release verification](docs/releasing.md) for the full suite.
+
 ## Safety-sensitive behavior
 
 Changes involving machine control must preserve these invariants:

@@ -20,19 +20,47 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  scope:
+    name: Select checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 32
+      - name: Test CI selection and release gates
+        run: python3 scripts/test-ci.py
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci.py plan
+
   rust:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.checks), 'rust') || contains(fromJSON(needs.scope.outputs.checks), 'machines')
     name: Rust (build, test, clippy)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install system dependencies
+        env:
+          TEST_WORKSPACE: ${{ contains(fromJSON(needs.scope.outputs.checks), 'rust') }}
         run: |
           apt_options=(-o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
           packages=(
             libwebkit2gtk-4.1-dev librsvg2-dev patchelf libssl-dev libudev-dev
             libgtk-3-dev libayatana-appindicator3-dev squashfs-tools fontconfig
           )
+          if [[ "$TEST_WORKSPACE" != true ]]; then
+            # The virtual driver uses the service crate without a desktop webview.
+            packages=(libudev-dev libclang-dev)
+          fi
           # A mirror mid-sync can serve a signed index for obsolete packages.
           # Try the runner's Ubuntu mirrors first. Refresh the index when
           # switching to the independent fallback, before installing anything.
@@ -44,6 +72,7 @@ jobs:
           sudo apt-get "${apt_options[@]}" install -y "${packages[@]}"
 
       - name: Test AppImage camera, display and font compatibility policy
+        if: contains(fromJSON(needs.scope.outputs.checks), 'rust')
         run: |
           python3 scripts/test-linux-appimage-runtime.py
           python3 scripts/test-linux-appimage-desktop-probe.py
@@ -53,28 +82,28 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' && contains(fromJSON(needs.scope.outputs.checks), 'rust') }}
       - uses: taiki-e/install-action@51c268ee29348c1f87ff4ce6500d09caad05a999 # nextest
+        if: contains(fromJSON(needs.scope.outputs.checks), 'rust')
         with:
           tool: nextest
       - name: Test optimized GLib string iterator security backport
+        if: contains(fromJSON(needs.scope.outputs.checks), 'rust')
         run: cargo run --locked --release --manifest-path scripts/glib-variant-probe/Cargo.toml
-
-      - name: Cache Cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       # pdf417 is a vendored crate with pre-existing clippy/test issues;
       # the project policy is to always exclude it from workspace runs.
       - name: Build
-        run: cargo build --workspace --exclude pdf417
+        if: contains(fromJSON(needs.scope.outputs.checks), 'rust')
+        run: cargo build --locked --workspace --exclude pdf417
 
       - name: Test
-        run: cargo nextest run --workspace --exclude pdf417
+        if: contains(fromJSON(needs.scope.outputs.checks), 'rust')
+        run: cargo nextest run --locked --workspace --exclude pdf417
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
@@ -86,12 +115,16 @@ jobs:
       # Warnings fail the check. Vendored crates are built as dependencies
       # and keep their own warnings.
       - name: Clippy
-        run: cargo clippy --workspace --exclude pdf417 -- -D warnings
+        if: contains(fromJSON(needs.scope.outputs.checks), 'rust')
+        run: cargo clippy --locked --workspace --exclude pdf417 -- -D warnings
 
       - name: Format check
+        if: contains(fromJSON(needs.scope.outputs.checks), 'rust')
         run: cargo fmt --all -- --check
 
   macos-serial:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.checks), 'macos-serial')
     name: macOS serial initialization regression
     runs-on: macos-15
     # The tests take about two minutes. The rest is room for a hosted Mac to
@@ -108,6 +141,8 @@ jobs:
         run: python3 scripts/test-macos-serial-open.py
 
   frontend:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.checks), 'frontend')
     name: Frontend (build, test, lint)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -140,6 +175,8 @@ jobs:
         run: npm run build
 
   windows-source-tests:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.checks), 'windows-source-tests')
     name: Windows source tests
     runs-on: windows-2025
     timeout-minutes: 60
@@ -159,22 +196,11 @@ jobs:
           if ($errors.Count -gt 0) { throw ($errors -join "`n") }
 
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: tauri-app/package-lock.json
-
-      - name: Cache Cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            !target/debug/incremental
-            !target/debug/**/*.pdb
-          key: ${{ runner.os }}-cargo-source-v2-${{ hashFiles('**/Cargo.lock') }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Reproduce and recover Windows serial discovery and CH340 failures
         run: ./scripts/test-windows-ch340-recovery.ps1
@@ -191,15 +217,38 @@ jobs:
       - name: Test remote job execution and reconnect behavior
         run: cargo test -p beambench-api
 
+  windows-frontend:
+    name: Windows frontend tests
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.checks), 'windows-frontend')
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tauri-app/package-lock.json
       - name: Install frontend dependencies
         working-directory: tauri-app
         run: npm ci
-
-      - name: Test frontend contracts
+      - name: Test Windows integration and serial controls
+        if: "!contains(fromJSON(needs.scope.outputs.checks), 'full')"
+        working-directory: tauri-app
+        shell: bash
+        run: |
+          git grep -ilzE 'windows|win32|webview2|COM[0-9]|process[.]platform' -- 'src/*.test.ts' 'src/*.test.tsx' > "$RUNNER_TEMP/windows-tests"
+          mapfile -d '' -t cases < "$RUNNER_TEMP/windows-tests"
+          npm test -- windows platform serial remoteHost App.test.tsx "${cases[@]}"
+      - name: Test all frontend contracts on Windows
+        if: contains(fromJSON(needs.scope.outputs.checks), 'full')
         working-directory: tauri-app
         run: npm test
 
   windows-runtime:
+    needs: scope
+    if: contains(fromJSON(needs.scope.outputs.checks), 'windows-runtime')
     name: Windows release runtime isolation
     runs-on: windows-2025
     timeout-minutes: 45
@@ -216,22 +265,18 @@ jobs:
           cache-dependency-path: tauri-app/package-lock.json
       - name: Verify runtime isolation control
         run: ./scripts/test-windows-runtime.ps1 -ControlOnly -OutputDirectory "$env:RUNNER_TEMP/windows-runtime-evidence/control-precheck"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        id: runtime-cache
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/x86_64-pc-windows-msvc/release
-          key: ${{ runner.os }}-runtime-release-${{ hashFiles('**/Cargo.lock', '.cargo/windows-release.toml') }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: ${{ hashFiles('.cargo/windows-release.toml') }}
       - name: Install frontend dependencies
         working-directory: tauri-app
         run: npm ci
       - name: Build and audit standalone release CLI
-        id: runtime-cli
         run: node tauri-app/scripts/build-cli-release.mjs --target x86_64-pc-windows-msvc --out-dir "$env:RUNNER_TEMP/windows-runtime-cli"
       - name: Build actual release desktop without publishing
-        id: runtime-desktop
         working-directory: tauri-app
         run: |
           $cargoConfig = (Resolve-Path ../.cargo/windows-release.toml).Path
@@ -256,24 +301,31 @@ jobs:
           name: Windows-runtime-isolation
           path: ${{ runner.temp }}/windows-runtime-evidence
           if-no-files-found: ignore
-      - name: Cache completed release builds
-        if: always() && steps.runtime-cli.outcome == 'success' && steps.runtime-desktop.outcome == 'success' && steps.runtime-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/x86_64-pc-windows-msvc/release
-          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
 
   windows-source:
     name: Windows source regression
-    needs: [windows-source-tests, windows-runtime]
+    needs: [scope, windows-source-tests, windows-frontend, windows-runtime]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require source and runtime checks
+      - name: Require each selected Windows check
         env:
-          SOURCE_RESULT: ${{ needs.windows-source-tests.result }}
-          RUNTIME_RESULT: ${{ needs.windows-runtime.result }}
-        run: test "$SOURCE_RESULT" = success && test "$RUNTIME_RESULT" = success
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            .scope.result == "success" and
+            ((.scope.outputs.checks | fromjson) as $checks |
+              del(.scope) | to_entries | all(.[]; .key as $job |
+                .value.result == (if $checks | index($job) then "success" else "skipped" end)))
+          ' <<< "$RESULTS"
+
+  full:
+    name: Full release checks
+    needs: [scope, rust, macos-serial, frontend, windows-source-tests, windows-frontend, windows-runtime, windows-source]
+    if: always() && needs.scope.result == 'success' && contains(fromJSON(needs.scope.outputs.checks), 'full')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every platform and safety check
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"

@@ -79,6 +79,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 75
     permissions:
+      actions: read
       contents: write   # needed to create / update the GitHub Release
     steps:
       - name: Resolve release tag
@@ -99,6 +100,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ steps.tag.outputs.value }}
+
+      - name: Require full CI on the checked-out release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci.py verify-release
 
       - name: Validate required secrets
         env:

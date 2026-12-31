@@ -12,13 +12,6 @@ CLI archives, checksums, and corresponding source.
 3. Refresh both lockfiles, run `npm --prefix tauri-app run licenses:generate`,
    and review any changes to `THIRD_PARTY_LICENSES.md` before committing.
    Run the project quality checks.
-   Changes land on `main` without waiting for GitHub's checks, so confirm
-   that every check of the CI workflow is green on the release commit before
-   going further. Fix a red check first; do not release around it.
-   One exception: GitHub sometimes cancels the macOS serial check because no
-   hosted Mac was free. If it never started, run its two commands from
-   `.github/workflows/ci.yml` on a local Mac at the release commit. A local
-   pass counts as green. A check that ran and failed does not qualify.
 4. For controller changes, run `npm --prefix tauri-app run test:machines`
    and review the [virtual controller report](testing/virtual-machines.md),
    including unsupported and untested cases.
@@ -28,9 +21,23 @@ CLI archives, checksums, and corresponding source.
    them as passed.
 5. Build the corresponding-source archives with
    `scripts/build-gpl-source-archives`.
-6. Commit the exact release source and create a matching `v<version>` tag.
+6. Commit and push the exact release source to `main`. Version and dependency
+   changes start full CI automatically. If the latest run for this commit
+   selected only some checks, run `gh workflow run ci.yml --ref main` while
+   the release commit is still at the tip of `main`. Wait for it to finish.
+7. From the release checkout, run `python3 scripts/ci.py verify-release`.
+   It requires the latest main push or manual CI run for this exact commit to
+   be green, including **Full release checks** and each platform job.
+   Rerun interrupted checks, including a hosted Mac that never started.
+   Fix failures before proceeding. A local run cannot satisfy the remote gate.
+8. Create and push the matching `v<version>` tag only after verification.
 
 ## Build and publish
+
+All three packaging workflows and local macOS builds (including resume)
+repeat the CI check on the checked-out commit before building. Local macOS
+builds need Python 3 and an authenticated GitHub CLI with Actions read access.
+The local `--check` preflight can still run before the tag exists.
 
 After CI passes and the matching tag is pushed, start both package builds
 without waiting for the first one to finish. Use the tag for both the workflow

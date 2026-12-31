@@ -108,7 +108,7 @@ do
   fi
 done
 
-for command_name in git jq node npm rustup security xcrun shasum hdiutil spctl lipo ditto codesign zip; do
+for command_name in git gh python3 jq node npm rustup security xcrun shasum hdiutil spctl lipo ditto codesign zip; do
   require_command "$command_name"
 done
 
@@ -205,6 +205,8 @@ fi
 [[ -z "$(git -C "$ROOT_DIR" status --porcelain)" ]] || die "Worktree must be clean before a release build."
 [[ -n "$TAG_COMMIT" ]] || die "Release tag does not exist: $TAG"
 [[ "$TAG_COMMIT" == "$COMMIT" ]] || die "$TAG points to $TAG_COMMIT, but HEAD is $COMMIT"
+
+python3 "$ROOT_DIR/scripts/ci.py" verify-release
 
 if [[ "$MODE" == "resume" ]]; then
   [[ -s "$SOURCE_STATE" ]] || die "No resumable state exists for $TAG at $SOURCE_STATE"
