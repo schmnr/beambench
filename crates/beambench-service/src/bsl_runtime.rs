@@ -63,6 +63,22 @@ pub(crate) fn marking_profile_supported(profile: &beambench_core::MachineProfile
     })
 }
 
+/// An E3 layout can be simulated, but the existing BSL transport uses
+/// different USB endpoints, pulse control and lift conventions.
+pub(crate) fn e3_layout_only(profile: &beambench_core::MachineProfile) -> bool {
+    profile
+        .preset_id
+        .as_deref()
+        .is_some_and(|id| id == "xlaserlab_e3" || id.starts_with("xlaserlab_e3_"))
+}
+
+pub(crate) fn live_marking_supported(profile: &beambench_core::MachineProfile) -> bool {
+    !e3_layout_only(profile) && marking_profile_supported(profile)
+}
+
+pub(crate) const E3_LAYOUT_ONLY: &str =
+    "XLaserlab E3 presets are for layout and simulation only. Live USB control is unavailable.";
+
 pub(crate) const NEEDS_OWN_SETTINGS: &str =
     "Jobs need this laser's own settings. Run Set up galvo laser.";
 
@@ -760,6 +776,7 @@ pub struct BslStatusSession {
     /// for a profile that has them.
     pub(crate) lens_maps: bool,
     pub(crate) marking_sources_supported: bool,
+    pub(crate) e3_layout_only: bool,
     pub(crate) uv_source: bool,
     /// The profile says this laser is not a Gweike G3. Set when the
     /// connection is opened.
@@ -869,6 +886,9 @@ impl BslStatusSession {
     }
 
     pub(crate) fn require_supported_profile(&self) -> ServiceResult<()> {
+        if self.e3_layout_only {
+            return Err(ServiceError::invalid_state(E3_LAYOUT_ONLY));
+        }
         if !self.marking_sources_supported {
             return Err(ServiceError::invalid_state(NEEDS_OWN_SETTINGS));
         }
@@ -916,6 +936,7 @@ impl BslStatusSession {
             lens_maps: false,
             uv_source: false,
             marking_sources_supported: false,
+            e3_layout_only: false,
             other_machine: false,
             live_frame: None,
         })
@@ -1243,7 +1264,7 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_of_source_marks_unless_its_preset_says_it_is_another_kind() {
+    fn changing_presets_refreshes_live_controls_on_an_open_board() {
         use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind::*};
         let ctx = crate::ServiceContext::new();
         *ctx.session.lock().unwrap() =
@@ -1253,6 +1274,8 @@ mod tests {
             (vec![Uv], None, true),
             (vec![Diode, Uv], None, true),
             (vec![Uv], Some("sculpfun_v5_70mm"), true),
+            (vec![Uv], Some("xlaserlab_e3_10w_70mm"), false),
+            (vec![Uv], Some("xlaserlab_e3"), false),
             (vec![Diode], None, true),
             (vec![Co2], None, true),
             (vec![Fiber, Diode], None, true),
@@ -1288,7 +1311,13 @@ mod tests {
                 session.require_framing().is_ok(),
                 allowed && !kinds.contains(&Uv)
             );
-            if kinds.contains(&Uv) {
+            let e3 = preset.is_some_and(|id| id.starts_with("xlaserlab_e3"));
+            if e3 {
+                assert_eq!(
+                    session.require_framing().unwrap_err().message,
+                    E3_LAYOUT_ONLY
+                );
+            } else if kinds.contains(&Uv) {
                 assert_eq!(
                     session.require_framing().unwrap_err().message,
                     crate::ops::galvo_io::UV_FRAME_DISABLED
@@ -1310,7 +1339,14 @@ mod tests {
                     step_lift(&ctx, false, 1., generation, epoch).unwrap_err(),
                     set_work_light(&ctx, BslWorkLight::On).unwrap_err(),
                 ] {
-                    assert_eq!(error.message, NEEDS_OWN_SETTINGS);
+                    assert_eq!(
+                        error.message,
+                        if e3 {
+                            E3_LAYOUT_ONLY
+                        } else {
+                            NEEDS_OWN_SETTINGS
+                        }
+                    );
                 }
             }
         }

@@ -2094,6 +2094,7 @@
         "firmware_required": "このコントローラは専用ソフトからファームウェアが読み込まれるのを待っています。",
         "serial_bridge_missing_port": "USBシリアルチップが見つかりましたが、シリアルポートが利用できません。USBドライバが必要な場合があります。",
         "windows_missing_driver": "Windows ではこのUSBデバイスにまだドライバが割り当てられていません。",
+        "bsl_identification_only": "BSL 7580:0101 を検出しました。識別のみ可能で、機器は制御できません。",
         "generic_driver": "Beam Bench が通信する前にUSBドライバが必要になる場合があります。"
       },
       "field_brand_model": "ブランドと機種名",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "アートワーク"
     },
     "camera": {
+      "xrf_usb_hint": "XRF カメラには別の USB ケーブルが必要です。接続してから再スキャンしてください。",
       "no_camera_hint": "カメラを接続してから、再スキャンしてください。"
     },
     "macros": {

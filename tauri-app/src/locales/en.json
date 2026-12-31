@@ -2694,6 +2694,7 @@
         "firmware_required": "This controller waits for firmware to be loaded by its own software.",
         "serial_bridge_missing_port": "A USB-to-serial chip appeared, but no serial port is ready. You may need its USB driver.",
         "windows_missing_driver": "Windows does not have a driver assigned to this USB device yet.",
+        "bsl_identification_only": "BSL 7580:0101 detected. Identification only. Live control is unavailable.",
         "generic_driver": "This device may need a USB driver before Beam Bench can talk to it."
       },
       "field_brand_model": "Brand and model",
@@ -5357,6 +5358,7 @@
       }
     },
     "camera": {
+      "xrf_usb_hint": "The XRF camera uses a separate USB cable. Connect it, then rescan.",
       "no_camera_hint": "Plug one in, then rescan."
     },
     "macros": {

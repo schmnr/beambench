@@ -2094,6 +2094,7 @@
         "firmware_required": "Denne kontrolleren venter på at sin egen programvare skal laste fastvare.",
         "serial_bridge_missing_port": "En USB-til-seriell brikke dukket opp, men ingen seriell port er klar. Du trenger kanskje USB-driveren.",
         "windows_missing_driver": "Windows har ikke tildelt en driver til denne USB-enheten ennå.",
+        "bsl_identification_only": "BSL 7580:0101 funnet. Kun identifisering. Styring er ikke tilgjengelig.",
         "generic_driver": "Denne enheten trenger kanskje en USB-driver før Beam Bench kan snakke med den."
       },
       "field_brand_model": "Merke og modell",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Grafikk"
     },
     "camera": {
+      "xrf_usb_hint": "XRF-kameraet bruker en egen USB-kabel. Koble den til og søk på nytt.",
       "no_camera_hint": "Koble til et, og søk deretter på nytt."
     },
     "macros": {

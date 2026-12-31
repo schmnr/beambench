@@ -64,6 +64,22 @@ const webcam = {
 };
 
 describe('CameraContent', () => {
+  it('keeps XRF cable help visible until a listed camera is selected', async () => {
+    const actions = setUp([]);
+    const profile = useMachineStore.getState().profiles[0];
+    useMachineStore.setState({ profiles: [{ ...profile, preset_id: 'onelaser_xrf' }] });
+    render(<CameraContent />);
+    await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+    expect(screen.getByText(/separate USB cable/)).toBeDefined();
+    act(() => useCameraStore.setState({ devices: [webcam] }));
+    expect(screen.getByText(/separate USB cable/)).toBeDefined();
+    act(() => useCameraStore.setState({ selectedCameraId: webcam.camera_id }));
+    expect(screen.queryByText(/separate USB cable/)).toBeNull();
+    act(() => useCameraStore.setState({ devices: [] }));
+    expect(screen.getByText(/separate USB cable/)).toBeDefined();
+    expect(actions.selectCamera).not.toHaveBeenCalled();
+  });
+
   it('shows the no-camera empty state with a working Rescan button', async () => {
     const actions = setUp([]);
     render(<CameraContent />);

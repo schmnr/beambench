@@ -2094,6 +2094,7 @@
         "firmware_required": "Tento řadič čeká na nahrání firmwaru jeho vlastním softwarem.",
         "serial_bridge_missing_port": "Objevil se čip USB-sériový port, ale žádný sériový port není připraven. Možná potřebujete USB ovladač.",
         "windows_missing_driver": "Windows zatím tomuto USB zařízení nepřiřadil ovladač.",
+        "bsl_identification_only": "Zjištěno zařízení BSL 7580:0101. Pouze identifikace. Ovládání není dostupné.",
         "generic_driver": "Toto zařízení může vyžadovat USB ovladač, než s ním bude moci Beam Bench komunikovat."
       },
       "field_brand_model": "Značka a model",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Grafika"
     },
     "camera": {
+      "xrf_usb_hint": "Kamera XRF používá samostatný kabel USB. Připojte jej a opakujte vyhledávání.",
       "no_camera_hint": "Připojte kameru a pak hledejte znovu."
     },
     "macros": {

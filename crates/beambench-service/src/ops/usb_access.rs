@@ -4,7 +4,7 @@
 //! group most people are not in, so the first connection is refused. This
 //! installs one rule, after the desktop's own password prompt.
 
-use beambench_galvo::usb_identity::KNOWN_GALVO_USB_IDS;
+use beambench_galvo::usb_identity::{GalvoUsbBoardHint, KNOWN_GALVO_USB_IDS};
 use beambench_lihuiyu::{USB_PRODUCT_ID as LIHUIYU_PRODUCT_ID, USB_VENDOR_ID as LIHUIYU_VENDOR_ID};
 
 use crate::error::{ServiceError, ServiceResult};
@@ -23,6 +23,7 @@ const USB_SERIAL_PORTS: [&str; 2] = ["ttyUSB*", "ttyACM*"];
 fn usb_ids() -> Vec<(u16, u16)> {
     let mut ids: Vec<(u16, u16)> = KNOWN_GALVO_USB_IDS
         .iter()
+        .filter(|(_, _, hint)| *hint != GalvoUsbBoardHint::BslIdentificationOnly)
         .map(|(vendor, product, _)| (*vendor, *product))
         .collect();
     ids.push((LIHUIYU_VENDOR_ID, LIHUIYU_PRODUCT_ID));
@@ -121,6 +122,7 @@ mod tests {
     #[test]
     fn the_rule_names_every_direct_usb_controller() {
         let rule = rule_lines().join("\n");
+        assert!(!rule.contains("7580"));
         for (vendor, product) in [(0x04b4, 0x1004), (0x9588, 0x9899), (0x1a86, 0x5512)] {
             assert!(
                 rule.contains(&format!(

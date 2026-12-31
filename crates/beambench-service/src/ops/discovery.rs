@@ -61,7 +61,8 @@ fn bsl_usb_candidate(board: GalvoUsbIdentity) -> Option<DiscoveryCandidate> {
 /// `can_read` is true where this computer can read the controller's status
 /// directly over USB.
 fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, can_read: bool) -> Option<DiscoveryCandidate> {
-    if board.hint != GalvoUsbBoardHint::Bsl {
+    let identification_only = board.hint == GalvoUsbBoardHint::BslIdentificationOnly;
+    if !identification_only && board.hint != GalvoUsbBoardHint::Bsl {
         return None;
     }
     let can_monitor = can_read && board.is_bsl_board() && !board.port_numbers.is_empty();
@@ -71,13 +72,20 @@ fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, can_read: bool) -> Option<Dis
         manufacturer: board.manufacturer,
         product: board.product,
     });
-    candidate.identity.display_name = "BSL-family USB device (04b4:1004)".into();
+    candidate.identity.display_name = format!(
+        "BSL-family USB device ({:04x}:{:04x})",
+        board.vendor_id, board.product_id
+    );
     candidate.identity.vendor_id = Some(board.vendor_id);
     candidate.identity.product_id = Some(board.product_id);
     // The USB identifier is shared. It cannot identify a galvo laser model or
     // supply machine settings for a physical profile.
     candidate.status_text = status;
-    if can_monitor {
+    if identification_only {
+        candidate.unsupported_reason = Some(
+            "USB identification only. This board needs a verified UV pulse, lens and lift configuration. Live control is unavailable.".into()
+        );
+    } else if can_monitor {
         candidate.controller_family = beambench_common::machine::ControllerFamily::Galvo;
         candidate.controller_model = ControllerModel::Bsl;
         candidate.product_tier =
@@ -349,6 +357,16 @@ pub fn bootstrap_profile(
     input: BootstrapProfileInput,
 ) -> ServiceResult<MachineProfile> {
     let candidate = find_candidate(ctx, &input.candidate_id)?;
+    if candidate.transport_kind == TransportKind::UsbPacket
+        && let (Some(vid), Some(pid)) =
+            (candidate.identity.vendor_id, candidate.identity.product_id)
+        && beambench_galvo::usb_identity::classify_usb_id(vid, pid)
+            == Some(GalvoUsbBoardHint::BslIdentificationOnly)
+    {
+        return Err(ServiceError::invalid_state(
+            "This USB board supports identification only. Select a layout preset manually.",
+        ));
+    }
     let profile_name = input
         .profile_name
         .unwrap_or_else(|| stable_profile_name(&candidate.identity.display_name));
@@ -556,6 +574,37 @@ mod tests {
             beambench_common::machine::DeviceCapabilities::disabled()
         );
         assert!(connection_preference_for_candidate(&monitor).is_none());
+        let mut e3 = board.clone();
+        e3.vendor_id = 0x7580;
+        e3.product_id = 0x0101;
+        e3.product = Some("BSL-LASER".into());
+        e3.hint = GalvoUsbBoardHint::BslIdentificationOnly;
+        let passive = bsl_candidate_with_sdk(e3, true).unwrap();
+        assert!(passive.identity.display_name.contains("7580:0101"));
+        assert_eq!(passive.controller_model, ControllerModel::Unknown);
+        assert!(passive.unsupported_reason.is_some());
+        assert!(connection_preference_for_candidate(&passive).is_none());
+        let ctx = ServiceContext::new();
+        ctx.discovery_state
+            .lock()
+            .unwrap()
+            .candidates
+            .push(passive.clone());
+        assert!(
+            bootstrap_profile(
+                &ctx,
+                BootstrapProfileInput {
+                    candidate_id: passive.id,
+                    profile_name: None,
+                    activate: true,
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(
+            passive.capabilities,
+            beambench_common::machine::DeviceCapabilities::disabled()
+        );
         board.port_numbers.clear();
         assert!(
             bsl_candidate_with_sdk(board.clone(), true)

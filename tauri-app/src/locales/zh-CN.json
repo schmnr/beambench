@@ -2094,6 +2094,7 @@
         "firmware_required": "此控制器需要由其自带软件先加载固件。",
         "serial_bridge_missing_port": "检测到 USB 转串口芯片，但尚无可用串口。可能需要安装 USB 驱动。",
         "windows_missing_driver": "Windows 尚未为此 USB 设备分配驱动程序。",
+        "bsl_identification_only": "已检测到 BSL 7580:0101。仅支持识别，暂不支持控制。",
         "generic_driver": "Beam Bench 与该设备通信前可能需要先安装 USB 驱动程序。"
       },
       "field_brand_model": "品牌与型号",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "图稿"
     },
     "camera": {
+      "xrf_usb_hint": "XRF 摄像头使用单独的 USB 线。请连接后重新扫描。",
       "no_camera_hint": "请连接一个摄像头，然后重新扫描。"
     },
     "macros": {

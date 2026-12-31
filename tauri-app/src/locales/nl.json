@@ -2094,6 +2094,7 @@
         "firmware_required": "Deze controller wacht tot zijn eigen software firmware laadt.",
         "serial_bridge_missing_port": "Er verscheen een USB-naar-serieel chip, maar er is geen seriële poort klaar. Mogelijk is het USB-stuurprogramma nodig.",
         "windows_missing_driver": "Windows heeft nog geen stuurprogramma aan dit USB-apparaat toegewezen.",
+        "bsl_identification_only": "BSL 7580:0101 gedetecteerd. Alleen identificatie. Bediening is niet beschikbaar.",
         "generic_driver": "Dit apparaat heeft mogelijk een USB-stuurprogramma nodig voordat Beam Bench ermee kan praten."
       },
       "field_brand_model": "Merk en model",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Illustratie"
     },
     "camera": {
+      "xrf_usb_hint": "De XRF-camera heeft een aparte USB-kabel. Sluit deze aan en zoek opnieuw.",
       "no_camera_hint": "Sluit er een aan en zoek daarna opnieuw."
     },
     "macros": {

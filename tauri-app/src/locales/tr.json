@@ -2094,6 +2094,7 @@
         "firmware_required": "Bu denetleyici kendi yazılımının yazılım yüklemesini bekliyor.",
         "serial_bridge_missing_port": "Bir USB-seri çipi göründü ancak hazır seri port yok. USB sürücüsü gerekebilir.",
         "windows_missing_driver": "Windows bu USB aygıtına henüz bir sürücü atamadı.",
+        "bsl_identification_only": "BSL 7580:0101 algılandı. Yalnızca tanımlama yapılabilir. Kontrol kullanılamıyor.",
         "generic_driver": "Beam Bench bu aygıtla iletişim kurmadan önce bir USB sürücüsü gerekebilir."
       },
       "field_brand_model": "Marka ve model",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Grafik"
     },
     "camera": {
+      "xrf_usb_hint": "XRF kamera ayrı bir USB kablosu kullanır. Kabloyu bağlayıp yeniden tarayın.",
       "no_camera_hint": "Bir kamera takın, ardından yeniden tarayın."
     },
     "macros": {

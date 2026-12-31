@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added XLaserlab E3 UV layouts for 7W and 10W with the 150 mm field and 10W with the 70 mm field. Existing profiles keep their settings. USB discovery identifies board 7580:0101 for diagnostics only. Live control, framing and autofocus remain unavailable.
+- Added an experimental USB GRBL preset for the LOKLiK iEngrave 10W (LEF01). Check the origin and axis directions against the factory settings before moving the laser.
+- Monport GM Pro searches distinguish standard fiber and MOPA sources and show the lens field size.
+- Camera setup for the OneLaser XRF explains when to connect the separate USB camera cable and rescan.
 - Large job previews load in smaller pieces to avoid blank previews when a single message exceeds the window’s transfer limit.
 - Updated the Windows event loop to remove a startup crash while creating the app's message window.
 - When an idle GRBL laser reports output enabled at zero power after homing, the Move panel offers Request output off. Wait for the controller to confirm the output is off, then request the move again.

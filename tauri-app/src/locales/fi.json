@@ -2094,6 +2094,7 @@
         "firmware_required": "Tämä ohjain odottaa, että sen oma ohjelmisto lataa laiteohjelmiston.",
         "serial_bridge_missing_port": "USB-sarjapiiri havaittiin, mutta sarjaporttia ei ole valmiina. Saatat tarvita USB-ajurin.",
         "windows_missing_driver": "Windows ei ole vielä määrittänyt ajuria tälle USB-laitteelle.",
+        "bsl_identification_only": "BSL 7580:0101 havaittu. Vain tunnistus. Ohjaus ei ole käytettävissä.",
         "generic_driver": "Tämä laite saattaa tarvita USB-ajurin ennen kuin Beam Bench voi keskustella sen kanssa."
       },
       "field_brand_model": "Merkki ja malli",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Kuvitus"
     },
     "camera": {
+      "xrf_usb_hint": "XRF-kameralla on oma USB-kaapeli. Kytke se ja hae uudelleen.",
       "no_camera_hint": "Liitä kamera ja hae sitten uudelleen."
     },
     "macros": {

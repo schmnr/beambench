@@ -4032,10 +4032,15 @@ fn connect_from_candidate(
         candidate.transport_kind,
     ) {
         (ControllerFamily::Galvo, ControllerModel::Bsl, TransportKind::UsbPacket) => {
-            if let Ok(profile) = active_profile(ctx)
-                && let Some(galvo) = &profile.galvo
-            {
-                super::profiles::validate_bsl_inputs(&galvo.io)?;
+            if let Ok(profile) = active_profile(ctx) {
+                if crate::bsl_runtime::e3_layout_only(&profile) {
+                    return Err(ServiceError::invalid_state(
+                        crate::bsl_runtime::E3_LAYOUT_ONLY,
+                    ));
+                }
+                if let Some(galvo) = &profile.galvo {
+                    super::profiles::validate_bsl_inputs(&galvo.io)?;
+                }
             }
             let path = candidate
                 .identity
@@ -4118,6 +4123,7 @@ struct BslProfileFacts {
     lens_maps: bool,
     uv_source: bool,
     marking_sources_supported: bool,
+    e3_layout_only: bool,
     other_machine: bool,
 }
 
@@ -4126,6 +4132,7 @@ impl BslProfileFacts {
         session.lens_maps = self.lens_maps;
         session.uv_source = self.uv_source;
         session.marking_sources_supported = self.marking_sources_supported;
+        session.e3_layout_only = self.e3_layout_only;
         session.other_machine = self.other_machine;
     }
 }
@@ -4146,7 +4153,8 @@ fn active_profile_facts(ctx: &ServiceContext) -> BslProfileFacts {
                 .is_some_and(|grids| grids.is_ok()),
         },
         uv_source: crate::ops::galvo_io::uses_uv(&profile),
-        marking_sources_supported: crate::bsl_runtime::marking_profile_supported(&profile),
+        marking_sources_supported: crate::bsl_runtime::live_marking_supported(&profile),
+        e3_layout_only: crate::bsl_runtime::e3_layout_only(&profile),
         other_machine: galvo.is_some_and(|galvo| galvo.other_bsl_machine),
     }
 }
@@ -7999,12 +8007,16 @@ fn run_preflight_for_snapshot(
                 &profile,
                 !matches!(session, MachineSessionHandle::Bsl(_)),
             );
-            let can_run_job = session.capabilities().can_run_job;
+            let layout_only = matches!(session, MachineSessionHandle::Bsl(_))
+                && crate::bsl_runtime::e3_layout_only(&profile);
+            let can_run_job = !layout_only && session.capabilities().can_run_job;
             checks.push(PreflightCheck {
                 category: "controller".to_string(),
                 description: "Controller supports job start".to_string(),
                 passed: can_run_job,
-                message: if matches!(session, MachineSessionHandle::Bsl(_)) && !can_run_job {
+                message: if layout_only {
+                    crate::bsl_runtime::E3_LAYOUT_ONLY.into()
+                } else if matches!(session, MachineSessionHandle::Bsl(_)) && !can_run_job {
                     crate::bsl_runtime::NEEDS_OWN_SETTINGS.into()
                 } else {
                     format!("{:?}", session.controller_family())

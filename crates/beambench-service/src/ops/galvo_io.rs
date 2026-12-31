@@ -452,6 +452,11 @@ impl PedalRequest {
                 "Configure a foot pedal start input pin in Device Settings before arming.",
             ));
         }
+        if crate::bsl_runtime::e3_layout_only(&profile) {
+            return Err(ServiceError::invalid_state(
+                crate::bsl_runtime::E3_LAYOUT_ONLY,
+            ));
+        }
         // Resolve catalog metadata without holding the session lock needed by Stop.
         let bsl_supported = profile.firmware_type.eq_ignore_ascii_case("bsl")
             && crate::bsl_runtime::marking_profile_supported(&profile);

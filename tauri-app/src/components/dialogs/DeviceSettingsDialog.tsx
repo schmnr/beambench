@@ -1501,6 +1501,10 @@ function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate
   return transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004;
 }
 
+function isIdentificationOnlyBoard({ identity, transport_kind }: DiscoveryCandidate): boolean {
+  return transport_kind === 'usb_packet' && identity.vendor_id === 0x7580 && identity.product_id === 0x0101;
+}
+
 function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
   bslProfile?: boolean; onBslAdded?: () => void; onSetup: (target: ControllerSetup) => void; onOnboard: () => void;
 }) {
@@ -1522,7 +1526,9 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
   const connectCandidate = useMachineStore((s) => s.connectCandidate);
   const bootstrapProfileFromCandidate = useMachineStore((s) => s.bootstrapProfileFromCandidate);
   const candidateActionInFlightRef = useRef(false);
-  const candidates = bslProfile ? discoveryState.candidates.filter(isBslUsbCandidate) : discoveryState.candidates;
+  const candidates = bslProfile
+    ? discoveryState.candidates.filter(c => isBslUsbCandidate(c) || isIdentificationOnlyBoard(c))
+    : discoveryState.candidates;
   const hasBslCandidate = candidates.some(isBslUsbCandidate);
   const sessionState = useMachineStore((s) => s.sessionState);
   const requestedScan = useRef(false);
@@ -1667,15 +1673,20 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
             // The backend words this entry in English. Use the catalog so the
             // name and the reason follow the app language.
             const isBsl = isBslUsbCandidate(candidate);
+            const identificationOnly = isIdentificationOnlyBoard(candidate);
             const bslStatusConnection = isBsl && candidate.controller_model === 'bsl' && !candidate.unsupported_reason;
-            const displayName = !isBsl
-              ? candidate.identity.display_name
-              : bslStatusConnection
-                ? t('dialog.device_settings.bsl_galvo_laser_usb')
-                : `${t('dialog.device_settings.bsl_usb_device')} (04b4:1004)`;
-            const unsupportedReason = isBsl && candidate.unsupported_reason
-              ? t(bslNoControlLabel)
-              : candidate.unsupported_reason;
+            const displayName = identificationOnly
+              ? `${t('dialog.device_settings.bsl_usb_device')} (7580:0101)`
+              : !isBsl
+                ? candidate.identity.display_name
+                : bslStatusConnection
+                  ? t('dialog.device_settings.bsl_galvo_laser_usb')
+                  : `${t('dialog.device_settings.bsl_usb_device')} (04b4:1004)`;
+            const unsupportedReason = identificationOnly
+              ? t('dialog.device_settings.bsl_identification_only')
+              : isBsl && candidate.unsupported_reason
+                ? t(bslNoControlLabel)
+                : candidate.unsupported_reason;
             return (
             <div key={candidate.id} data-testid="discovery-candidate" className="space-y-1.5 py-2.5">
               <div className="flex items-start justify-between gap-2">
@@ -1711,7 +1722,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
                 >
                   {t('dialog.device_settings.bsl_setup_this_laser')}
                 </DialogButton>}
-                {!bslProfile && !isBsl && <DialogButton
+                {!bslProfile && !isBsl && !identificationOnly && <DialogButton
                   disabled={loading || pendingCandidateId === candidate.id}
                   onClick={() =>
                     void runCandidateAction(candidate.id, () =>
@@ -1728,10 +1739,10 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
                     pendingCandidateId !== null ||
                     ACTIVE_CONNECTION_STATES.includes(sessionState) ||
                     candidate.product_tier === 'unavailable' ||
-                    Boolean(candidate.unsupported_reason?.trim())
+                    Boolean(unsupportedReason?.trim())
                   }
                   aria-describedby={
-                    candidate.unsupported_reason
+                    unsupportedReason
                       ? `discovery-unsupported-${candidate.id}`
                       : undefined
                   }

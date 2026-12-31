@@ -2734,6 +2734,32 @@ describe('DeviceSettingsDialog', () => {
     expect(connectCandidate).toHaveBeenCalledExactlyOnceWith('selected-port');
   });
 
+  it('keeps an E3 identification-only beside a supported BSL board', async () => {
+    const e3: DiscoveryCandidate = {
+      ...bslCandidate('e3', 'test / 3.1'),
+      controller_family: 'unknown', controller_model: 'unknown', product_tier: 'unavailable',
+      identity: { display_name: 'BSL-LASER', vendor_id: 0x7580, product_id: 0x0101 },
+      unsupported_reason: 'Identification only',
+    };
+    useMachineStore.setState({
+      loading: false, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+      discoveryState: {
+        phase: 'completed', status_text: '', started_at: null, completed_at: null,
+        scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 2,
+        candidates: [e3, bslCandidate('live-board', 'test / 3.2')],
+      },
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('tab-discovery'));
+    const rows = await screen.findAllByTestId('discovery-candidate');
+    const passive = within(rows[0]);
+    expect(passive.getByText(/7580:0101/)).toBeTruthy();
+    expect(passive.getByText(/USB identification only/)).toBeTruthy();
+    expect(passive.queryByRole('button', { name: /Set up this laser|Bootstrap Profile/ })).toBeNull();
+    expect((passive.getByRole('button', { name: 'Connect' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(rows[1]).getByRole('button', { name: 'Set up this laser' })).toBeTruthy();
+  });
+
   it('opens galvo setup only under the board that was clicked when two are plugged in', async () => {
     mockInvoke.mockImplementation(async (cmd) => cmd === 'discover_bsl_setup'
       ? { import_supported: false, board_read_supported: false, parameter_roots: [] }

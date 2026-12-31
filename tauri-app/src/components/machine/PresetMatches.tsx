@@ -75,6 +75,12 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
   // Treat the complete head code as one token. Its 3 is not a model or wattage.
   const head = tokens.indexOf('lu1');
   if (head >= 0 && tokens[head + 1] === '3') tokens.splice(head, 2, 'lu13');
+  const gm = tokens.indexOf('gm');
+  if (gm >= 0 && /^(20|30|50|60)$/.test(tokens[gm + 1])) {
+    tokens.splice(gm, 2, 'gm' + tokens[gm + 1]);
+  }
+  const nonMopa = tokens.indexOf('non');
+  if (nonMopa >= 0 && tokens[nonMopa + 1] === 'mopa') tokens.splice(nonMopa, 2, 'nonmopa');
   const key = tokens.join('');
   if (key.length < MIN_QUERY_LENGTH) return [];
   const wattages = tokens.filter(token => /^\d+(?:\.\d+)?w$/.test(token));
@@ -105,12 +111,24 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
     if (model.join('') === key || model.slice(1).join('') === key) return 1;
     return 2;
   };
+  const hasE3Layouts = [...presets, ...galvos].some(item => item.id === 'xlaserlab_e3_10w_150mm');
   return [
     ...presets.map((p) => ({ ...p, galvo: false, galvoMotion: ['jcz', 'bsl'].includes(p.firmware_type ?? '') })),
     ...galvos.map((p) => ({ ...p, galvo: true, galvoMotion: true })),
   ]
-    .filter((p) => matchesName(p.name) ||
-      (p.id === 'ortur_lm2' && tokens.includes('lu13') && matchesName(`${p.name} LU13`)))
+    .filter((p) => {
+      if (p.id === 'xlaserlab_e3' && hasE3Layouts) {
+        return false;
+      }
+      const gmPair = /\bGM30\s*\/\s*GM60\b/i;
+      if (p.id === 'monport_gm_pro_mopa' && gmPair.test(p.name)) {
+        // Never match the 30 W model with the 60 W source (or vice versa).
+        return ['30', '60'].some(w => matchesName(`${p.name.replace(gmPair, 'GM' + w)} ${w}W`));
+      }
+      if (/^monport_gm(20|30|50)_pro$/.test(p.id)) return matchesName(`${p.name} nonmopa`);
+      return matchesName(p.name) ||
+        (p.id === 'ortur_lm2' && tokens.includes('lu13') && matchesName(`${p.name} LU13`));
+    })
     .sort((a, b) => rank(a) - rank(b));
 }
 

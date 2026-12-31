@@ -2094,6 +2094,7 @@
         "firmware_required": "Ce contrôleur attend que son propre logiciel charge son micrologiciel.",
         "serial_bridge_missing_port": "Une puce USB vers série est apparue, mais aucun port série n'est prêt. Son pilote USB est peut-être requis.",
         "windows_missing_driver": "Windows n'a pas encore attribué de pilote à ce périphérique USB.",
+        "bsl_identification_only": "BSL 7580:0101 détecté. Identification uniquement. Le pilotage est indisponible.",
         "generic_driver": "Ce périphérique nécessite peut-être un pilote USB avant que Beam Bench puisse communiquer avec lui."
       },
       "field_brand_model": "Marque et modèle",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Illustration"
     },
     "camera": {
+      "xrf_usb_hint": "La caméra XRF utilise un câble USB distinct. Branchez-le et relancez la recherche.",
       "no_camera_hint": "Branchez-en une, puis relancez la recherche."
     },
     "macros": {

@@ -428,3 +428,33 @@ it.each([
   expect(screen.getAllByText(i18n.t('dialog.onboarding.motion_gantry'))).toHaveLength(1);
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['GM 30 Pro', ['standard', 'MOPA']],
+  ['GM30 Pro non-MOPA', ['standard']],
+  ['Monport GM30 Pro MOPA 30W', ['MOPA']],
+  ['GM30 60W', []],
+  ['GM30 Pro 150 mm', ['standard']],
+  ['GM30 150 mm MOPA', []],
+] as const)('keeps the source and field distinct for %s', (query, expected) => {
+  const onChoose = vi.fn();
+  const presets = [
+    preset('monport_gm30_pro', 'Monport GM30 Pro (30W standard fiber, 150 mm)'),
+    preset('monport_gm_pro_mopa', 'Monport GM Pro MOPA (GM30 / GM60 Pro, 110 mm)'),
+  ];
+  render(<MatchList query={query} presets={presets} galvos={[]} search onChoose={onChoose} />);
+  expect(screen.queryAllByRole('button').map(b => b.textContent)).toEqual(
+    expected.map(label => expect.stringContaining(label)),
+  );
+  expect(onChoose).not.toHaveBeenCalled();
+});
+
+it('offers the matching E3 layout instead of the combined legacy preset', () => {
+  const presets = [
+    preset('xlaserlab_e3', 'XLaserlab E3 UV (legacy 7W / 10W, 150 mm)'),
+    preset('xlaserlab_e3_10w_150mm', 'XLaserlab E3 UV (10W, 150 mm field, lens B)'),
+    preset('xlaserlab_e3_7w_150mm', 'XLaserlab E3 UV (7W, 150 mm field, lens B)'),
+  ];
+  render(<MatchList query="E3 10W" presets={presets} galvos={[]} search onChoose={vi.fn()} />);
+  expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual([expect.stringContaining('10W, 150')]);
+});

@@ -83,6 +83,7 @@ fn known_usb_hint(device: &ObservedUsbDevice) -> Option<&'static str> {
         (0x9588, 0x9980) => Some("jcz_lmc_needs_firmware"),
         (0x04b4, 0x1004) if device.product.as_deref() == Some("SEA-LASER") => Some("bsl_sea_laser"),
         (0x04b4, 0x1004) => Some("bsl_unverified"),
+        (0x7580, 0x0101) => Some("bsl_identification_only"),
         (0x04b4, 0x8613) => Some("unprogrammed_fx2"),
         _ => None,
     }
@@ -380,6 +381,24 @@ pub fn classify_hardware_diff(diff: &HardwareDiff) -> OnboardingTriageResult {
         };
     }
 
+    // Keep this board out of serial probing even when it exposes a CDC interface.
+    if enriched
+        .usb_devices
+        .iter()
+        .any(|d| (d.vendor_id, d.product_id) == (0x7580, 0x0101))
+    {
+        return OnboardingTriageResult {
+            tier: OnboardingTier::UnknownProtocol,
+            summary_code: "onboarding.triage.usb_identification_only".to_owned(),
+            matched_adapter: None,
+            driver_warning_code: Some("onboarding.driver.bsl_identification_only".to_owned()),
+            diff: enriched,
+            fingerprint,
+            probe_transcript: Vec::new(),
+            parsed_grbl_settings: None,
+        };
+    }
+
     // 2. Known USB boards waiting for host firmware upload (unsupported, never KnownProtocol).
     if enriched.usb_devices.iter().any(is_firmware_waiting_usb) {
         return OnboardingTriageResult {
@@ -608,6 +627,23 @@ mod tests {
         assert_eq!(fp.key, "usb:1234:5678");
         assert_eq!(fp.transport, FingerprintTransport::RawUsb);
         assert!(!fp.generic_bridge);
+    }
+
+    #[test]
+    fn e3_board_is_recognized_without_assigning_a_driver() {
+        let diff = HardwareDiff {
+            usb_devices: vec![usb(0x7580, 0x0101, 0xff, Some("BSL-LASER"), "2", vec![1])],
+            ..Default::default()
+        };
+        let result = classify_hardware_diff(&diff);
+        assert_eq!(result.tier, OnboardingTier::UnknownProtocol);
+        assert_eq!(
+            result.diff.usb_devices[0].known_hint.as_deref(),
+            Some("bsl_identification_only")
+        );
+        assert_eq!(result.fingerprint.unwrap().key, "usb:7580:0101");
+        assert!(result.matched_adapter.is_none());
+        assert!(result.probe_transcript.is_empty());
     }
 
     #[test]

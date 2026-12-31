@@ -140,6 +140,7 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
     ? t('panels.machine.camera.status.camera_disconnected')
     : selectedDevice?.status_text;
   const noCamerasFound = !selectedCameraId && devices.length === 0;
+  const showXrfHint = activeProfile?.preset_id === 'onelaser_xrf' && !selectedDevice;
   const cameraStatusText = statusOverride ?? (!selectedDevice && devices.length > 0
     ? t('panels.machine.camera.status.cameras_available', { count: devices.length })
     : null);
@@ -171,9 +172,14 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
           <EmptyState
             icon={<CameraOff size={24} />}
             title={t('panels.machine.camera.status.no_cameras_found')}
-            hint={t('panels.camera.no_camera_hint')}
+            hint={showXrfHint
+              ? t('panels.camera.xrf_usb_hint')
+              : t('panels.camera.no_camera_hint')}
             action={<RescanCamerasButton onRescan={rescan} />}
           />
+        )}
+        {showXrfHint && !noCamerasFound && (
+          <p className="text-hint text-bb-text-muted">{t('panels.camera.xrf_usb_hint')}</p>
         )}
         <CameraCaptureActions
           controlsEnabled={captureEnabled}

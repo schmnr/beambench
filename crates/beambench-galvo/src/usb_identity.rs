@@ -26,6 +26,8 @@ pub enum GalvoUsbBoardHint {
     JczLmcNeedsFirmware,
     /// BSL board (`04b4:1004`), as in the Gweike G3, whatever name it gives itself.
     Bsl,
+    /// Observed on the XLaserlab E3. Descriptors only, never a transport match.
+    BslIdentificationOnly,
     /// Cypress FX2LP chip with no firmware loaded (`04b4:8613`). Several
     /// unrelated products look like this, so it only suggests a galvo board.
     UnprogrammedFx2,
@@ -37,16 +39,18 @@ impl GalvoUsbBoardHint {
             Self::JczLmc => "JCZ LMC board",
             Self::JczLmcNeedsFirmware => "JCZ LMC compatible board waiting for firmware",
             Self::Bsl => "BSL board",
+            Self::BslIdentificationOnly => "BSL-family board (identification only)",
             Self::UnprogrammedFx2 => "unprogrammed Cypress FX2LP chip",
         }
     }
 }
 
 /// The only USB IDs this listing reports. See `docs/galvo-feasibility.md`.
-pub const KNOWN_GALVO_USB_IDS: [(u16, u16, GalvoUsbBoardHint); 4] = [
+pub const KNOWN_GALVO_USB_IDS: [(u16, u16, GalvoUsbBoardHint); 5] = [
     (0x9588, 0x9899, GalvoUsbBoardHint::JczLmc),
     (0x9588, 0x9980, GalvoUsbBoardHint::JczLmcNeedsFirmware),
     (0x04b4, 0x1004, GalvoUsbBoardHint::Bsl),
+    (0x7580, 0x0101, GalvoUsbBoardHint::BslIdentificationOnly),
     (0x04b4, 0x8613, GalvoUsbBoardHint::UnprogrammedFx2),
 ];
 
@@ -107,7 +111,7 @@ impl GalvoUsbIdentity {
         format!("{} / {}", self.bus_id, ports.join("."))
     }
 
-    /// A BSL galvo board, by its USB identifier alone. The Gweike G3 names its board
+    /// A board eligible for the existing BSL transport. The Gweike G3 names its board
     /// "SEA-LASER", but other lasers with the same board may name it
     /// otherwise, so the name is reported, never required.
     pub fn is_bsl_board(&self) -> bool {
@@ -315,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_usb_id_recognizes_only_the_four_documented_ids() {
+    fn classify_usb_id_recognizes_only_the_documented_ids() {
         assert_eq!(
             classify_usb_id(0x9588, 0x9899),
             Some(GalvoUsbBoardHint::JczLmc)
@@ -344,7 +348,22 @@ mod tests {
         ] {
             assert_eq!(classify_usb_id(vendor, product), None);
         }
-        assert_eq!(KNOWN_GALVO_USB_IDS.len(), 4);
+        assert_eq!(KNOWN_GALVO_USB_IDS.len(), 5);
+    }
+
+    #[test]
+    fn e3_descriptors_are_diagnostic_only_even_with_a_familiar_product_name() {
+        let mut board = bsl_identity();
+        board.vendor_id = 0x7580;
+        board.product_id = 0x0101;
+        board.hint = classify_usb_id(board.vendor_id, board.product_id).unwrap();
+        assert_eq!(board.hint, GalvoUsbBoardHint::BslIdentificationOnly);
+        for name in ["BSL-LASER", "SEA-LASER"] {
+            board.product = Some(name.into());
+            assert!(!board.is_bsl_board());
+            assert!(board.summary_line_without_location().contains("7580:0101"));
+        }
+        assert_eq!(classify_usb_id(0x7580, 0x0102), None);
     }
 
     #[test]

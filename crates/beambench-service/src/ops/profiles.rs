@@ -5450,6 +5450,7 @@ fn safe_frame_defaults(preset: &MachineProfilePreset) -> bool {
         || matches!(
             preset.id.as_ref(),
             "nortd_lasersaur_grbl"
+                | "loklik_iengrave_10w"
                 | "monport_mega"
                 | "monport_mega_s"
                 | "monport_mega_lite"
@@ -10197,7 +10198,7 @@ mod tests {
                 assert!(!crate::bsl_runtime::marking_profile_supported(&profile));
             }
         }
-        assert_eq!(pulsed, 11);
+        assert_eq!(pulsed, 14);
     }
 
     #[test]
@@ -10331,6 +10332,72 @@ mod tests {
     }
 
     #[test]
+    fn loklik_usb_uses_the_lef01_settings_and_clears_inherited_accessories() {
+        let preset = find_preset("loklik_iengrave_10w").unwrap();
+        assert_eq!(preset.firmware_type, "grbl");
+        assert_eq!(preset.default_baud_rate, 921_600);
+        assert_eq!(preset.transfer_mode, TransferMode::Buffered);
+        assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (300., 300.));
+        assert_eq!(preset.origin, WorkspaceOrigin::TopLeft);
+        assert_eq!(preset.max_speed_mm_min, 30_000.);
+        assert_eq!(preset.s_value_max, 1000);
+        assert!(!preset.homing_enabled && !preset.use_constant_power);
+        assert!(preset.job_header_gcode.is_empty() && preset.job_footer_gcode.is_empty());
+        let mut profile = MachineProfile {
+            enable_laser_offset: true,
+            rotary_enabled: true,
+            home_on_connect: true,
+            ..MachineProfile::default()
+        };
+        apply_preset_fields(&mut profile, &preset);
+        validate_profile(&profile).unwrap();
+        assert!(
+            !profile.enable_laser_offset && !profile.rotary_enabled && !profile.home_on_connect
+        );
+    }
+
+    #[test]
+    fn monport_gm30_presets_keep_standard_fiber_separate_from_mopa() {
+        for (id, width, mopa) in [
+            ("monport_gm30_pro", 150., false),
+            ("monport_gm_pro_mopa", 110., true),
+        ] {
+            let preset = find_preset(id).unwrap();
+            let galvo = catalog_galvo(&preset).unwrap();
+            assert_eq!(galvo.field_width_mm, width);
+            assert_eq!(galvo.sources[0].adjustable_pulse_width, mopa);
+            assert_eq!(
+                galvo.sources[0].frequency_khz_max,
+                if mopa { 4000. } else { 60. }
+            );
+            assert_eq!(galvo.sources[0].id, if mopa { "mopa" } else { "fiber" });
+        }
+    }
+
+    #[test]
+    fn e3_fields_keep_the_legacy_id_and_cannot_drive_an_unrelated_bsl_board() {
+        for (id, size, speed) in [
+            ("xlaserlab_e3", 150., 600000.),
+            ("xlaserlab_e3_7w_150mm", 150., 360000.),
+            ("xlaserlab_e3_10w_150mm", 150., 420000.),
+            ("xlaserlab_e3_10w_70mm", 70., 420000.),
+        ] {
+            let preset = find_preset(id).unwrap();
+            assert_eq!(preset.max_speed_mm_min, speed);
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, &preset);
+            let galvo = profile.galvo.as_ref().unwrap();
+            assert_eq!((galvo.field_width_mm, galvo.field_height_mm), (size, size));
+            assert_eq!(
+                galvo.sources[0].kind,
+                beambench_core::galvo::GalvoSourceKind::Uv
+            );
+            assert!(!crate::bsl_runtime::live_marking_supported(&profile));
+            assert!(bundled_bsl_pulse_preset(id));
+        }
+    }
+
+    #[test]
     fn usb_beta_presets_offer_an_explicit_update_from_version_one() {
         for (id, prefix, old_size, size) in [
             (
@@ -10366,7 +10433,10 @@ mod tests {
             }
             assert_eq!((saved.bed_width_mm, saved.bed_height_mm), old_size);
             apply_preset_fields(&mut saved, &preset);
-            assert_eq!(saved.preset_version, Some(2));
+            assert_eq!(
+                saved.preset_version,
+                Some(if id == "onelaser_xrf" { 3 } else { 2 })
+            );
             assert_eq!((saved.bed_width_mm, saved.bed_height_mm), size);
             validate_profile(&saved).unwrap();
         }

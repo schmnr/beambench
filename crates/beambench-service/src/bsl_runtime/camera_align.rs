@@ -197,6 +197,9 @@ pub fn align_bsl_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<
     // A calibration file does not grant permission to move the mirrors.
     // Reject unsupported profiles before even opening the camera.
     let initial = active_profile(ctx)?;
+    if super::e3_layout_only(&initial) {
+        return Err(ServiceError::invalid_state(super::E3_LAYOUT_ONLY));
+    }
     if initial.firmware_type == "bsl" && !super::marking_profile_supported(&initial) {
         return Err(ServiceError::invalid_state(super::NEEDS_OWN_SETTINGS));
     }
@@ -285,10 +288,20 @@ mod tests {
 
     #[test]
     fn status_only_bsl_alignment_is_rejected_before_camera_or_mirror_access() {
+        use crate::bsl_runtime::{E3_LAYOUT_ONLY, NEEDS_OWN_SETTINGS};
         use beambench_core::galvo::GalvoSource;
-        for (sources, preset_id) in [
-            (vec![], None),
-            (vec![GalvoSource::default()], Some("commarker_cox")),
+        for (sources, preset_id, reason) in [
+            (vec![], None, NEEDS_OWN_SETTINGS),
+            (
+                vec![GalvoSource::default()],
+                Some("commarker_cox"),
+                NEEDS_OWN_SETTINGS,
+            ),
+            (
+                vec![GalvoSource::default()],
+                Some("xlaserlab_e3_7w_150mm"),
+                E3_LAYOUT_ONLY,
+            ),
         ] {
             let (mut profile, _, _) = made_up();
             profile.galvo.as_mut().unwrap().sources = sources;
@@ -299,7 +312,7 @@ mod tests {
                 ..Default::default()
             });
             let error = align_bsl_camera(&ctx, 0).unwrap_err();
-            assert_eq!(error.message, crate::bsl_runtime::NEEDS_OWN_SETTINGS);
+            assert_eq!(error.message, reason);
         }
     }
 

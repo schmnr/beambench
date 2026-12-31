@@ -2094,6 +2094,7 @@
         "firmware_required": "Ez a vezérlő arra vár, hogy a saját szoftvere töltse be a firmware-t.",
         "serial_bridge_missing_port": "Megjelent egy USB-soros chip, de nincs kész soros port. Lehet, hogy szükség van az USB-illesztőprogramra.",
         "windows_missing_driver": "A Windows még nem rendelt illesztőprogramot ehhez az USB-eszközhöz.",
+        "bsl_identification_only": "BSL 7580:0101 észlelve. Csak azonosítás lehetséges. A vezérlés nem érhető el.",
         "generic_driver": "Lehet, hogy ennek az eszköznek USB-illesztőprogramra van szüksége, mielőtt a Beam Bench kommunikálni tud vele."
       },
       "field_brand_model": "Márka és modell",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Grafika"
     },
     "camera": {
+      "xrf_usb_hint": "Az XRF kamera külön USB-kábelt használ. Csatlakoztassa, majd indítsa újra a keresést.",
       "no_camera_hint": "Csatlakoztasson egyet, majd keressen újra."
     },
     "macros": {

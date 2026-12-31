@@ -2094,6 +2094,7 @@
         "firmware_required": "Diese Steuerung wartet darauf, dass die eigene Software Firmware lädt.",
         "serial_bridge_missing_port": "Ein USB-Seriell-Chip wurde erkannt, aber es ist kein serieller Anschluss bereit. Möglicherweise fehlt der USB-Treiber.",
         "windows_missing_driver": "Windows hat diesem USB-Gerät noch keinen Treiber zugewiesen.",
+        "bsl_identification_only": "BSL 7580:0101 erkannt. Nur Identifikation möglich. Die Steuerung ist nicht verfügbar.",
         "generic_driver": "Dieses Gerät benötigt möglicherweise einen USB-Treiber, bevor Beam Bench damit kommunizieren kann."
       },
       "field_brand_model": "Marke und Modell",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Grafik"
     },
     "camera": {
+      "xrf_usb_hint": "Die XRF-Kamera hat ein eigenes USB-Kabel. Schließen Sie es an und suchen Sie erneut.",
       "no_camera_hint": "Schließen Sie eine an und suchen Sie dann erneut."
     },
     "macros": {

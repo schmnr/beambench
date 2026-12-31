@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "serial": 15,
+  "serial": 16,
   "published": "2026-12-31",
   "min_app_version": "0.2.70",
   "progress": [
@@ -4692,15 +4692,15 @@
     },
     {
       "id": "monport_gm20_pro",
-      "version": 1,
-      "name": "Monport GM20 Pro (20W Fiber)",
+      "version": 2,
+      "name": "Monport GM20 Pro (20W standard fiber, 110 mm)",
       "manufacturer": "Monport",
-      "model": "GM20 Pro (20W Fiber)",
+      "model": "GM20 Pro (20W standard fiber, 110 mm)",
       "description": {
         "en": "Documentation-based BSL fiber galvo profile (110 x 110 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "110 x 110 mm field, rear-left origin, 29-60 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "Standard fiber only. Check the source type on the machine label and in the factory settings. For an adjustable pulse width, select the matching MOPA preset instead. 110 x 110 mm field, rear-left origin, 29-60 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -4738,15 +4738,15 @@
     },
     {
       "id": "monport_gm30_pro",
-      "version": 1,
-      "name": "Monport GM30 Pro (30W Fiber)",
+      "version": 2,
+      "name": "Monport GM30 Pro (30W standard fiber, 150 mm)",
       "manufacturer": "Monport",
-      "model": "GM30 Pro (30W Fiber)",
+      "model": "GM30 Pro (30W standard fiber, 150 mm)",
       "description": {
         "en": "Documentation-based BSL fiber galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 30-60 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "Standard fiber only. Check the source type on the machine label and in the factory settings. For an adjustable pulse width, select the matching MOPA preset instead. 150 x 150 mm field, rear-left origin, 30-60 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -4784,15 +4784,15 @@
     },
     {
       "id": "monport_gm50_pro",
-      "version": 1,
-      "name": "Monport GM50 Pro (50W Fiber)",
+      "version": 2,
+      "name": "Monport GM50 Pro (50W standard fiber, 150 mm)",
       "manufacturer": "Monport",
-      "model": "GM50 Pro (50W Fiber)",
+      "model": "GM50 Pro (50W standard fiber, 150 mm)",
       "description": {
         "en": "Documentation-based BSL fiber galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 45-170 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "Standard fiber only. Check the source type on the machine label and in the factory settings. For an adjustable pulse width, select the matching MOPA preset instead. 150 x 150 mm field, rear-left origin, 45-170 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -4830,15 +4830,15 @@
     },
     {
       "id": "monport_gm_pro_mopa",
-      "version": 1,
-      "name": "Monport GM Pro MOPA (GM30 / GM60 Pro)",
+      "version": 2,
+      "name": "Monport GM Pro MOPA (GM30 / GM60 Pro, 110 mm)",
       "manufacturer": "Monport",
       "model": "GM Pro MOPA (GM30 / GM60 Pro)",
       "description": {
         "en": "Documentation-based BSL MOPA fiber galvo profile (110 x 110 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "110 x 110 mm field, rear-left origin, 1-4000 kHz MOPA fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "MOPA only. A USB connection does not identify the source. For a non-MOPA GM30 Pro select the standard 30W fiber preset. 110 x 110 mm field, rear-left origin, 1-4000 kHz MOPA fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -5696,6 +5696,50 @@
           "Manufacturer published specifications for Monport X3 200W MOPA (600 x 600 mm)"
         ],
         "firmware_scope": "BSL USB galvo controller (600 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "loklik_iengrave_10w",
+      "version": 1,
+      "name": "LOKLiK iEngrave 10W (LEF01)",
+      "manufacturer": "LOKLiK",
+      "model": "iEngrave 10W (LEF01)",
+      "description": {
+        "en": "Documentation-based USB GRBL preset for the LEF01 10W diode. Physical testing pending."
+      },
+      "advisory": {
+        "en": "Use a new profile. USB at 921600 baud, 300 x 300 mm, rear-left zero. Check the origin and axis directions against your factory settings before motion. Verify $30=1000 and laser mode $32=1. Automatic homing and air assist are off."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 921600,
+      "bed_width_mm": 300.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 30000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "diode"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://loklik-community-prod.s3-accelerate.amazonaws.com/docs/loklik/iengrave/User%20Manual%20of%20LOKLiK%20iEngrave%E2%84%A2%281%29.pdf"
+        ],
+        "firmware_scope": "LEF01 10W, USB serial GRBL only"
       }
     },
     {
@@ -10128,7 +10172,7 @@
     },
     {
       "id": "onelaser_xrf",
-      "version": 2,
+      "version": 3,
       "name": "OneLaser XRF 38W",
       "manufacturer": "OneLaser",
       "model": "XRF 38W",
@@ -10136,7 +10180,7 @@
         "en": "Beta. Ruida USB on the 38 W XRF. Ethernet remains experimental. Physical testing with Beam Bench is pending."
       },
       "advisory": {
-        "en": "600 x 300 mm, rear-left origin, Ruida DSP (USB FTDI or unverified Ethernet UDP port 50200). Check cooling and frame with the laser off before starting a job."
+        "en": "600 x 300 mm, rear-left origin, Ruida DSP (USB FTDI or unverified Ethernet UDP port 50200). Check cooling and frame with the laser off before starting a job. The overhead camera uses a separate USB cable. Open Camera, rescan and select it, then calibrate and align it with the bed."
       },
       "controller_family": "ruida",
       "default_baud_rate": 0,
@@ -10817,16 +10861,157 @@
       }
     },
     {
+      "id": "xlaserlab_e3_7w_150mm",
+      "version": 1,
+      "name": "XLaserlab E3 UV (7W, 150 mm field, lens B)",
+      "manufacturer": "XLaserlab",
+      "model": "E3 UV (7W, 150 mm field, lens B)",
+      "description": {
+        "en": "Documentation-based 7W BSL UV preset for layout and simulation. Physical testing pending."
+      },
+      "advisory": {
+        "en": "150 x 150 mm field. Confirm lens B and its own eDone correction file. USB 7580:0101 is identification only. UV pulse timing and lift direction are unverified. Do not frame, focus or run jobs with this preset."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 150.0,
+      "bed_height_mm": 150.0,
+      "max_speed_mm_min": 360000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "uv",
+        "frequency_min_khz": 40.0,
+        "frequency_max_khz": 200.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.xlaserlab.com/products/xlaserlab-e3-uv-laser-engraver",
+          "https://www.wellbots.com/products/xlaserlab-e3-10w-uv-laser-engraver",
+          "XLaserlab E3 Laser Engraver User Manual, specifications and field lenses A and B"
+        ],
+        "firmware_scope": "BSL UV 7W, lens B, layout only"
+      }
+    },
+    {
+      "id": "xlaserlab_e3_10w_150mm",
+      "version": 1,
+      "name": "XLaserlab E3 UV (10W, 150 mm field, lens B)",
+      "manufacturer": "XLaserlab",
+      "model": "E3 UV (10W, 150 mm field, lens B)",
+      "description": {
+        "en": "Documentation-based 10W BSL UV preset for layout and simulation. Physical testing pending."
+      },
+      "advisory": {
+        "en": "150 x 150 mm field. Confirm lens B and its own eDone correction file. USB 7580:0101 is identification only. UV pulse timing and lift direction are unverified. Do not frame, focus or run jobs with this preset."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 150.0,
+      "bed_height_mm": 150.0,
+      "max_speed_mm_min": 420000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "uv",
+        "frequency_min_khz": 40.0,
+        "frequency_max_khz": 200.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.xlaserlab.com/products/xlaserlab-e3-uv-laser-engraver",
+          "https://www.wellbots.com/products/xlaserlab-e3-10w-uv-laser-engraver",
+          "XLaserlab E3 Laser Engraver User Manual, specifications and field lenses A and B"
+        ],
+        "firmware_scope": "BSL UV 10W, lens B, layout only"
+      }
+    },
+    {
+      "id": "xlaserlab_e3_10w_70mm",
+      "version": 1,
+      "name": "XLaserlab E3 UV (10W, 70 mm field, lens A)",
+      "manufacturer": "XLaserlab",
+      "model": "E3 UV (10W, 70 mm field, lens A)",
+      "description": {
+        "en": "Documentation-based 10W BSL UV preset for layout and simulation. Physical testing pending."
+      },
+      "advisory": {
+        "en": "70 x 70 mm field. Confirm lens A and its own eDone correction file. This is a flat layout only. USB 7580:0101 is identification only. UV pulse timing and lift direction are unverified. Do not frame, focus or run jobs with this preset."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 70.0,
+      "bed_height_mm": 70.0,
+      "max_speed_mm_min": 420000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "uv",
+        "frequency_min_khz": 40.0,
+        "frequency_max_khz": 200.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.xlaserlab.com/products/xlaserlab-e3-uv-laser-engraver",
+          "https://www.wellbots.com/products/xlaserlab-e3-10w-uv-laser-engraver",
+          "XLaserlab E3 Laser Engraver User Manual, specifications and field lenses A and B"
+        ],
+        "firmware_scope": "BSL UV 10W, lens A, layout only"
+      }
+    },
+    {
       "id": "xlaserlab_e3",
-      "version": 2,
-      "name": "XLaserlab E3 UV (7W / 10W)",
+      "version": 3,
+      "name": "XLaserlab E3 UV (legacy 7W / 10W, 150 mm)",
       "manufacturer": "XLaserlab",
       "model": "E3 (7W / 10W UV)",
       "description": {
         "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 40-200 kHz UV source. Import your factory lens correction file from the bundled controller software. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
+        "en": "Existing profiles only. Check the source wattage and lens before choosing a replacement. USB 7580:0101 is identification only. Live control, framing and autofocus are unavailable for this board."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,

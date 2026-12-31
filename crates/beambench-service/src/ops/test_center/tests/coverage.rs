@@ -207,6 +207,9 @@ fn bsl_uv_and_co2_presets_supply_a_marking_trace() {
         "sculpfun_v5",
         "sculpfun_v5_70mm",
         "xlaserlab_e3",
+        "xlaserlab_e3_7w_150mm",
+        "xlaserlab_e3_10w_150mm",
+        "xlaserlab_e3_10w_70mm",
     ] {
         let t = target(&data, &format!("preset:{id}"));
         assert!(!t.status_only, "{id}");

@@ -2094,6 +2094,7 @@
         "firmware_required": "이 컨트롤러는 자체 소프트웨어에서 펌웨어를 로드하기를 기다리고 있습니다.",
         "serial_bridge_missing_port": "USB-시리얼 칩이 감지되었지만 사용 가능한 시리얼 포트가 없습니다. USB 드라이버가 필요할 수 있습니다.",
         "windows_missing_driver": "Windows에서 이 USB 장치에 아직 드라이버가 할당되지 않았습니다.",
+        "bsl_identification_only": "BSL 7580:0101을 감지했습니다. 식별만 가능하며 장치를 제어할 수 없습니다.",
         "generic_driver": "Beam Bench가 통신하기 전에 이 장치에 USB 드라이버가 필요할 수 있습니다."
       },
       "field_brand_model": "브랜드 및 모델",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "아트워크"
     },
     "camera": {
+      "xrf_usb_hint": "XRF 카메라는 별도의 USB 케이블을 사용합니다. 연결한 후 다시 검색하세요.",
       "no_camera_hint": "카메라를 연결한 다음 다시 검색하세요."
     },
     "macros": {

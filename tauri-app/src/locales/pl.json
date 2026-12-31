@@ -2094,6 +2094,7 @@
         "firmware_required": "Ten kontroler czeka na załadowanie oprogramowania przez własną aplikację.",
         "serial_bridge_missing_port": "Wykryto układ USB-szeregowy, ale brak gotowego portu szeregowego. Może być potrzebny sterownik USB.",
         "windows_missing_driver": "System Windows nie przypisał jeszcze sterownika do tego urządzenia USB.",
+        "bsl_identification_only": "Wykryto BSL 7580:0101. Możliwa jest tylko identyfikacja. Sterowanie jest niedostępne.",
         "generic_driver": "To urządzenie może wymagać sterownika USB, zanim Beam Bench będzie mógł się z nim komunikować."
       },
       "field_brand_model": "Marka i model",
@@ -5288,6 +5289,7 @@
       "filter_artwork": "Grafika"
     },
     "camera": {
+      "xrf_usb_hint": "Kamera XRF korzysta z osobnego kabla USB. Podłącz go i wyszukaj ponownie.",
       "no_camera_hint": "Podłącz kamerę, a następnie wyszukaj ponownie."
     },
     "macros": {
