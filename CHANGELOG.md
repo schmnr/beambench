@@ -2,37 +2,48 @@
 
 ## Unreleased
 
-- Editing a material preset keeps the exact thickness and speed when switching units or renaming it. Matching recipes stay together.
-- Settings backups can restore more than 256 machine profiles. The same 64 MiB file limit applies when saving and restoring a backup.
+## 0.2.70
 
+### Framing and machine safety
+
+- Physical framing is disabled for UV galvos because a pointer request may activate the working beam. Use the on-screen preview. This also applies to crosshairs, rotary centerlines and alignment frames.
+- GRBL framing and Start check the planned travel against reported machine limits and work offsets, including inch reports. The Laser panel shows an estimated range for relative frames. Powered framing requires a verified position. Changing the power choice requires a new confirmation.
+- On unhomed GRBL machines, a beam-off frame skips custom job commands. A selected-only frame confirms only the matching graphics. Alarms, resets and work offset changes invalidate earlier confirmations.
 - GRBL diagnostics distinguish output enabled at zero power from a firing beam. On an idle controller such as the Ortur Laser Master 2 S2, request output off in Connection Diagnostics. Home and movement stay blocked until the controller clears the enable flag.
-- Connection reports record failed GRBL status checks, flag differences between project size and controller travel, and use a neutral title when already connected.
 - Frame explains when there is no artwork to trace. Selection only still accepts selected tool geometry.
+
+### Laser setup and connections
+
 - Added experimental TopWisdom USB Stop requests for the Monport Reno45 Pro and Reno65 Pro families. On the Reno45 Pro, a separately confirmed move returns to rear-right zero without homing. Verify idle and position at the panel. Use the physical stop in an emergency.
 - Added an experimental Nortd Labs Lasersaur 90 W preset for GRBL conversions. Check USB speed, power scale, travel and axis directions on your build.
+- Added a Beta ComMarker Omni XE UV 150 × 150 mm preset for BSL USB marking. Import the correction for the fitted lens. The NEJE Max 4 V2 720 × 450 mm preset is now Beta for USB in GRBL mode.
+- The Sculpfun V5 UV has a separate 70 × 70 mm preset. Use the factory correction for the fitted lens. Material tests start with a smaller grid on fields up to 70 mm.
+- Search for LU1-3 to find the original Ortur Laser Master 2 preset.
 - Unknown BSL states now point to controller diagnostics. Windows laser discovery can remind you to continue USB setup for the same device after restarting.
+- The Laser panel offers startup guidance while a BSL controller is waiting to become ready. Diagnostics include the initial board status and time to idle.
+- Connection reports record failed GRBL status checks, flag differences between project size and controller travel, and use a neutral title when already connected.
+- GRBL streaming keeps the acknowledgement and position when a controller sends both on one line.
+- Manual GRBL connections and diagnostic reports distinguish a silent serial port from a reply without a valid status, including partial replies. An open port no longer prompts you to install a driver.
+
+### Materials and settings
+
 - Review and apply matching material settings across sub-layers with one Undo. Edit frequency and supported pulse widths for each galvo recipe step.
-- CSV personalization explains how to fit longer names in a fixed width while preserving letter height.
+- Editing a material preset keeps the exact thickness and speed when switching units or renaming it. Matching recipes stay together.
+- Back up settings with optional machine profiles. Restore general preferences, panel layout, shortcuts, image presets and machines separately. Restored machines are inactive copies. Check the connection and lens calibration before using them.
+- Settings backups can restore more than 256 machine profiles. The same 64 MiB file limit applies when saving and restoring a backup.
+
+### Editing and preview
 
 - Undoing a new layer returns to the previous active layer. Redo respects later layer selections.
 - Set the part offset direction for a nonzero kerf. In Preview, turn on Show kerf offsets to see which contours are parts or holes, the direction of each offset and its size. An enclosing rectangle on the same cut can change which contours count as holes.
 - Place and move holding tabs on open paths. Automatic tabs still apply only to closed contours.
 - Adjust how much masked artwork is visible in the editor without changing the job.
-- Back up settings with optional machine profiles. Restore general preferences, panel layout, shortcuts, image presets and machines separately. Restored machines are inactive copies. Check the connection and lens calibration before using them.
-- Camera alignment retries faint patterns when both before and after photos are available.
-- The Laser panel offers startup guidance while a BSL controller is waiting to become ready. Diagnostics include the initial board status and time to idle.
-- Long and multiline notifications stay visible for dismissal unless the operation sets a timeout.
-- GRBL framing and Start check the planned travel against reported machine limits and work offsets, including inch reports. The Laser panel shows an estimated range for relative frames. Powered framing requires a verified position. Changing the power choice requires a new confirmation.
-- On unhomed GRBL machines, a beam-off frame skips custom job commands. A selected-only frame confirms only the matching graphics. Alarms, resets and work offset changes invalidate earlier confirmations.
-- Added a Beta ComMarker Omni XE UV 150 × 150 mm preset for BSL USB marking. Import the correction for the fitted lens. The NEJE Max 4 V2 720 × 450 mm preset is now Beta for USB in GRBL mode.
 - Select artwork by size and tolerance, save speed and power defaults by machine, layer color and operation, and size a grid to the bed. Large shifted grids calculate their footprint faster.
 - Compare trace nodes before and after optimization, cancel a preview and retry. Crop an image from the canvas menu without shifting rotated pixels or deleting another image’s mask.
 - Adjust the camera overlay rotation numerically around its center. Oversize import warnings account for transformed artwork. Canvas menus use the right-click position when the desktop reports missing menu coordinates.
-- Physical framing is disabled for UV galvos because a pointer request may activate the working beam. Use the on-screen preview. This also applies to crosshairs, rotary centerlines and alignment frames.
-- Search for LU1-3 to find the original Ortur Laser Master 2 preset.
-- The Sculpfun V5 UV has a separate 70 × 70 mm preset. Use the factory correction for the fitted lens. Material tests start with a smaller grid on fields up to 70 mm.
-- GRBL streaming keeps the acknowledgement and position when a controller sends both on one line.
-- Manual GRBL connections and diagnostic reports distinguish a silent serial port from a reply without a valid status, including partial replies. An open port no longer prompts you to install a driver.
+- Camera alignment retries faint patterns when both before and after photos are available.
+- CSV personalization explains how to fit longer names in a fixed width while preserving letter height.
+- Long and multiline notifications stay visible for dismissal unless the operation sets a timeout.
 
 ## 0.2.69
 

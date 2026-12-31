@@ -1040,7 +1040,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | @humanfs/types | 0.15.0 | Apache-2.0 |
 | npm | @humanwhocodes/module-importer | 1.0.1 | Apache-2.0 |
 | npm | @humanwhocodes/retry | 0.4.3 | Apache-2.0 |
-| npm | @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 |
+| npm | @isaacs/nonrecursive-glob-match | 1.1.14 | BlueOak-1.0.0 |
 | npm | @jridgewell/gen-mapping | 0.3.13 | MIT |
 | npm | @jridgewell/remapping | 2.3.5 | MIT |
 | npm | @jridgewell/resolve-uri | 3.1.2 | MIT |
@@ -1137,7 +1137,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | balanced-match | 4.0.4 | MIT |
 | npm | baseline-browser-mapping | 2.11.21 | Apache-2.0 |
 | npm | binary-extensions | 2.3.0 | MIT |
-| npm | brace-expansion | 5.0.12 | MIT |
+| npm | brace-expansion | 5.1.6 | MIT |
 | npm | braces | 3.0.3 | MIT |
 | npm | browserslist | 4.28.9 | MIT |
 | npm | call-bind-apply-helpers | 1.0.2 | MIT |
@@ -1257,7 +1257,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | mime-db | 1.52.0 | MIT |
 | npm | mime-types | 2.1.35 | MIT |
 | npm | min-indent | 1.0.1 | MIT |
-| npm | minimatch | 11.0.10 | BlueOak-1.0.0 |
+| npm | minimatch | 11.0.31 | BlueOak-1.0.0 |
 | npm | ms | 2.1.3 | MIT |
 | npm | mz | 2.7.0 | MIT |
 | npm | nanoid | 3.3.18 | MIT |
@@ -1355,7 +1355,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | which | 2.0.2 | ISC |
 | npm | why-is-node-running | 3.2.1 | MIT |
 | npm | word-wrap | 1.2.5 | MIT |
-| npm | ws | 8.23.1 | MIT |
+| npm | ws | 8.23.4 | MIT |
 | npm | xml-name-validator | 5.0.0 | Apache-2.0 |
 | npm | xmlchars | 2.2.0 | MIT |
 | npm | yallist | 3.1.1 | ISC |
@@ -3471,7 +3471,7 @@ SOFTWARE.
 
 ### 1a9975c75cfc
 
-Packages: npm:@isaacs/nonrecursive-glob-match@1.1.0
+Packages: npm:@isaacs/nonrecursive-glob-match@1.1.14
 
 ```text
 # Blue Oak Model License
@@ -17632,7 +17632,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### 7adebaeee45b
 
-Packages: npm:ws@8.23.1
+Packages: npm:ws@8.23.4
 
 ```text
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
@@ -27362,7 +27362,7 @@ SOFTWARE.
 
 ### aa4c6585f201
 
-Packages: npm:minimatch@11.0.10
+Packages: npm:minimatch@11.0.31
 
 ```text
 # Blue Oak Model License
@@ -37601,7 +37601,7 @@ SOFTWARE.
 
 ### f36e2da26df2
 
-Packages: npm:brace-expansion@5.0.12
+Packages: npm:brace-expansion@5.1.6
 
 ```text
 MIT License
