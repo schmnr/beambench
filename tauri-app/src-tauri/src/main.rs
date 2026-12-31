@@ -861,6 +861,7 @@ fn main() {
             commands::machine::delete_saved_position,
             // Preview
             commands::preview::generate_preview,
+            commands::preview::read_preview_chunk,
             // Print & Cut
             commands::print_and_cut::get_print_and_cut_state,
             commands::print_and_cut::set_print_and_cut_target,

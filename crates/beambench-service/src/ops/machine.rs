@@ -25448,6 +25448,56 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn post_home_enabled_zero_needs_an_explicit_stop_and_fresh_accessory_clear() {
+        let (ctx, port) = ready_grbl_context(MachineProfile::default());
+        let idle = "<Idle|MPos:0,0,0|FS:0,0|Pn:P>";
+        let enabled = "<Idle|MPos:0,0,0|FS:0,0|Pn:P|Ov:100,100,100|A:S>";
+        let cleared = "<Idle|MPos:0,0,0|FS:0,0|Pn:P|Ov:100,100,100>";
+        port.lock().unwrap().status_on_query.push_back(idle.into());
+        home(&ctx).unwrap();
+        port.lock()
+            .unwrap()
+            .rx
+            .extend(["ok".into(), idle.into(), enabled.into()]);
+        assert_eq!(machine_status(&ctx).unwrap().spindle_enabled, Some(true));
+        let attempt = || {
+            jog(
+                &ctx,
+                JogMachineInput {
+                    x_mm: 10.,
+                    y_mm: 0.,
+                    z_mm: None,
+                    feed_rate: 1000.,
+                    continuous: false,
+                },
+            )
+        };
+        port.lock().unwrap().status_on_query.push_back(idle.into());
+        assert!(
+            attempt()
+                .unwrap_err()
+                .message
+                .contains("controller_output_unconfirmed")
+        );
+        assert_eq!(sent_lines(&port), ["M5 S0", "$H"]);
+        port.lock()
+            .unwrap()
+            .status_on_query
+            .extend([idle.into(), idle.into()]);
+        request_output_off(&ctx).unwrap();
+        assert_eq!(machine_status(&ctx).unwrap().spindle_enabled, Some(true));
+        port.lock().unwrap().status_on_query.push_back(idle.into());
+        assert!(attempt().is_err());
+        port.lock().unwrap().rx.push_back(cleared.into());
+        assert_eq!(machine_status(&ctx).unwrap().spindle_enabled, Some(false));
+        assert_eq!(sent_lines(&port), ["M5 S0", "$H", "M5 S0"]);
+        attempt().unwrap();
+        let lines = sent_lines(&port);
+        assert_eq!(lines.len(), 4);
+        assert!(lines[3].starts_with("$J="));
+    }
+
+    #[test]
     fn home_needs_an_explicit_clear_after_periodic_enabled_status() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
         {

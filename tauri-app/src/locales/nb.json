@@ -4490,7 +4490,7 @@
             "advisory": "400 x 400 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett."
           },
           "creality_falcon_a1_10w": {
-            "description": "USB-forhåndsinnstilling for original maskinvare basert på dokumentasjon. Kontroller vandring og maksimal S-verdi. Fysisk testing gjenstår."
+            "description": "Beta. USB-forhåndsinnstilling for original maskinvare basert på dokumentasjon. Kontroller vandring og maksimal S-verdi. Fysisk testing gjenstår."
           },
           "creality_falcon2_pro_22w": {
             "description": "USB-forhåndsinnstilling for original maskinvare basert på dokumentasjon. Kontroller vandring og maksimal S-verdi. Fysisk testing gjenstår."

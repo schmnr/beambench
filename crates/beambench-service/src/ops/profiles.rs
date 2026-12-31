@@ -3387,9 +3387,9 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         // Sources and stock hardware scope: docs/machines/creality-falcon-a1-10w.md.
         StaticProfilePreset {
             id: "creality_falcon_a1_10w",
-            version: 1,
+            version: 2,
             name: "Creality Falcon A1 10W",
-            description: "Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
+            description: "Beta. Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
             guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
@@ -10520,6 +10520,19 @@ mod tests {
     }
 
     #[test]
+    fn stock_falcon_a1_beta_is_limited_to_the_usb_10w_model() {
+        let preset = find_preset("creality_falcon_a1_10w").unwrap();
+        assert!(preset.description.starts_with("Beta."));
+        assert_eq!(preset.version, 2);
+        assert_eq!(preset.firmware_type, "grbl");
+        assert_eq!(preset.default_baud_rate, 115_200);
+        assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (381., 305.));
+        assert_eq!(preset.s_value_max, 1000);
+        assert!(!preset.homing_enabled);
+        assert!(preset.job_header_gcode.is_empty() && preset.job_footer_gcode.is_empty());
+    }
+
+    #[test]
     fn lasersaur_is_an_explicit_grbl_conversion_with_passive_defaults() {
         let mut profile = MachineProfile {
             home_on_connect: true,
@@ -11214,7 +11227,12 @@ mod tests {
             let result = apply_profile_preset(&ctx, created.id, preset_id).unwrap();
             let profile = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
             assert_eq!(profile.preset_id.as_deref(), Some(preset_id));
-            assert_eq!(profile.preset_version, Some(1));
+            let version = if preset_id == "creality_falcon_a1_10w" {
+                2
+            } else {
+                1
+            };
+            assert_eq!(profile.preset_version, Some(version), "{preset_id}");
             assert_eq!(profile.firmware_type, "grbl");
             assert_eq!(profile.default_baud_rate, 115_200);
             assert_eq!(profile.bed_width_mm, width);

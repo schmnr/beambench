@@ -21,7 +21,8 @@ beambench-grbl = { path = "../../crates/beambench-grbl" }
 beambench-streamer = { path = "../../crates/beambench-streamer" }
 beambench-preview = { path = "../../crates/beambench-preview" }
 beambench-service = { path = "../../crates/beambench-service" }
-tauri = { version = "2", features = ["protocol-asset"] }
+# 2.12 removes the Windows subclass assertion and retains our GTK 0.18 bindings.
+tauri = { version = "~2.12.7", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-process = "2"

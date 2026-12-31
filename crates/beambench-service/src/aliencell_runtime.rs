@@ -32,6 +32,18 @@ pub const ALIENCELL_WIFI_UNSUPPORTED_TAG: &str = "[aliencell_wifi_unsupported]";
 
 fn format_aliencell_error(err: AliencellError) -> String {
     match err {
+        AliencellError::Connect { host, port, source } => {
+            let hint = match source.kind() {
+                std::io::ErrorKind::ConnectionRefused => {
+                    "Connection refused. Check the laser IP address, port and firmware support for third-party connections. A working manufacturer app alone does not confirm this service is available."
+                }
+                std::io::ErrorKind::TimedOut => {
+                    "Connection timed out. Check that the laser is on, the address is current and both devices can communicate on the local network."
+                }
+                _ => return format!("no Aliencell response on {host}:{port}: {source}"),
+            };
+            format!("Aliencell {host} TCP port {port}: {hint} ({source})")
+        }
         AliencellError::PhysicalStopRequired => {
             format!("{ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG} {err}")
         }
@@ -825,6 +837,22 @@ mod tests {
     use beambench_aliencell::mock::VirtualAliencell;
 
     use super::*;
+
+    #[test]
+    fn wifi_diagnostics_distinguish_refusal_from_timeout_on_the_attempted_port() {
+        use std::io::ErrorKind;
+        for (kind, port, hint) in [
+            (ErrorKind::ConnectionRefused, 6688, "Connection refused"),
+            (ErrorKind::TimedOut, 6699, "Connection timed out"),
+        ] {
+            let error = format_aliencell_error(AliencellError::Connect {
+                host: "192.0.2.1".into(),
+                port,
+                source: kind.into(),
+            });
+            assert!(error.contains(&format!("192.0.2.1 TCP port {port}: {hint}")));
+        }
+    }
 
     fn wait_for_tick(
         job: &mut AliencellRuntimeJob,

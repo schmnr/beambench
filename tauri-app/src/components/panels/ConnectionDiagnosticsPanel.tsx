@@ -1,5 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
-import { useRemoteHostStore } from '../../stores/remoteHostStore';
+import { RequestOutputOffButton } from '../machine/RequestOutputOffButton';
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -366,21 +365,6 @@ export function ConnectionDiagnosticsPanel() {
     }
   };
 
-  const remote = useRemoteHostStore(s => s.enabled);
-  const [requestingOff, setRequestingOff] = useState(false);
-  async function requestOutputOff() {
-    if (requestingOff || useRemoteHostStore.getState().enabled) return;
-    setRequestingOff(true);
-    try {
-      await invoke('request_output_off');
-      useNotificationStore.getState().push(t('panels.diagnostics.off_requested'), 'info');
-    } catch (error) {
-      useNotificationStore.getState().push(wrapBackendError(String(error)), 'warning');
-    } finally {
-      setRequestingOff(false);
-    }
-  }
-
   const sendDiagnostics = () => {
     openFeedbackReport({
       kind: 'connectivity',
@@ -476,8 +460,8 @@ export function ConnectionDiagnosticsPanel() {
               </div>
             ) : issue.code === 'controller_output_unconfirmed' ? <>
               <p>{t('errors.controller_output_unconfirmed')}</p>
-              {!remote && snapshot.machine.session_state === 'connected' && snapshot.machine.run_state === 'idle' &&
-                <Button disabled={requestingOff} onClick={() => void requestOutputOff()}>{t('panels.diagnostics.request_off')}</Button>}
+              {snapshot.machine.session_state === 'connected' && snapshot.machine.run_state === 'idle' &&
+                <RequestOutputOffButton />}
             </> : issue.message}
           </DialogNotice>
         ))}

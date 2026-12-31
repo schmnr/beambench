@@ -1,8 +1,8 @@
 # Creality Falcon A1 10W preset evidence
 
-- Preset: `creality_falcon_a1_10w`, version 1.
+- Preset: `creality_falcon_a1_10w`, version 2.
 - Scope: stock Falcon A1 10W through its USB serial GRBL connection.
-- Evidence level: Documentation-based. Physical Beam Bench testing is pending.
+- Status: Beta for stock USB GRBL. Preset values are documentation-based. Physical Beam Bench testing is pending.
 - Sources checked: 2026-11-01. Requested in private feedback issue #81.
 - Excluded: A1 Pro 20W, A1C, Falcon2, changed controllers/modules, rotary
   accessories, proprietary camera calibration and vendor application features.

@@ -27,7 +27,7 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
-    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/api": "~2.12.5",
     "@tauri-apps/plugin-dialog": "^2.7.2",
     "@tauri-apps/plugin-process": "^2.3.1",
     "@tauri-apps/plugin-updater": "^2.10.1",
@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@tauri-apps/cli": "^2.11.4",
+    "@tauri-apps/cli": "~2.12.6",
     "@testing-library/jest-dom": "^6",
     "@testing-library/react": "^16",
     "@types/rbush": "^4.0.0",

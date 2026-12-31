@@ -104,6 +104,7 @@ persistence::open_project_from_path existing
 persistence::save_project_as_cmd existing
 persistence::save_project_cmd existing
 preview::generate_preview existing
+preview::read_preview_chunk internal
 remote_host::remote_host_request adapter
 test_center::save_virtual_machine_report run
 

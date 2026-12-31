@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Large job previews load in smaller pieces to avoid blank previews when a single message exceeds the window’s transfer limit.
+- Updated the Windows event loop to remove a startup crash while creating the app's message window.
+- When an idle GRBL laser reports output enabled at zero power after homing, the Move panel offers Request output off. Wait for the controller to confirm the output is off, then request the move again.
+- The stock Creality Falcon A1 10W preset is now Beta for USB GRBL.
+- Aliencell Wi-Fi connection errors distinguish a refused port from a timeout and identify the address and port to check.
 - USB support is now Beta for the OneLaser XRF 38W with Ruida and the Nortd Labs Lasersaur 90W GRBL conversion. The XRF preset changes from 610 × 305 mm to 600 × 300 mm. XRF Ethernet remains experimental. Review saved travel limits before framing or running an existing profile.
 
 ## 0.2.70

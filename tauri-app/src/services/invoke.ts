@@ -23,6 +23,7 @@ const localMachineCommands = new Set([
   'laser_fire_start',
   'laser_fire_stop',
   'machine_home',
+  'request_output_off',
   'machine_jog',
   'machine_jog_cancel',
   'machine_unlock',

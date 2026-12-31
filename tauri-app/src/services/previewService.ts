@@ -1,3 +1,4 @@
+import { Resource } from '@tauri-apps/api/core';
 import { invoke } from './invoke';
 import { save } from '@tauri-apps/plugin-dialog';
 import i18n from '../i18n';
@@ -46,6 +47,35 @@ const OFFLINE_FORMAT_DIALOG: Record<
   },
 };
 
+interface PreviewTransfer {
+  preview_resource: number;
+  size: number;
+}
+
+async function receivePreview(jobOptions?: SessionJobOptions): Promise<PreviewData> {
+  const result = await invoke<PreviewData | PreviewTransfer>('generate_preview', { jobOptions });
+  if (!('preview_resource' in result)) return result;
+
+  const resource = new Resource(result.preview_resource);
+  try {
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const parts: string[] = [];
+    let offset = 0;
+    while (offset < result.size) {
+      const data = await invoke<ArrayBuffer>('read_preview_chunk', { rid: resource.rid, offset });
+      if (!data.byteLength || data.byteLength > result.size - offset) {
+        throw new Error('Incomplete preview transfer');
+      }
+      offset += data.byteLength;
+      parts.push(decoder.decode(data, { stream: offset < result.size }));
+    }
+    return JSON.parse(parts.join('')) as PreviewData;
+  } finally {
+    // A closed webview can release the resource before the last reply arrives.
+    await resource.close().catch(() => undefined);
+  }
+}
+
 export const previewService = {
   async generatePlan(jobOptions?: SessionJobOptions): Promise<ExecutionPlan> {
     return measureAsyncPerf('generate_plan', () =>
@@ -58,9 +88,7 @@ export const previewService = {
   },
 
   async generatePreview(jobOptions?: SessionJobOptions): Promise<PreviewData> {
-    return measureAsyncPerf('generate_preview', () =>
-      invoke<PreviewData>('generate_preview', { jobOptions })
-    );
+    return measureAsyncPerf('generate_preview', () => receivePreview(jobOptions));
   },
 
   async cancelPlanning(): Promise<void> {

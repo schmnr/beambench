@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { invoke } from '../../../services/invoke';
 import { MovePanel } from '../MovePanel';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -14,6 +15,11 @@ import {
   makeJobProgress,
   makeProject,
 } from '../../../test-utils/projectFixtures';
+
+vi.mock('../../../services/invoke', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../services/invoke')>(),
+  invoke: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock('../../../services/machineService', () => ({
   machineService: {
@@ -124,6 +130,37 @@ function connectMachine() {
 }
 
 describe('MovePanel', () => {
+  it('keeps motion blocked after an output-off acknowledgement until the accessory clears', async () => {
+    connectMachine();
+    const enabled = makeMachineStatus({ run_state: 'idle', spindle_speed: 0, spindle_enabled: true });
+    useMachineStore.setState({ machineStatus: enabled });
+    render(<MovePanel />);
+    expect(screen.getByRole('button', { name: 'Home' })).toBeDisabled();
+    const off = screen.getByRole('button', { name: /M5 S0/ });
+    await act(async () => fireEvent.click(off));
+    expect(invoke).toHaveBeenCalledWith('request_output_off');
+    expect(screen.getByTestId('move-output-unconfirmed')).toBeInTheDocument();
+    expect(machineService.home).not.toHaveBeenCalled();
+    act(() => useMachineStore.setState({ machineStatus: { ...enabled, spindle_enabled: false } }));
+    expect(screen.queryByRole('button', { name: /M5 S0/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Home' })).toBeEnabled();
+    expect(machineService.jog).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { run_state: 'run' as const },
+    { spindle_speed: 1 },
+    { invalid_spindle_speed: true },
+  ])('does not offer idle recovery for %o', async status => {
+    connectMachine();
+    useMachineStore.setState({
+      machineStatus: makeMachineStatus({ run_state: 'idle', spindle_speed: 0, spindle_enabled: true, ...status }),
+    });
+    render(<MovePanel />);
+    await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /M5 S0/ })).toBeNull();
+  });
+
   describe('autofocus on a laser with a focus pin', () => {
     const HINT = 'Beta. Put the focus pin over the material first.';
     const button = () => screen.queryByRole('button', { name: 'Autofocus' }) as HTMLButtonElement | null;

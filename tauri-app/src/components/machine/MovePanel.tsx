@@ -42,6 +42,7 @@ import { Section } from '../shared/Panel';
 import { Readout } from '../shared/Readout';
 import { Toggle } from '../shared/Toggle';
 import { SegmentedControl } from '../shared/SegmentedControl';
+import { RequestOutputOffButton } from './RequestOutputOffButton';
 import { StatusDisplay } from './StatusDisplay';
 import { ControllerInputs } from './ControllerStatus';
 import { MachineStateBanner } from './MachineStateBanner';
@@ -242,11 +243,17 @@ export function MovePanel(): React.ReactElement {
   const fireEnabled = activeProfile?.enable_laser_fire_button === true;
   const connected = sessionState !== 'disconnected';
   const alarmLocked = sessionState === 'alarm' || machineStatus?.run_state === 'alarm';
-  const readyIdle = sessionState === 'ready' && machineStatus?.run_state === 'idle';
+  const driver = useMachineStore((s) => s.firstUseRuntime?.controller_driver);
+  const idle = sessionState === 'ready' && machineStatus?.run_state === 'idle';
+  const outputUnconfirmed = idle && !connectionPreview &&
+    (driver?.trim() || activeProfile?.firmware_type.trim())?.toLowerCase() === 'grbl' &&
+    machineStatus.spindle_enabled === true && !machineStatus.invalid_spindle_speed &&
+    machineStatus.spindle_speed === 0;
+  const readyIdle = idle && !outputUnconfirmed;
   // A held continuous jog makes the controller report Jog. That must not
   // count as "not idle" for jog controls, or the jog cancels itself.
   const jogControlsReady =
-    sessionState === 'ready' &&
+    !outputUnconfirmed && sessionState === 'ready' &&
     (machineStatus?.run_state === 'idle' || machineStatus?.run_state === 'jog');
   // Gate manual controls on the connected controller's reported capabilities
   // (null while unknown - gates fail closed). Driver-string checks are not a
@@ -802,6 +809,16 @@ export function MovePanel(): React.ReactElement {
             testId="move-banner-disconnected"
           >
             {t('panels.move.banner_disconnected_hint')}
+          </MachineStateBanner>
+        )}
+        {outputUnconfirmed && !activeJob && !jobPurpose && (
+          <MachineStateBanner
+            tone="paused"
+            icon={<TriangleAlert size={16} />}
+            title={t('errors.controller_output_unconfirmed')}
+            testId="move-output-unconfirmed"
+          >
+            <RequestOutputOffButton />
           </MachineStateBanner>
         )}
         {connected && tone !== 'alarm' && <ControllerInputs status={machineStatus} />}
