@@ -175,37 +175,33 @@ export function MaterialLibrary() {
   }, []);
   const [editName, setEditName] = useState('');
   const [editMaterial, setEditMaterial] = useState('');
-  const [editThickness, setEditThickness] = useState('');
+  // Keep the original millimeters or the user's last input, never a rounded label.
+  const [thicknessInput, setThicknessInput] = useState<{ text: string; unit: 'mm' | 'inches' } | null>(null);
+  const thicknessMm = thicknessInput
+    ? displayToMm(Number(thicknessInput.text), thicknessInput.unit)
+    : editingPreset?.thickness_mm ?? 0;
+  const editThickness = thicknessInput && (
+    thicknessInput.unit === displayUnit || !thicknessInput.text.trim() || !Number.isFinite(thicknessMm)
+  )
+    ? thicknessInput.text
+    : formatThickness(thicknessMm);
   const [editOperation, setEditOperation] = useState<OperationType>('line');
-  const [editSpeed, setEditSpeed] = useState('1000');
+  const [speedInput, setSpeedInput] = useState<{
+    text: string; unit: 'mm' | 'inches'; time: 'minutes' | 'seconds';
+  } | null>(null);
+  const speedMmMin = speedInput
+    ? displaySpeedToMmMin(Number(speedInput.text), speedInput.unit, speedInput.time)
+    : editingPreset?.speed_mm_min ?? 1000;
+  const editSpeed = speedInput && (
+    (speedInput.unit === displayUnit && speedInput.time === speedTimeUnit) ||
+    !speedInput.text.trim() || !Number.isFinite(speedMmMin)
+  )
+    ? speedInput.text
+    : formatSpeedForDisplay(speedMmMin, displayUnit, speedTimeUnit);
   const [editPower, setEditPower] = useState('50');
   const [editPasses, setEditPasses] = useState('1');
   const [editNotes, setEditNotes] = useState('');
   const [pendingEditPreset, setPendingEditPreset] = useState<MaterialPreset | null>(null);
-
-  // When the unit setting changes mid-edit, reinterpret the current display
-  // strings from the previous unit and reformat them in the new unit, so an
-  // in-progress edit is not silently misread on save.
-  const prevDisplayUnit = useRef<'mm' | 'inches'>(displayUnit);
-  const prevSpeedTimeUnit = useRef<'minutes' | 'seconds'>(speedTimeUnit);
-  useEffect(() => {
-    if (editingPreset === null) {
-      prevDisplayUnit.current = displayUnit;
-      prevSpeedTimeUnit.current = speedTimeUnit;
-      return;
-    }
-    setEditThickness((cur) => formatThickness(displayToMm(Number(cur) || 0, prevDisplayUnit.current)));
-    setEditSpeed((cur) =>
-      formatSpeedForDisplay(
-        displaySpeedToMmMin(Number(cur) || 0, prevDisplayUnit.current, prevSpeedTimeUnit.current),
-        displayUnit,
-        speedTimeUnit,
-      ),
-    );
-    prevDisplayUnit.current = displayUnit;
-    prevSpeedTimeUnit.current = speedTimeUnit;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayUnit, speedTimeUnit]);
 
   useEffect(() => {
     loadPresets();
@@ -298,9 +294,9 @@ export function MaterialLibrary() {
       editEntries !== editingPreset.entries ||
       editName !== editingPreset.name ||
       editMaterial !== editingPreset.material ||
-      editThickness !== formatThickness(editingPreset.thickness_mm) ||
+      thicknessMm !== editingPreset.thickness_mm ||
       editOperation !== editingPreset.operation ||
-      editSpeed !== formatSpeedForDisplay(editingPreset.speed_mm_min, displayUnit, speedTimeUnit) ||
+      speedMmMin !== editingPreset.speed_mm_min ||
       editPower !== String(editingPreset.power_percent) ||
       editPasses !== String(editingPreset.passes) ||
       editNotes !== (editingPreset.notes ?? '')
@@ -314,9 +310,9 @@ export function MaterialLibrary() {
     widthErrors.current.clear();
     setEditName(preset.name);
     setEditMaterial(preset.material);
-    setEditThickness(formatThickness(preset.thickness_mm));
+    setThicknessInput(null);
     setEditOperation(preset.operation);
-    setEditSpeed(formatSpeedForDisplay(preset.speed_mm_min, displayUnit, speedTimeUnit));
+    setSpeedInput(null);
     setEditPower(String(preset.power_percent));
     setEditPasses(String(preset.passes));
     setEditNotes(preset.notes ?? '');
@@ -339,39 +335,25 @@ export function MaterialLibrary() {
       useNotificationStore.getState().push(t('panels.machine.material_library.pulse_invalid'), 'warning');
       return;
     }
-    const nextSpeed = Number(editSpeed);
-    const originalSpeedDisplay = formatSpeedForDisplay(
-      editingPreset.speed_mm_min,
-      displayUnit,
-      speedTimeUnit,
-    );
-
     const saved = await savePreset(updateMaterialPrimary({
       ...editingPreset,
       ...(editEntries && {entries: editEntries}),
       id: editingId,
       name: editName,
       material: editMaterial,
-      thickness_mm: Number.isFinite(Number(editThickness)) && Number(editThickness) >= 0
-        ? displayToMm(Number(editThickness), displayUnit)
-        : 3.0,
+      thickness_mm: Number.isFinite(thicknessMm) && thicknessMm >= 0 ? thicknessMm : editingPreset.thickness_mm,
       operation: editOperation,
-      speed_mm_min: editSpeed === originalSpeedDisplay
-        ? editingPreset.speed_mm_min
-        : Number.isFinite(nextSpeed) && nextSpeed > 0
-          ? displaySpeedToMmMin(nextSpeed, displayUnit, speedTimeUnit)
-          : 1000,
+      speed_mm_min: Number.isFinite(speedMmMin) && speedMmMin > 0 ? speedMmMin : editingPreset.speed_mm_min,
       power_percent: editPower.trim() !== '' && Number.isFinite(Number(editPower)) && Number(editPower) >= 0 && Number(editPower) <= 100 ? Number(editPower) : editingPreset.power_percent,
       passes: Number(editPasses) || 1,
       notes: editNotes,
     }));
-    if (saved) {
-      setEditingId(null);
-      setEditingPreset(null);
-    }
+    if (saved) finishEditing();
   }
 
-  function handleCancelEdit(): void {
+  function finishEditing(): void {
+    setThicknessInput(null);
+    setSpeedInput(null);
     setEditingId(null);
     setEditingPreset(null);
   }
@@ -622,7 +604,12 @@ export function MaterialLibrary() {
                   <PlainInput className="w-40" value={editMaterial} onChange={(e) => setEditMaterial(e.target.value)} />
                 </Field>
                 <Field label={thicknessLabel}>
-                  <PlainInput className="w-24 text-right tabular-nums" inputMode="decimal" value={editThickness} onChange={(e) => setEditThickness(e.target.value)} />
+                  <PlainInput className="w-24 text-right tabular-nums" inputMode="decimal" value={editThickness}
+                    onChange={(e) => {
+                      const text = e.target.value;
+                      const original = formatThickness(editingPreset?.thickness_mm ?? preset.thickness_mm);
+                      setThicknessInput(text === original ? null : { text, unit: displayUnit });
+                    }} />
                 </Field>
                 <Select
                   label={t('dialog.material_test.operation')}
@@ -632,7 +619,12 @@ export function MaterialLibrary() {
                   testId="operation-select"
                 />
                 <Field label={speedFieldLabel}>
-                  <PlainInput className="w-24 text-right tabular-nums" inputMode="decimal" value={editSpeed} onChange={(e) => setEditSpeed(e.target.value)} />
+                  <PlainInput className="w-24 text-right tabular-nums" inputMode="decimal" value={editSpeed}
+                    onChange={(e) => {
+                      const text = e.target.value;
+                      const original = formatSpeedForDisplay(editingPreset?.speed_mm_min ?? preset.speed_mm_min, displayUnit, speedTimeUnit);
+                      setSpeedInput(text === original ? null : { text, unit: displayUnit, time: speedTimeUnit });
+                    }} />
                 </Field>
                 <Field label={t('panels.machine.material_library.power_percent')}>
                   <PlainInput className="w-24 text-right tabular-nums" inputMode="decimal" value={editPower} onChange={(e) => setEditPower(e.target.value)} />
@@ -660,7 +652,7 @@ export function MaterialLibrary() {
                   <PlainInput className="w-40" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
                 </Field>
                 <div className="flex justify-end gap-2 pt-1">
-                  <Button onClick={handleCancelEdit}>
+                  <Button onClick={finishEditing}>
                     {t('common.cancel')}
                   </Button>
                   <Button tone="primary" onClick={() => void handleSaveEdit()}>

@@ -369,7 +369,7 @@ describe.each(HOSTS)('Material library in the %s', (_host, host) => {
     await waitFor(() => expect(ui.queryField('Name')).toBeNull());
   });
 
-  it('Save with empty thickness, speed, power and passes saves 0, 1000, the old power and 1', async () => {
+  it('Save with blank fields uses zero thickness, original speed and power, and one pass', async () => {
     seed();
     mount();
     fireEvent.click(ui.rowActions('Edit')[0]);
@@ -384,7 +384,7 @@ describe.each(HOSTS)('Material library in the %s', (_host, host) => {
     await waitFor(() => expect(ui.queryField('Name')).toBeNull());
   });
 
-  it('Edit keeps an out-of-range power and falls back for a bad speed', async () => {
+  it('Edit keeps original power and speed for out-of-range inputs', async () => {
     seed();
     mount();
     fireEvent.click(ui.rowActions('Edit')[0]);
@@ -417,16 +417,89 @@ describe.each(HOSTS)('Material library in the %s', (_host, host) => {
     await waitFor(() => expect(ui.queryField(thickness)).toBeNull());
   });
 
-  it('Edit leaves an unchanged speed untouched by rounding', async () => {
+  it('Edit leaves unchanged thickness and speed untouched by rounding', async () => {
     seed({ unit: 'inches', time: 'seconds' });
     mount();
     fireEvent.click(ui.rowActions('Edit')[0]);
     fireEvent.click(ui.button('Save'));
     expect(store.savePreset).toHaveBeenCalledWith(updateMaterialPrimary({
       ...presets[0],
-      thickness_mm: displayToMm(0.1181, 'inches'),
+      thickness_mm: 3,
       speed_mm_min: 1000,
     }));
+    await waitFor(() => expect(ui.queryField('Name')).toBeNull());
+  });
+
+  it.each([
+    [6, 'inches'],
+    [3.175, 'mm'],
+  ] as const)('renaming a %s mm preset in %s keeps the matching group', async (mm, unit) => {
+    const pair = presets.slice(0, 2).map(p => ({ ...p, thickness_mm: mm }));
+    const profile = makeMachineProfile();
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    seed({ unit, presets: pair, project: makeProject({ material_height_mm: mm }) });
+    mount();
+    fireEvent.click(ui.rowActions('Edit')[0]);
+    fireEvent.change(ui.field('Name'), { target: { value: 'Renamed' } });
+    fireEvent.click(ui.button('Save'));
+    await waitFor(() => expect(ui.queryField('Name')).toBeNull());
+    const saved = store.savePreset.mock.calls[0][0];
+    expect(saved).toMatchObject({ name: 'Renamed', thickness_mm: mm });
+    act(() => useMaterialStore.setState({ presets: [saved, pair[1]] }));
+    expect(ui.button('Apply to matching layers')).toBeEnabled();
+  });
+
+  it('keeps precise typed thickness and original speed across unit changes', async () => {
+    seed({ unit: 'inches', time: 'seconds' });
+    mount();
+    fireEvent.click(ui.rowActions('Edit')[0]);
+    fireEvent.change(ui.field('Thickness (in)'), { target: { value: '0.125' } });
+    act(() => useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm', speed_time_unit: 'minutes' }) }));
+    expect(ui.field('Thickness (mm)')).toHaveValue('3.18');
+    fireEvent.click(ui.button('Save'));
+    expect(store.savePreset).toHaveBeenCalledWith(expect.objectContaining({ thickness_mm: 3.175, speed_mm_min: 1000 }));
+    await waitFor(() => expect(ui.queryField('Name')).toBeNull());
+  });
+
+  it('restores the exact values when the original display text is retyped', async () => {
+    seed({ unit: 'inches', time: 'seconds' });
+    mount();
+    fireEvent.click(ui.rowActions('Edit')[0]);
+    for (const label of ['Thickness (in)', 'Speed (in/sec)']) {
+      const input = ui.field(label);
+      const original = input.value;
+      fireEvent.change(input, { target: { value: '2' } });
+      fireEvent.change(input, { target: { value: original } });
+    }
+    fireEvent.click(ui.button('Save'));
+    expect(store.savePreset).toHaveBeenCalledWith(updateMaterialPrimary(presets[0]));
+    await waitFor(() => expect(ui.queryField('Name')).toBeNull());
+  });
+
+  it('keeps typed speed across display changes and ignores invalid thickness', async () => {
+    seed({ presets: [presets[1]], unit: 'inches', time: 'seconds' });
+    mount();
+    fireEvent.click(ui.rowAction('Edit'));
+    fireEvent.change(ui.field('Speed (in/sec)'), { target: { value: '1.234' } });
+    fireEvent.change(ui.field('Thickness (in)'), { target: { value: 'bad' } });
+    act(() => useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm', speed_time_unit: 'minutes' }) }));
+    expect(ui.field('Thickness (mm)')).toHaveValue('bad');
+    fireEvent.click(ui.button('Save'));
+    expect(store.savePreset).toHaveBeenCalledWith(expect.objectContaining({
+      thickness_mm: 6, speed_mm_min: displaySpeedToMmMin(1.234, 'inches', 'seconds'),
+    }));
+    await waitFor(() => expect(ui.queryField('Name')).toBeNull());
+  });
+
+  it('keeps blank speed blank through a unit switch and saves the original speed', async () => {
+    seed({ presets: [presets[1]] });
+    mount();
+    fireEvent.click(ui.rowAction('Edit'));
+    fireEvent.change(ui.field('Speed (mm/min)'), { target: { value: '' } });
+    act(() => useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches', speed_time_unit: 'seconds' }) }));
+    expect(ui.field('Speed (in/sec)')).toHaveValue('');
+    fireEvent.click(ui.button('Save'));
+    expect(store.savePreset).toHaveBeenCalledWith(updateMaterialPrimary(presets[1]));
     await waitFor(() => expect(ui.queryField('Name')).toBeNull());
   });
 

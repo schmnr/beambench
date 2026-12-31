@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Editing a material preset keeps the exact thickness and speed when switching units or renaming it. Matching recipes stay together.
+- Settings backups can restore more than 256 machine profiles. The same 64 MiB file limit applies when saving and restoring a backup.
+
 - GRBL diagnostics distinguish output enabled at zero power from a firing beam. On an idle controller such as the Ortur Laser Master 2 S2, request output off in Connection Diagnostics. Home and movement stay blocked until the controller clears the enable flag.
 - Connection reports record failed GRBL status checks, flag differences between project size and controller travel, and use a neutral title when already connected.
 - Frame explains when there is no artwork to trace. Selection only still accepts selected tool geometry.

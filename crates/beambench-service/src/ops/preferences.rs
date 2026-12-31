@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use beambench_core::AppSettings;
@@ -13,6 +14,19 @@ use crate::persist;
 
 pub const PREFERENCES_FORMAT: &str = "beam-bench.preferences";
 pub const PREFERENCES_FORMAT_VERSION: &str = "1";
+
+// Bound the entire portable file, including calibration and image presets.
+// Check the same limit on export before replacing an existing backup.
+const MAX_PREFERENCE_BYTES: usize = 64 * 1024 * 1024;
+
+fn check_preference_size(bytes: usize) -> ServiceResult<()> {
+    if bytes > MAX_PREFERENCE_BYTES {
+        return Err(ServiceError::invalid_input(
+            "The settings backup exceeds the 64 MiB limit.",
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -115,9 +129,15 @@ fn preference_payload(settings: &AppSettings) -> PreferenceFile {
 }
 
 fn parse_preference_payload(path: &Path) -> ServiceResult<PreferenceFile> {
-    let data = fs::read_to_string(path)
+    let mut data = Vec::new();
+    fs::File::open(path)
+        .and_then(|f| {
+            f.take(MAX_PREFERENCE_BYTES as u64 + 1)
+                .read_to_end(&mut data)
+        })
         .map_err(|e| ServiceError::persistence(format!("Failed to read preferences file: {e}")))?;
-    let payload: PreferenceFile = serde_json::from_str(&data).map_err(|e| {
+    check_preference_size(data.len())?;
+    let payload: PreferenceFile = serde_json::from_slice(&data).map_err(|e| {
         ServiceError::invalid_input(format!("Failed to parse preferences file: {e}"))
     })?;
     if payload.format != PREFERENCES_FORMAT {
@@ -144,6 +164,7 @@ fn write_preference_payload(path: &Path, payload: &PreferenceFile) -> ServiceRes
     })?;
     let json = serde_json::to_string_pretty(payload)
         .map_err(|e| ServiceError::internal(format!("Failed to serialize preferences: {e}")))?;
+    check_preference_size(json.len())?;
     let tmp = path.with_extension(format!(
         "{}.tmp",
         path.extension()
@@ -498,6 +519,56 @@ mod tests {
             sanitized.export_settings.last_format,
             ArtworkExportFormat::Dxf
         );
+    }
+
+    #[test]
+    fn backup_byte_limit_is_inclusive() {
+        assert!(check_preference_size(MAX_PREFERENCE_BYTES).is_ok());
+        assert!(check_preference_size(MAX_PREFERENCE_BYTES + 1).is_err());
+    }
+
+    #[test]
+    fn settings_backup_round_trips_more_than_one_device_import() {
+        let _guard = PersistTestGuard::new();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("all.bbprefs");
+        let count = beambench_core::import_lbdev::MAX_DEVICES_PER_IMPORT + 1;
+        let source = settings_named(&vec!["Laser"; count]);
+        let original_ids: std::collections::HashSet<_> =
+            source.machine_profiles.iter().map(|p| p.id).collect();
+        export_settings_backup(&ServiceContext::with_settings(source), &path, true).unwrap();
+
+        let mut local = settings_named(&["Laser", "Laser (Imported 2)"]);
+        local.active_profile_id = Some(local.machine_profiles[0].id);
+        let ctx = ServiceContext::with_settings(local.clone());
+        let groups = PreferenceGroups {
+            profiles: true,
+            ..Default::default()
+        };
+        let restored = restore_settings_groups(&ctx, &path, groups).unwrap();
+        assert_eq!(restored.active_profile_id, local.active_profile_id);
+        let profiles = &restored.machine_profiles;
+        assert_eq!(profiles.len(), count + 2);
+        assert_eq!(profiles[2].name, "Laser (Imported)");
+        assert_eq!(profiles[3].name, "Laser (Imported 3)");
+        let mut ids = original_ids;
+        let mut names = std::collections::HashSet::new();
+        for profile in profiles {
+            assert!(ids.insert(profile.id));
+            assert!(names.insert(&profile.name));
+        }
+
+        // A bad final profile must not publish even the first valid batch.
+        let mut payload = parse_preference_payload(&path).unwrap();
+        payload
+            .settings
+            .machine_profiles
+            .last_mut()
+            .unwrap()
+            .bed_width_mm = -1.;
+        write_preference_payload(&path, &payload).unwrap();
+        assert!(restore_settings_groups(&ctx, &path, groups).is_err());
+        assert_eq!(&ctx.settings.lock().unwrap().machine_profiles, profiles);
     }
 
     #[test]

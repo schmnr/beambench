@@ -381,19 +381,42 @@ pub(super) fn append_backup_profiles(
             "[preferences_no_profiles] This file contains no machine profiles.",
         ));
     }
-    if profiles.len() > MAX_DEVICES_PER_IMPORT {
-        return Err(ServiceError::invalid_input(format!(
-            "Cannot import more than {MAX_DEVICES_PER_IMPORT} profiles at once"
-        )));
-    }
+    // A settings backup can contain several device imports. Index existing
+    // names and IDs once so repeated names don't require rescanning the list.
+    let mut ids: HashSet<_> = existing.iter().map(|p| p.id).collect();
+    let mut names: HashSet<_> = existing.iter().map(|p| p.name.clone()).collect();
+    let mut next_suffix = BTreeMap::new();
+    let mut restored = Vec::with_capacity(profiles.len());
     for profile in profiles {
         let mut clean = backup_profile(profile);
         super::output::normalize_scanning_offsets(&mut clean.scanning_offsets);
         validate_profile(&clean)?;
-        clean.id = fresh_profile_id(existing);
-        clean.name = unique_imported_profile_name(&clean.name, existing);
-        existing.push(clean);
+        loop {
+            clean.id = MachineProfileId::new();
+            if ids.insert(clean.id) {
+                break;
+            }
+        }
+        let base = clean.name.trim();
+        if names.insert(base.to_owned()) {
+            clean.name = base.to_owned();
+        } else {
+            let suffix = next_suffix.entry(base.to_owned()).or_insert(1usize);
+            clean.name = loop {
+                let candidate = if *suffix == 1 {
+                    format!("{base} (Imported)")
+                } else {
+                    format!("{base} (Imported {suffix})")
+                };
+                *suffix += 1;
+                if names.insert(candidate.clone()) {
+                    break candidate;
+                }
+            };
+        }
+        restored.push(clean);
     }
+    existing.extend(restored);
     Ok(())
 }
 
