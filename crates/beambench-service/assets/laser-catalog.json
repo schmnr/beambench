@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 14,
-  "published": "2026-12-30",
+  "serial": 15,
+  "published": "2026-12-31",
   "min_app_version": "0.2.70",
   "progress": [
     {
@@ -5700,12 +5700,12 @@
     },
     {
       "id": "nortd_lasersaur_grbl",
-      "version": 1,
+      "version": 2,
       "name": "Nortd Labs Lasersaur 90W (GRBL conversion)",
       "manufacturer": "Nortd Labs",
       "model": "Lasersaur 90W (GRBL conversion)",
       "description": {
-        "en": "Experimental. USB serial for a 90 W CO₂ Lasersaur converted to GRBL. Physical testing pending."
+        "en": "Beta. USB serial for a 90 W CO₂ Lasersaur converted to GRBL. Physical testing with Beam Bench is pending."
       },
       "advisory": {
         "en": "GRBL conversion only. Excludes the original controller and grblHAL conversions. Confirm rear-left zero, 1200 × 600 mm travel ($130 and $131), laser mode ($32=1), baud and power scale ($30) before use. 115200 baud and S1000 are starting values. Use a new profile. Keep automatic homing, powered framing and air assist off. Verify jog directions before a job."
@@ -10128,20 +10128,20 @@
     },
     {
       "id": "onelaser_xrf",
-      "version": 1,
-      "name": "OneLaser XRF (24 x 12 in)",
+      "version": 2,
+      "name": "OneLaser XRF 38W",
       "manufacturer": "OneLaser",
-      "model": "XRF (24 x 12 in)",
+      "model": "XRF 38W",
       "description": {
-        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+        "en": "Beta. Ruida USB on the 38 W XRF. Ethernet remains experimental. Physical testing with Beam Bench is pending."
       },
       "advisory": {
-        "en": "610 x 305 mm, rear-left origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Check cooling and frame with the laser off before starting a job."
+        "en": "600 x 300 mm, rear-left origin, Ruida DSP (USB FTDI or unverified Ethernet UDP port 50200). Check cooling and frame with the laser off before starting a job."
       },
       "controller_family": "ruida",
       "default_baud_rate": 0,
-      "bed_width_mm": 610.0,
-      "bed_height_mm": 305.0,
+      "bed_width_mm": 600.0,
+      "bed_height_mm": 300.0,
       "max_speed_mm_min": 72000.0,
       "max_power_percent": 100.0,
       "s_value_max": 0,
@@ -10167,7 +10167,7 @@
           "https://www.1laser.com/products/onelaser-xrf-desktop-laser-machine",
           "https://www.1laser.com/blogs/topic/laser-network-connection",
           "OneLaser's software setup guide (rear-left origin)",
-          "Manufacturer published specifications for OneLaser XRF (24 x 12 in)"
+          "https://uk.1laser.com/products/onelaser-xrf-desktop-laser-machine"
         ],
         "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
       }

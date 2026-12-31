@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- USB support is now Beta for the OneLaser XRF 38W with Ruida and the Nortd Labs Lasersaur 90W GRBL conversion. The XRF preset changes from 610 × 305 mm to 600 × 300 mm. XRF Ethernet remains experimental. Review saved travel limits before framing or running an existing profile.
+
 ## 0.2.70
 
 ### Framing and machine safety

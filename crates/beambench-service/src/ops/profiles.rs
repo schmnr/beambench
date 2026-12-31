@@ -10331,6 +10331,48 @@ mod tests {
     }
 
     #[test]
+    fn usb_beta_presets_offer_an_explicit_update_from_version_one() {
+        for (id, prefix, old_size, size) in [
+            (
+                "onelaser_xrf",
+                "Beta. Ruida USB",
+                (610., 305.),
+                (600., 300.),
+            ),
+            (
+                "nortd_lasersaur_grbl",
+                "Beta. USB",
+                (1200., 600.),
+                (1200., 600.),
+            ),
+        ] {
+            let preset = find_preset(id).unwrap();
+            assert!(preset.description.starts_with(prefix));
+            let mut saved = MachineProfile::default();
+            apply_preset_fields(&mut saved, &preset);
+            saved.preset_version = Some(1);
+            (saved.bed_width_mm, saved.bed_height_mm) = old_size;
+            let changes = diff_for_profile(&saved, &preset);
+            assert!(
+                changes
+                    .iter()
+                    .any(|change| change.field == "preset_version")
+            );
+            for field in ["bed_width_mm", "bed_height_mm"] {
+                assert_eq!(
+                    changes.iter().any(|change| change.field == field),
+                    old_size != size
+                );
+            }
+            assert_eq!((saved.bed_width_mm, saved.bed_height_mm), old_size);
+            apply_preset_fields(&mut saved, &preset);
+            assert_eq!(saved.preset_version, Some(2));
+            assert_eq!((saved.bed_width_mm, saved.bed_height_mm), size);
+            validate_profile(&saved).unwrap();
+        }
+    }
+
+    #[test]
     fn pronto_beta_profiles_keep_model_specific_dimensions_speeds_and_origins() {
         use WorkspaceOrigin::{TopLeft, TopRight};
         let presets = release_presets();
@@ -13225,7 +13267,7 @@ mod tests {
                 BottomLeft,
             ),
             ("wizmaker_l1", "grbl", 400.0, 400.0, 400.0, BottomLeft),
-            ("onelaser_xrf", "ruida", 610.0, 305.0, 1200.0, TopLeft),
+            ("onelaser_xrf", "ruida", 600.0, 300.0, 1200.0, TopLeft),
             ("onelaser_xt", "ruida", 600.0, 300.0, 1000.0, TopLeft),
             ("onelaser_hydra_7", "ruida", 700.0, 500.0, 1200.0, TopLeft),
             ("onelaser_hydra_9", "ruida", 900.0, 600.0, 1200.0, TopLeft),
@@ -13307,10 +13349,12 @@ mod tests {
             );
             assert_eq!(preset.origin, origin, "{id}");
             assert_eq!(preset.preferred_default_origin, Some(origin), "{id}");
-            assert!(
-                preset.description.starts_with("Documentation-based"),
-                "{id}"
-            );
+            let prefix = if id == "onelaser_xrf" {
+                "Beta. Ruida USB"
+            } else {
+                "Documentation-based"
+            };
+            assert!(preset.description.starts_with(prefix), "{id}");
             assert!(!preset.homing_enabled, "{id}");
         }
     }
