@@ -57,7 +57,9 @@ export function MatchingMaterialButton({ group, projectId, profile, thickness }:
       !useRemoteHostStore.getState().enabled && useMachineStore.getState().activeProfileId === profile.id;
     if (!current()) { setReview(null); return; }
     const request = { ids: group.map(p => p.id), projectId, profileId: profile.id };
-    const run = (reviewed: string | null) => invoke<Review>('apply_matching_material', { ...request, reviewed });
+    function run(reviewed: string | null) {
+      return invoke<Review>('apply_matching_material', { ...request, reviewed });
+    }
     const notify = useNotificationStore.getState().push;
     setBusy(true);
     try {
