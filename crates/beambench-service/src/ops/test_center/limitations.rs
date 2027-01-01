@@ -82,6 +82,9 @@ pub(super) fn check(
                 ("xtool_d1", "dots") => "does not support generated command G4",
                 ("smoothieware", "dots") => "cannot produce stationary pulses",
                 ("lihuiyu", "dots") => "does not accept dot mode segments",
+                ("bsl", "focus") if target.profile.relative_lift_blocked() => {
+                    "Relative Z is blocked for this lift."
+                }
                 ("bsl", "dots") => "uses Dot Mode, which galvo output does not support",
                 ("aliencell_wifi", "dots") => "cannot represent Dot Mode",
                 ("xtool_v2", "dots") => "Dot Mode is not supported",

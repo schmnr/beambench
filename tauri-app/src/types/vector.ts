@@ -16,7 +16,7 @@ export interface NodeBatchUpdate {
   y: number;
   handle_type?: HandleType | null;
 }
-export type OffsetDirection = 'inward' | 'outward' | 'both';
+export type OffsetDirection = 'inward' | 'outward' | 'both' | 'outline';
 export type OffsetCornerStyle = 'miter' | 'round' | 'bevel';
 
 /** One flattened offset-preview polyline, world coords, drawn as a dashed ghost. */

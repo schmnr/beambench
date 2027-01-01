@@ -32,7 +32,8 @@
     "stop": "Vyžádat zastavení přes USB (Experimentální)",
     "zero_sent": "Přesun vyžádán. Potvrďte dokončení na panelu a před pokračováním znovu načtěte polohu.",
     "zero_check": "Tímto přesunete hlavu na X0 Y0 bez návratu do výchozí polohy. Na panelu ověřte, že stroj již provedl návrat do výchozí polohy, je v klidu bez pozastavené úlohy, napájecí zdroj laseru je vypnutý a dráha je volná. Zůstaňte u fyzického tlačítka stop. Přesunout nyní?",
-    "zero": "Přesunout do zadní pravé nuly (Experimentální)"
+    "zero": "Přesunout do zadní pravé nuly (Beta)",
+    "stop_beta": "Vyžádat zastavení přes USB (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Řezat pouze výběr",
@@ -589,7 +590,8 @@
       "side": "Strana",
       "side_a": "Strana A",
       "side_b": "Strana B",
-      "both_sides": "Obě strany"
+      "both_sides": "Obě strany",
+      "outline_open": "Uzavřený obrys"
     },
     "recovery": {
       "title": "Nalezeny soubory obnovy",
@@ -789,7 +791,7 @@
       "pattern_focus": "Před umístěním vzoru zaostřete laser na povrch materiálu. Zaostření neměňte, dokud kroužky nevyfotíte.",
       "pattern_width": "Šířka",
       "pattern_height": "Výška",
-      "pattern_place": "Umístit vzor",
+      "pattern_place": "Přidat vzor do projektu",
       "pattern_placed": "Vzor je na plátně jako vrstva „Camera pattern“. Ostatním vrstvám vypněte Výstup, této vrstvě nastavte výkon a rychlost pro slabou stopu na vašem materiálu, potom ho ohraničte a spusťte z panelu Laser Control. Vyznačte tenké uzavřené kroužky, aniž byste materiál prořízli.",
       "step_prepare": "Příprava",
       "step_burn": "Gravírování",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Kříž",
         "stop_crosshair": "Zastavit kříž",
         "frame_crosshair_job_hint": "Orámovat středový kříž (+) ve středu aktivní grafiky",
-        "frame_crosshair_field_hint": "Orámovat středový kříž (+) ve středu pole galva (0, 0)"
+        "frame_crosshair_field_hint": "Orámovat středový kříž (+) ve středu pole galva (0, 0)",
+        "shared_edges": "Řezat přesné společné hrany jednou (pouze jednoduché obrysy)"
       },
       "panel": {
         "positioning": "Polohování",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení. Pro polohování používejte laserový bod. Zaměřovací kříž a automatické ostření vyžadují samostatné nastavení."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "description": "Beta. Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "400 x 415 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "description": "Beta. Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "400 x 415 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "description": "Beta. Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "400 x 415 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. USB dvouzrojová předvolba podle zveřejněných nastavení výrobce. Fyzické testování probíhá.",
             "advisory": "116 x 116 mm, zadní levý počátek, S1000, 1000000 baud. Sjednocený dvouzrojový profil (Experimental): každá úloha odešle spouštěcí příkazy výrobce a každá vrstva poté po M5 zvolí 455 nm modrý (M18S1) nebo 1064 nm infračervený (M18S0) zdroj. Rámování ve výchozím nastavení používá viditelný 455 nm modrý zdroj. Infračervený paprsek je neviditelný a přepínání nebylo na stroji potvrzeno: noste ochranu očí pro 455 nm i 1064 nm. Úlohy se odesílají po jednom řádku a firmware Lumos může hlásit Idle, i když pohyb ještě dobíhá. Homing a automatický ofuk jsou vypnuty. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "wecreat_vision_pro": {
+            "description": "Experimentální. Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "advisory": "Otevření víka nemusí laser zastavit. Nechte víko zavřené a zůstaňte u stroje. {width} x {height} mm, počátek vzadu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
           }
         },
         "report_active_profile": "Uložte a aktivujte tento profil, chcete-li sdílet jeho nastavení s výsledky.",
@@ -4908,7 +4915,8 @@
         "delete": "Smazat",
         "clb_review": "Zkontrolovat import CLB",
         "clb_summary": "{count} předvoleb k importu; přeskočeno: {skipped}",
-        "clb_notice": "Importuje se pouze podporované nastavení. Ostatní zůstává v poznámkách a vyžaduje ruční kontrolu. Podvrstvy zůstávají společně v jedné předvolbě. Před použitím zkontrolujte nastavení pro svůj laser."
+        "clb_notice": "Importuje se pouze podporované nastavení. Ostatní zůstává v poznámkách a vyžaduje ruční kontrolu. Podvrstvy zůstávají společně v jedné předvolbě. Před použitím zkontrolujte nastavení pro svůj laser.",
+        "import_count": "Přidáno předvoleb: {added}. Přeskočeno shodných předvoleb: {skipped}."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Uložit knihovnu grafiky jako",
       "dialog_add_items": "Přidat položky do knihovny grafiky",
       "filter_library": "Knihovna grafiky Beam Bench",
-      "filter_artwork": "Grafika"
+      "filter_artwork": "Grafika",
+      "art_filter": "Knihovny grafik"
     },
     "camera": {
       "xrf_usb_hint": "Kamera XRF používá samostatný kabel USB. Připojte jej a opakujte vyhledávání.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Reset při hledání výchozí polohy.",
     "grbl_alarm_7": "Při hledání výchozí polohy se otevřely dveře.",
     "grbl_alarm_8": "Koncový spínač zůstal při hledání výchozí polohy aktivní.",
-    "grbl_alarm_9": "Při hledání výchozí polohy nebyl nalezen koncový spínač.",
+    "grbl_alarm_9": "Referencování nenašlo koncový spínač. Před opakováním zkontrolujte signály spínačů, směr referencování ($23) a odjezd od koncového spínače ($27) podle manuálu stroje.",
     "serial_device_not_functioning": "Systém Windows nedokázal spustit sériový adaptér USB na portu {port}. Odpojte kabel USB laseru a znovu jej připojte, zkuste jiný port nebo kabel USB a akci opakujte. Pokud potíže přetrvávají, přeinstalujte sériový ovladač USB laseru (u většiny diodových laserů CH340).",
     "serial_protocol_unrecognized": "Laser odpověděl, ale Beam Bench nerozpoznal jeho řadič. Zkontrolujte přenosovou rychlost v profilu stroje (většina laserů GRBL používá 115200) a zavřete jiný laserový software, který tento port používá. Pokud to stále nejde, otevřete Ruční připojení pod tlačítkem Připojit a vyberte port a rychlost sami.",
     "network_grbl_no_status": "Řadič na této adrese neodpověděl jako laser GRBL. Zkontrolujte IP adresu a port, zavřete jiné aplikace, které jsou k němu připojené (mnoho modulů Wi-Fi povoluje jen jedno připojení najednou), a zkuste to znovu.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "Galvo deska BSL požadavek přijala, ale neposlala zpět svá nastavení včas. Tento laser může používat jinou variantu protokolu BSL. Odešlete podrobnosti o laseru nebo zaznamenejte software výrobce ve Windows.",
     "xtool_v2_pairing_required": "Stiskněte fyzické tlačítko na zařízení xTool V2 pro spárování s Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi nepodporuje softwarové zastavení během běžící úlohy. Zastavte laser přímo jeho fyzickým tlačítkem nebo vypínačem.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi nepodporuje softwarové pozastavení, pokračování ani pojezd. Použijte místo toho fyzické tlačítko na laseru."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi nepodporuje softwarové pozastavení, pokračování ani pojezd. Použijte místo toho fyzické tlačítko na laseru.",
+    "short_bsl": "Tento starší 12bajtový řadič BSL podporuje pouze diagnostiku. Rámování a úlohy jsou zakázány. Pošlete údaje o desce ke kontrole."
   },
   "import": {
     "drop_to_import": "Přetáhněte soubory k importu",
@@ -5969,5 +5979,17 @@
     "different": "Rozdíl od očekávaných",
     "noOutput": "Výstup není pozorován",
     "unobserved": "Neprověřil"
+  },
+  "laserChecks": {
+    "x1_preview": "Náhled zaostření Mecpow X1 (bez pohybu)",
+    "focus_unverified": "Pouze offline. Tento náhled nemůže pohybovat hlavou. Ověřte osazený řadič a zaostření přímo na stroji.",
+    "height": "Výška materiálu (mm)",
+    "q_percent": "Střída pulzu (%)",
+    "job_preview": "Offline náhled úlohy",
+    "power": "Výkon (%)",
+    "height_steps": "Absolutní výška · {steps} kroků motoru",
+    "stop_time": "Simulované zrušení (ms)",
+    "backlog": "{count} segmentů zahozeno · {ms} ms ve frontě při zrušení",
+    "stop_preview": "Skutečná doba zastavení není známa. Žádné příkazy se neposílají."
   }
 }

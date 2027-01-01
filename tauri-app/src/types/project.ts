@@ -602,6 +602,7 @@ export interface ProjectOptimization {
 
   // Cleanup
   remove_overlapping: boolean;
+  cut_shared_edges?: boolean;
   remove_overlap_tolerance_mm: number;
 
   // Output positioning
@@ -634,6 +635,7 @@ export interface ProjectOptimizationPatch {
   choose_corners?: boolean;
   choose_best_direction?: boolean;
   remove_overlapping?: boolean;
+  cut_shared_edges?: boolean;
   remove_overlap_tolerance_mm?: number;
   start_point_x?: number | null;
   start_point_y?: number | null;
@@ -657,6 +659,7 @@ export const DEFAULT_PROJECT_OPTIMIZATION: ProjectOptimization = {
   choose_corners: false,
   choose_best_direction: false,
   remove_overlapping: false,
+  cut_shared_edges: false,
   remove_overlap_tolerance_mm: 0.05,
   start_point_x: null,
   start_point_y: null,

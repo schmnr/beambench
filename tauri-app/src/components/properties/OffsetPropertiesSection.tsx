@@ -59,6 +59,7 @@ export function OffsetPropertiesSection({ objectIds, onClose, className }: Offse
         { value: 'outward', label: t('dialog.offset.side_a') },
         { value: 'inward', label: t('dialog.offset.side_b') },
         { value: 'both', label: t('dialog.offset.both_sides') },
+        { value: 'outline', label: t('dialog.offset.outline_open') },
       ]
     : [
         { value: 'outward', label: t('dialog.offset.direction_outward') },
@@ -123,6 +124,11 @@ export function OffsetPropertiesSection({ objectIds, onClose, className }: Offse
         const preview = await vectorService.previewOffsetShapes(ids, distance, direction, cornerStyle);
         if (cancelled || seq !== previewReqRef.current) return; // stale response
         setSourceAllOpen(preview.source_all_open);
+        if (!preview.source_all_open && direction === 'outline') {
+          setOffsetPreview(null);
+          setDirection('both');
+          return;
+        }
         // Default to Both sides once for an all-open selection, unless the user
         // has already picked a side.
         if (
@@ -144,6 +150,7 @@ export function OffsetPropertiesSection({ objectIds, onClose, className }: Offse
         // generic Inward/Outward labels.
         setOffsetPreview(null);
         setSourceAllOpen(false);
+        if (direction === 'outline') setDirection('both');
       }
     };
 

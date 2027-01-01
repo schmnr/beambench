@@ -32,7 +32,8 @@
     "stop": "Richiedi arresto USB (Sperimentale)",
     "zero_sent": "Spostamento richiesto. Conferma il completamento sul pannello e rileggi la posizione prima di continuare.",
     "zero_check": "Questa operazione sposta la testa su X0 Y0 senza ricerca dello zero. Conferma sul pannello che la macchina abbia già eseguito la ricerca dello zero, sia inattiva senza lavori in pausa, che l'alimentatore del laser sia disabilitato e che il percorso sia libero. Rimani vicino al pulsante di arresto fisico. Spostare ora?",
-    "zero": "Sposta sullo zero posteriore destro (Sperimentale)"
+    "zero": "Sposta sullo zero posteriore destro (Beta)",
+    "stop_beta": "Richiedi arresto USB (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Taglia solo la selezione",
@@ -589,7 +590,8 @@
       "side": "Lato",
       "side_a": "Lato A",
       "side_b": "Lato B",
-      "both_sides": "Entrambi i lati"
+      "both_sides": "Entrambi i lati",
+      "outline_open": "Contorno chiuso"
     },
     "recovery": {
       "title": "File di recupero trovati",
@@ -789,7 +791,7 @@
       "pattern_focus": "Metti a fuoco il laser sulla superficie del materiale prima di posizionare il motivo. Mantieni la stessa messa a fuoco finché non hai fotografato i cerchi.",
       "pattern_width": "Larghezza",
       "pattern_height": "Altezza",
-      "pattern_place": "Posiziona il motivo",
+      "pattern_place": "Aggiungi motivo al progetto",
       "pattern_placed": "Il motivo è sull'area di lavoro come livello \"Camera pattern\". Disattiva Output sugli altri livelli, imposta potenza e velocità di questo livello per un segno leggero sul tuo materiale, poi traccia il contorno e avvialo da Laser Control. Traccia cerchi sottili e chiusi senza tagliare il materiale da parte a parte.",
       "step_prepare": "Prepara",
       "step_burn": "Incidi",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Mirino",
         "stop_crosshair": "Ferma mirino",
         "frame_crosshair_job_hint": "Inquadra un mirino centrale (+) al centro della grafica attiva",
-        "frame_crosshair_field_hint": "Inquadra un mirino centrale (+) al centro del campo galvo (0, 0)"
+        "frame_crosshair_field_hint": "Inquadra un mirino centrale (+) al centro del campo galvo (0, 0)",
+        "shared_edges": "Taglia una sola volta i bordi condivisi esatti (solo contorni semplici)"
       },
       "panel": {
         "positioning": "Posizionamento",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata. Usa il punto laser per il posizionamento. Il mirino e la messa a fuoco automatica richiedono una configurazione separata."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "description": "Beta. Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "400 x 415 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "description": "Beta. Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "400 x 415 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "description": "Beta. Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "400 x 415 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. Preset USB a doppia sorgente basato sulle impostazioni pubblicate dal produttore. Test fisici in sospeso.",
             "advisory": "116 x 116 mm, origine posteriore sinistra, S1000, 1000000 baud. Profilo unificato a doppia sorgente (Experimental): ogni lavoro invia i comandi di avvio del produttore, quindi ogni livello seleziona blu 455 nm (M18S1) o infrarosso 1064 nm (M18S0) dopo M5. L'inquadratura usa di default la sorgente blu visibile 455 nm. Il fascio infrarosso è invisibile e la selezione non è stata confermata su una macchina: indossa protezioni oculari per 455 nm e 1064 nm. I lavori sono inviati una riga alla volta e il firmware Lumos può segnalare Idle mentre il movimento è ancora in corso. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "wecreat_vision_pro": {
+            "description": "Sperimentale. Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "advisory": "L'apertura del coperchio potrebbe non fermare il laser. Tenere chiuso il coperchio e rimanere accanto alla macchina. {width} x {height} mm, origine posteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
           }
         },
         "report_active_profile": "Salva e attiva questo profilo per condividere le impostazioni con i risultati.",
@@ -4908,7 +4915,8 @@
         "delete": "Elimina",
         "clb_review": "Verifica importazione CLB",
         "clb_summary": "{count} preimpostazioni da importare; {skipped} ignorate",
-        "clb_notice": "Vengono importate solo le impostazioni supportate. Le altre restano nelle note e richiedono una verifica manuale. I sottolivelli restano insieme in una preimpostazione. Verifica le impostazioni per il tuo laser prima dell’uso."
+        "clb_notice": "Vengono importate solo le impostazioni supportate. Le altre restano nelle note e richiedono una verifica manuale. I sottolivelli restano insieme in una preimpostazione. Verifica le impostazioni per il tuo laser prima dell’uso.",
+        "import_count": "Aggiunti {added} preset. Ignorati {skipped} preset identici."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Salva libreria grafica con nome",
       "dialog_add_items": "Aggiungi elementi alla libreria grafica",
       "filter_library": "Libreria grafica Beam Bench",
-      "filter_artwork": "Grafica"
+      "filter_artwork": "Grafica",
+      "art_filter": "Librerie grafiche"
     },
     "camera": {
       "xrf_usb_hint": "La fotocamera XRF usa un cavo USB separato. Collegalo e ripeti la ricerca.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Ripristino durante la ricerca dello zero.",
     "grbl_alarm_7": "Sportello aperto durante la ricerca dello zero.",
     "grbl_alarm_8": "Finecorsa rimasto attivo durante la ricerca dello zero.",
-    "grbl_alarm_9": "Finecorsa non trovato durante la ricerca dello zero.",
+    "grbl_alarm_9": "La ricerca origine non ha rilevato il finecorsa. Verifica i segnali dei finecorsa, la direzione di ricerca origine ($23) e la distanza di disimpegno ($27) nel manuale della macchina prima di riprovare.",
     "serial_device_not_functioning": "Windows non è riuscito ad avviare l’adattatore seriale USB su {port}. Scollegare il cavo USB del laser e ricollegarlo, provare un’altra porta o un altro cavo USB, quindi riprovare. Se il problema persiste, reinstallare il driver seriale USB del laser (CH340 sulla maggior parte dei laser a diodo).",
     "serial_protocol_unrecognized": "Il laser ha risposto, ma Beam Bench non ha riconosciuto il suo controller. Verificare la velocità in baud nel profilo della macchina (la maggior parte dei laser GRBL usa 115200) e chiudere qualsiasi altro software laser che usa questa porta. Se continua a non funzionare, apri Connessione manuale sotto Connetti e scegli tu porta e velocità.",
     "network_grbl_no_status": "Il controller a questo indirizzo non ha risposto come un laser GRBL. Verificare l’indirizzo IP e la porta, chiudere le altre app collegate (molti moduli Wi-Fi consentono una sola connessione alla volta) e riprovare.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "La scheda galvo BSL ha accettato la richiesta ma non ha restituito le impostazioni in tempo. Questo laser potrebbe usare una variante diversa del protocollo BSL. Invia i dettagli del laser o registra il software del produttore su Windows.",
     "xtool_v2_pairing_required": "Premi il pulsante fisico sulla macchina xTool V2 per associarla a Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi non supporta l'arresto via software mentre un lavoro è in esecuzione. Arresta il laser direttamente usando il pulsante fisico o l'interruttore di alimentazione.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi non supporta pausa, ripresa o movimento manuale via software. Usa invece il pulsante fisico sul laser."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi non supporta pausa, ripresa o movimento manuale via software. Usa invece il pulsante fisico sul laser.",
+    "short_bsl": "Questo controller BSL meno recente a 12 byte supporta solo la diagnostica. Inquadratura e lavori sono disattivati. Invia i dettagli della scheda per una verifica."
   },
   "import": {
     "drop_to_import": "Trascina i file da importare",
@@ -5969,5 +5979,17 @@
     "different": "diverso da quello previsto",
     "noOutput": "Nessuna produzione osservata",
     "unobserved": "Non si verifica"
+  },
+  "laserChecks": {
+    "x1_preview": "Anteprima messa a fuoco Mecpow X1 (senza movimento)",
+    "focus_unverified": "Solo offline. Questa anteprima non può muovere la testa. Verifica il controller installato e la messa a fuoco sulla macchina.",
+    "height": "Altezza del materiale (mm)",
+    "q_percent": "Ciclo di lavoro impulso (%)",
+    "job_preview": "Anteprima lavoro offline",
+    "power": "Potenza (%)",
+    "height_steps": "Altezza assoluta · {steps} passi motore",
+    "stop_time": "Annullamento simulato (ms)",
+    "backlog": "{count} segmenti scartati · {ms} ms in coda all'annullamento",
+    "stop_preview": "Il tempo di arresto effettivo non è noto. Nessun comando viene inviato."
   }
 }

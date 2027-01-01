@@ -32,7 +32,8 @@
     "stop": "Be om USB-stopp (Eksperimentell)",
     "zero_sent": "Flytting forespurt. Bekreft fullføring på panelet og les av posisjonen på nytt før du fortsetter.",
     "zero_check": "Dette flytter hodet til X0 Y0 uten referansekjøring. Bekreft på panelet at maskinen allerede har utført referansekjøring, er inaktiv uten noen oppgave på pause, at laserstrømforsyningen er deaktivert, og at banen er fri. Hold deg ved den fysiske stoppknappen. Flytte nå?",
-    "zero": "Flytt til nullpunkt bak til høyre (Eksperimentell)"
+    "zero": "Flytt til nullpunkt bak til høyre (Beta)",
+    "stop_beta": "Be om USB-stopp (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Skjær bare det som er valgt",
@@ -589,7 +590,8 @@
       "side": "Side",
       "side_a": "Side A",
       "side_b": "Side B",
-      "both_sides": "Begge sider"
+      "both_sides": "Begge sider",
+      "outline_open": "Lukket kontur"
     },
     "recovery": {
       "title": "Gjenopprettingsfiler funnet",
@@ -789,7 +791,7 @@
       "pattern_focus": "Fokuser laseren på overflaten av materialet før du plasserer mønsteret. Behold samme fokus til du har fotografert ringene.",
       "pattern_width": "Bredde",
       "pattern_height": "Høyde",
-      "pattern_place": "Plasser mønster",
+      "pattern_place": "Legg til mønster i prosjektet",
       "pattern_placed": "Mønsteret ligger på lerretet som laget «Camera pattern». Slå av Utdata på de andre lagene dine, still inn effekt og hastighet for dette laget for et lett merke på materialet ditt, og kjør deretter ramme og start det fra Laser Control. Merk av tynne, sammenhengende ringer uten å skjære gjennom materialet.",
       "step_prepare": "Forbered",
       "step_burn": "Graver",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Trådkors",
         "stop_crosshair": "Stopp trådkors",
         "frame_crosshair_job_hint": "Ram inn et senter-trådkors (+) ved midten av aktiv grafikk",
-        "frame_crosshair_field_hint": "Ram inn et senter-trådkors (+) ved galvofeltets sentrum (0, 0)"
+        "frame_crosshair_field_hint": "Ram inn et senter-trådkors (+) ved galvofeltets sentrum (0, 0)",
+        "shared_edges": "Skjær nøyaktig delte kanter én gang (kun enkle konturer)"
       },
       "panel": {
         "positioning": "Posisjonering",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett. Bruk laserpunktet til posisjonering. Trådkorsposisjonering og autofokus må konfigureres separat."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
+            "description": "Beta. USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
             "advisory": "400 x 415 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
+            "description": "Beta. USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
             "advisory": "400 x 415 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
+            "description": "Beta. USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
             "advisory": "400 x 415 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. USB-forhåndsinnstilling med dobbel kilde basert på produsentens publiserte innstillinger. Fysisk testing gjenstår.",
             "advisory": "116 x 116 mm, bakre venstre origo, S1000, 1000000 baud. Samlet profil med dobbel kilde (Experimental): hver jobb sender produsentens startkommandoer, deretter velger hvert lag 455 nm blå (M18S1) eller 1064 nm infrarød (M18S0) etter M5. Innramming bruker den synlige 455 nm blå kilden som standard. Den infrarøde strålen er usynlig og kildevalget er ikke bekreftet på en maskin: bruk øyevern for både 455 nm og 1064 nm. Jobber sendes én linje om gangen, og Lumos-fastvaren kan rapportere Idle mens bevegelsen fortsatt pågår. Homing og automatisk luftassistanse er av. Tilbehør krever eget oppsett."
+          },
+          "wecreat_vision_pro": {
+            "description": "Eksperimentell. USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
+            "advisory": "Laseren stopper kanskje ikke når lokket åpnes. Hold lokket lukket, og bli ved maskinen. {width} x {height} mm, nullpunkt bak til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av."
           }
         },
         "report_active_profile": "Lagre og aktiver denne profilen for å dele innstillingene med resultatene dine.",
@@ -4908,7 +4915,8 @@
         "delete": "Slett",
         "clb_review": "Se gjennom CLB-import",
         "clb_summary": "{count} forhåndsinnstillinger for import; {skipped} hoppet over",
-        "clb_notice": "Bare støttede innstillinger importeres. Andre beholdes i notatene og må gjennomgås manuelt. Underlag beholdes samlet i én forhåndsinnstilling. Kontroller innstillingene for laseren din før bruk."
+        "clb_notice": "Bare støttede innstillinger importeres. Andre beholdes i notatene og må gjennomgås manuelt. Underlag beholdes samlet i én forhåndsinnstilling. Kontroller innstillingene for laseren din før bruk.",
+        "import_count": "La til {added} forhåndsinnstillinger. Hoppet over {skipped} identiske forhåndsinnstillinger."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Lagre grafikkbibliotek som",
       "dialog_add_items": "Legg til elementer i grafikkbiblioteket",
       "filter_library": "Beam Bench grafikkbibliotek",
-      "filter_artwork": "Grafikk"
+      "filter_artwork": "Grafikk",
+      "art_filter": "Kunstbiblioteker"
     },
     "camera": {
       "xrf_usb_hint": "XRF-kameraet bruker en egen USB-kabel. Koble den til og søk på nytt.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Tilbakestilling under referansekjøring.",
     "grbl_alarm_7": "Døren åpnet seg under referansekjøring.",
     "grbl_alarm_8": "Endebryteren forble aktiv under referansekjøring.",
-    "grbl_alarm_9": "Fant ikke endebryteren under referansekjøring.",
+    "grbl_alarm_9": "Homing fant ikke endebryteren. Kontroller brytersignaler, homing-retning ($23) og tilbaketrekking ($27) mot maskinhåndboken før du prøver igjen.",
     "serial_device_not_functioning": "Windows kunne ikke starte den serielle USB-adapteren på {port}. Koble fra laserens USB-kabel og koble den til igjen, prøv en annen USB-port eller kabel, og prøv deretter på nytt. Hvis det fortsatt mislykkes, installerer du laserens serielle USB-driver på nytt (CH340 på de fleste diodelasere).",
     "serial_protocol_unrecognized": "Laseren svarte, men Beam Bench gjenkjente ikke kontrolleren. Kontroller overføringshastigheten (baud) i maskinprofilen (de fleste GRBL-lasere bruker 115200), og lukk annen laserprogramvare som bruker denne porten. Hvis det fortsatt ikke virker, åpner du Manuell tilkobling under Koble til og velger port og hastighet selv.",
     "network_grbl_no_status": "Kontrolleren på denne adressen svarte ikke som en GRBL-laser. Kontroller IP-adressen og porten, lukk andre apper som er koblet til den (mange Wi-Fi-moduler tillater bare én tilkobling om gangen), og prøv igjen.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "BSL-galvokortet godtok forespørselen, men sendte ikke tilbake innstillingene i tide. Denne laseren kan bruke en annen BSL-protokollvariant. Send laserdetaljer eller ta opp produsentens programvare på Windows.",
     "xtool_v2_pairing_required": "Trykk på den fysiske knappen på xTool V2-maskinen for å pare med Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi støtter ikke programvarestopp mens en jobb kjører. Stopp laseren direkte med den fysiske knappen eller strømbryteren.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi støtter ikke pause, gjenoppta eller manuell kjøring fra programvare. Bruk den fysiske knappen på laseren i stedet."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi støtter ikke pause, gjenoppta eller manuell kjøring fra programvare. Bruk den fysiske knappen på laseren i stedet.",
+    "short_bsl": "Denne eldre 12-byte BSL-kontrolleren støtter bare diagnose. Ramming og jobber er deaktivert. Send kortdetaljene til gjennomgang."
   },
   "import": {
     "drop_to_import": "Slipp filer for å importere",
@@ -5969,5 +5979,17 @@
     "different": "Annerledes enn forventet",
     "noOutput": "Ingen utgang observert",
     "unobserved": "Ikke verifisert"
+  },
+  "laserChecks": {
+    "x1_preview": "Mecpow X1-fokusforhåndsvisning (ingen bevegelse)",
+    "focus_unverified": "Bare frakoblet. Denne forhåndsvisningen kan ikke flytte hodet. Kontroller den monterte kontrolleren og fokus på maskinen.",
+    "height": "Materialhøyde (mm)",
+    "q_percent": "Pulsforhold (%)",
+    "job_preview": "Frakoblet jobbforhåndsvisning",
+    "power": "Effekt (%)",
+    "height_steps": "Absolutt høyde · {steps} motortrinn",
+    "stop_time": "Simulert avbrudd (ms)",
+    "backlog": "{count} segmenter forkastet · {ms} ms i kø ved avbrudd",
+    "stop_preview": "Faktisk stopptid er ukjent. Ingen kommandoer sendes."
   }
 }

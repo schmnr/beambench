@@ -32,7 +32,8 @@
     "stop": "Anmod om USB-stop (Eksperimentel)",
     "zero_sent": "Flytning anmodet. Bekræft fuldførelsen på panelet, og læs positionen igen, før du fortsætter.",
     "zero_check": "Dette flytter hovedet til X0 Y0 uden referencekørsel. Bekræft på panelet, at maskinen allerede har udført referencekørsel, er inaktiv uden nogen opgave på pause, at laserstrømforsyningen er deaktiveret, og at banen er fri. Bliv ved den fysiske stopknap. Flyt nu?",
-    "zero": "Flyt til bagerste højre nulpunkt (Eksperimentel)"
+    "zero": "Flyt til bagerste højre nulpunkt (Beta)",
+    "stop_beta": "Anmod om USB-stop (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Skær kun det markerede",
@@ -589,7 +590,8 @@
       "side": "Side",
       "side_a": "Side A",
       "side_b": "Side B",
-      "both_sides": "Begge sider"
+      "both_sides": "Begge sider",
+      "outline_open": "Lukket kontur"
     },
     "recovery": {
       "title": "Gendannelsesfiler fundet",
@@ -789,7 +791,7 @@
       "pattern_focus": "Fokusér laseren på materialets overflade, før du placerer mønstret. Behold samme fokus, indtil du har fotograferet ringene.",
       "pattern_width": "Bredde",
       "pattern_height": "Højde",
-      "pattern_place": "Placér mønster",
+      "pattern_place": "Føj mønster til projekt",
       "pattern_placed": "Mønstret ligger på lærredet som laget \"Camera pattern\". Slå Output fra på dine andre lag, indstil dette lags effekt og hastighed til et let mærke på dit materiale, og lav derefter en ramme og start det fra Laser Control. Markér tynde, lukkede ringe uden at skære igennem materialet.",
       "step_prepare": "Forbered",
       "step_burn": "Gravér",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Sigtekors",
         "stop_crosshair": "Stop sigtekors",
         "frame_crosshair_job_hint": "Ram et midtersigtekors (+) ind ved den aktive grafiks centrum",
-        "frame_crosshair_field_hint": "Ram et midtersigtekors (+) ind ved galvofeltets centrum (0, 0)"
+        "frame_crosshair_field_hint": "Ram et midtersigtekors (+) ind ved galvofeltets centrum (0, 0)",
+        "shared_edges": "Skær nøjagtige fælles kanter én gang (kun enkle konturer)"
       },
       "panel": {
         "positioning": "Positionering",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning. Brug laserpunktet til positionering. Trådkorspositionering og autofokus kræver separat opsætning."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "description": "Beta. USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "400 x 415 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "description": "Beta. USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "400 x 415 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "description": "Beta. USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "400 x 415 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. USB-forudindstilling med dobbelt kilde baseret på producentens offentliggjorte indstillinger. Fysisk test afventer.",
             "advisory": "116 x 116 mm, bageste venstre nulpunkt, S1000, 1000000 baud. Samlet profil med dobbelt kilde (Experimental): hvert job sender producentens startkommandoer, hvorefter hvert lag vælger 455 nm blå (M18S1) eller 1064 nm infrarød (M18S0) efter M5. Indramning bruger som standard den synlige 455 nm blå kilde. Den infrarøde stråle er usynlig, og kildevalget er ikke bekræftet på en maskine: brug øjenværn til både 455 nm og 1064 nm. Job sendes én linje ad gangen, og Lumos-firmware kan rapportere Idle, mens bevægelsen stadig afsluttes. Homing og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "wecreat_vision_pro": {
+            "description": "Eksperimentel. USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "advisory": "Laseren stopper måske ikke, når låget åbnes. Hold låget lukket, og bliv ved maskinen. {width} x {height} mm, nulpunkt bagest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra."
           }
         },
         "report_active_profile": "Gem og aktivér denne profil for at dele dens indstillinger med resultaterne.",
@@ -4908,7 +4915,8 @@
         "delete": "Slet",
         "clb_review": "Gennemgå CLB-import",
         "clb_summary": "{count} forudindstillinger til import; {skipped} sprunget over",
-        "clb_notice": "Kun understøttede indstillinger importeres. Andre bevares i noterne og skal gennemgås manuelt. Underlag bevares samlet i én forudindstilling. Kontrollér indstillingerne for din laser før brug."
+        "clb_notice": "Kun understøttede indstillinger importeres. Andre bevares i noterne og skal gennemgås manuelt. Underlag bevares samlet i én forudindstilling. Kontrollér indstillingerne for din laser før brug.",
+        "import_count": "Tilføjede {added} forudindstillinger. Sprang {skipped} identiske forudindstillinger over."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Gem grafikbibliotek som",
       "dialog_add_items": "Tilføj elementer til grafikbiblioteket",
       "filter_library": "Beam Bench grafikbibliotek",
-      "filter_artwork": "Grafik"
+      "filter_artwork": "Grafik",
+      "art_filter": "Grafikbiblioteker"
     },
     "camera": {
       "xrf_usb_hint": "XRF-kameraet bruger et separat USB-kabel. Tilslut det, og søg igen.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Nulstilling under referencekørsel.",
     "grbl_alarm_7": "Lågen åbnede under referencekørsel.",
     "grbl_alarm_8": "Endestoppet forblev aktivt under referencekørsel.",
-    "grbl_alarm_9": "Endestoppet blev ikke fundet under referencekørsel.",
+    "grbl_alarm_9": "Nulpunktsøgning kunne ikke finde endestopkontakten. Kontroller kontaktsignaler, søgeretning ($23) og tilbagetrækningsafstand ($27) i maskinens manual, før du prøver igen.",
     "serial_device_not_functioning": "Windows kunne ikke starte den serielle USB-adapter på {port}. Tag laserens USB-kabel ud, og sæt det i igen, prøv en anden USB-port eller et andet kabel, og prøv derefter igen. Hvis det bliver ved med at mislykkes, skal du geninstallere laserens serielle USB-driver (CH340 på de fleste diodelasere).",
     "serial_protocol_unrecognized": "Laseren svarede, men Beam Bench genkendte ikke dens controller. Kontroller baudhastigheden i maskinprofilen (de fleste GRBL-lasere bruger 115200), og luk anden lasersoftware, der bruger denne port. Hvis det stadig mislykkes, så åbn Manuel forbindelse under Forbind, og vælg selv port og hastighed.",
     "network_grbl_no_status": "Controlleren på denne adresse svarede ikke som en GRBL-laser. Kontroller IP-adressen og porten, luk andre apps, der er forbundet til den (mange Wi-Fi-moduler tillader kun én forbindelse ad gangen), og prøv igen.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "BSL-galvokortet accepterede forespørgslen, men sendte ikke sine indstillinger tilbage i tide. Denne laser bruger muligvis en anden BSL-protokolvariant. Send laseroplysninger, eller optag producentens software på Windows.",
     "xtool_v2_pairing_required": "Tryk på den fysiske knap på din xTool V2-maskine for at parre med Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi understøtter ikke software-stop, mens en opgave kører. Stop laseren direkte med dens fysiske knap eller afbryder.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi understøtter ikke software-pause, genoptag eller jog. Brug i stedet den fysiske knap på laseren."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi understøtter ikke software-pause, genoptag eller jog. Brug i stedet den fysiske knap på laseren.",
+    "short_bsl": "Denne ældre 12-byte BSL-controller understøtter kun diagnostik. Indramning og opgaver er deaktiveret. Send kortoplysningerne til gennemgang."
   },
   "import": {
     "drop_to_import": "Slip filer for at importere",
@@ -5969,5 +5979,17 @@
     "different": "Forskelligt fra forventet",
     "noOutput": "Ingen udledning observeret",
     "unobserved": "Ikke verifikeret"
+  },
+  "laserChecks": {
+    "x1_preview": "Forhåndsvisning af Mecpow X1-fokus (ingen bevægelse)",
+    "focus_unverified": "Kun offline. Denne forhåndsvisning kan ikke flytte hovedet. Kontroller den monterede controller og fokus på maskinen.",
+    "height": "Materialehøjde (mm)",
+    "q_percent": "Pulsforhold (%)",
+    "job_preview": "Offline forhåndsvisning af job",
+    "power": "Effekt (%)",
+    "height_steps": "Absolut højde · {steps} motortrin",
+    "stop_time": "Simuleret annullering (ms)",
+    "backlog": "{count} segmenter kasseret · {ms} ms i kø ved annullering",
+    "stop_preview": "Den faktiske stoptid er ukendt. Der sendes ingen kommandoer."
   }
 }

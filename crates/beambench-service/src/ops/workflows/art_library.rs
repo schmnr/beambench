@@ -41,10 +41,94 @@ pub fn create_art_library(
     ctx.create_art_library(PathBuf::from(path), &name)
 }
 
+/// Convert into a new native library. Never overwrite the source or change
+/// the open project. Artwork uses the destination layer when inserted.
+fn convert_art_library(source: &Path, destination: &Path) -> Result<(), String> {
+    use std::io::{Read, Write};
+    if !source
+        .extension()
+        .is_some_and(|s| s.eq_ignore_ascii_case("lbart"))
+        || !destination
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("bbart"))
+    {
+        return Err("Select a .lbart source and a new .bbart destination".into());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(source)
+        .and_then(|file| {
+            file.take(beambench_core::import_lbart::MAX_LIBRARY_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|e| e.to_string())?;
+    let mut library = beambench_core::ArtLibraryDocument::new(
+        &source.file_stem().unwrap_or_default().to_string_lossy(),
+    );
+    let mut total = 0;
+    beambench_core::import_lbart::read_library(&bytes, |name, mut art| {
+        if !art.warnings.is_empty() {
+            return Err(format!("{name}: {}", art.warnings.join(" ")));
+        }
+        art.layers.clear();
+        art.material_height_mm = None;
+        let mut project = beambench_core::Project::new(&name);
+        imports::import_lbrn_document(&mut project, art).map_err(|e| e.to_string())?;
+        let ids = project.objects.iter().map(|o| o.id).collect::<Vec<_>>();
+        if ids.is_empty() || ids.len() > 5000 {
+            return Err("Unsupported artwork object count".into());
+        }
+        let snapshot = snapshot_from_project(&project, &ids)?;
+        let data = base64::engine::general_purpose::STANDARD
+            .encode(serde_json::to_vec(&snapshot).map_err(|e| e.to_string())?);
+        total += data.len();
+        if total > beambench_core::import_lbart::MAX_LIBRARY_BYTES {
+            return Err("Art library is too large".into());
+        }
+        let mut item = ArtLibraryItem {
+            id: Uuid::new_v4(),
+            kind: ArtLibraryItemKind::SelectionSnapshot,
+            name,
+            category: String::new(),
+            tags: vec![],
+            source_filename: source
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            media_type: ART_LIBRARY_SNAPSHOT_MEDIA_TYPE.into(),
+            data,
+            thumbnail: None,
+            created_at: Utc::now().to_rfc3339(),
+        };
+        item.thumbnail = thumbnail(&item);
+        library.items.push(item);
+        Ok(())
+    })?;
+    let data = serde_json::to_vec(&library).map_err(|e| e.to_string())?;
+    if data.len() > beambench_core::import_lbart::MAX_LIBRARY_BYTES {
+        return Err("Art library is too large".into());
+    }
+    let parent = destination
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut out = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    out.write_all(&data)
+        .and_then(|_| out.as_file().sync_all())
+        .map_err(|e| e.to_string())?;
+    out.persist_noclobber(destination)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 pub fn load_art_library(
     ctx: &Arc<ServiceContext>,
     path: String,
+    source: Option<String>,
 ) -> Result<crate::persist::LoadedArtLibrary, String> {
+    if let Some(source) = source {
+        convert_art_library(Path::new(&source), Path::new(&path))?;
+    }
     let mut library = ctx.load_art_library(PathBuf::from(path))?;
     for item in &mut library.document.items {
         if item.thumbnail.is_none()
@@ -406,6 +490,13 @@ fn build_selection_snapshot(
         .as_ref()
         .ok_or_else(|| "No project open".to_string())?;
 
+    snapshot_from_project(project, selected_ids)
+}
+
+fn snapshot_from_project(
+    project: &beambench_core::Project,
+    selected_ids: &[ObjectId],
+) -> Result<ArtLibrarySelectionSnapshot, String> {
     let expanded_ids = expand_snapshot_selection(project, selected_ids)?;
     let mut asset_hashes = HashSet::new();
     let mut assets = Vec::new();
@@ -812,7 +903,7 @@ super::define_commands! {
 svc;
 get_art_libraries { } => get_art_libraries (svc);
 create_art_library { path : String , name : String } => create_art_library (svc , path , name);
-load_art_library { path : String } => load_art_library (svc , path);
+load_art_library { path : String , source : Option < String > } => load_art_library (svc , path , source);
 unload_art_library { library_id : String } => unload_art_library (svc , library_id);
 save_art_library_as { library_id : String , path : String } => save_art_library_as (svc , library_id , path);
 rename_art_library { library_id : String , name : String } => rename_art_library (svc , library_id , name);
@@ -844,6 +935,29 @@ mod tests {
         insert_external_file_art_library_item, insert_selection_snapshot,
         resolve_insert_base_layer,
     };
+
+    #[test]
+    fn converts_named_art_to_a_new_library_only() {
+        let dir = tempdir().unwrap();
+        let source = dir.path().join("drawing.lbart");
+        let dest = dir.path().join("drawing.bbart");
+        // One synthetic 12 by 5 rectangle named R, with no preview image.
+        let bytes=base64::engine::general_purpose::STANDARD.decode("AAAAUwAAAAEAAABReJyz8clMzyhxKi3KC85ILEgttrMB0wohlQWptkpBqcklSgrOpSWeeSmpFbZKBkoK4bZKhkZKCh62SqZK+nY2+uj6AUoiGeMAUgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAEsAAAAAAAAAAAAAAAAAAAAA").unwrap();
+        fs::write(&source, &bytes).unwrap();
+        super::convert_art_library(&source, &dest).unwrap();
+        let doc = crate::persist::load_art_library_document(&dest).unwrap();
+        assert_eq!(doc.items.len(), 1);
+        assert_eq!(doc.items[0].name, "R");
+        assert_eq!(doc.items[0].kind, ArtLibraryItemKind::SelectionSnapshot);
+        let before = fs::read(&dest).unwrap();
+        assert!(super::convert_art_library(&source, &dest).is_err());
+        assert_eq!(fs::read(&dest).unwrap(), before);
+        assert_eq!(fs::read(&source).unwrap(), bytes);
+        fs::write(&source, &bytes[..bytes.len() - 1]).unwrap();
+        let bad = dir.path().join("bad.bbart");
+        assert!(super::convert_art_library(&source, &bad).is_err());
+        assert!(!bad.exists());
+    }
 
     fn png_bytes() -> Vec<u8> {
         base64::engine::general_purpose::STANDARD

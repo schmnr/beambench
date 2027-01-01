@@ -229,6 +229,14 @@ it('gates genericGalvoZ strictly to JCZ and non-G3 BSL profiles when enabled and
   expect(machineCapabilities(jczOff)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: false, focusStep: false });
   expect(machineCapabilities(jczOn)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: true, focusStep: true });
   expect(machineCapabilities(jczRotary)).toMatchObject({ dotMode: false, genericGalvoZProfile: true, genericGalvoZ: false, focusStep: false });
+  const factory = { schema_version: 1, imported_at: '', provenance: [], unresolved: [] };
+  for (const blocked of [
+    { ...otherBslOn, preset_id: 'mecpow_x1_galvo' },
+    { ...otherBslOn, galvo: { ...otherBslOn.galvo!, g3_import: factory } },
+    { ...g3Profile, galvo: { ...g3Profile.galvo!, relative_lift_blocked: true } },
+  ]) {
+    expect(machineCapabilities(blocked)).toMatchObject({ genericGalvoZProfile: false, genericGalvoZ: false, focusStep: false });
+  }
   expect(machineCapabilities(otherBslOn)).toMatchObject({ genericGalvoZProfile: true, genericGalvoZ: true, focusStep: true });
   expect(machineCapabilities(g3Profile)).toMatchObject({ genericGalvoZProfile: false, genericGalvoZ: false, focusStep: true });
 });

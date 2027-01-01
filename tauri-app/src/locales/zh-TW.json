@@ -32,7 +32,8 @@
     "stop": "要求 USB 停止（實驗性）",
     "zero_sent": "已要求移動。繼續前，請在面板上確認已完成並重新讀取位置。",
     "zero_check": "此操作將不先回原點，直接將雷射頭移動至 X0 Y0。請在面板上確認機台已完成回原點、處於閒置狀態且無暫停的工作、雷射電源已停用且移動路徑暢通。請守在實體停止按鈕旁。立即移動？",
-    "zero": "移動至右後方零點（實驗性）"
+    "zero": "移動至右後方零點(Beta)",
+    "stop_beta": "要求 USB 停止(Beta)"
   },
   "agentAccess": {
     "cut_selected": "僅切割選取的圖形",
@@ -589,7 +590,8 @@
       "side": "側",
       "side_a": "A 側",
       "side_b": "B 側",
-      "both_sides": "兩側"
+      "both_sides": "兩側",
+      "outline_open": "封閉輪廓"
     },
     "recovery": {
       "title": "找到復原檔案",
@@ -789,7 +791,7 @@
       "pattern_focus": "放置圖案前，請將雷射對焦到材料表面。拍完圓環照片前，請保持焦點不變。",
       "pattern_width": "寬度",
       "pattern_height": "高度",
-      "pattern_place": "放置圖案",
+      "pattern_place": "將圖案加入專案",
       "pattern_placed": "圖案已放在畫布上的「Camera pattern」圖層中。關閉其他圖層的「輸出」，為此圖層設定能在材料上留下淺痕的功率和速度，然後在 Laser Control 中走邊框並開始。標記出細而封閉的圓環，避免切穿材料。",
       "step_prepare": "準備",
       "step_burn": "雕刻",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "十字線",
         "stop_crosshair": "停止十字線",
         "frame_crosshair_job_hint": "在目前圖形中心以紅光預覽中心十字線 (+)",
-        "frame_crosshair_field_hint": "在振鏡幅面中心 (0, 0) 以紅光預覽中心十字線 (+)"
+        "frame_crosshair_field_hint": "在振鏡幅面中心 (0, 0) 以紅光預覽中心十字線 (+)",
+        "shared_edges": "僅切割一次完全重合的共用邊（僅限一般輪廓）"
       },
       "panel": {
         "positioning": "定位",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm，原點位於左前方，S1000。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。其他韌體和擴充框架需要另外設定。 請使用雷射光點定位。十字線定位和自動對焦需個別設定。"
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
+            "description": "Beta. 依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
             "advisory": "400 x 415 mm，原點位於左前方，S1000。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。其他韌體和擴充框架需要另外設定。"
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
+            "description": "Beta. 依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
             "advisory": "400 x 415 mm，原點位於左前方，S1000。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。其他韌體和擴充框架需要另外設定。"
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
+            "description": "Beta. 依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
             "advisory": "400 x 415 mm，原點位於左前方，S1000。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。其他韌體和擴充框架需要另外設定。"
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. 依據製造商公開設定建立的雙光源 USB 預設。尚待實機測試。",
             "advisory": "116 x 116 mm，左後原點，S1000，1000000 鮑率。統一雙光源設定檔 (Experimental)：每次作業會先傳送製造商啟動指令，隨後各圖層在 M5 後切換 455 nm 藍光（M18S1）或 1064 nm 紅外線（M18S0）。走邊框預設使用可見的 455 nm 藍光光源。紅外線光束不可見且尚未於實機確認：請配戴同時防護 455 nm 與 1064 nm 的護目鏡。作業逐行傳送，Lumos 韌體可能在移動尚未完成時即回報 Idle。歸零與自動氣輔已停用。配件需另行設定。"
+          },
+          "wecreat_vision_pro": {
+            "description": "實驗性. 依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
+            "advisory": "開啟機蓋時雷射可能不會停止。請保持機蓋關閉，並留在機器旁。{width} x {height} mm，左後方原點，S1000。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。"
           }
         },
         "report_active_profile": "請儲存並啟用此設定檔，以便隨測試結果分享其設定。",
@@ -4908,7 +4915,8 @@
         "delete": "刪除",
         "clb_review": "檢查 CLB 匯入",
         "clb_summary": "待匯入預設：{count}；已略過：{skipped}",
-        "clb_notice": "僅匯入支援的設定。其他設定保留在備註中，需要手動檢查。子圖層保留在同一個預設中。使用前請檢查您的雷射設備設定。"
+        "clb_notice": "僅匯入支援的設定。其他設定保留在備註中，需要手動檢查。子圖層保留在同一個預設中。使用前請檢查您的雷射設備設定。",
+        "import_count": "已新增 {added} 個預設集。已略過 {skipped} 個相同預設集。"
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "圖庫另存新檔",
       "dialog_add_items": "新增圖庫項目",
       "filter_library": "Beam Bench 圖庫",
-      "filter_artwork": "圖稿"
+      "filter_artwork": "圖稿",
+      "art_filter": "圖稿庫"
     },
     "camera": {
       "xrf_usb_hint": "XRF 攝影機使用獨立的 USB 線。請連接後重新掃描。",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "歸零時發生重設。",
     "grbl_alarm_7": "歸零時門被開啟。",
     "grbl_alarm_8": "歸零時限位開關未釋放。",
-    "grbl_alarm_9": "歸零時未找到限位開關。",
+    "grbl_alarm_9": "歸零無法找到限位開關。重試前請對照機器手冊檢查開關訊號、歸零方向 ($23) 與歸零脫離距離 ($27)。",
     "serial_device_not_functioning": "Windows 無法啟動 {port} 上的 USB 序列轉接器。請拔下雷射機的 USB 線並重新插入，嘗試更換 USB 連接埠或 USB 線，然後再試一次。如果問題仍然存在，請重新安裝雷射機的 USB 序列驅動程式（大多數二極體雷射機使用 CH340）。",
     "serial_protocol_unrecognized": "雷射機已回應，但 Beam Bench 無法辨識其控制器。請檢查機器設定檔中的鮑率（大多數 GRBL 雷射機使用 115200），並關閉正在使用此連接埠的其他雷射軟體。 如果仍然失敗，請開啟「連線」下方的「手動連線」，自行選擇連接埠和速率。",
     "network_grbl_no_status": "此位址的控制器沒有以 GRBL 雷射機的方式回應。請檢查 IP 位址和連接埠，關閉連線到它的其他應用程式（許多 Wi-Fi 模組一次只允許一個連線），然後重試。",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "BSL 振鏡控制板接受了請求，但未在時限內傳回設定。此雷射可能使用不同的 BSL 協定變體。請傳送雷射詳細資訊，或在 Windows 上錄製原廠軟體。",
     "xtool_v2_pairing_required": "請按下 xTool V2 機身實體按鈕以與 Beam Bench 配對。",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi 在作業執行期間不支援軟體停止。請直接使用雷射機上的實體按鈕或電源開關停止設備。",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi 不支援軟體暫停、繼續或手動移動。請改用雷射機上的實體按鈕。"
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi 不支援軟體暫停、繼續或手動移動。請改用雷射機上的實體按鈕。",
+    "short_bsl": "這款較舊的 12 位元組 BSL 控制器僅支援診斷。邊框預覽與加工任務已停用。請傳送主機板資訊以供檢視。"
   },
   "import": {
     "drop_to_import": "拖放檔案以匯入",
@@ -5969,5 +5979,17 @@
     "different": "與預期的不同",
     "noOutput": "沒有結果觀察",
     "unobserved": "未經驗證"
+  },
+  "laserChecks": {
+    "x1_preview": "Mecpow X1 對焦預覽（無移動）",
+    "focus_unverified": "僅限離線。此預覽無法移動雷射頭。請在機器上確認實際安裝的控制器與對焦。",
+    "height": "材料高度 (mm)",
+    "q_percent": "脈衝佔空比（%）",
+    "job_preview": "離線作業預覽",
+    "power": "功率 (%)",
+    "height_steps": "絕對高度 · {steps} 個馬達步",
+    "stop_time": "模擬取消 (ms)",
+    "backlog": "已捨棄 {count} 段 · 取消時佇列中有 {ms} ms",
+    "stop_preview": "實際停止時間未知。不會傳送任何指令。"
   }
 }

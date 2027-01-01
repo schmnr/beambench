@@ -201,9 +201,18 @@ export function ArtLibraryPanel() {
     const path = await open({
       title: t('panels.art_library.dialog_load'),
       multiple: false,
-      filters: [{ name: t('panels.art_library.filter_library'), extensions: ['bbart'] }],
+      filters: [{ name: t('panels.art_library.art_filter'), extensions: ['bbart', 'lbart'] }],
     });
     if (!path || Array.isArray(path)) return;
+    if (/\.lbart$/i.test(path)) {
+      const destination = await save({
+        title: t('panels.art_library.dialog_save_as'),
+        defaultPath: path.replace(/\.lbart$/i, '.bbart'),
+        filters: [{ name: t('panels.art_library.filter_library'), extensions: ['bbart'] }],
+      });
+      if (destination) await loadLibrary(destination, path);
+      return;
+    }
     await loadLibrary(path);
   }
 

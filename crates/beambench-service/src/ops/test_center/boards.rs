@@ -19,6 +19,9 @@ pub(super) fn configure_galvo_fixture(
     project: &mut Project,
     id: &str,
 ) -> Result<(), String> {
+    if id == "focus" && profile.relative_lift_blocked() {
+        return Err("unsupported: Relative Z is blocked for this lift.".into());
+    }
     let generic_z = profile.is_generic_galvo_z_profile();
     let calibrated_lift = profile.focus_step_pulses_per_mm().is_some();
     let settings = profile

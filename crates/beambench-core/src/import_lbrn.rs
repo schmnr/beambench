@@ -136,12 +136,33 @@ struct SharedPaths<'a, 'input> {
 /// Parse either a Lbrn 2 (`FormatVersion="1"`) or legacy Lbrn
 /// (`FormatVersion="0"`) project from XML bytes.
 pub fn parse_lbrn_project(bytes: &[u8]) -> Result<LbrnDocument, String> {
+    read_xml(bytes, false)
+}
+
+pub(crate) fn read_artwork(bytes: &[u8]) -> Result<LbrnDocument, String> {
+    read_xml(bytes, true)
+}
+
+fn read_xml(bytes: &[u8], art: bool) -> Result<LbrnDocument, String> {
     let xml = std::str::from_utf8(bytes)
         .map_err(|e| format!("Lbrn project is not valid UTF-8 XML: {e}"))?;
     let document = roxmltree::Document::parse(xml)
         .map_err(|e| format!("Lbrn project XML could not be parsed: {e}"))?;
     let root = document.root_element();
-    if root.tag_name().name() != LBRN_PROJECT_ROOT {
+    let expected = if art {
+        concat!("Light", "BurnShapes")
+    } else {
+        LBRN_PROJECT_ROOT
+    };
+    if art
+        && (root.descendants().take(100_001).count() > 100_000
+            || root
+                .descendants()
+                .any(|n| n.ancestors().take(65).count() >= 65 || n.has_tag_name("BitmapSource")))
+    {
+        return Err("Unsupported or overly complex artwork".into());
+    }
+    if root.tag_name().name() != expected {
         return Err("File is not a Lbrn project".to_string());
     }
 
@@ -168,7 +189,7 @@ pub fn parse_lbrn_project(bytes: &[u8]) -> Result<LbrnDocument, String> {
         .children()
         .filter(|node| {
             let name = node.tag_name().name();
-            name == "CutSetting" || name.starts_with("CutSetting_")
+            !art && (name == "CutSetting" || name.starts_with("CutSetting_"))
         })
         .filter_map(|node| parse_cut_layer(node, &mut layer_warnings))
         .collect::<Vec<_>>();

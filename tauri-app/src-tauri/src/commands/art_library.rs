@@ -36,11 +36,18 @@ pub fn create_art_library(
         .map(for_window)
 }
 #[tauri::command]
-pub fn load_art_library(
+pub async fn load_art_library(
     ctx: State<'_, Arc<ServiceContext>>,
     path: String,
+    source: Option<String>,
 ) -> Result<beambench_service::persist::LoadedArtLibrary, String> {
-    beambench_service::ops::workflows::art_library::load_art_library(&ctx, path).map(for_window)
+    let ctx = ctx.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        beambench_service::ops::workflows::art_library::load_art_library(&ctx, path, source)
+            .map(for_window)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 pub fn unload_art_library(

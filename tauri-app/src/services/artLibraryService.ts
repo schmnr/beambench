@@ -43,8 +43,8 @@ export const artLibraryService = {
     return invoke<LoadedArtLibrary>('create_art_library', { path, name });
   },
 
-  async loadArtLibrary(path: string): Promise<LoadedArtLibrary> {
-    return invoke<LoadedArtLibrary>('load_art_library', { path });
+  async loadArtLibrary(path: string, source?: string): Promise<LoadedArtLibrary> {
+    return invoke<LoadedArtLibrary>('load_art_library', source ? { path, source } : { path });
   },
 
   async unloadArtLibrary(libraryId: string): Promise<void> {

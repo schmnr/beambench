@@ -32,7 +32,8 @@
     "stop": "USB-stop aanvragen (Experimenteel)",
     "zero_sent": "Verplaatsing aangevraagd. Bevestig de voltooiing op het paneel en lees de positie opnieuw uit voordat u doorgaat.",
     "zero_check": "Hiermee wordt de kop zonder referentierit naar X0 Y0 verplaatst. Bevestig op het paneel dat de machine al een referentierit heeft uitgevoerd, inactief is zonder gepauzeerde taak, de laservoeding is uitgeschakeld en de baan vrij is. Blijf bij de fysieke stopknop. Nu verplaatsen?",
-    "zero": "Verplaats naar nulpunt rechtsachter (Experimenteel)"
+    "zero": "Verplaats naar nulpunt rechtsachter (Beta)",
+    "stop_beta": "USB-stop aanvragen (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Alleen selectie snijden",
@@ -589,7 +590,8 @@
       "side": "Zijde",
       "side_a": "Zijde A",
       "side_b": "Zijde B",
-      "both_sides": "Beide zijden"
+      "both_sides": "Beide zijden",
+      "outline_open": "Gesloten contour"
     },
     "recovery": {
       "title": "Herstelbestanden gevonden",
@@ -789,7 +791,7 @@
       "pattern_focus": "Stel de laser scherp op het oppervlak van het materiaal voordat je het patroon plaatst. Houd dezelfde scherpstelling aan tot je de ringen hebt gefotografeerd.",
       "pattern_width": "Breedte",
       "pattern_height": "Hoogte",
-      "pattern_place": "Patroon plaatsen",
+      "pattern_place": "Patroon aan project toevoegen",
       "pattern_placed": "Het patroon staat op het canvas als de laag \"Camera pattern\". Zet Uitvoer uit op je andere lagen, stel het vermogen en de snelheid van deze laag in voor een lichte markering op je materiaal, en laat het daarna vanuit Laser Control de omtrek volgen en starten. Markeer dunne, gesloten ringen zonder door het materiaal heen te snijden.",
       "step_prepare": "Voorbereiden",
       "step_burn": "Graveren",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Draadkruis",
         "stop_crosshair": "Draadkruis stoppen",
         "frame_crosshair_job_hint": "Omkader een middendraadkruis (+) in het midden van de actieve afbeelding",
-        "frame_crosshair_field_hint": "Omkader een middendraadkruis (+) in het midden van het galvoveld (0, 0)"
+        "frame_crosshair_field_hint": "Omkader een middendraadkruis (+) in het midden van het galvoveld (0, 0)",
+        "shared_edges": "Exact gedeelde randen één keer snijden (alleen eenvoudige contouren)"
       },
       "panel": {
         "positioning": "Positionering",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld. Gebruik de laserspot voor positionering. Positionering met het dradenkruis en autofocus vereisen aparte instellingen."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "Beta. USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "400 x 415 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "Beta. USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "400 x 415 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "Beta. USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "400 x 415 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. Dual-source USB-voorinstelling op basis van de gepubliceerde instellingen van de fabrikant. Fysieke test in afwachting.",
             "advisory": "116 x 116 mm, oorsprong linksachter, S1000, 1000000 baud. Geünificeerd dual-source-profiel (Experimental): elke taak verzendt de startcommando's van de fabrikant, waarna elke laag na M5 kiest voor 455 nm blauw (M18S1) of 1064 nm infrarood (M18S0). Kaderen gebruikt standaard de zichtbare 455 nm blauwe bron. De infraroodstraal is onzichtbaar en de bronkeuze is niet op een machine bevestigd: draag oogbescherming voor zowel 455 nm als 1064 nm. Taken worden regel voor regel verzonden en Lumos-firmware kan Idle melden terwijl beweging nog bezig is. Homing en automatische luchtondersteuning staan uit. Accessoires vereisen aparte instelling."
+          },
+          "wecreat_vision_pro": {
+            "description": "Experimenteel. USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "Het openen van het deksel stopt de laser mogelijk niet. Houd het deksel gesloten en blijf bij de machine. {width} x {height} mm, oorsprong linksachter, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit."
           }
         },
         "report_active_profile": "Sla dit profiel op en activeer het om de instellingen met je resultaten te delen.",
@@ -4908,7 +4915,8 @@
         "delete": "Verwijderen",
         "clb_review": "CLB-import controleren",
         "clb_summary": "{count} voorinstellingen om te importeren; {skipped} overgeslagen",
-        "clb_notice": "Alleen ondersteunde instellingen worden geïmporteerd. Andere blijven in de notities en moeten handmatig worden gecontroleerd. Sublagen blijven samen in één voorinstelling. Controleer de instellingen voor uw laser voor gebruik."
+        "clb_notice": "Alleen ondersteunde instellingen worden geïmporteerd. Andere blijven in de notities en moeten handmatig worden gecontroleerd. Sublagen blijven samen in één voorinstelling. Controleer de instellingen voor uw laser voor gebruik.",
+        "import_count": "{added} voorinstellingen toegevoegd. {skipped} identieke voorinstellingen overgeslagen."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Grafiekbibliotheek opslaan als",
       "dialog_add_items": "Items toevoegen aan grafiekbibliotheek",
       "filter_library": "Beam Bench grafiekbibliotheek",
-      "filter_artwork": "Illustratie"
+      "filter_artwork": "Illustratie",
+      "art_filter": "Kunstbibliotheken"
     },
     "camera": {
       "xrf_usb_hint": "De XRF-camera heeft een aparte USB-kabel. Sluit deze aan en zoek opnieuw.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Reset tijdens referentierit.",
     "grbl_alarm_7": "Deur geopend tijdens referentierit.",
     "grbl_alarm_8": "Eindschakelaar bleef actief tijdens referentierit.",
-    "grbl_alarm_9": "Eindschakelaar niet gevonden tijdens referentierit.",
+    "grbl_alarm_9": "Homing kon de eindschakelaar niet vinden. Controleer schakelaarsignalen, homing-richting ($23) en terugtrekafstand ($27) aan de hand van de machinehandleiding voordat je het opnieuw probeert.",
     "serial_device_not_functioning": "Windows kon de seriële USB-adapter op {port} niet starten. Koppel de USB-kabel van de laser los en sluit deze opnieuw aan, probeer een andere USB-poort of -kabel en probeer het daarna opnieuw. Als het probleem aanhoudt, installeer dan het seriële USB-stuurprogramma van de laser opnieuw (CH340 bij de meeste diodelasers).",
     "serial_protocol_unrecognized": "De laser antwoordde, maar Beam Bench herkende de controller niet. Controleer de baudrate in het machineprofiel (de meeste GRBL-lasers gebruiken 115200) en sluit andere lasersoftware die deze poort gebruikt. Lukt het nog steeds niet, open dan Handmatige verbinding onder Verbinden en kies zelf de poort en snelheid.",
     "network_grbl_no_status": "De controller op dit adres antwoordde niet als een GRBL-laser. Controleer het IP-adres en de poort, sluit andere apps die ermee verbonden zijn (veel wifi-modules staan maar één verbinding tegelijk toe) en probeer het opnieuw.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "De BSL-galvokaart accepteerde het verzoek, maar stuurde de instellingen niet op tijd terug. Deze laser gebruikt mogelijk een andere BSL-protocolvariant. Stuur lasergegevens of neem de fabrikantsoftware op onder Windows.",
     "xtool_v2_pairing_required": "Druk op de fysieke knop op uw xTool V2-machine om te koppelen met Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi ondersteunt geen softwarematige stop terwijl een opdracht draait. Stop de laser rechtstreeks met de fysieke knop of netschakelaar.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi ondersteunt softwarematig pauzeren, hervatten en verplaatsen niet. Gebruik in plaats daarvan de fysieke knop op de laser."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi ondersteunt softwarematig pauzeren, hervatten en verplaatsen niet. Gebruik in plaats daarvan de fysieke knop op de laser.",
+    "short_bsl": "Deze oudere 12-byte BSL-controller ondersteunt alleen diagnose. Kaderen en opdrachten zijn uitgeschakeld. Stuur de kaartgegevens op ter beoordeling."
   },
   "import": {
     "drop_to_import": "Sleep bestanden om te importeren",
@@ -5969,5 +5979,17 @@
     "different": "Anders dan verwacht",
     "noOutput": "Geen uitkomst waargenomen",
     "unobserved": "Niet gecontroleerd"
+  },
+  "laserChecks": {
+    "x1_preview": "Mecpow X1-focusvoorbeeld (geen beweging)",
+    "focus_unverified": "Alleen offline. Dit voorbeeld kan de kop niet verplaatsen. Controleer de ingebouwde controller en de focus op de machine.",
+    "height": "Materiaalhoogte (mm)",
+    "q_percent": "Pulsverhouding (%)",
+    "job_preview": "Offline opdrachtvoorbeeld",
+    "power": "Vermogen (%)",
+    "height_steps": "Absolute hoogte · {steps} motorstappen",
+    "stop_time": "Gesimuleerde annulering (ms)",
+    "backlog": "{count} segmenten verworpen · {ms} ms in wachtrij bij annulering",
+    "stop_preview": "De werkelijke stoptijd is onbekend. Er worden geen opdrachten gestuurd."
   }
 }

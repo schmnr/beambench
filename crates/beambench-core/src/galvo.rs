@@ -514,6 +514,10 @@ pub struct GalvoProfileSettings {
     /// but the project has run a Gweike G3 only, so it does not count as Supported.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub other_bsl_machine: bool,
+    /// This lift has no verified relative movement protocol. Preserve the
+    /// restriction when the profile is renamed or its wiring is edited.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub relative_lift_blocked: bool,
     /// Distance from the scan head's mirrors down to the surface in focus,
     /// used by cylinder correction. `None` uses an estimate from the field.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -837,6 +841,7 @@ impl Default for GalvoProfileSettings {
             g3_area_profile: None,
             g3_import: None,
             other_bsl_machine: false,
+            relative_lift_blocked: false,
             mirror_distance_mm: None,
             io: GalvoIoConfig::default(),
             z_axis: GalvoZAxisConfig::default(),

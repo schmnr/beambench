@@ -138,11 +138,7 @@ async fn import_material_presets(
     Json(imported): Json<Vec<MaterialPreset>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let existing = ctx.get_materials().map_err(bad_request)?;
-    let mut merged = existing;
-    merged.extend(imported.into_iter().map(|mut preset| {
-        preset.id = uuid::Uuid::new_v4();
-        preset
-    }));
+    let merged = crate::commands::machine::merge_imported_materials(&existing, imported);
     persist::save_material_presets(&merged)
         .map_err(|e| internal_error(format!("Failed to persist materials: {e}")))?;
     ctx.replace_materials(merged.clone()).map_err(bad_request)?;

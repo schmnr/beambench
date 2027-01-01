@@ -645,6 +645,12 @@ describe('a finished run of serial numbers', () => {
 });
 
 describe('BSL handshake diagnostic codes', () => {
+  it.each(['idle', 'running'])('explains older boards with a %s pattern without hiding a stop warning', state => {
+    const message = '[bsl_unexpected_reply] [bsl_short_12b_' + state + '_pattern]';
+    expect(wrapBackendError(message)).toBe(i18n.t('errors.short_bsl'));
+    expect(wrapBackendError('Stop unconfirmed: ' + message)).toContain('Stop unconfirmed');
+  });
+
   it('explains a laser that ignores requests for its settings files', () => {
     const shown = wrapBackendError('[bsl_file_timeout] The laser did not answer in time. [stage: close before lcsparam.cor]');
     expect(shown).toBe(i18n.t('errors.bsl_setup_receive_timeout'));

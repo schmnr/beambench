@@ -3,6 +3,13 @@ import type { GalvoEntrySettings } from '../types/project';
 import type { useMachineStore } from '../stores/machineStore';
 import { acceptsPulseWidth, jobSource, maxPulseWidthNs } from './galvoSource';
 
+export function relativeLiftBlocked(profile?: MachineProfile | null): boolean {
+  const g = profile?.galvo;
+  return profile?.preset_id === 'mecpow_x1_galvo' || !!g?.relative_lift_blocked ||
+    (profile?.firmware_type?.toLowerCase() === 'bsl' && !!g?.other_bsl_machine &&
+      !!g.g3_import && (g.sources?.length ?? 2) > 1);
+}
+
 // Only GRBL supplies a pause substate. Other drivers own their resume rules.
 export function jobCanResume(progress: JobProgress | null | undefined): boolean {
   return progress?.state === 'paused' && (!progress.grbl_pause || progress.grbl_pause === 'ready');
@@ -78,11 +85,12 @@ export function machineCapabilities(
       : sources?.[0]);
   };
   const lift = profile?.galvo?.g3_lift_half_mm_pulses;
-  const g3FocusLift = bsl && !profile?.rotary_enabled && !!profile?.galvo && !profile.galvo.other_bsl_machine &&
+  const relativeLift = !relativeLiftBlocked(profile);
+  const g3FocusLift = relativeLift && bsl && !profile?.rotary_enabled && !!profile?.galvo && !profile.galvo.other_bsl_machine &&
     profile.galvo.g3_z_axis_index === 1 && Number.isInteger(lift) &&
     Math.abs(lift!) >= 200 && Math.abs(lift!) <= 6400;
   // Generic motorized Z-axis is strictly for JCZ or non-G3 BSL profiles (never Gweike G3).
-  const genericGalvoZProfile = !!profile?.galvo && (
+  const genericGalvoZProfile = relativeLift && !!profile?.galvo && (
     jcz || (bsl && (!!profile.galvo.other_bsl_machine || (!profile.galvo.g3_import && lift == null)))
   );
   const genericGalvoZ = genericGalvoZProfile && !!profile?.galvo?.z_axis?.enabled && !profile?.rotary_enabled;

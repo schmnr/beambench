@@ -1,4 +1,4 @@
-import { simulateArtisanLine } from '../../../services/artisanSimulation';
+import { simulateArtisanJob } from '../../../services/artisanSimulation';
 import { OnboardingPresetSearch } from './ScanStep';
 import type { SetupHandler } from '../../machine/PresetMatches';
 import { canProbeSerial, matchesLaserPort, type ResumeMatch } from '../../../services/onboardingNews';
@@ -362,11 +362,15 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
 
 function ArtisanReading({ port }: { port: string }) {
   const { t } = useTranslation();
+  const [stopMs, setStopMs] = useState(2500);
   const reading = useOnboardingStore(s => s.artisan);
   if (reading?.port !== port) return null;
   const report = reading.result;
   if (!report) return <p role="alert" className="text-label">{t('dialog.onboarding.artisan_failed')}</p>;
-  const simulation = simulateArtisanLine(100, 20);
+  const powers = [0, 10, 0, 20, 0];
+  const moves = powers.map(powerPercent => ({ distanceMm: 20, speedMmS: 20, powerPercent }));
+  const simulation = simulateArtisanJob(moves);
+  const stopped = simulateArtisanJob(moves, stopMs);
   return (
     <DialogNotice role="status" tone={DIALOG_TONE.warning}>
       <strong>{t('dialog.onboarding.artisan_result', { watts: report.watts })}</strong>
@@ -376,6 +380,16 @@ function ArtisanReading({ port }: { port: string }) {
         button: report.emergency_triggered == null ? '?' : report.emergency_triggered ? 'Triggered' : 'Open',
       })}</p>
       <p>{t('dialog.onboarding.artisan_sim', { count: simulation.segments.length, ms: simulation.peakMs })}</p>
+      <details>
+        <summary className="cursor-pointer">{t('laserChecks.job_preview')}</summary>
+        <p>{t('laserChecks.power')} · {powers.join(' → ')}</p>
+        <label>{t('laserChecks.stop_time')} · {stopMs}
+          <input className="block w-full" type="range" min={0} max={5000} step={10}
+            value={stopMs} onChange={e => setStopMs(Number(e.target.value))} />
+        </label>
+        <output>{t('laserChecks.backlog', { count: stopped.discarded, ms: Math.round(stopped.remainingMs) })}</output>
+        <p>{t('laserChecks.stop_preview')}</p>
+      </details>
     </DialogNotice>
   );
 }

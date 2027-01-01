@@ -13,6 +13,10 @@ for the 220 × 220 mm field. Both use the [xTool V2 adapter](../controller-compa
    framing, autofocus, camera snapshots, pause and stop. Physical testing
    with Beam Bench is pending.
 
+The original F1 uses its own infrared job settings. It accepts frequency
+without an adjustable pulse width. If an upload is rejected, check the
+machine panel and resolve the error before sending another job.
+
 If an older profile uses port `8780`, select the V2 preset for current
 firmware. Changing the port alone leaves the old G-code protocol selected.
 

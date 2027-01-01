@@ -106,7 +106,7 @@ const UNCONFIRMED_SAFETY_TEXT =
 const BSL_HANDSHAKE_CODE =
   /^\[(bsl_status_timeout|bsl_state_unknown|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout)\]/u;
 const EMBEDDED_BSL_CODE =
-  /\[(bsl_status_timeout|bsl_state_unknown|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout)\]\s*/gu;
+  /\[(bsl_status_timeout|bsl_state_unknown|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout|bsl_file_timeout|bsl_short_12b_(?:idle|running)_pattern)\]\s*/gu;
 /** Any leading `[code]` tag: meant for matching here, never for display. */
 const ERROR_CODE_TAG = /^\[[a-z0-9_]+\]\s*/u;
 
@@ -251,6 +251,7 @@ export function wrapBackendError(detail: string): string {
     if (problem) return asInstruction(i18n.t(focusProblems[problem]));
     const bslHandshake = normalized.match(BSL_HANDSHAKE_CODE);
     if (bslHandshake) {
+      if (/\[bsl_short_12b_(?:idle|running)_pattern\]/u.test(normalized)) return i18n.t('errors.short_bsl');
       // Ignoring a request for a settings file is the same problem to a user.
       const code = bslHandshake[1] === 'bsl_file_timeout' ? 'bsl_setup_receive_timeout' : bslHandshake[1];
       return i18n.t(`errors.${code}`);

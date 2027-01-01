@@ -1226,3 +1226,37 @@ fn individual_offset_fill_keeps_partial_overlaps_independent() {
         "individual shapes must retain their independent overlap behavior"
     );
 }
+
+#[test]
+fn shared_edge_removes_only_one_full_side_when_enabled() {
+    let (mut project, layer) = single_line_layer_project();
+    add_rectangle(&mut project, "left", layer, 10., 10., 10., 10.);
+    add_rectangle(&mut project, "right", layer, 20., 10., 10., 10.);
+    let length = |enabled, cut_shared_edges| {
+        build(
+            &project,
+            ProjectOptimization {
+                enabled,
+                cut_shared_edges,
+                ..Default::default()
+            },
+        )
+        .segments
+        .iter()
+        .map(|segment| match segment {
+            PlanSegment::Vector {
+                polyline, closed, ..
+            } => polyline
+                .iter()
+                .zip(polyline.iter().cycle().skip(1))
+                .take(polyline.len() - usize::from(!closed))
+                .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
+                .sum::<f64>(),
+            _ => 0.,
+        })
+        .sum::<f64>()
+    };
+    assert_eq!(length(true, false), 80.);
+    assert_eq!(length(false, true), 80.);
+    assert_eq!(length(true, true), 70.);
+}

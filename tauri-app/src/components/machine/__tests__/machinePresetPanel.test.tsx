@@ -521,6 +521,7 @@ it('previews 10W E3 pulse timing offline and invalidates it on edit', async () =
   const preview = screen.getByRole('button', { name: /Preview · Q/ });
   fireEvent.click(preview);
   expect(await screen.findByText(/1200 \/ 240/)).toBeTruthy();
+  expect(screen.getByText(/Pulse duty .*20.00%/)).toBeTruthy();
   expect(machineService.previewE3Timing).toHaveBeenCalledWith(40, 5, 0);
   fireEvent.change(screen.getByRole('spinbutton', { name: /Frequency/ }), { target: { value: '200' } });
   expect(screen.queryByText(/1200 \/ 240/)).toBeNull();
@@ -551,5 +552,22 @@ it('shows the peak and RMS deviations for each E3 lens grid and clears them on a
   fireEvent.change(field, { target: { files: [{ ...file, name: 'lens.txt' }] } });
   expect(screen.queryByText(/RMS 0.2500/)).toBeNull();
   expect(machineService.inspectE3Lens).toHaveBeenCalledTimes(1);
+  expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
+});
+
+it('previews only known X1 absolute heights without applying a profile', async () => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    preset('mecpow_x1_galvo', 'Mecpow X1'),
+  ]);
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  fireEvent.click(await screen.findByText(/Mecpow X1 focus preview/));
+  const input = screen.getByRole('spinbutton', { name: /Material height/ });
+  expect(screen.getByText(/100 motor steps/)).toBeTruthy();
+  fireEvent.change(input, { target: { value: '50' } });
+  expect(screen.getByText(/500 motor steps/)).toBeTruthy();
+  for (const value of ['80.1', '0', '-1', '1.23', '']) {
+    fireEvent.change(input, { target: { value } });
+    expect(screen.queryByText(/motor steps/)).toBeNull();
+  }
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });

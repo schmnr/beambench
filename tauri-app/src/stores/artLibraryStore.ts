@@ -32,7 +32,7 @@ interface ArtLibraryState {
 
   loadLibraries: () => Promise<void>;
   createLibrary: (path: string, name: string) => Promise<LoadedArtLibrary | null>;
-  loadLibrary: (path: string) => Promise<LoadedArtLibrary | null>;
+  loadLibrary: (path: string, source?: string) => Promise<LoadedArtLibrary | null>;
   unloadLibrary: (libraryId: string) => Promise<void>;
   saveLibraryAs: (libraryId: string, path: string) => Promise<LoadedArtLibrary | null>;
   renameLibrary: (libraryId: string, name: string) => Promise<void>;
@@ -173,9 +173,9 @@ export const useArtLibraryStore = create<ArtLibraryState>((set, get) => ({
     }
   },
 
-  loadLibrary: async (path) => {
+  loadLibrary: async (path, source) => {
     try {
-      const library = await artLibraryService.loadArtLibrary(path);
+      const library = await artLibraryService.loadArtLibrary(path, ...(source ? [source] : []));
       await refreshLibraries(set, get);
       set({ selectedLibraryId: library.library_id });
       notify(`Loaded "${library.name}"`, 'success');

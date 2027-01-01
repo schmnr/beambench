@@ -1,3 +1,4 @@
+import { relativeLiftBlocked } from '../../utils/machineCapabilities';
 import { draftControls } from '../../commands/dialogControl';
 import { ExperimentalDriverLink } from '../machine/FirstUsePanel';
 import { useUiStore } from '../../stores/uiStore';
@@ -878,7 +879,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
         <LaserConnectionMode />
         {profileControl}
         {(isConnected || sessionState === 'validating') && (activeProfile.galvo?.g3_import || activeProfile.galvo?.g3_focus_distance)
-          && !activeProfile.galvo.other_bsl_machine && activeProfile.galvo.g3_lift_half_mm_pulses != null
+          && !relativeLiftBlocked(activeProfile) && !activeProfile.galvo.other_bsl_machine && activeProfile.galvo.g3_lift_half_mm_pulses != null
           && activeProfile.galvo.sources.some(source => source.kind === 'fiber')
           && !activeProfile.rotary_enabled && activeProfile.galvo.g3_z_axis_index === 1
           && <BslHeightWizard key={`height:${activeProfile.id}`} profileId={activeProfile.id}

@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "serial": 16,
-  "published": "2026-12-31",
-  "min_app_version": "0.2.70",
+  "serial": 17,
+  "published": "2027-01-01",
+  "min_app_version": "0.2.71",
   "progress": [
     {
       "fingerprint_key": "usb:04b4:1004",
@@ -4060,15 +4060,15 @@
     },
     {
       "id": "mecpow_x1_galvo",
-      "version": 1,
+      "version": 2,
       "name": "Mecpow X1 Galvo (105 x 105 mm)",
       "manufacturer": "Mecpow",
       "model": "X1 (Dual-Source Galvo)",
       "description": {
-        "en": "Documentation-based BSL fiber galvo profile (105 x 105 mm field). Physical testing pending."
+        "en": "Dual-source BSL galvo with blue diode and infrared sources. Complete factory setup before use."
       },
       "advisory": {
-        "en": "105 x 105 mm field, rear-left origin, 5-30 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Dual-source BSL galvo (blue diode + 1064 nm IR). Wear eyewear rated for both wavelengths and complete BSL galvo setup before marking."
+        "en": "Verify the 105 × 105 mm field and both factory source settings. Use material height for focus. Do not jog Z as a relative axis. Check the fan and aiming dot at the machine after stopping. On compatible boards import the factory lens correction and check mirror axes with laser-off framing before marking. Wear protection rated for both blue and invisible 1064 nm infrared."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -4508,15 +4508,15 @@
     },
     {
       "id": "monport_ga_mopa",
-      "version": 1,
+      "version": 2,
       "name": "Monport GA MOPA (GA30 / GA60 / GA100)",
       "manufacturer": "Monport",
       "model": "GA MOPA (GA30 / GA60 / GA100)",
       "description": {
-        "en": "Documentation-based BSL MOPA fiber galvo profile (175 x 175 mm field). Physical testing pending."
+        "en": "Experimental BSL MOPA profile. Controller versions differ, including a 12-byte GA60 board."
       },
       "advisory": {
-        "en": "175 x 175 mm field, rear-left origin, 1-4000 kHz MOPA fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "Confirm the controller, MOPA source and lens field. Matching USB identifiers do not prove compatibility. Older 12-byte boards support diagnostics only. Do not use another machine profile to bypass a failed status check. On compatible boards import the factory lens correction and check mirror axes with laser-off framing before marking."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -5700,12 +5700,12 @@
     },
     {
       "id": "loklik_iengrave_10w",
-      "version": 1,
+      "version": 2,
       "name": "LOKLiK iEngrave 10W (LEF01)",
       "manufacturer": "LOKLiK",
       "model": "iEngrave 10W (LEF01)",
       "description": {
-        "en": "Documentation-based USB GRBL preset for the LEF01 10W diode. Physical testing pending."
+        "en": "Beta. LEF01 10W USB GRBL only. Verify the origin and both axis directions during setup. Physical testing pending."
       },
       "advisory": {
         "en": "Use a new profile. USB at 921600 baud, 300 x 300 mm, rear-left zero. Check the origin and axis directions against your factory settings before motion. Verify $30=1000 and laser mode $32=1. Automatic homing and air assist are off."

@@ -240,6 +240,19 @@ describe('ArtLibraryPanel', () => {
     expect(createLibrary).toHaveBeenCalledWith('/tmp/New Shapes.bbart', 'New Shapes');
   });
 
+  it('converts imported art only after a new destination is selected', async () => {
+    const loadLibrary = vi.fn().mockResolvedValue(null);
+    vi.mocked(open).mockResolvedValue('/tmp/Shapes.lbart');
+    vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValueOnce('/tmp/Imported.bbart');
+    await renderPanel({ loadLibrary } as never);
+    const load = screen.getByRole('button', { name: 'Load Library' });
+    fireEvent.click(load);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(loadLibrary).not.toHaveBeenCalled();
+    fireEvent.click(load);
+    await waitFor(() => expect(loadLibrary).toHaveBeenCalledWith('/tmp/Imported.bbart', '/tmp/Shapes.lbart'));
+  });
+
   it('loads a library through the Load button', async () => {
     const loadLibrary = vi.fn().mockResolvedValue(null);
     vi.mocked(open).mockResolvedValue('/tmp/Loaded.bbart');
@@ -251,7 +264,7 @@ describe('ArtLibraryPanel', () => {
       expect(open).toHaveBeenCalledWith({
         title: 'Load Art Library',
         multiple: false,
-        filters: [{ name: 'Beam Bench Art Library', extensions: ['bbart'] }],
+        filters: [{ name: 'Art libraries', extensions: ['bbart', 'lbart'] }],
       });
     });
     expect(loadLibrary).toHaveBeenCalledWith('/tmp/Loaded.bbart');

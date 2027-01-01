@@ -32,7 +32,8 @@
     "stop": "Solicitar parada por USB (Experimental)",
     "zero_sent": "Movimiento solicitado. Confirma la finalización en el panel y vuelve a leer la posición antes de continuar.",
     "zero_check": "Esto mueve el cabezal a X0 Y0 sin retorno al origen. Confirma en el panel que la máquina ya ha realizado el retorno al origen, está inactiva sin ningún trabajo en pausa, la fuente de alimentación del láser está desactivada y el recorrido está despejado. Permanece junto al botón físico de parada. ¿Mover ahora?",
-    "zero": "Mover al cero trasero derecho (Experimental)"
+    "zero": "Mover al cero trasero derecho (Beta)",
+    "stop_beta": "Solicitar parada por USB (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Cortar solo la selección",
@@ -589,7 +590,8 @@
       "side": "Lado",
       "side_a": "Lado A",
       "side_b": "Lado B",
-      "both_sides": "Ambos lados"
+      "both_sides": "Ambos lados",
+      "outline_open": "Contorno cerrado"
     },
     "recovery": {
       "title": "Archivos de recuperación encontrados",
@@ -789,7 +791,7 @@
       "pattern_focus": "Enfoca el láser en la superficie del material antes de colocar el patrón. Mantén el mismo enfoque hasta que hayas fotografiado los círculos.",
       "pattern_width": "Ancho",
       "pattern_height": "Alto",
-      "pattern_place": "Colocar patrón",
+      "pattern_place": "Añadir patrón al proyecto",
       "pattern_placed": "El patrón está en el lienzo como la capa «Camera pattern». Desactiva Salida en tus otras capas, ajusta la potencia y la velocidad de esta capa para una marca suave en tu material y después recórrelo con el marco e inícialo desde Laser Control. Marca círculos finos y cerrados sin atravesar el material.",
       "step_prepare": "Preparar",
       "step_burn": "Grabar",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Mira",
         "stop_crosshair": "Detener mira",
         "frame_crosshair_job_hint": "Enmarcar una mira central (+) en el centro del diseño activo",
-        "frame_crosshair_field_hint": "Enmarcar una mira central (+) en el centro del campo galvo (0, 0)"
+        "frame_crosshair_field_hint": "Enmarcar una mira central (+) en el centro del campo galvo (0, 0)",
+        "shared_edges": "Cortar bordes compartidos exactos una sola vez (solo contornos simples)"
       },
       "panel": {
         "positioning": "Posicionamiento",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, origen delantero izquierdo, S1000. Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados. Otro firmware y las ampliaciones requieren una configuración aparte. Usa el punto láser para posicionar. El posicionamiento con cruceta y el enfoque automático requieren otra configuración."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
+            "description": "Beta. Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "400 x 415 mm, origen delantero izquierdo, S1000. Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados. Otro firmware y las ampliaciones requieren una configuración aparte."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
+            "description": "Beta. Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "400 x 415 mm, origen delantero izquierdo, S1000. Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados. Otro firmware y las ampliaciones requieren una configuración aparte."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
+            "description": "Beta. Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "400 x 415 mm, origen delantero izquierdo, S1000. Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados. Otro firmware y las ampliaciones requieren una configuración aparte."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. Preajuste USB de doble fuente basado en los ajustes publicados por el fabricante. Pruebas físicas pendientes.",
             "advisory": "116 x 116 mm, origen trasero izquierdo, S1000, 1000000 baudios. Perfil unificado de doble fuente (Experimental): cada trabajo envía los comandos de inicio del fabricante y cada capa selecciona azul de 455 nm (M18S1) o infrarrojo de 1064 nm (M18S0) tras M5. El encuadre utiliza por defecto la fuente azul visible de 455 nm. El haz infrarrojo es invisible y la selección no se ha confirmado en una máquina: utiliza protección ocular para 455 nm y 1064 nm. Los trabajos se envían línea a línea y el firmware de Lumos puede informar Idle mientras el movimiento aún continúa. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren configuración aparte."
+          },
+          "wecreat_vision_pro": {
+            "description": "Experimental. Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
+            "advisory": "Es posible que el láser no se detenga al abrir la tapa. Mantén la tapa cerrada y quédate junto a la máquina. {width} x {height} mm, origen atrás a la izquierda, S1000. Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados."
           }
         },
         "report_active_profile": "Guarda y activa este perfil para compartir sus ajustes con los resultados.",
@@ -4908,7 +4915,8 @@
         "delete": "Eliminar",
         "clb_review": "Revisar importación de CLB",
         "clb_summary": "{count} preajustes para importar; {skipped} omitidos",
-        "clb_notice": "Solo se importan los ajustes compatibles. Los demás se conservan en las notas y requieren revisión manual. Las subcapas se conservan juntas en un preajuste. Compruebe los ajustes de su láser antes de usarlos."
+        "clb_notice": "Solo se importan los ajustes compatibles. Los demás se conservan en las notas y requieren revisión manual. Las subcapas se conservan juntas en un preajuste. Compruebe los ajustes de su láser antes de usarlos.",
+        "import_count": "Se añadieron {added} preajustes. Se omitieron {skipped} preajustes idénticos."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Guardar biblioteca de arte como",
       "dialog_add_items": "Añadir elementos a la biblioteca de arte",
       "filter_library": "Biblioteca de arte de Beam Bench",
-      "filter_artwork": "Ilustración"
+      "filter_artwork": "Ilustración",
+      "art_filter": "Bibliotecas de arte"
     },
     "camera": {
       "xrf_usb_hint": "La cámara XRF usa un cable USB independiente. Conéctalo y vuelve a buscar.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Reinicio durante la búsqueda del origen.",
     "grbl_alarm_7": "La puerta se abrió al buscar el origen.",
     "grbl_alarm_8": "El final de carrera siguió activo al buscar el origen.",
-    "grbl_alarm_9": "No se encontró el final de carrera al buscar el origen.",
+    "grbl_alarm_9": "El retorno al origen no encontró el final de carrera. Comprueba las señales de los interruptores, la dirección de retorno al origen ($23) y la distancia de retroceso ($27) en el manual de la máquina antes de reintentarlo.",
     "serial_device_not_functioning": "Windows no ha podido iniciar el adaptador serie USB en {port}. Desconecte el cable USB del láser y vuelva a conectarlo, pruebe otro puerto o cable USB y vuelva a intentarlo. Si el problema persiste, reinstale el controlador serie USB del láser (CH340 en la mayoría de los láseres de diodo).",
     "serial_protocol_unrecognized": "El láser ha respondido, pero Beam Bench no ha reconocido su controlador. Compruebe la velocidad en baudios en el perfil de la máquina (la mayoría de los láseres GRBL usan 115200) y cierre cualquier otro software de láser que use este puerto. Si sigue fallando, abre Conexión manual debajo de Conectar y elige tú el puerto y la velocidad.",
     "network_grbl_no_status": "El controlador de esta dirección no ha respondido como un láser GRBL. Compruebe la dirección IP y el puerto, cierre otras aplicaciones conectadas a él (muchos módulos Wi-Fi solo permiten una conexión a la vez) y vuelva a intentarlo.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "La placa galvo BSL aceptó la solicitud, pero no devolvió su configuración a tiempo. Este láser puede usar otra variante del protocolo BSL. Envía los detalles del láser o graba el software del fabricante en Windows.",
     "xtool_v2_pairing_required": "Pulsa el botón físico de tu máquina xTool V2 para emparejarla con Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi no admite la detención por software mientras se ejecuta un trabajo. Detén el láser directamente usando su botón físico o el interruptor de encendido.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi no admite pausa, reanudación ni desplazamiento manual por software. Utiliza el botón físico del láser."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi no admite pausa, reanudación ni desplazamiento manual por software. Utiliza el botón físico del láser.",
+    "short_bsl": "Esta controladora BSL anterior de 12 bytes solo admite diagnóstico. El encuadre y los trabajos están desactivados. Envía los datos de la placa para su revisión."
   },
   "import": {
     "drop_to_import": "Suelta archivos para importar",
@@ -5969,5 +5979,17 @@
     "different": "Diferente de lo esperado",
     "noOutput": "No hay salida observada",
     "unobserved": "No se verifica"
+  },
+  "laserChecks": {
+    "x1_preview": "Vista previa de enfoque de Mecpow X1 (sin movimiento)",
+    "focus_unverified": "Solo sin conexión. Esta vista previa no puede mover el cabezal. Comprueba la controladora instalada y el enfoque en la máquina.",
+    "height": "Altura del material (mm)",
+    "q_percent": "Ciclo de pulso (%)",
+    "job_preview": "Vista previa del trabajo sin conexión",
+    "power": "Potencia (%)",
+    "height_steps": "Altura absoluta · {steps} pasos de motor",
+    "stop_time": "Cancelación simulada (ms)",
+    "backlog": "{count} segmentos descartados · {ms} ms en cola al cancelar",
+    "stop_preview": "Se desconoce el tiempo real de parada. No se envían órdenes."
   }
 }

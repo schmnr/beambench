@@ -182,7 +182,7 @@ impl Target {
             status_only,
             depth_map_output,
             rotary: axes,
-            z: axes,
+            z: axes && !profile.relative_lift_blocked(),
             profile,
         }
     }

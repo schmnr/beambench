@@ -713,10 +713,25 @@ impl MachineProfile {
             .or_else(|| self.gcode_sources.first())
     }
 
+    /// The X1 positions its lift by absolute material thickness. Its motor
+    /// settings and completion signal differ from a generic relative Z jog.
+    pub fn relative_lift_blocked(&self) -> bool {
+        self.preset_id.as_deref() == Some(crate::galvo::TWO_SOURCE_BSL_PRESET)
+            || self.galvo.as_ref().is_some_and(|g| {
+                g.relative_lift_blocked
+                // Older two-source factory imports can lack a preset id.
+                || (self.firmware_type.eq_ignore_ascii_case("bsl") && g.other_bsl_machine
+                    && g.g3_import.is_some() && g.sources.len() > 1)
+            })
+    }
+
     /// Signed lift pulses that lower the focus by one millimetre, on a
     /// machine whose calibrated focus lift can move during a job. `None`
     /// means the machine cannot step its focus.
     pub fn focus_step_pulses_per_mm(&self) -> Option<f64> {
+        if self.relative_lift_blocked() {
+            return None;
+        }
         let galvo = self.galvo.as_ref()?;
         let half_mm_up = galvo.g3_lift_half_mm_pulses?;
         // The lift driver moves axis 1 only.
@@ -794,6 +809,9 @@ impl MachineProfile {
     /// Whether this profile uses a generic motorized galvo Z-axis (JCZ LMC or
     /// non-G3 BSL) rather than Gweike G3's calibrated focus lift.
     pub fn is_generic_galvo_z_profile(&self) -> bool {
+        if self.relative_lift_blocked() {
+            return false;
+        }
         let Some(galvo) = self.galvo.as_ref() else {
             return false;
         };

@@ -210,6 +210,28 @@ async fn library_selection_round_trip_inserts_editable_art_and_undo_removes_it()
 }
 
 #[tokio::test]
+async fn art_conversion_checks_the_source_before_file_access() {
+    let (ctx, _) = fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("out.bbart");
+    for source in [
+        std::path::PathBuf::from("in.lbart"),
+        dir.path().join("..").join("in.lbart"),
+    ] {
+        let (status, result) = call(
+            &ctx,
+            "POST",
+            "/api/v1/workflows/art_library",
+            json!({"command":"load_art_library","source":source,"path":dest}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{result}");
+        assert!(result.to_string().contains("Output path"), "{result}");
+        assert!(!dest.exists());
+    }
+}
+
+#[tokio::test]
 async fn quality_preview_export_and_canvas_use_the_native_pipeline() {
     let (ctx, _) = fixture();
     let dir = tempfile::tempdir().unwrap();

@@ -119,7 +119,7 @@ pub enum XToolV2JobFormat {
 /// Laser source selector for xTool V2 layers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum XToolV2LaserSource {
-    /// MOPA / Fiber / IR source (`G22` with `G0H` and `G0Q`, `"red"` in `description.json`).
+    /// MOPA / Fiber / IR source (`G22` with `G0Q`, plus `G0H` except on the original F1, `"red"` in `description.json`).
     Mopa,
     /// Blue diode source (`G21`, `"blue"` in `description.json`).
     Diode,

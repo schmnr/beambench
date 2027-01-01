@@ -262,6 +262,13 @@ fn galvo_motion_gcode(
             );
         } else if s.settings.laser_source == XToolV2LaserSource::Diode {
             g.push_str("G21\nG90\n");
+        } else if config.model == crate::XToolV2Model::F1 {
+            // The original F1's infrared source has no adjustable pulse width.
+            let _ = writeln!(
+                g,
+                "G22\nG90\nG0Q{}",
+                num(mopa_khz(s.settings.frequency_khz))
+            );
         } else {
             let _ = write!(
                 g,
@@ -386,13 +393,20 @@ fn galvo_description_json(job: &LoweredJob, config: &XToolV2CompileConfig) -> St
             red = true;
             "red"
         };
+        let pulse = if config.model == crate::XToolV2Model::F1 {
+            String::new()
+        } else {
+            format!(
+                "\"pulseWidth\":{},",
+                num(mopa_pulse_ns(s.settings.pulse_width_ns))
+            )
+        };
         params.push(format!(
-            "{{\"isFill\":{},\"processingType\":\"VECTOR_ENGRAVING\",\"processIgnore\":false,\"speed\":{},\"processingLightSource\":\"{src}\",\"power\":{},\"repeat\":{},\"pulseWidth\":{},\"mopaFrequency\":{},\"materialType\":\"customize\",\"isCompoundPath\":false,\"mergeIdKey\":null,\"layer_id\":{},\"priority_id\":{}}}",
+            "{{\"isFill\":{},\"processingType\":\"VECTOR_ENGRAVING\",\"processIgnore\":false,\"speed\":{},\"processingLightSource\":\"{src}\",\"power\":{},\"repeat\":{},{pulse}\"mopaFrequency\":{},\"materialType\":\"customize\",\"isCompoundPath\":false,\"mergeIdKey\":null,\"layer_id\":{},\"priority_id\":{}}}",
             s.is_fill,
             num(s.speed_mm_s),
             num(power_pct),
             repeat,
-            num(mopa_pulse_ns(s.settings.pulse_width_ns)),
             num(mopa_khz(s.settings.frequency_khz)),
             layer_id,
             priority_id

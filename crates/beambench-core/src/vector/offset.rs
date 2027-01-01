@@ -13,6 +13,7 @@ pub enum OffsetDirection {
     Inward,
     Outward,
     Both,
+    Outline,
 }
 
 /// Corner style for path offsetting.
@@ -39,6 +40,7 @@ pub fn offset_path(
     match direction {
         OffsetDirection::Inward => vec![offset_single(path, -distance_mm, corner_style)],
         OffsetDirection::Outward => vec![offset_single(path, distance_mm, corner_style)],
+        OffsetDirection::Outline => super::buffer::outline_open(path, distance_mm, corner_style),
         OffsetDirection::Both => vec![
             offset_single(path, distance_mm, corner_style),
             offset_single(path, -distance_mm, corner_style),

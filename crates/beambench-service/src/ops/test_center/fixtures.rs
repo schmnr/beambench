@@ -107,6 +107,10 @@ pub(super) fn unsupported(
             Unverified,
             "Per-pass Z stepping is unverified, including on machines with autofocus.",
         )),
+        ("bsl", "focus") if target.profile.relative_lift_blocked() => Some((
+            Unverified,
+            "Relative Z steps are unavailable on this lift. Verify material height at the machine.",
+        )),
         ("bsl", "dots") => Some((
             DriverUnsupported,
             "The galvo planner rejects stationary Dot Mode.",

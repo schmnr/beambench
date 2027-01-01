@@ -102,16 +102,44 @@ fn merge_imported_macros(
     merged
 }
 
-fn merge_imported_materials(
+/// Match complete recipes, ignoring only the generated library ID. A locally
+/// edited recipe or a second operation with the same name stays distinct.
+pub(crate) fn merge_imported_materials(
     existing: &[MaterialPreset],
     imported: Vec<MaterialPreset>,
 ) -> Vec<MaterialPreset> {
     let mut merged = existing.to_vec();
-    merged.extend(imported.into_iter().map(|mut preset| {
+    let mut by_name = std::collections::HashMap::<String, Vec<usize>>::new();
+    for (i, item) in existing.iter().enumerate() {
+        by_name.entry(item.name.clone()).or_default().push(i);
+    }
+    for mut preset in imported {
+        let same_name = by_name.entry(preset.name.clone()).or_default();
+        if same_name.iter().any(|&i| {
+            preset.id = merged[i].id;
+            preset == merged[i]
+        }) {
+            continue;
+        }
         preset.id = Uuid::new_v4();
-        preset
-    }));
+        same_name.push(merged.len());
+        merged.push(preset);
+    }
     merged
+}
+
+#[test]
+fn repeated_import_preserves_ids_and_different_recipes() {
+    let first = MaterialPreset::default();
+    let mut copy = first.clone();
+    copy.id = Uuid::new_v4();
+    let mut edited = copy.clone();
+    edited.power_percent += 1.;
+    let batch = vec![copy, edited.clone(), edited];
+    let merged = merge_imported_materials(std::slice::from_ref(&first), batch.clone());
+    assert_eq!(merged.len(), 2);
+    assert_eq!(merged[0], first);
+    assert_eq!(merge_imported_materials(&merged, batch), merged);
 }
 
 /// Add a named galvo laser with standard values and make it the active machine.

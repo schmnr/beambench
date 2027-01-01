@@ -460,6 +460,7 @@ pub struct V2Client {
     kept_fs: Option<WsConn>,
     file_socket_mode: V2FileSocketMode,
     gs_translator: GsEventTranslator,
+    gs_rejection: Option<Instant>,
     last_state: V2DeviceState,
     x1_bed_focus_v: Option<f64>,
     camera_settle_delay: Duration,
@@ -489,6 +490,7 @@ impl V2Client {
             kept_fs: None,
             file_socket_mode: V2FileSocketMode::PerTransfer,
             gs_translator: GsEventTranslator::new(),
+            gs_rejection: None,
             last_state: V2DeviceState::default(),
             x1_bed_focus_v: None,
             camera_settle_delay: Duration::from_millis(1500),
@@ -696,7 +698,26 @@ impl V2Client {
         Ok(fs)
     }
 
+    fn reject_gs_upload(&mut self) {
+        self.held.retain(|event| !Self::is_gs_ready(event));
+        self.gs_rejection = Some(Instant::now());
+    }
+
+    fn awaiting_stale_ready(&self) -> bool {
+        self.gs_rejection
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(10))
+    }
+
+    fn is_gs_ready(raw: &Value) -> bool {
+        GsEventTranslator::new().translate(raw).iter().any(|event| {
+            matches!(event, V2DeviceEvent::StateChanged(state) if state.mode == V2WorkMode::WorkReady)
+        })
+    }
+
     fn hold_event(&mut self, v: Value) {
+        if self.awaiting_stale_ready() && Self::is_gs_ready(&v) {
+            return;
+        }
         if v.get("type").and_then(Value::as_str) != Some("response") {
             if self.held.len() >= MAX_HELD_EVENTS {
                 self.held.pop_front();
@@ -848,6 +869,8 @@ impl V2Client {
         data: Value,
         framing: bool,
     ) -> Result<Value, V2Error> {
+        // A fresh arm can send its own ready event before the response.
+        self.gs_rejection = None;
         self.check_stop_requested()?;
         let tid = self.next_tid();
         let answer = self
@@ -860,7 +883,11 @@ impl V2Client {
             });
         match answer {
             Ok(v) => {
-                check_code(url, &v)?;
+                let result = check_code(url, &v);
+                if self.dialect == V2Dialect::Gs && result.is_err() {
+                    self.reject_gs_upload();
+                }
+                result?;
                 Ok(v)
             }
             Err(error) => {
@@ -1201,6 +1228,11 @@ impl V2Client {
         };
         let events = match self.dialect {
             V2Dialect::Gs => {
+                // Refused jobs can still send prepared notifications. Do not
+                // let them change the translator's state for the next job.
+                if self.awaiting_stale_ready() && Self::is_gs_ready(&raw) {
+                    return Ok(Vec::new());
+                }
                 let translated = self.gs_translator.translate(&raw);
                 if translated.is_empty() {
                     vec![V2DeviceEvent::Raw(raw)]
@@ -1316,6 +1348,9 @@ impl V2Client {
         })();
 
         if result.is_err() {
+            if self.dialect == V2Dialect::Gs {
+                self.reject_gs_upload();
+            }
             let cancel_payload = json!({
                 "channel": channel,
                 "code": -1,
@@ -1851,6 +1886,7 @@ impl V2Client {
             }
         }
         self.held.clear();
+        self.gs_rejection = None;
         let mut last_err: Option<String> = None;
         let mut saw_stop_event = false;
 

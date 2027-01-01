@@ -710,7 +710,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     solvePattern.mockResolvedValueOnce(cropped).mockResolvedValueOnce(cropped);
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-    click('Place pattern');
+    click('Add pattern to project');
     await waitForLineUp();
     click('Line up');
     await screen.findByRole('alert');
@@ -743,7 +743,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
       .mockResolvedValueOnce({ found: 33, total: 63, centre: null });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-    click('Place pattern');
+    click('Add pattern to project');
     await waitForLineUp();
     click('Line up');
     await screen.findByRole('alert');
@@ -761,7 +761,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
 
   async function placeAndLineUp() {
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
     await waitForLineUp();
     fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
     await screen.findByText(/^Lined up from/);
@@ -783,7 +783,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect((screen.getByLabelText('Width (mm)') as HTMLInputElement).value).toBe('400');
     expect((screen.getByLabelText('Height (mm)') as HTMLInputElement).value).toBe('300');
     fireEvent.change(screen.getByLabelText('Height (mm)'), { target: { value: '250' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
 
     expect(await screen.findByText(/mark thin, closed rings without cutting through the material/)).toBeTruthy();
     expect(placePattern).toHaveBeenCalledWith(400, 250, 'cam-1');
@@ -803,7 +803,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
       .toEqual(['Laser a pattern', 'Click points', 'Align automatically']);
     expect((screen.getByLabelText('Width (in)') as HTMLInputElement).value).toBe('6.6929');
     fireEvent.change(screen.getByLabelText('Width (in)'), { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
     await waitForLineUp();
     expect(placePattern.mock.calls[0][0]).toBeCloseTo(127);
     expect(placePattern.mock.calls[0][1]).toBeCloseTo(170);
@@ -836,7 +836,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(screen.getByText(/Prepare$/).getAttribute('aria-current')).toBe('step');
     const focusReminder = screen.getByText(/Focus the laser on the surface of the material before placing the pattern/);
     expect(focusReminder.closest('details')?.open).toBe(true);
-    click('Place pattern');
+    click('Add pattern to project');
     await waitForLineUp();
     expect(screen.getByText(/Burn$/).getAttribute('aria-current')).toBe('step');
     first.unmount();
@@ -878,7 +878,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     solvePattern.mockResolvedValueOnce({ found: 61, total: 63, centre: [640, 480] });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-    click('Place pattern');
+    click('Add pattern to project');
     await waitForLineUp();
     click('Line up');
     await screen.findByRole('alert');
@@ -1063,7 +1063,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     let finish!: (alignment: CameraAlignment) => void;
     solvePattern.mockReturnValue(new Promise((resolve) => { finish = (alignment) => resolve({ alignment, pixels: [] }); }));
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
     await waitForLineUp();
     expect(screen.queryByText('Lining up…')).toBeNull();
 
@@ -1080,7 +1080,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     const notice = 'Before burning the pattern, set Start From to Absolute Coords and turn off rotary.';
     placePattern.mockResolvedValue({ ...placed, notice });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
     await waitForLineUp();
     expect(screen.getByText(notice)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -1093,7 +1093,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     solvePattern.mockRejectedValue(new Error(message));
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
     await waitForLineUp();
     fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
 
@@ -1109,7 +1109,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     const { placePattern, captureFrame } = setUpCamera();
     placePattern.mockRejectedValue('Enter a pattern width and height that fit on the work area.');
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
     expect((await screen.findByRole('alert')).textContent)
       .toBe('Enter a pattern width and height that fit on the work area.');
     expect(captureFrame).not.toHaveBeenCalled();
@@ -1149,7 +1149,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     const first = render(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(screen.getByText(/Focus the laser on the surface/).closest('details')?.open).toBe(true);
     fireEvent.change(screen.getByLabelText('Width (mm)'), { target: { value: '200' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
     await waitForLineUp();
     first.unmount();
 
@@ -1200,7 +1200,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
     const lineUp = screen.getByRole('button', { name: 'Line up' });
     expect(lineUp.className).toContain('bg-bb-accent');
-    expect(screen.getByRole('button', { name: 'Place pattern' }).className).not.toContain('bg-bb-accent');
+    expect(screen.getByRole('button', { name: 'Add pattern to project' }).className).not.toContain('bg-bb-accent');
     fireEvent.click(lineUp);
 
     await screen.findByText(/^Lined up from/);
@@ -1211,12 +1211,12 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
   it('emphasizes closing for the burn before taking a new photo', async () => {
     setUpCamera();
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Place pattern' }).className).toContain('bg-bb-accent');
-    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    expect(screen.getByRole('button', { name: 'Add pattern to project' }).className).toContain('bg-bb-accent');
+    fireEvent.click(screen.getByRole('button', { name: 'Add pattern to project' }));
     await waitForLineUp();
     expect(screen.getAllByRole('button', { name: 'Close' }).some((button) => button.className.includes('bg-bb-accent'))).toBe(true);
     expect(screen.getByRole('button', { name: 'Line up' }).className).not.toContain('bg-bb-accent');
-    expect(screen.getByRole('button', { name: 'Place pattern' }).className).not.toContain('bg-bb-accent');
+    expect(screen.getByRole('button', { name: 'Add pattern to project' }).className).not.toContain('bg-bb-accent');
   });
 
   it('clears the outlined area when the dialog goes away', async () => {

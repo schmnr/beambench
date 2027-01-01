@@ -153,7 +153,7 @@ describe('Offset section', () => {
     });
     render(<OffsetPropertiesSection objectIds={['line-1']} onClose={vi.fn()} />);
 
-    // Field relabels to "Side" and options become Side A / Side B / Both sides.
+    // Field relabels to "Side" and options become Side A / Side B / Both sides / Closed outline.
     await waitFor(() => {
       expect(screen.getByText('Side')).toBeDefined();
     });
@@ -161,6 +161,7 @@ describe('Offset section', () => {
       'Side A',
       'Side B',
       'Both sides',
+      'Closed outline',
     ]);
     // Default applied once for the open selection.
     await waitFor(() => expect(selectedOptionLabel('Side')).toBe('Both sides'));

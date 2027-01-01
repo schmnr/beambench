@@ -32,7 +32,8 @@
     "stop": "USB-leállítás kérése (Kísérleti)",
     "zero_sent": "Mozgatás kérve. Erősítse meg a befejezést a kezelőpanelen, és folytatás előtt olvassa be újra a pozíciót.",
     "zero_check": "Ez referenciapont-felvétel nélkül az X0 Y0 pozícióba mozgatja a fejet. Ellenőrizze a panelen, hogy a gép már elvégezte a referenciapont-felvételt, készenléti állapotban van szüneteltetett feladat nélkül, a lézer tápegysége ki van kapcsolva, és az útvonal szabad. Maradjon a fizikai leállítógombnál. Mozgatás most?",
-    "zero": "Mozgatás a hátsó jobb nullapontra (Kísérleti)"
+    "zero": "Mozgatás a hátsó jobb nullapontra (Beta)",
+    "stop_beta": "USB-leállítás kérése (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Csak a kijelölt elemek vágása",
@@ -589,7 +590,8 @@
       "side": "Oldal",
       "side_a": "A oldal",
       "side_b": "B oldal",
-      "both_sides": "Mindkét oldal"
+      "both_sides": "Mindkét oldal",
+      "outline_open": "Zárt kontúr"
     },
     "recovery": {
       "title": "Helyreállítási fájlok találhatók",
@@ -789,7 +791,7 @@
       "pattern_focus": "A minta elhelyezése előtt fókuszálja a lézert az anyag felületére. A gyűrűk lefényképezéséig ne változtasson a fókuszon.",
       "pattern_width": "Szélesség",
       "pattern_height": "Magasság",
-      "pattern_place": "Minta elhelyezése",
+      "pattern_place": "Minta hozzáadása a projekthez",
       "pattern_placed": "A minta a vásznon van, a „Camera pattern” rétegen. Kapcsolja ki a Kimenetet a többi rétegén, állítsa be ennek a rétegnek a teljesítményét és sebességét egy halvány jelöléshez az anyagán, majd keretezze körbe és indítsa el a Laser Control panelről. Vékony, zárt köröket jelöljön meg az anyag átvágása nélkül.",
       "step_prepare": "Előkészítés",
       "step_burn": "Gravírozás",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Szálkereszt",
         "stop_crosshair": "Szálkereszt leállítása",
         "frame_crosshair_job_hint": "Középső szálkereszt (+) keretezése az aktív grafika közepén",
-        "frame_crosshair_field_hint": "Középső szálkereszt (+) keretezése a galvo mező közepén (0, 0)"
+        "frame_crosshair_field_hint": "Középső szálkereszt (+) keretezése a galvo mező közepén (0, 0)",
+        "shared_edges": "Pontos közös élek egyszeri vágása (csak egyszerű kontúrok)"
       },
       "panel": {
         "positioning": "Elhelyezés",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek. A pozicionáláshoz a lézerpontot használja. A célkeresztes pozicionálás és az automatikus fókusz külön beállítást igényel."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "Beta. Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "400 x 415 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "Beta. Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "400 x 415 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "Beta. Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "400 x 415 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. Kettős forrású USB előbeállítás a gyártó közzétett adatai alapján. Fizikai tesztelés folyamatban.",
             "advisory": "116 x 116 mm, bal hátsó origó, S1000, 1000000 baud. Egységesített kettős forrású profil (Experimental): minden munka elküldi a gyártó indító parancsait, majd minden réteg az M5 után 455 nm kék (M18S1) vagy 1064 nm infravörös (M18S0) forrást választ. A keretezés alapértelmezés szerint a látható 455 nm kék forrást használja. Az infravörös sugár láthatatlan, és a választás nincs fizikai gépen megerősítve: viseljen 455 nm és 1064 nm elleni szemvédelmet. A munkák soronként kerülnek küldésre, és a Lumos firmware Idle állapotot jelezhet a mozgás befejezése előtt. A kezdőpont-keresés és az automatikus légbefúvás ki van kapcsolva. A kiegészítők külön beállítást igényelnek."
+          },
+          "wecreat_vision_pro": {
+            "description": "Kísérleti. Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "A fedél felnyitása nem feltétlenül állítja le a lézert. Tartsa csukva a fedelet, és maradjon a gépnél. {width} x {height} mm, bal hátsó origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva."
           }
         },
         "report_active_profile": "Mentse és aktiválja ezt a profilt, hogy beállításait az eredményekkel együtt megoszthassa.",
@@ -4908,7 +4915,8 @@
         "delete": "Törölje",
         "clb_review": "CLB-import ellenőrzése",
         "clb_summary": "{count} importálható beállítás; {skipped} kihagyva",
-        "clb_notice": "Csak a támogatott beállítások importálhatók. A többi a jegyzetekben marad, és kézi ellenőrzést igényel. Az alrétegek egy beállításban együtt maradnak. Használat előtt ellenőrizze a lézer beállításait."
+        "clb_notice": "Csak a támogatott beállítások importálhatók. A többi a jegyzetekben marad, és kézi ellenőrzést igényel. Az alrétegek egy beállításban együtt maradnak. Használat előtt ellenőrizze a lézer beállításait.",
+        "import_count": "{added} előbeállítás hozzáadva. {skipped} azonos előbeállítás kihagyva."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Grafikakönyvtár mentése másként",
       "dialog_add_items": "Elemek hozzáadása a grafikakönyvtárhoz",
       "filter_library": "Beam Bench grafikakönyvtár",
-      "filter_artwork": "Grafika"
+      "filter_artwork": "Grafika",
+      "art_filter": "Grafikai könyvtárak"
     },
     "camera": {
       "xrf_usb_hint": "Az XRF kamera külön USB-kábelt használ. Csatlakoztassa, majd indítsa újra a keresést.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Visszaállítás referenciakeresés közben.",
     "grbl_alarm_7": "Az ajtó kinyílt referenciakeresés közben.",
     "grbl_alarm_8": "A végálláskapcsoló aktív maradt referenciakeresés közben.",
-    "grbl_alarm_9": "A referenciakeresés nem találta a végálláskapcsolót.",
+    "grbl_alarm_9": "A nullpontfelvétel nem találta meg a végálláskapcsolót. Újrapróbálás előtt ellenőrizze a kapcsolójeleket, a nullpontfelvétel irányát ($23) és a visszahúzási távolságot ($27) a gép kézikönyve alapján.",
     "serial_device_not_functioning": "A Windows nem tudta elindítani az USB soros adaptert ezen a porton: {port}. Húzza ki, majd dugja vissza a lézer USB-kábelét, próbáljon másik USB-portot vagy kábelt, majd próbálja újra. Ha a hiba továbbra is fennáll, telepítse újra a lézer USB soros illesztőprogramját (a legtöbb diódalézernél CH340).",
     "serial_protocol_unrecognized": "A lézer válaszolt, de a Beam Bench nem ismerte fel a vezérlőjét. Ellenőrizze az átviteli sebességet (baud) a gépprofilban (a legtöbb GRBL lézer 115200-at használ), és zárjon be minden más lézerszoftvert, amely ezt a portot használja. Ha továbbra sem sikerül, nyissa meg a Csatlakozás alatti Kézi csatlakozás részt, és válassza ki saját maga a portot és a sebességet.",
     "network_grbl_no_status": "Az ezen a címen lévő vezérlő nem GRBL lézerként válaszolt. Ellenőrizze az IP-címet és a portot, zárja be a hozzá csatlakozó többi alkalmazást (sok Wi-Fi-modul egyszerre csak egy kapcsolatot enged), majd próbálja újra.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "A BSL galvo kártya elfogadta a kérést, de nem küldte vissza időben a beállításait. Ez a lézer valószínűleg másik BSL-protokollváltozatot használ. Küldje el a lézer adatait, vagy rögzítse a gyártó szoftverét Windows alatt.",
     "xtool_v2_pairing_required": "Nyomja meg a fizikai gombot az xTool V2 gépen a Beam Bench programmal való párosításhoz.",
     "aliencell_physical_stop_required": "Az Aliencell Wi-Fi nem támogatja a szoftveres leállítást futó feladat közben. Állítsa le a lézert közvetlenül a fizikai gombjával vagy a főkapcsolóval.",
-    "aliencell_wifi_unsupported": "Az Aliencell Wi-Fi nem támogatja a szoftveres szüneteltetést, folytatást és kézi mozgatást. Használja helyette a lézer fizikai gombját."
+    "aliencell_wifi_unsupported": "Az Aliencell Wi-Fi nem támogatja a szoftveres szüneteltetést, folytatást és kézi mozgatást. Használja helyette a lézer fizikai gombját.",
+    "short_bsl": "Ez a régebbi, 12 bájtos BSL vezérlő csak diagnosztikát támogat. A keretezés és a feladatok le vannak tiltva. Küldje el a vezérlőkártya adatait ellenőrzésre."
   },
   "import": {
     "drop_to_import": "Húzd ide a fájlokat az importáláshoz",
@@ -5969,5 +5979,17 @@
     "different": "Más, mint a várt",
     "noOutput": "Nincs megfigyelhető kimenetel",
     "unobserved": "nem ellenőrizte"
+  },
+  "laserChecks": {
+    "x1_preview": "Mecpow X1 fókusz-előnézet (mozgás nélkül)",
+    "focus_unverified": "Csak offline. Ez az előnézet nem tudja mozgatni a fejet. Ellenőrizze a beépített vezérlőt és a fókuszt a gépen.",
+    "height": "Anyagmagasság (mm)",
+    "q_percent": "Impulzus kitöltési tényező (%)",
+    "job_preview": "Offline feladat-előnézet",
+    "power": "Teljesítmény (%)",
+    "height_steps": "Abszolút magasság · {steps} motorlépés",
+    "stop_time": "Szimulált megszakítás (ms)",
+    "backlog": "{count} szakasz elvetve · {ms} ms sorban megszakításkor",
+    "stop_preview": "A tényleges megállási idő ismeretlen. Nem megy ki parancs."
   }
 }

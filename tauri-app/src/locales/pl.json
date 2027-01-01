@@ -32,7 +32,8 @@
     "stop": "Zażądaj zatrzymania przez USB (Eksperymentalne)",
     "zero_sent": "Wysłano żądanie ruchu. Potwierdź zakończenie na panelu i ponownie odczytaj pozycję przed kontynuowaniem.",
     "zero_check": "Spowoduje to przesunięcie głowicy do pozycji X0 Y0 bez bazowania. Potwierdź na panelu, że maszyna została już zbazowana, jest bezczynna i nie ma wstrzymanego zadania, zasilacz lasera jest wyłączony, a tor ruchu jest wolny. Pozostań przy fizycznym przycisku stop. Przesunąć teraz?",
-    "zero": "Przesuń do zera z tyłu po prawej (Eksperymentalne)"
+    "zero": "Przesuń do zera z tyłu po prawej (Beta)",
+    "stop_beta": "Zażądaj zatrzymania przez USB (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Wytnij tylko zaznaczone obiekty",
@@ -589,7 +590,8 @@
       "side": "Strona",
       "side_a": "Strona A",
       "side_b": "Strona B",
-      "both_sides": "Obie strony"
+      "both_sides": "Obie strony",
+      "outline_open": "Zamknięty kontur"
     },
     "recovery": {
       "title": "Znaleziono pliki odzyskiwania",
@@ -789,7 +791,7 @@
       "pattern_focus": "Przed umieszczeniem wzoru ustaw ostrość lasera na powierzchni materiału. Nie zmieniaj ostrości do czasu zrobienia zdjęcia okręgów.",
       "pattern_width": "Szerokość",
       "pattern_height": "Wysokość",
-      "pattern_place": "Umieść wzór",
+      "pattern_place": "Dodaj wzór do projektu",
       "pattern_placed": "Wzór jest na płótnie jako warstwa „Camera pattern”. Wyłącz Wyjście na pozostałych warstwach, ustaw moc i prędkość tej warstwy tak, by zostawić lekki ślad na materiale, potem obrysuj go ramką i uruchom z panelu Laser Control. Zaznacz cienkie, zamknięte okręgi bez przecinania materiału na wylot.",
       "step_prepare": "Przygotowanie",
       "step_burn": "Grawerowanie",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Krzyżyk",
         "stop_crosshair": "Zatrzymaj krzyżyk",
         "frame_crosshair_job_hint": "Obramuj krzyżyk środkowy (+) w środku aktywnej grafiki",
-        "frame_crosshair_field_hint": "Obramuj krzyżyk środkowy (+) w środku pola galvo (0, 0)"
+        "frame_crosshair_field_hint": "Obramuj krzyżyk środkowy (+) w środku pola galvo (0, 0)",
+        "shared_edges": "Tnij dokładnie wspólne krawędzie raz (tylko zwykłe kontury)"
       },
       "panel": {
         "positioning": "Pozycjonowanie",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji. Do pozycjonowania używaj punktu lasera. Celownik krzyżowy i autofokus wymagają osobnej konfiguracji."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Beta. Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "400 x 415 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Beta. Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "400 x 415 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Beta. Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "400 x 415 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. Dwuzródłowy profil USB na podstawie opublikowanych ustawień producenta. Testy fizyczne w toku.",
             "advisory": "116 x 116 mm, początek z tyłu po lewej, S1000, 1000000 baud. Zunifikowany profil dwuzródłowy (Experimental): każde zadanie wysyła polecenia startowe producenta, a każda warstwa po M5 wybiera niebieski 455 nm (M18S1) lub podczerwień 1064 nm (M18S0). Kadrowanie domyślnie używa widzialnego źródła 455 nm. Wiązka podczerwona jest niewidoczna, a przełączanie nie zostało potwierdzone na urządzeniu: noś ochronę oczu dla 455 nm i 1064 nm. Zadania są wysyłane linia po linii, a oprogramowanie Lumos może zgłaszać Idle przed zakończeniem ruchu. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "wecreat_vision_pro": {
+            "description": "Eksperymentalny. Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "Otwarcie pokrywy może nie zatrzymać lasera. Trzymaj pokrywę zamkniętą i pozostań przy urządzeniu. {width} x {height} mm, początek z tyłu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone."
           }
         },
         "report_active_profile": "Zapisz i aktywuj ten profil, aby udostępnić jego ustawienia wraz z wynikami.",
@@ -4908,7 +4915,8 @@
         "delete": "Usuń",
         "clb_review": "Sprawdź import CLB",
         "clb_summary": "{count} ustawień do importu; pominięto: {skipped}",
-        "clb_notice": "Importowane są tylko obsługiwane ustawienia. Pozostałe pozostają w notatkach i wymagają ręcznego sprawdzenia. Podwarstwy pozostają razem w jednym zestawie ustawień. Przed użyciem sprawdź ustawienia swojego lasera."
+        "clb_notice": "Importowane są tylko obsługiwane ustawienia. Pozostałe pozostają w notatkach i wymagają ręcznego sprawdzenia. Podwarstwy pozostają razem w jednym zestawie ustawień. Przed użyciem sprawdź ustawienia swojego lasera.",
+        "import_count": "Dodano presety: {added}. Pominięto identyczne presety: {skipped}."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Zapisz bibliotekę grafik jako",
       "dialog_add_items": "Dodaj elementy do biblioteki grafik",
       "filter_library": "Biblioteka grafik Beam Bench",
-      "filter_artwork": "Grafika"
+      "filter_artwork": "Grafika",
+      "art_filter": "Biblioteki grafik"
     },
     "camera": {
       "xrf_usb_hint": "Kamera XRF korzysta z osobnego kabla USB. Podłącz go i wyszukaj ponownie.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Reset podczas bazowania.",
     "grbl_alarm_7": "Otwarto drzwi podczas bazowania.",
     "grbl_alarm_8": "Krańcówka pozostała aktywna podczas bazowania.",
-    "grbl_alarm_9": "Nie wykryto krańcówki podczas bazowania.",
+    "grbl_alarm_9": "Bazowanie nie wykryło krańcówki. Przed ponowną próbą sprawdź sygnały przełączników, kierunek bazowania ($23) i odjazd po bazowaniu ($27) w instrukcji maszyny.",
     "serial_device_not_functioning": "System Windows nie mógł uruchomić adaptera szeregowego USB na porcie {port}. Odłącz kabel USB lasera i podłącz go ponownie, spróbuj innego portu lub kabla USB, a następnie spróbuj ponownie. Jeśli problem się powtarza, zainstaluj ponownie sterownik szeregowy USB lasera (CH340 w większości laserów diodowych).",
     "serial_protocol_unrecognized": "Laser odpowiedział, ale Beam Bench nie rozpoznał jego kontrolera. Sprawdź szybkość transmisji (baud) w profilu maszyny (większość laserów GRBL używa 115200) i zamknij inne oprogramowanie laserowe korzystające z tego portu. Jeśli nadal się nie udaje, otwórz Połączenie ręczne pod przyciskiem Połącz i sam wybierz port oraz prędkość.",
     "network_grbl_no_status": "Kontroler pod tym adresem nie odpowiedział jak laser GRBL. Sprawdź adres IP i port, zamknij inne aplikacje połączone z kontrolerem (wiele modułów Wi-Fi pozwala tylko na jedno połączenie naraz) i spróbuj ponownie.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "Płyta galvo BSL przyjęła żądanie, ale nie odesłała swoich ustawień na czas. Ten laser może używać innego wariantu protokołu BSL. Wyślij szczegóły lasera lub nagraj oprogramowanie producenta w systemie Windows.",
     "xtool_v2_pairing_required": "Naciśnij fizyczny przycisk na urządzeniu xTool V2, aby sparować je z Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi nie obsługuje programowego zatrzymania podczas trwającego zadania. Zatrzymaj laser bezpośrednio fizycznym przyciskiem lub wyłącznikiem zasilania.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi nie obsługuje programowego wstrzymywania, wznawiania ani ręcznego przesuwania. Zamiast tego użyj fizycznego przycisku na laserze."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi nie obsługuje programowego wstrzymywania, wznawiania ani ręcznego przesuwania. Zamiast tego użyj fizycznego przycisku na laserze.",
+    "short_bsl": "Ten starszy 12-bajtowy kontroler BSL obsługuje tylko diagnostykę. Ramkowanie i zadania są wyłączone. Prześlij dane płyty do sprawdzenia."
   },
   "import": {
     "drop_to_import": "Upuść pliki, aby zaimportować",
@@ -5969,5 +5979,17 @@
     "different": "Różni się od oczekiwanych",
     "noOutput": "Nie zauważono wydajności",
     "unobserved": "Nie sprawdził"
+  },
+  "laserChecks": {
+    "x1_preview": "Podgląd ostrości Mecpow X1 (bez ruchu)",
+    "focus_unverified": "Tylko offline. Ten podgląd nie może poruszać głowicą. Sprawdź zamontowany kontroler i ostrość bezpośrednio na maszynie.",
+    "height": "Wysokość materiału (mm)",
+    "q_percent": "Wypełnienie impulsu (%)",
+    "job_preview": "Podgląd zadania offline",
+    "power": "Moc (%)",
+    "height_steps": "Wysokość bezwzględna · {steps} kroków silnika",
+    "stop_time": "Symulowane anulowanie (ms)",
+    "backlog": "Odrzucono {count} segmentów · {ms} ms w kolejce przy anulowaniu",
+    "stop_preview": "Rzeczywisty czas zatrzymania jest nieznany. Nie są wysyłane żadne polecenia."
   }
 }

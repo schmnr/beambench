@@ -630,8 +630,12 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
                 | MachineSessionHandle::Marlin(_)
                 | MachineSessionHandle::Smoothieware(_)),
             ) => {
-                let hint = if profile.preset_id.as_deref() == Some("flux_beambox") {
-                    " Check the Beambox USB icon and bridge cable. Home the machine and verify the work zero before using Absolute Coordinates."
+                let hint = if profile
+                    .preset_id
+                    .as_deref()
+                    .is_some_and(super::profiles::flux_bridge)
+                {
+                    " Check the FLUX USB icon and bridge cable. Home the machine and verify the work zero before using Absolute Coordinates."
                 } else {
                     ""
                 };

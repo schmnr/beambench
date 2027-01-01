@@ -1204,6 +1204,10 @@ fn install(
         galvo.pointer_scale_y_pct = saved.pointer_scale_y_pct;
         galvo.mirror_distance_mm = saved.mirror_distance_mm;
         galvo.z_axis = saved.z_axis;
+        galvo.relative_lift_blocked |= saved.relative_lift_blocked;
+        if galvo.relative_lift_blocked {
+            galvo.z_axis.enabled = false;
+        }
         galvo.timing = saved.timing;
         // A correction update keeps the owner's wiring, including a
         // completion signal they switched off after an earlier import.
@@ -1487,6 +1491,12 @@ pub fn apply_bsl_import(
                 .g3_laser_mode
                 .is_some_and(|mode| !matches!(mode, 0 | 3))
         });
+    // Factory source selection alone does not establish the motor command
+    // or its direction. A two-source X1 takes absolute thickness.
+    if galvo.other_bsl_machine && galvo.sources.len() > 1 {
+        galvo.relative_lift_blocked = true;
+        galvo.z_axis.enabled = false;
+    }
     galvo.g3_import = Some(BslImportRecord {
         schema_version: draft.schema_version,
         imported_at: Utc::now().to_rfc3339(),

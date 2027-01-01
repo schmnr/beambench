@@ -516,7 +516,7 @@ const currentStep = () => screen.getAllByText(/^\d\. (Prepare|Burn|Capture|Verif
   .filter((el) => el.getAttribute('aria-current') === 'step').map((el) => el.textContent);
 
 async function place() {
-  click('Place pattern');
+  click('Add pattern to project');
   await screen.findByText(placedText);
   await waitFor(() => expect(button('Line up')).toBeEnabled());
 }
@@ -553,7 +553,7 @@ describe('Camera alignment parity: shell and modes', () => {
     fireEvent.click(radio('Align automatically'));
     expect(screen.getByText('Automatic alignment')).toBeInTheDocument();
     fireEvent.click(radio('Laser a pattern'));
-    expect(screen.getByRole('button', { name: 'Place pattern' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add pattern to project' })).toBeInTheDocument();
   });
 
   it('a rotary galvo laser gets no automatic mode', () => {
@@ -564,7 +564,7 @@ describe('Camera alignment parity: shell and modes', () => {
 });
 
 describe('Camera alignment parity: Laser a pattern', () => {
-  it('step 1 Prepare: sizes to the work area on a gantry, focus help open, Place pattern teal', () => {
+  it('step 1 Prepare: sizes to the work area on a gantry, focus help open, Add pattern to project teal', () => {
     setUpPattern(gantry);
     renderDialog(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(currentStep()).toEqual(['1. Prepare']);
@@ -573,7 +573,7 @@ describe('Camera alignment parity: Laser a pattern', () => {
     expect(screen.getByText(/Focus the laser on the surface/).closest('details')).toHaveAttribute('open');
     expect(screen.getByLabelText('Width (mm)')).toHaveValue(400);
     expect(screen.getByLabelText('Height (mm)')).toHaveValue(300);
-    const placeButton = button('Place pattern');
+    const placeButton = button('Add pattern to project');
     expect(isPrimary(placeButton)).toBe(true);
     expect(placeButton).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Line up' })).toBeNull();
@@ -594,8 +594,8 @@ describe('Camera alignment parity: Laser a pattern', () => {
     const onClose = vi.fn();
     renderDialog(<CameraAlignmentDialog onClose={onClose} />);
     fireEvent.change(screen.getByLabelText('Height (mm)'), { target: { value: '250' } });
-    click('Place pattern');
-    expect(button('Place pattern')).toBeDisabled();
+    click('Add pattern to project');
+    expect(button('Add pattern to project')).toBeDisabled();
     expect(screen.getByLabelText('Width (mm)')).toBeDisabled();
     expect(screen.getByLabelText('Height (mm)')).toBeDisabled();
     expect(radio('Click points')).toBeDisabled();
@@ -613,8 +613,8 @@ describe('Camera alignment parity: Laser a pattern', () => {
     const teal = closes.filter(isPrimary);
     expect(teal).toHaveLength(1);
     expect(isPrimary(button('Line up'))).toBe(false);
-    expect(isPrimary(button('Place pattern'))).toBe(false);
-    expect(screen.getByText('Place pattern', { selector: 'summary' })).toBeInTheDocument();
+    expect(isPrimary(button('Add pattern to project'))).toBe(false);
+    expect(screen.getByText('Add pattern to project', { selector: 'summary' })).toBeInTheDocument();
     fireEvent.click(teal[0]);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -632,11 +632,11 @@ describe('Camera alignment parity: Laser a pattern', () => {
     const { placePattern, captureFrame } = setUpPattern(gantry);
     placePattern.mockRejectedValue('Enter a pattern width and height that fit on the work area.');
     renderDialog(<CameraAlignmentDialog onClose={vi.fn()} />);
-    click('Place pattern');
+    click('Add pattern to project');
     expect((await screen.findByRole('alert')).textContent).toBe('Enter a pattern width and height that fit on the work area.');
     expect(captureFrame).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Line up' })).toBeNull();
-    expect(button('Place pattern')).toBeEnabled();
+    expect(button('Add pattern to project')).toBeEnabled();
   });
 
   it('step 3 Capture after reopening: Line up teal, laser-power reminder only on a galvo laser', async () => {
@@ -650,8 +650,8 @@ describe('Camera alignment parity: Laser a pattern', () => {
     expect(screen.getByText('Keep the sheet still. Line up takes a new photo of the burned pattern.')).toBeInTheDocument();
     expect(screen.getByText(/clear the positioning dots/)).toBeInTheDocument();
     expect(isPrimary(button('Line up'))).toBe(true);
-    expect(isPrimary(button('Place pattern'))).toBe(false);
-    expect(screen.getByText('Place pattern', { selector: 'summary' }).closest('details')).not.toHaveAttribute('open');
+    expect(isPrimary(button('Add pattern to project'))).toBe(false);
+    expect(screen.getByText('Add pattern to project', { selector: 'summary' }).closest('details')).not.toHaveAttribute('open');
   });
 
   it('step 3 Capture with a pattern already on the canvas lines up without a before picture', async () => {
@@ -677,7 +677,7 @@ describe('Camera alignment parity: Laser a pattern', () => {
     click('Line up');
     expect(await screen.findByText('Lining up…')).toHaveAttribute('role', 'status');
     expect(radio('Click points')).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Place pattern' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add pattern to project' })).toBeNull();
     await act(async () => finish());
     await screen.findByText('Lined up from 63 rings. Typical error 0.25 mm, worst 1.27 mm.');
     expect(solvePattern).toHaveBeenCalledWith('frame-after', 'frame-before', 'cam-1');

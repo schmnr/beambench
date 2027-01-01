@@ -32,7 +32,8 @@
     "stop": "Pyydä USB-pysäytystä (Kokeellinen)",
     "zero_sent": "Siirto pyydetty. Varmista valmistuminen paneelista ja lue sijainti uudelleen ennen jatkamista.",
     "zero_check": "Tämä siirtää pään sijaintiin X0 Y0 ilman kotiutusta. Vahvista ohjauspaneelista, että kone on jo kotiutettu, on valmiustilassa ilman tauolla olevaa työtä, laserin virtalähde on pois käytöstä ja liikerata on vapaa. Pysy fyysisen pysäytyspainikkeen luona. Siirretäänkö nyt?",
-    "zero": "Siirry takaoikeaan nollapisteeseen (Kokeellinen)"
+    "zero": "Siirry takaoikeaan nollapisteeseen (Beta)",
+    "stop_beta": "Pyydä USB-pysäytystä (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Leikkaa vain valitut kohteet",
@@ -589,7 +590,8 @@
       "side": "Puoli",
       "side_a": "Puoli A",
       "side_b": "Puoli B",
-      "both_sides": "Molemmat puolet"
+      "both_sides": "Molemmat puolet",
+      "outline_open": "Suljettu ääriviiva"
     },
     "recovery": {
       "title": "Palautustiedostot löytyivät",
@@ -789,7 +791,7 @@
       "pattern_focus": "Tarkenna laser materiaalin pintaan ennen kuvion sijoittamista. Pidä tarkennus samana, kunnes olet kuvannut renkaat.",
       "pattern_width": "Leveys",
       "pattern_height": "Korkeus",
-      "pattern_place": "Sijoita kuvio",
+      "pattern_place": "Lisää kuvio projektiin",
       "pattern_placed": "Kuvio on piirtoalueella tasona \"Camera pattern\". Poista Tulostus käytöstä muilta tasoiltasi, aseta tämän tason teho ja nopeus niin, että materiaaliin jää kevyt jälki, aja sitten kehys ja käynnistä se Laser Control -paneelista. Merkitse ohuet, yhtenäiset renkaat leikkaamatta materiaalin läpi.",
       "step_prepare": "Valmistelu",
       "step_burn": "Kaiverrus",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Ristikko",
         "stop_crosshair": "Lopeta ristikko",
         "frame_crosshair_job_hint": "Kehystä keskiristikko (+) aktiivisen grafiikan keskelle",
-        "frame_crosshair_field_hint": "Kehystä keskiristikko (+) galvokentän keskelle (0, 0)"
+        "frame_crosshair_field_hint": "Kehystä keskiristikko (+) galvokentän keskelle (0, 0)",
+        "shared_edges": "Leikkaa tarkasti yhteiset reunat kerran (vain yksinkertaiset ääriviivat)"
       },
       "panel": {
         "positioning": "Paikannus",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen. Käytä kohdistamiseen laserpistettä. Ristikkokohdistus ja automaattitarkennus vaativat erilliset asetukset."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "description": "Beta. Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "400 x 415 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "description": "Beta. Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "400 x 415 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "description": "Beta. Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "400 x 415 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. Kaksoislähteen USB-esiasetus valmistajan julkaisemien asetusten perusteella. Fyysinen testaus kesken.",
             "advisory": "116 x 116 mm, takavasen origo, S1000, 1000000 baud. Yhdistetty kaksoislähdeprofiili (Experimental): jokainen työ lähettää valmistajan aloituskomennot, minkä jälkeen jokainen taso valitsee 455 nm sinisen (M18S1) tai 1064 nm infrapunan (M18S0) M5-komennon jälkeen. Kehystys käyttää oletuksena näkyvää 455 nm sinistä lähdettä. Infrapunasäde on näkymätön eikä lähteen valintaa ole vahvistettu laitteella: käytä suojalaseja 455 nm ja 1064 nm aallonpituuksille. Työt lähetetään rivi kerrallaan, ja Lumos-laiteohjelmisto voi ilmoittaa Idle-tilan liikkeen ollessa vielä kesken. Kotiajo ja automaattinen ilmapuhallus ovat pois päältä. Lisävarusteet vaativat erillisen määrityksen."
+          },
+          "wecreat_vision_pro": {
+            "description": "Kokeellinen. Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "Kannen avaaminen ei välttämättä pysäytä laseria. Pidä kansi suljettuna ja pysy koneen luona. {width} x {height} mm, alkupiste takana vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä."
           }
         },
         "report_active_profile": "Tallenna ja aktivoi tämä profiili, jotta voit jakaa sen asetukset tulosten mukana.",
@@ -4908,7 +4915,8 @@
         "delete": "Poista",
         "clb_review": "Tarkista CLB-tuonti",
         "clb_summary": "{count} tuotavaa esiasetusta; {skipped} ohitettu",
-        "clb_notice": "Vain tuetut asetukset tuodaan. Muut säilyvät muistiinpanoissa ja vaativat manuaalisen tarkistuksen. Alitasot säilyvät yhdessä esiasetuksessa. Tarkista laserisi asetukset ennen käyttöä."
+        "clb_notice": "Vain tuetut asetukset tuodaan. Muut säilyvät muistiinpanoissa ja vaativat manuaalisen tarkistuksen. Alitasot säilyvät yhdessä esiasetuksessa. Tarkista laserisi asetukset ennen käyttöä.",
+        "import_count": "Lisättiin {added} esiasetusta. Ohitettiin {skipped} identtistä esiasetusta."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Tallenna grafiikkakirjasto nimellä",
       "dialog_add_items": "Lisää kohteita grafiikkakirjastoon",
       "filter_library": "Beam Bench -grafiikkakirjasto",
-      "filter_artwork": "Kuvitus"
+      "filter_artwork": "Kuvitus",
+      "art_filter": "Grafiikkakirjastot"
     },
     "camera": {
       "xrf_usb_hint": "XRF-kameralla on oma USB-kaapeli. Kytke se ja hae uudelleen.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Nollaus kotiajon aikana.",
     "grbl_alarm_7": "Luukku avautui kotiajon aikana.",
     "grbl_alarm_8": "Rajakytkin jäi aktiiviseksi kotiajossa.",
-    "grbl_alarm_9": "Rajakytkintä ei löytynyt kotiajossa.",
+    "grbl_alarm_9": "Kotiutus ei löytänyt rajakytkintä. Tarkista kytkinsignaalit, kotiutussuunta ($23) ja peruutusmatka ($27) koneen käyttöoppaasta ennen uutta yritystä.",
     "serial_device_not_functioning": "Windows ei voinut käynnistää USB-sarjasovitinta portissa {port}. Irrota laserin USB-kaapeli ja kytke se takaisin, kokeile toista USB-porttia tai -kaapelia ja yritä sitten uudelleen. Jos ongelma jatkuu, asenna laserin USB-sarja-ajuri uudelleen (useimmissa diodilasereissa CH340).",
     "serial_protocol_unrecognized": "Laser vastasi, mutta Beam Bench ei tunnistanut sen ohjainta. Tarkista koneprofiilin baudinopeus (useimmat GRBL-laserit käyttävät arvoa 115200) ja sulje muut tätä porttia käyttävät laserohjelmat. Jos se ei vieläkään onnistu, avaa Manuaalinen yhteys Yhdistä-painikkeen alta ja valitse portti ja nopeus itse.",
     "network_grbl_no_status": "Tämän osoitteen ohjain ei vastannut GRBL-laserina. Tarkista IP-osoite ja portti, sulje muut siihen yhdistetyt sovellukset (monet Wi-Fi-moduulit sallivat vain yhden yhteyden kerrallaan) ja yritä uudelleen.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "BSL-galvokortti hyväksyi pyynnön, mutta ei palauttanut asetuksiaan ajoissa. Tämä laser saattaa käyttää eri BSL-protokollaversiota. Lähetä laserin tiedot tai tallenna valmistajan ohjelmisto Windowsissa.",
     "xtool_v2_pairing_required": "Paina xTool V2 -laitteen fyysistä painiketta yhdistääksesi sen Beam Benchiin.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi ei tue ohjelmistopysäytystä työn ollessa käynnissä. Pysäytä laser suoraan sen fyysisestä painikkeesta tai virtakytkimestä.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi ei tue ohjelmistotaukoa, jatkamista tai käsiohjausta. Käytä sen sijaan laserin fyysistä painiketta."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi ei tue ohjelmistotaukoa, jatkamista tai käsiohjausta. Käytä sen sijaan laserin fyysistä painiketta.",
+    "short_bsl": "Tämä vanhempi 12-tavuinen BSL-ohjain tukee vain diagnostiikkaa. Kehystys ja työt on poistettu käytöstä. Lähetä piirilevyn tiedot tarkistettavaksi."
   },
   "import": {
     "drop_to_import": "Pudota tiedostot tuotavaksi",
@@ -5969,5 +5979,17 @@
     "different": "Toisin kuin odotetaan",
     "noOutput": "Tuottoa ei havaittu",
     "unobserved": "Ei tarkistettu"
+  },
+  "laserChecks": {
+    "x1_preview": "Mecpow X1 -tarkennuksen esikatselu (ei liikettä)",
+    "focus_unverified": "Vain offline-tilassa. Tämä esikatselu ei voi siirtää päätä. Tarkista asennettu ohjain ja tarkennus koneesta.",
+    "height": "Materiaalin korkeus (mm)",
+    "q_percent": "Pulssisuhde (%)",
+    "job_preview": "Työn esikatselu offline-tilassa",
+    "power": "Teho (%)",
+    "height_steps": "Absoluuttinen korkeus · {steps} moottorin askelta",
+    "stop_time": "Simuloitu peruutus (ms)",
+    "backlog": "{count} segmenttiä hylätty · {ms} ms jonossa peruutettaessa",
+    "stop_preview": "Todellinen pysähtymisaika ei ole tiedossa. Komentoja ei lähetetä."
   }
 }

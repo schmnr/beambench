@@ -32,7 +32,8 @@
     "stop": "请求 USB 停止（实验性）",
     "zero_sent": "已请求移动。继续前，请在面板上确认移动已完成并重新读取位置。",
     "zero_check": "此操作将不执行回零，直接将激光头移动至 X0 Y0。请在面板上确认设备已完成回零、处于空闲状态且无暂停的任务、激光电源已禁用且移动路径畅通。请守在物理停止按钮旁。立即移动？",
-    "zero": "移动到右后方零点（实验性）"
+    "zero": "移动到右后方零点(Beta)",
+    "stop_beta": "请求 USB 停止(Beta)"
   },
   "agentAccess": {
     "cut_selected": "仅切割选中的图形",
@@ -589,7 +590,8 @@
       "side": "侧",
       "side_a": "A 侧",
       "side_b": "B 侧",
-      "both_sides": "两侧"
+      "both_sides": "两侧",
+      "outline_open": "闭合轮廓"
     },
     "recovery": {
       "title": "找到恢复文件",
@@ -789,7 +791,7 @@
       "pattern_focus": "放置图案前，请将激光对焦到材料表面。拍完圆环照片前，请保持焦点不变。",
       "pattern_width": "宽度",
       "pattern_height": "高度",
-      "pattern_place": "放置图案",
+      "pattern_place": "将图案添加到项目",
       "pattern_placed": "图案已放在画布上的“Camera pattern”图层中。关闭其他图层的“输出”，为此图层设置能在材料上留下浅痕的功率和速度，然后在 Laser Control 中走边框并开始。标记出细而闭合的圆环，避免切穿材料。",
       "step_prepare": "准备",
       "step_burn": "雕刻",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "十字线",
         "stop_crosshair": "停止十字线",
         "frame_crosshair_job_hint": "在当前图形中心以红光预览中心十字线 (+)",
-        "frame_crosshair_field_hint": "在振镜幅面中心 (0, 0) 以红光预览中心十字线 (+)"
+        "frame_crosshair_field_hint": "在振镜幅面中心 (0, 0) 以红光预览中心十字线 (+)",
+        "shared_edges": "仅切割一次完全重合的共享边（仅限普通轮廓）"
       },
       "panel": {
         "positioning": "定位",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。其他固件和扩展框架需要单独设置。 请使用激光光点定位。十字线定位和自动对焦需单独设置。"
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
+            "description": "Beta. 基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "400 x 415 mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。其他固件和扩展框架需要单独设置。"
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
+            "description": "Beta. 基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "400 x 415 mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。其他固件和扩展框架需要单独设置。"
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
+            "description": "Beta. 基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "400 x 415 mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。其他固件和扩展框架需要单独设置。"
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. 基于制造商公开设置的双光源 USB 预设。待实机验证。",
             "advisory": "116 x 116 mm，左后原点，S1000，1000000 波特。统一双光源配置 (Experimental)：每次任务先发送制造商启动指令，随后各图层在 M5 后选择 455 nm 蓝光（M18S1）或 1064 nm 红外（M18S0）。走边框默认使用可见的 455 nm 蓝光光源。红外光束不可见且尚未经实机确认：请佩戴同时防护 455 nm 和 1064 nm 的护目镜。任务逐行发送，Lumos 固件可能在运动尚未结束时报告 Idle。归零和自动气辅已关闭。配件需单独配置。"
+          },
+          "wecreat_vision_pro": {
+            "description": "实验性. 基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
+            "advisory": "打开机盖时激光可能不会停止。请保持机盖关闭，并留在机器旁。{width} x {height} mm，左后方原点，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。"
           }
         },
         "report_active_profile": "请保存并启用此配置，以便随测试结果分享其设置。",
@@ -4908,7 +4915,8 @@
         "delete": "删除",
         "clb_review": "检查 CLB 导入",
         "clb_summary": "待导入预设：{count}；已跳过：{skipped}",
-        "clb_notice": "仅导入受支持的设置。其他设置保留在备注中，需要手动检查。子图层保留在同一个预设中。使用前请检查您的激光设备设置。"
+        "clb_notice": "仅导入受支持的设置。其他设置保留在备注中，需要手动检查。子图层保留在同一个预设中。使用前请检查您的激光设备设置。",
+        "import_count": "已添加 {added} 个预设。已跳过 {skipped} 个相同预设。"
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "图库另存为",
       "dialog_add_items": "添加图库项目",
       "filter_library": "Beam Bench 图库",
-      "filter_artwork": "图稿"
+      "filter_artwork": "图稿",
+      "art_filter": "图稿库"
     },
     "camera": {
       "xrf_usb_hint": "XRF 摄像头使用单独的 USB 线。请连接后重新扫描。",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "回零时发生复位。",
     "grbl_alarm_7": "回零时门被打开。",
     "grbl_alarm_8": "回零时限位开关未释放。",
-    "grbl_alarm_9": "回零时未找到限位开关。",
+    "grbl_alarm_9": "回零未能找到限位开关。重试前请对照设备手册检查开关信号、回零方向 ($23) 和回零脱离距离 ($27)。",
     "serial_device_not_functioning": "Windows 无法启动 {port} 上的 USB 串口适配器。请拔下激光器的 USB 线并重新插入，尝试更换 USB 端口或 USB 线，然后重试。如果问题仍然存在，请重新安装激光器的 USB 串口驱动程序（大多数二极管激光器使用 CH340）。",
     "serial_protocol_unrecognized": "激光器已响应，但 Beam Bench 无法识别其控制器。请检查机器配置文件中的波特率（大多数 GRBL 激光器使用 115200），并关闭正在使用此端口的其他激光软件。 如果仍然失败，请打开“连接”下方的“手动连接”，自行选择端口和速率。",
     "network_grbl_no_status": "此地址的控制器没有以 GRBL 激光器的方式响应。请检查 IP 地址和端口，关闭连接到它的其他应用（许多 Wi-Fi 模块一次只允许一个连接），然后重试。",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "BSL 振镜控制板接受了请求，但未按时返回设置。此激光器可能使用不同的 BSL 协议变体。请发送激光器详情或在 Windows 上录制厂商软件。",
     "xtool_v2_pairing_required": "请按下 xTool V2 机身物理按钮以与 Beam Bench 配对。",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi 在作业运行时不支持软件停止。请直接使用激光机上的物理按钮或电源开关停止设备。",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi 不支持软件暂停、继续或点动移动。请改用激光机上的物理按钮。"
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi 不支持软件暂停、继续或点动移动。请改用激光机上的物理按钮。",
+    "short_bsl": "这款较旧的 12 字节 BSL 控制器仅支持诊断。边框预览和加工任务已禁用。请发送主板信息以供核查。"
   },
   "import": {
     "drop_to_import": "拖放文件以导入",
@@ -5969,5 +5979,17 @@
     "different": "与预期的不同",
     "noOutput": "没有结果观察",
     "unobserved": "未经验证"
+  },
+  "laserChecks": {
+    "x1_preview": "Mecpow X1 对焦预览（无移动）",
+    "focus_unverified": "仅限离线。此预览无法移动激光头。请在设备上核对实际安装的控制器和焦距。",
+    "height": "材料高度 (mm)",
+    "q_percent": "脉冲占空比（%）",
+    "job_preview": "离线作业预览",
+    "power": "功率 (%)",
+    "height_steps": "绝对高度 · {steps} 个电机步",
+    "stop_time": "模拟取消 (ms)",
+    "backlog": "已丢弃 {count} 段 · 取消时队列中有 {ms} ms",
+    "stop_preview": "实际停止时间未知。不会发送任何命令。"
   }
 }

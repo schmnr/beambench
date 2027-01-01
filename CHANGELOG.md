@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Fixed infrared job preparation on the original xTool F1 with current firmware. A rejected upload no longer shows Ready when a delayed preparation message arrives.
+- Older 12-byte BSL controllers, including a reported Monport GA60 variant, now have a clearer diagnostic. Framing and jobs remain disabled on these boards.
+- Added Experimental USB presets for FLUX beamo, HEXA, Beambox Pro and Beambox II, and a custom GRBL template for the Makerbase MKS LS ESP32 PRO V2.2. Check travel, origin and controller settings before use.
+- Stock Creality CR-Laser Falcon 5W, 7.5W and 10W USB profiles are Beta. WeCreat Vision Pro 45W is Experimental because job setup and stop behavior remain unconfirmed.
+- LOKLiK iEngrave LEF01 10W USB is Beta with an orientation check. Monport Reno45 Pro and Pro Vision USB stop and return-to-zero requests are Beta. Verify the response at the machine.
+- Mecpow X1 setup now previews absolute material height offline and blocks relative Z movements. Offline checks now show pulse duty for XLaserlab E3 10W and queued motion after a simulated cancellation on the Snapmaker Artisan.
+- Added a closed outline option for open paths and an optional setting to cut exact shared edges once on plain closed contours.
+- Import supported `.lbart` artwork into a new `.bbart` library. Material imports now skip identical presets while keeping edited versions.
+- Clarified the camera alignment pattern button and added limit switch, homing direction and pull-off checks to the GRBL alarm 9 message.
+
 ## 0.2.71
 
 - In laser setup, select the USB port for an idle Snapmaker Artisan to check its identity, laser wattage, safety code, lock and emergency button. An offline example shows how short moves limit queued motion. This experimental check cannot control the laser or stop a job.

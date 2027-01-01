@@ -14,7 +14,8 @@ pub(crate) enum FocusMethod {
 
 impl FocusMethod {
     pub(crate) fn for_profile(profile: &MachineProfile) -> Self {
-        if profile.firmware_type.eq_ignore_ascii_case("bsl")
+        if !profile.relative_lift_blocked()
+            && profile.firmware_type.eq_ignore_ascii_case("bsl")
             && !profile.rotary_enabled
             && let Some(galvo) = profile.galvo.as_ref().filter(|g| !g.other_bsl_machine)
             && let Some((axis, half_mm_pulses)) =

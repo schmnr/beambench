@@ -135,6 +135,7 @@ pub fn buffer_closed_path(
                 miter_limit,
             )]
         }
+        OffsetDirection::Outline => vec![],
         OffsetDirection::Both => {
             vec![
                 inflate_to_vecpath(&clipper_paths, distance_mm, join, miter_limit),
@@ -151,8 +152,67 @@ fn inflate_to_vecpath(
     join: JoinType,
     miter_limit: f64,
 ) -> VecPath {
-    let result = paths.inflate(delta, join, EndType::Polygon, miter_limit);
+    to_vecpath(paths.inflate(delta, join, EndType::Polygon, miter_limit))
+}
 
+pub(super) fn outline_open(path: &VecPath, distance: f64, style: CornerStyle) -> Vec<VecPath> {
+    if !distance.is_finite() || distance <= 0. || path.subpaths.iter().any(|p| p.closed) {
+        return Vec::new();
+    }
+    let join = match style {
+        CornerStyle::Round => JoinType::Round,
+        CornerStyle::Bevel => JoinType::Bevel,
+        CornerStyle::Miter => JoinType::Miter,
+    };
+    let lines: Vec<Vec<(f64, f64)>> = flatten_vecpath(path, DEFAULT_TOLERANCE_MM)
+        .into_iter()
+        .filter(|line| !line.closed && line.points.len() >= 2)
+        .map(|line| line.points.iter().map(|p| (p.x, p.y)).collect())
+        .collect();
+    if lines.is_empty() {
+        return vec![];
+    }
+    let paths: Paths<Milli> = lines.into();
+    let outline = to_vecpath(paths.inflate(distance, join, EndType::Butt, 2.));
+    if outline.subpaths.is_empty() {
+        vec![]
+    } else {
+        vec![outline]
+    }
+}
+
+#[test]
+fn outline_has_closed_flat_caps() {
+    let path = VecPath {
+        subpaths: vec![SubPath {
+            closed: false,
+            commands: vec![
+                PathCommand::MoveTo { x: 0., y: 0. },
+                PathCommand::LineTo { x: 10., y: 0. },
+            ],
+        }],
+    };
+    let outlines = outline_open(&path, 1., CornerStyle::Miter);
+    assert_eq!(outlines.len(), 1);
+    let lines = flatten_vecpath(&outlines[0], DEFAULT_TOLERANCE_MM);
+    assert!(lines[0].closed);
+    assert!((signed_area(&lines[0].points).abs() - 20.).abs() < 0.001);
+    let mut cross = path;
+    cross.subpaths.push(SubPath {
+        closed: false,
+        commands: vec![
+            PathCommand::MoveTo { x: 5., y: -5. },
+            PathCommand::LineTo { x: 5., y: 5. },
+        ],
+    });
+    let merged = outline_open(&cross, 1., CornerStyle::Miter);
+    assert_eq!(merged.len(), 1);
+    let lines = flatten_vecpath(&merged[0], DEFAULT_TOLERANCE_MM);
+    assert_eq!(lines.len(), 1);
+    assert!((signed_area(&lines[0].points).abs() - 36.).abs() < 0.001);
+}
+
+fn to_vecpath(result: Paths<Milli>) -> VecPath {
     let mut subpaths = Vec::new();
     for path in result.iter() {
         let pts: Vec<(f64, f64)> = path.iter().map(|p| (p.x(), p.y())).collect();

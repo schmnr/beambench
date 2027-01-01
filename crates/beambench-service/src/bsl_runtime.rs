@@ -394,7 +394,11 @@ pub fn step_lift(
     let (index, up_step) = profile
         .galvo
         .as_ref()
-        .filter(|_| profile.firmware_type.eq_ignore_ascii_case("bsl") && !profile.rotary_enabled)
+        .filter(|_| {
+            !profile.relative_lift_blocked()
+                && profile.firmware_type.eq_ignore_ascii_case("bsl")
+                && !profile.rotary_enabled
+        })
         .and_then(|settings| {
             settings
                 .g3_z_axis_index

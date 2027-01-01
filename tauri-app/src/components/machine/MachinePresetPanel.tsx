@@ -5,6 +5,7 @@ import { machineService } from '../../services/machineService';
 import { isPresetSearchActive, MatchList, useGalvoPresets, type GalvoOption } from './PresetMatches';
 import { E3Preview } from './E3Diagnostics';
 import { LoklikOrientation } from './LoklikOrientation';
+import { NumberStepper } from '../shared/NumberStepper';
 import { TextInput } from '../shared/TextInput';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useMachineStore } from '../../stores/machineStore';
@@ -246,6 +247,7 @@ export function MachinePresetPanel({
           <LoklikOrientation key={JSON.stringify([profile.id, dirty, profileExists])} confirmed={orientationConfirmed}
             onConfirm={setOrientationConfirmed} disabled={loading || Boolean(disabledReason)} />
         )}
+        {selectedPresetId === 'mecpow_x1_galvo' && <X1HeightPreview />}
         {selectedPreset && (selectedPresetId === 'xlaserlab_e3_10w_70mm' || selectedPresetId === 'xlaserlab_e3_10w_150mm') && (
           <E3Preview key={selectedPresetId} field={selectedPresetId === 'xlaserlab_e3_10w_70mm' ? 70 : 150} />
         )}
@@ -356,4 +358,23 @@ export function MachinePresetPanel({
       </div>
     </div>
   );
+}
+
+function X1HeightPreview() {
+  const { t } = useTranslation();
+  const [height, setHeight] = useState('10');
+  const steps = Number(height) * 10;
+  // Zero has no confirmed factory encoding. Only preview unambiguous heights.
+  const valid = Number.isInteger(steps) && steps >= 1 && steps <= 800;
+  return <details className="space-y-2 rounded-bb-control border border-bb-border p-2 text-hint">
+    <summary className="cursor-pointer font-medium">{t('laserChecks.x1_preview')}</summary>
+    <p>{t('laserChecks.focus_unverified')}</p>
+    <label className="block">{t('laserChecks.height')} · {0.1}–{80}
+      <NumberStepper containerClassName="w-full" className="w-full rounded-bb-control border border-bb-control-border bg-bb-input p-1"
+        min={0.1} max={80} step={0.1} value={height}
+        onChange={e => setHeight(e.target.value)} />
+    </label>
+    {valid ? <output>{t('laserChecks.height_steps', { steps })}</output>
+      : <div role="alert">{t('presetChecks.invalid')}</div>}
+  </details>;
 }

@@ -1,3 +1,4 @@
+import { relativeLiftBlocked } from '../../utils/machineCapabilities';
 import type { MachineProfile } from '../../types/machine';
 
 type FocusCapabilities =
@@ -19,7 +20,7 @@ const FOCUS_PIN_PRESETS = new Set(['twotrees_ts2_10w', 'twotrees_ts2_20w']);
  * doesn't provide a height measurement or permission to move automatically. */
 export function focusCapabilities(profile?: MachineProfile | null): FocusCapabilities {
   // Ruida can sequence table offsets in live jobs, but cannot run the GRBL focus sweep.
-  if (profile?.firmware_type.toLowerCase() === 'ruida') return { method: 'manual', zMoves: false };
+  if (relativeLiftBlocked(profile) || profile?.firmware_type.toLowerCase() === 'ruida') return { method: 'manual', zMoves: false };
   const galvo = profile?.galvo;
   const axis = galvo?.g3_z_axis_index;
   const step = galvo?.g3_lift_half_mm_pulses;

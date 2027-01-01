@@ -240,6 +240,16 @@ pub fn recorded_status(request: &[u8], reply: &[u8]) -> Option<&'static str> {
     })
 }
 
+/// Status signatures observed on a 12-byte GA controller. These are evidence
+/// for setup diagnostics only. They cannot confirm that output is off.
+pub fn short_status_shape(reply: &[u8]) -> Option<&'static str> {
+    match reply {
+        [1, 1, 0x26 | 0x2e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_idle_pattern"),
+        [1, 1, 0x0e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_running_pattern"),
+        _ => None,
+    }
+}
+
 /// Offline classification of observed BSL control-pipe traffic shapes in
 /// passive recordings. This only labels observed packet shapes and never
 /// establishes device identity or hardware compatibility.
@@ -498,6 +508,7 @@ fn refused_by_older_board(reply: &[u8], request: &[u8]) -> bool {
 /// Ask an older board what it is, for the report. It cannot run jobs yet.
 fn older_board_note(pipe: &mut impl ControlPipe) -> String {
     let [status, version] = &OLDER_QUESTIONS;
+    let mut pattern = None;
     let mut answers = Vec::new();
     // This board can hold each reply until the next request, so a version
     // that did not come is asked for once more.
@@ -508,7 +519,10 @@ fn older_board_note(pipe: &mut impl ControlPipe) -> String {
         while failed.is_none() && !answered && received.len() < REPLY_ATTEMPTS {
             match pipe.receive() {
                 Ok(reply) => {
-                    answered = reply.starts_with(&question[..2]);
+                    answered = reply.len() == OLDER_FRAME && reply.starts_with(&question[..2]);
+                    if let Some(shape) = short_status_shape(&reply) {
+                        pattern = Some(shape);
+                    }
                     received.push(first_bytes_shown(&reply, OLDER_FRAME));
                 }
                 Err(error) => failed = Some(error),
@@ -524,7 +538,9 @@ fn older_board_note(pipe: &mut impl ControlPipe) -> String {
             break;
         }
     }
-    format!(" [older board {}]", answers.join("; "))
+    let detail = pattern.map_or_else(String::new, |shape|
+        format!(" [bsl_{shape}] This 12-byte controller supports diagnostics only. Framing and jobs are disabled."));
+    format!(" [older board {}]{detail}", answers.join("; "))
 }
 
 fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
@@ -2715,6 +2731,38 @@ mod tests {
                 .collect(),
             ..FakePipe::default()
         }
+    }
+
+    #[test]
+    fn short_controller_patterns_are_diagnostic_only() {
+        for (flags, expected) in [
+            (0x26, "short_12b_idle_pattern"),
+            (0x2e, "short_12b_idle_pattern"),
+            (0x0e, "short_12b_running_pattern"),
+        ] {
+            let reply = [1, 1, flags, 0, 0, 2, 0, 0, 0, 0, 0, 0];
+            let req = &OLDER_QUESTIONS[0].1;
+            assert_eq!(short_status_shape(&reply), Some(expected));
+            assert_eq!(
+                observed_control_shape(Some(req), &reply),
+                Some("classic_12b_status_0101")
+            );
+            assert_eq!(short_status_shape(&reply[..11]), None);
+            assert_eq!(
+                observed_control_shape(Some(&OLDER_QUESTIONS[1].1), &reply),
+                None
+            );
+            let mut pipe = older_answers(&[Some(&OLDER_REFUSED_STATUS), None, Some(&reply), None]);
+            let error = status_with(&mut pipe).unwrap_err();
+            assert!(
+                error.contains(expected) && error.contains("diagnostics only"),
+                "{error}"
+            );
+        }
+        assert_eq!(
+            short_status_shape(&[1, 1, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            None
+        );
     }
 
     #[test]

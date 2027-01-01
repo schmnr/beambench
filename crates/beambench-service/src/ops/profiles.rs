@@ -745,6 +745,62 @@ pub(crate) fn fresh_profile_id(existing: &[MachineProfile]) -> MachineProfileId 
 
 // Common starting defaults only. Model scope and sources:
 // docs/machines/common-grbl-usb-presets.md.
+pub(crate) fn flux_bridge(id: &str) -> bool {
+    matches!(
+        id,
+        "flux_beambox" | "flux_beambox_pro" | "flux_beamo" | "flux_hexa"
+    )
+}
+
+fn flux_usb(id: &'static str, name: &'static str, width: f64, height: f64) -> StaticProfilePreset {
+    let second = id == "flux_beambox_ii";
+    StaticProfilePreset {
+        default_baud_rate: 230_400,
+        max_speed_mm_min: 18_000.,
+        origin: WorkspaceOrigin::TopLeft,
+        preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        version: if id == "flux_beambox" { 2 } else { 1 },
+        homing_enabled: true,
+        description: "Experimental FLUX USB. Verify travel, position reporting and framing.",
+        job_header_gcode: if second {
+            "M136P173\nM136P5Q1000\nM136P1\nM136P3\nM171"
+        } else {
+            "M171\nB1\nB5"
+        },
+        job_footer_gcode: if second {
+            "M172\nM137P34\nM136P6\nM136P2\nM136P4"
+        } else {
+            "M172\nB34\nB2\nB6"
+        },
+        transfer_mode: TransferMode::Synchronous,
+        ..documented_grbl_usb_preset(
+            id,
+            name,
+            width,
+            height,
+            if second {
+                "Beambox II only. Use the USB-B port with current firmware. Verify rear-left zero, Z clearance and Absolute Coordinates. No automatic homing."
+            } else {
+                "Use the FLUX bridge cable and firmware 4.2.1 or later. Verify the USB icon on the panel. Home the machine, check rear-left work zero and use Absolute Coordinates. No automatic homing."
+            },
+        )
+    }
+}
+
+fn cr_falcon(id: &'static str, name: &'static str) -> StaticProfilePreset {
+    StaticProfilePreset {
+        version: 2,
+        description: "Beta. Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+        ..documented_grbl_usb_preset(
+            id,
+            name,
+            400.,
+            415.,
+            "400 x 415 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
+        )
+    }
+}
+
 fn documented_grbl_usb_preset(
     id: &'static str,
     name: &'static str,
@@ -1319,24 +1375,20 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             400.,
         ),
         StaticProfilePreset {
-            default_baud_rate: 230_400,
-            max_speed_mm_min: 18_000.,
-            origin: WorkspaceOrigin::TopLeft,
-            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
-            version: 2,
-            homing_enabled: true,
-            description: "Experimental FLUX Beambox USB profile. Position reporting and framing unverified.",
-            job_header_gcode: "M171\nB1\nB5",
-            job_footer_gcode: "M172\nB34\nB2\nB6",
-            transfer_mode: TransferMode::Synchronous,
+            description: "Experimental custom GRBL template. Replace example travel before use.",
             ..documented_grbl_usb_preset(
-                "flux_beambox",
-                "FLUX Beambox (40W)",
-                400.,
-                375.,
-                "Original Beambox with the FLUX bridge cable and firmware 4.2.1 or later. Verify the USB icon on the panel. Home the machine, check rear-left work zero and use Absolute Coordinates. No automatic homing.",
+                "mks_ls_esp32_pro_v22",
+                "Makerbase MKS LS ESP32 PRO V2.2 (custom GRBL)",
+                395.,
+                440.,
+                "For GRBL firmware only. Replace the example travel with your measured limits. Confirm origin, axis directions, baud, $30, $32, $130 and $131 before motion. Automatic homing is off.",
             )
         },
+        flux_usb("flux_beambox", "FLUX Beambox (40W)", 400., 375.),
+        flux_usb("flux_beambox_pro", "FLUX Beambox Pro", 600., 375.),
+        flux_usb("flux_beamo", "FLUX beamo", 300., 210.),
+        flux_usb("flux_hexa", "FLUX HEXA", 730., 410.),
+        flux_usb("flux_beambox_ii", "FLUX Beambox II (USB-B)", 600., 375.),
         StaticProfilePreset {
             version: 2,
             description: "Experimental USB and Wi-Fi job transfer. Verify the fitted 10 W diode. Physical testing pending.",
@@ -3094,26 +3146,14 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             "385 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Use laser-spot positioning. Crosshair positioning and autofocus need separate setup.",
         ),
         // Sources and stock hardware scope: docs/machines/creality-cr-laser-falcon.md.
-        documented_grbl_usb_preset(
-            "creality_cr_laser_falcon_5w",
-            "Creality CR-Laser Falcon 5W",
-            400.0,
-            415.0,
-            "400 x 415 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
-        ),
-        documented_grbl_usb_preset(
+        cr_falcon("creality_cr_laser_falcon_5w", "Creality CR-Laser Falcon 5W"),
+        cr_falcon(
             "creality_cr_laser_falcon_7_5w",
             "Creality CR-Laser Falcon 7.5W",
-            400.0,
-            415.0,
-            "400 x 415 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
         ),
-        documented_grbl_usb_preset(
+        cr_falcon(
             "creality_cr_laser_falcon_10w",
             "Creality CR-Laser Falcon 10W",
-            400.0,
-            415.0,
-            "400 x 415 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
         ),
         documented_grbl_usb_preset(
             "creality_falcon2_12w",
@@ -3789,14 +3829,19 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             36000,
             rear_left_lid
         )),
-        wecreat_vision_preset(usb_flatbed!(
-            "wecreat_vision_pro",
-            "WeCreat Vision Pro 45W",
-            500,
-            320,
-            36000,
-            rear_left_lid
-        )),
+        StaticProfilePreset {
+            description: "Experimental. Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            guidance_key: Some("wecreat_vision_pro"),
+            version: 2,
+            ..wecreat_vision_preset(usb_flatbed!(
+                "wecreat_vision_pro",
+                "WeCreat Vision Pro 45W",
+                500,
+                320,
+                36000,
+                rear_left_lid
+            ))
+        },
         wecreat_vision_preset(usb_flatbed!(
             "wecreat_vista",
             "WeCreat Vista (10W / 20W)",
@@ -5455,6 +5500,15 @@ fn safe_frame_defaults(preset: &MachineProfilePreset) -> bool {
                 | "monport_mega_s"
                 | "monport_mega_lite"
                 | "flux_beambox"
+                | "flux_beambox_pro"
+                | "flux_beamo"
+                | "flux_hexa"
+                | "flux_beambox_ii"
+                | "mks_ls_esp32_pro_v22"
+                | "wecreat_vision_pro"
+                | "creality_cr_laser_falcon_5w"
+                | "creality_cr_laser_falcon_7_5w"
+                | "creality_cr_laser_falcon_10w"
                 | "wecreat_lumos_fiber_50w"
                 | "wecreat_lumos_diode_10w"
         )
@@ -5511,6 +5565,7 @@ fn catalog_galvo(
         field_width_mm: preset.bed_width_mm,
         field_height_mm: preset.bed_height_mm,
         other_bsl_machine: preset.firmware_type == "bsl",
+        relative_lift_blocked: preset.id == beambench_core::galvo::TWO_SOURCE_BSL_PRESET,
         io: if preset.firmware_type == "bsl"
             && preset.id == beambench_core::galvo::TWO_SOURCE_BSL_PRESET
         {
@@ -5609,7 +5664,7 @@ fn diff_for_profile(
         &profile.grbl_use_controller_bed,
         &(matches!(
             preset.id.as_ref(),
-            "generic_grbl_diode" | "nortd_lasersaur_grbl"
+            "generic_grbl_diode" | "nortd_lasersaur_grbl" | "mks_ls_esp32_pro_v22"
         )),
     );
     if let Some(acceleration) = preset_acceleration(profile, preset) {
@@ -5856,7 +5911,7 @@ pub(super) fn apply_preset_fields(profile: &mut MachineProfile, preset: &Machine
     profile.preset_version = Some(preset.version);
     profile.grbl_use_controller_bed = matches!(
         preset.id.as_ref(),
-        "generic_grbl_diode" | "nortd_lasersaur_grbl"
+        "generic_grbl_diode" | "nortd_lasersaur_grbl" | "mks_ls_esp32_pro_v22"
     );
     profile.bed_width_mm = preset.bed_width_mm;
     profile.bed_height_mm = preset.bed_height_mm;
@@ -6514,7 +6569,12 @@ pub fn save_profile(
                 ));
             }
         }
+        let block_lift = existing.relative_lift_blocked();
         profile.galvo = existing.galvo.take();
+        if block_lift && let Some(g) = profile.galvo.as_mut() {
+            g.relative_lift_blocked = true;
+            g.z_axis.enabled = false;
+        }
         if let (Some(mm), Some(galvo)) = (input.mirror_distance_mm, profile.galvo.as_mut()) {
             galvo.mirror_distance_mm = Some(mm);
         }
@@ -10181,6 +10241,16 @@ mod tests {
                 assert_eq!(io.done_output_bit, Some(0));
                 assert!(io.done_active_high);
                 assert_eq!(io.done_pulse_ms, 50);
+                let g = profile.galvo.as_mut().unwrap();
+                g.z_axis.enabled = true;
+                g.g3_z_axis_index = Some(1);
+                g.g3_lift_half_mm_pulses = Some(3200);
+                g.other_bsl_machine = false;
+                assert!(!profile.has_generic_galvo_z_axis());
+                assert_eq!(profile.focus_step_pulses_per_mm(), None);
+                profile.galvo.as_mut().unwrap().other_bsl_machine = true;
+                profile.preset_id = None;
+                assert!(!profile.is_generic_galvo_z_profile());
                 continue;
             }
             assert!(profile.galvo.as_ref().unwrap().io.is_default());
@@ -10490,7 +10560,16 @@ mod tests {
             ("monport_mega_s", "grbl", 690., 350.),
             ("monport_mega", "grbl", 690., 350.),
             ("monport_mega_lite", "grbl", 690., 350.),
+            ("mks_ls_esp32_pro_v22", "grbl", 395., 440.),
+            ("wecreat_vision_pro", "grbl", 500., 320.),
+            ("creality_cr_laser_falcon_5w", "grbl", 400., 415.),
+            ("creality_cr_laser_falcon_7_5w", "grbl", 400., 415.),
+            ("creality_cr_laser_falcon_10w", "grbl", 400., 415.),
             ("flux_beambox", "grbl", 400., 375.),
+            ("flux_hexa", "grbl", 730., 410.),
+            ("flux_beamo", "grbl", 300., 210.),
+            ("flux_beambox_pro", "grbl", 600., 375.),
+            ("flux_beambox_ii", "grbl", 600., 375.),
             ("monport_reno45_pro", "topwisdom", 400., 300.),
             ("monport_reno65_pro", "topwisdom", 600., 400.),
             ("wecreat_lumos_diode_10w", "grbl", 116., 116.),
@@ -10501,6 +10580,13 @@ mod tests {
             assert_eq!(preset.firmware_type, fw);
             assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (w, h));
             let mut profile = MachineProfile::default();
+            if id == "wecreat_vision_pro" || id.starts_with("creality_cr_laser_falcon_") {
+                assert!(safe_frame_defaults(preset));
+                assert_eq!(
+                    preset.description.starts_with("Beta."),
+                    id != "wecreat_vision_pro"
+                );
+            }
             if safe_frame_defaults(preset) {
                 profile.laser_on_when_framing = true;
                 profile.frame_continuously = true;
@@ -10556,7 +10642,14 @@ mod tests {
                 assert!(!profile.laser_on_when_framing && !profile.frame_continuously);
                 assert!(!profile.supports_z_moves && !profile.rotary_enabled);
             }
-            if id.contains("mega") || id == "flux_beambox" {
+            if id.starts_with("flux_") {
+                assert_eq!(
+                    profile.job_header_gcode.contains("M136P5Q1000"),
+                    id == "flux_beambox_ii"
+                );
+                assert_eq!(profile.job_footer_gcode.contains("B34"), flux_bridge(id));
+            }
+            if id.contains("mega") || id.starts_with("flux_") {
                 assert_eq!(profile.default_baud_rate, 230400);
                 assert!(!profile.home_on_connect);
             }
@@ -11297,7 +11390,9 @@ mod tests {
             let result = apply_profile_preset(&ctx, created.id, preset_id).unwrap();
             let profile = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
             assert_eq!(profile.preset_id.as_deref(), Some(preset_id));
-            let version = if preset_id == "creality_falcon_a1_10w" {
+            let version = if preset_id == "creality_falcon_a1_10w"
+                || preset_id.starts_with("creality_cr_laser_falcon_")
+            {
                 2
             } else {
                 1
@@ -13568,7 +13663,11 @@ mod tests {
             // Owners report that the lid does not stop a job sent this way.
             assert_eq!(
                 preset.guidance_key.as_deref(),
-                Some("usb_flatbed_rear_lid"),
+                Some(if id == "wecreat_vision_pro" {
+                    "wecreat_vision_pro"
+                } else {
+                    "usb_flatbed_rear_lid"
+                }),
                 "{id}"
             );
             assert!(

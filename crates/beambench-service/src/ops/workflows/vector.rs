@@ -1022,6 +1022,7 @@ pub fn offset_shapes(
         "inward" => beambench_core::vector::offset::OffsetDirection::Inward,
         "outward" => beambench_core::vector::offset::OffsetDirection::Outward,
         "both" => beambench_core::vector::offset::OffsetDirection::Both,
+        "outline" => beambench_core::vector::offset::OffsetDirection::Outline,
         _ => return Err(format!("Invalid direction: {direction}")),
     };
     let corner = match corner_style.as_deref() {
@@ -1203,6 +1204,19 @@ fn compute_offset_from_split(
 ) -> Vec<VecPath> {
     let mut results: Vec<VecPath> = Vec::new();
 
+    if dir == beambench_core::vector::offset::OffsetDirection::Outline {
+        if !closed_subpaths.is_empty() {
+            return Vec::new();
+        }
+        return beambench_core::vector::offset::offset_path(
+            &VecPath {
+                subpaths: open_subpaths.to_vec(),
+            },
+            distance,
+            dir,
+            corner,
+        );
+    }
     // Closed paths: weld then buffer with Clipper2.
     // Each closed subpath must be a separate VecPath element so weld_shapes
     // actually boolean-unions them (with one element it returns unchanged).
@@ -1279,6 +1293,7 @@ pub async fn preview_offset_shapes(
         "inward" => beambench_core::vector::offset::OffsetDirection::Inward,
         "outward" => beambench_core::vector::offset::OffsetDirection::Outward,
         "both" => beambench_core::vector::offset::OffsetDirection::Both,
+        "outline" => beambench_core::vector::offset::OffsetDirection::Outline,
         _ => return Err(format!("Invalid direction: {direction}")),
     };
     let corner = match corner_style.as_deref() {

@@ -7604,7 +7604,10 @@ fn check_grbl_placement(
     // The Beambox bridge can report only idle and speed. Its manual-home
     // profile does not establish a GRBL coordinate reference. Keep the
     // absolute workflow unless the controller itself reports limits.
-    let status_only_bridge = profile.preset_id.as_deref() == Some("flux_beambox")
+    let status_only_bridge = profile
+        .preset_id
+        .as_deref()
+        .is_some_and(super::profiles::flux_bridge)
         && !grbl.machine_position_valid()
         && !grbl.work_position_valid();
     let referenced = settings.homing_enabled()

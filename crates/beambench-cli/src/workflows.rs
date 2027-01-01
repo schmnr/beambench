@@ -152,6 +152,12 @@ fn native_request(
         return Err("Choose the operation and hardware confirmations through CLI arguments".into());
     }
     // Relative file paths in input JSON are relative to the caller, just like CLI paths.
+    if group == "art_library"
+        && operation == "load_art_library"
+        && let Some(Value::String(source)) = object.get_mut("source")
+    {
+        *source = api_file_path(source)?;
+    }
     for key in ["path", "file_path"] {
         if let Some(Value::String(path)) = object.get_mut(key) {
             *path = api_file_path(path)?;

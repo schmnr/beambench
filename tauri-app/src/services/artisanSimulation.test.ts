@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { simulateArtisanLine } from './artisanSimulation';
+import { simulateArtisanJob, simulateArtisanLine } from './artisanSimulation';
 
 it('limits individual segments and queue depth without changing endpoints', () => {
   for (const distance of [0.5, 10, 100, 133.7]) {
@@ -19,4 +19,15 @@ it('drops unsent segments on cancel and retains the simulated backlog', () => {
   expect(() => simulateArtisanLine(NaN, 20)).toThrow();
   expect(() => simulateArtisanLine(100, 0)).toThrow();
   expect(() => simulateArtisanLine(1e9, 1)).toThrow();
+});
+
+it('carries the backlog across moves, powers off for travel and stops enqueuing at cancel', () => {
+  const moves = [10, 0, 20].map(powerPercent => ({distanceMm: 10, speedMmS: 20, powerPercent}));
+  const all = simulateArtisanJob(moves);
+  expect(all.segments.map(s => s.powerPercent)).toEqual([10, 0, 20]);
+  expect(all.segments.map(s => s.endMm)).toEqual([10, 20, 30]);
+  expect(simulateArtisanJob(moves, 900)).toMatchObject({ discarded: 1, remainingMs: 100 });
+  for (const powerPercent of [NaN, -1, 101]) {
+    expect(() => simulateArtisanJob([...moves, {distanceMm: 1, speedMmS: 10, powerPercent}], 0)).toThrow();
+  }
 });

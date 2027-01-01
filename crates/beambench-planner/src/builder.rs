@@ -270,6 +270,108 @@ struct TaggedPolyline {
     power_scale: f64,
 }
 
+/// Called after nesting and start-point selection, separately for each pass
+/// and operation. Exact endpoints only. Never bridge a skipped cut with a burn.
+fn cut_shared_edges_once(items: Vec<TaggedPolyline>) -> Vec<TaggedPolyline> {
+    if items.len() < 2 || items.iter().any(|item| !item.tabs.is_empty()) {
+        return items;
+    }
+    let bits = |v: f64| if v == 0. { 0 } else { v.to_bits() };
+    let key = |p: Point2D| [bits(p.x), bits(p.y)];
+    let mut seen = HashSet::new();
+    let mut result = Vec::with_capacity(items.len());
+    for item in items {
+        let points = &item.inner.points;
+        if !item.inner.closed || points.len() < 3 {
+            result.push(item);
+            continue;
+        }
+        let mut kept = Vec::new();
+        let mut split = false;
+        let first = result.len();
+        let emit = |points: Vec<Point2D>| TaggedPolyline {
+            tabs: Vec::new(),
+            inner: Polyline::new(points, false),
+            object_id: item.object_id.clone(),
+            subpath_index: item.subpath_index,
+            power_scale: item.power_scale,
+        };
+        let mut fresh = Vec::new();
+        for (&a, &b) in points.iter().zip(points.iter().cycle().skip(1)) {
+            if a == b {
+                continue;
+            }
+            let edge = (
+                item.power_scale.to_bits(),
+                key(a).min(key(b)),
+                key(a).max(key(b)),
+            );
+            if seen.contains(&edge) {
+                split = true;
+                if !kept.is_empty() {
+                    result.push(emit(std::mem::take(&mut kept)));
+                }
+            } else {
+                fresh.push(edge);
+                if kept.is_empty() {
+                    kept.push(a);
+                }
+                kept.push(b);
+            }
+        }
+        seen.extend(fresh);
+        if !split {
+            result.push(item);
+        } else if !kept.is_empty() {
+            // A closed path may straddle the starting vertex. Keep that
+            // continuous run together to avoid a second pierce.
+            if let Some(run) = result.get_mut(first)
+                && kept.last() == run.inner.points.first()
+            {
+                kept.extend_from_slice(&run.inner.points[1..]);
+                run.inner.points = kept;
+            } else {
+                result.push(emit(kept));
+            }
+        }
+    }
+    result
+}
+
+#[test]
+fn exact_edge_keeps_power_and_avoids_connecting_gaps() {
+    let rect = |x: f64, power: f64| TaggedPolyline {
+        object_id: x.to_string(),
+        subpath_index: 0,
+        tabs: vec![],
+        power_scale: power,
+        inner: Polyline::new(
+            vec![
+                Point2D { x, y: 0. },
+                Point2D { x: x + 1., y: 0. },
+                Point2D { x: x + 1., y: 1. },
+                Point2D { x, y: 1. },
+            ],
+            true,
+        ),
+    };
+    let mut right = rect(1., 1.);
+    right.inner.points[0].y = -0.;
+    right.inner.points.rotate_right(2);
+    let result = cut_shared_edges_once(vec![rect(0., 1.), right, rect(0., 0.5)]);
+    assert_eq!(result.len(), 3);
+    assert!(result[0].inner.closed && result[2].inner.closed);
+    assert!(!result[1].inner.closed);
+    assert_eq!(result[1].inner.points.len(), 4);
+    let mut tabbed = rect(1., 1.);
+    tabbed.tabs.push(0.25);
+    assert!(
+        cut_shared_edges_once(vec![rect(0., 1.), tabbed])[1]
+            .inner
+            .closed
+    );
+}
+
 impl Orderable for TaggedPolyline {
     fn reverse_direction(&mut self) {
         self.inner.points.reverse();
@@ -4730,6 +4832,23 @@ fn build_plan_inner(
                         // Positioned gaps follow the drawn direction even when
                         // nearest-next ordering enters an open path from its end.
                         let tab_width = vector_settings.map(|s| s.tab_width_mm).unwrap_or(3.0);
+                        let ordered = if optimization.enabled
+                            && optimization.cut_shared_edges
+                            && vector_settings.is_none_or(|s| {
+                                !s.perforation_enabled
+                                    && !s.dot_mode_enabled
+                                    && !s.lead_in_enabled
+                                    && !s.lead_out_enabled
+                                    && s.tab_count == 0
+                                    && s.kerf_offset_mm == 0.
+                                    && s.overcut_mm == 0.
+                                    && s.start_pause_ms == 0
+                                    && s.end_pause_ms == 0
+                            }) {
+                            cut_shared_edges_once(ordered)
+                        } else {
+                            ordered
+                        };
                         for tagged in ordered {
                             let segment = PlanSegment::Vector {
                                 wait: Default::default(),

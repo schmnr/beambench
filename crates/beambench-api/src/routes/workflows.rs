@@ -98,6 +98,12 @@ async fn execute(
         }
     }
     // Validate paths in the supported native file operations before executing them.
+    if group == "art_library"
+        && operation == "load_art_library"
+        && let Some(source) = fields.get("source").and_then(Value::as_str)
+    {
+        crate::response::validate_output_path(source)?;
+    }
     for key in ["path", "file_path"] {
         if let Some(path) = fields.get(key).and_then(Value::as_str) {
             crate::response::validate_output_path(path)?;

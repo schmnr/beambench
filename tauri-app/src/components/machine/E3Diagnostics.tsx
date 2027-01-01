@@ -151,6 +151,7 @@ export function E3Preview({ field }: { field: 70 | 150 }) {
     {error && <div role="alert" className="text-bb-warning-fg">{error}</div>}
     {timing && <output className="block tabular-nums">
       {t('presetChecks.ticks')} · {summary}
+      <span className="block">{t('laserChecks.q_percent')} · {(100 * timing[0].high_ticks / timing[0].period_ticks).toFixed(2)}%</span>
     </output>}
     <label className="block border-t border-bb-border pt-2">
       {t('presetChecks.lens')} · {formatMm(field)}

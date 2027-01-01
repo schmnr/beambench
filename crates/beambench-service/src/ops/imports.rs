@@ -1265,7 +1265,7 @@ fn import_lbrn_shape(
     Ok(created)
 }
 
-fn import_lbrn_document(
+pub(crate) fn import_lbrn_document(
     project: &mut beambench_core::Project,
     document: LbrnDocument,
 ) -> ServiceResult<(Vec<ProjectObject>, Vec<String>)> {

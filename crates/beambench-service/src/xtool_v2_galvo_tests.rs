@@ -453,10 +453,13 @@ fn golden_xf_tar_structure_f2_ultra_uv_and_f1_ir() {
     let f1_files = unpack_xf_tar(&f1_job.bytes);
     let f1_motion = decode_bgcode(&f1_files["motion.bgcode"]);
     assert!(
-        f1_motion.contains("G22\nG90\nG00H0200\nG00Q50\n"),
+        f1_motion.contains("G22\nG90\nG00Q50\n")
+            && !f1_motion.contains("G00H")
+            && !f1_motion.contains("G0H"),
         "f1 motion:\n{f1_motion}"
     );
     let f1_desc: serde_json::Value = serde_json::from_slice(&f1_files["description.json"]).unwrap();
+    assert!(f1_desc["processingParams"][0].get("pulseWidth").is_none());
     assert_eq!(f1_desc["light"], "red");
     assert_eq!(
         f1_desc["processingParams"][0]["processingLightSource"],

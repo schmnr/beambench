@@ -487,6 +487,7 @@ export interface GalvoProfileSettings {
   g3_import?: BslImportRecord | null;
   /** The owner said this laser is not a Gweike G3: Experimental. */
   other_bsl_machine?: boolean;
+  relative_lift_blocked?: boolean;
   /** Mirrors to the surface in focus, for cylinder correction. Absent uses an estimate. */
   mirror_distance_mm?: number | null;
   /** External digital IO pin configuration (foot pedal, hardware stop, door, done output). */

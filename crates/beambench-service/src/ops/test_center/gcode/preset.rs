@@ -16,8 +16,22 @@ impl Replay<'_> {
         let Some(id) = self.profile.preset_id.as_deref() else {
             return Ok(false);
         };
-        if (id == "flux_beambox"
-            && matches!(line, "B1" | "B5" | "B34" | "B2" | "B6" | "M171" | "M172"))
+        if (id == "flux_beambox_ii"
+            && matches!(
+                line,
+                "M136P173"
+                    | "M136P5Q1000"
+                    | "M136P1"
+                    | "M136P3"
+                    | "M171"
+                    | "M172"
+                    | "M137P34"
+                    | "M136P6"
+                    | "M136P2"
+                    | "M136P4"
+            ))
+            || (crate::ops::profiles::flux_bridge(id)
+                && matches!(line, "B1" | "B5" | "B34" | "B2" | "B6" | "M171" | "M172"))
             || (matches!(id, "wecreat_lumos_diode_10w" | "wecreat_lumos_fiber_50w")
                 && matches!(line, "M1S0" | "M1S1" | "M38F48"))
         {

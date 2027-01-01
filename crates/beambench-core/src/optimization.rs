@@ -90,6 +90,8 @@ pub struct ProjectOptimization {
     // Cleanup.
     #[serde(default)]
     pub remove_overlapping: bool,
+    #[serde(default)]
+    pub cut_shared_edges: bool,
     #[serde(default = "default_overlap_tolerance")]
     pub remove_overlap_tolerance_mm: f64,
 
@@ -121,6 +123,7 @@ impl Default for ProjectOptimization {
             choose_corners: false,
             choose_best_direction: false,
             remove_overlapping: false,
+            cut_shared_edges: false,
             remove_overlap_tolerance_mm: 0.05,
             start_point_x: None,
             start_point_y: None,
@@ -161,6 +164,8 @@ pub struct ProjectOptimizationPatch {
     pub choose_best_direction: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove_overlapping: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut_shared_edges: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove_overlap_tolerance_mm: Option<f64>,
     /// Outer `Option` = field present in patch; inner `Option` = the field's own nullable value.
@@ -234,6 +239,7 @@ impl ProjectOptimization {
         apply!(choose_corners);
         apply!(choose_best_direction);
         apply!(remove_overlapping);
+        apply!(cut_shared_edges);
         apply!(remove_overlap_tolerance_mm);
         apply!(finish_position);
 
@@ -384,6 +390,7 @@ mod tests {
             choose_best_start: true,
             choose_corners: true,
             remove_overlapping: true,
+            cut_shared_edges: true,
             remove_overlap_tolerance_mm: 0.1,
             finish_position: FinishPosition::CustomXY,
             finish_x: Some(50.0),

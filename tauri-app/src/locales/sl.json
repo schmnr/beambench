@@ -32,7 +32,8 @@
     "stop": "Zahtevaj zaustavitev prek USB (Eksperimentalno)",
     "zero_sent": "Premik zahtevan. Potrdite dokončanje na plošči in pred nadaljevanjem znova preberite položaj.",
     "zero_check": "To premakne glavo na X0 Y0 brez referenciranja. Na nadzorni plošči potrdite, da je stroj že referenciran, je v mirovanju brez začasno ustavljenega opravila, napajalnik laserja je onemogočen in pot je prosta. Ostanite ob fizičnem gumbu za zaustavitev. Želite premakniti zdaj?",
-    "zero": "Premakni v zadnjo desno ničlo (Eksperimentalno)"
+    "zero": "Premakni v zadnjo desno ničlo (Beta)",
+    "stop_beta": "Zahtevaj zaustavitev prek USB (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Izreži le izbrano",
@@ -589,7 +590,8 @@
       "side": "Stran",
       "side_a": "Stran A",
       "side_b": "Stran B",
-      "both_sides": "Obe strani"
+      "both_sides": "Obe strani",
+      "outline_open": "Zaprt obris"
     },
     "recovery": {
       "title": "Najdene datoteke za obnovitev",
@@ -789,7 +791,7 @@
       "pattern_focus": "Preden postavite vzorec, izostrite laserski žarek na površini materiala. Ostrine ne spreminjajte, dokler ne fotografirate krogov.",
       "pattern_width": "Širina",
       "pattern_height": "Višina",
-      "pattern_place": "Postavi vzorec",
+      "pattern_place": "Dodaj vzorec v projekt",
       "pattern_placed": "Vzorec je na platnu kot plast »Camera pattern«. Drugim plastem izklopite Izhod, tej plasti nastavite moč in hitrost za rahlo sled na vašem materialu, nato obris preverite z okvirjem in ga zaženite iz Laser Control. Označite tanke, sklenjene kroge, ne da bi prerezali material.",
       "step_prepare": "Priprava",
       "step_burn": "Graviranje",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Križec",
         "stop_crosshair": "Ustavi križec",
         "frame_crosshair_job_hint": "Uokviri središčni križec (+) v središču aktivne grafike",
-        "frame_crosshair_field_hint": "Uokviri središčni križec (+) v središču polja galva (0, 0)"
+        "frame_crosshair_field_hint": "Uokviri središčni križec (+) v središču polja galva (0, 0)",
+        "shared_edges": "Natančno skupne robove odreži enkrat (samo navadne konture)"
       },
       "panel": {
         "positioning": "Pozicioniranje",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev. Za pozicioniranje uporabite lasersko piko. Pozicioniranje s križcem in samodejno ostrenje zahtevata ločeno nastavitev."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "description": "Beta. Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "400 x 415 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "description": "Beta. Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "400 x 415 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "description": "Beta. Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "400 x 415 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. Dvoizvorna prednastavitev USB na podlagi objavljenih nastavitev proizvajalca. Fizično testiranje še čaka.",
             "advisory": "116 x 116 mm, izhodišče zadaj levo, S1000, 1000000 baud. Združen dvoizvorni profil (Experimental): vsako opravilo pošlje zagonske ukaze proizvajalca, nato vsak sloj po M5 izbere modri 455 nm (M18S1) ali infrardeči 1064 nm (M18S0) vir. Uokvirjanje privzeto uporablja vidni modri vir 455 nm. Infrardeči žarek je neviden in preklop ni bil potrjen na napravi: nosite zaščito za oči za 455 nm in 1064 nm. Opravila se pošiljajo vrstico za vrstico, vdelana programska oprema Lumos pa lahko javi Idle, ko gibanje še poteka. Iskanje izhodišča in samodejni zračni tok sta izklopljena. Dodatki zahtevajo ločeno nastavitev."
+          },
+          "wecreat_vision_pro": {
+            "description": "Eksperimentalno. Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "Odpiranje pokrova morda ne bo ustavilo laserja. Pokrov naj ostane zaprt, vi pa ostanite pri stroju. {width} x {height} mm, izhodišče zadaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."
           }
         },
         "report_active_profile": "Shranite in aktivirajte ta profil, da njegove nastavitve delite z rezultati.",
@@ -4908,7 +4915,8 @@
         "delete": "Izbriši",
         "clb_review": "Pregled uvoza CLB",
         "clb_summary": "{count} prednastavitev za uvoz; {skipped} preskočenih",
-        "clb_notice": "Uvozijo se samo podprte nastavitve. Druge ostanejo v opombah in zahtevajo ročni pregled. Podplasti ostanejo skupaj v eni prednastavitvi. Pred uporabo preverite nastavitve svojega laserja."
+        "clb_notice": "Uvozijo se samo podprte nastavitve. Druge ostanejo v opombah in zahtevajo ročni pregled. Podplasti ostanejo skupaj v eni prednastavitvi. Pred uporabo preverite nastavitve svojega laserja.",
+        "import_count": "Dodane prednastavitve: {added}. Preskočene enake prednastavitve: {skipped}."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Shrani knjižnico grafik kot",
       "dialog_add_items": "Dodaj elemente v knjižnico grafik",
       "filter_library": "Knjižnica grafik Beam Bench",
-      "filter_artwork": "Grafika"
+      "filter_artwork": "Grafika",
+      "art_filter": "Knjižnice grafik"
     },
     "camera": {
       "xrf_usb_hint": "Kamera XRF uporablja ločen kabel USB. Priključite ga in ponovite iskanje.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Ponastavitev med iskanjem izhodišča.",
     "grbl_alarm_7": "Med iskanjem izhodišča so se odprla vrata.",
     "grbl_alarm_8": "Končno stikalo je med iskanjem izhodišča ostalo aktivno.",
-    "grbl_alarm_9": "Med iskanjem izhodišča ni bilo mogoče najti končnega stikala.",
+    "grbl_alarm_9": "Iskanje izhodišča ni našlo končnega stikala. Pred ponovnim poskusom v priročniku stroja preverite signale stikal, smer iskanja izhodišča ($23) in odmik od končnega stikala ($27).",
     "serial_device_not_functioning": "Windows ni mogel zagnati serijskega vmesnika USB na vratih {port}. Odklopite kabel USB laserja in ga znova priklopite, poskusite z drugimi vrati ali kablom USB in nato poskusite znova. Če se težava ponavlja, znova namestite serijski gonilnik USB laserja (CH340 pri večini diodnih laserjev).",
     "serial_protocol_unrecognized": "Laser je odgovoril, vendar Beam Bench ni prepoznal njegovega krmilnika. Preverite hitrost prenosa (baud) v profilu stroja (večina laserjev GRBL uporablja 115200) in zaprite drugo lasersko programsko opremo, ki uporablja ta vrata. Če še vedno ne deluje, odprite Ročna povezava pod Poveži ter sami izberite vrata in hitrost.",
     "network_grbl_no_status": "Krmilnik na tem naslovu ni odgovoril kot laser GRBL. Preverite naslov IP in vrata, zaprite druge aplikacije, ki so povezane z njim (veliko modulov Wi-Fi dovoli le eno povezavo hkrati), in poskusite znova.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "Galvo plošča BSL je sprejela zahtevo, vendar ni pravočasno vrnila nastavitev. Ta laser morda uporablja drugo različico protokola BSL. Pošljite podatke o laserju ali posnemite programsko opremo proizvajalca v sistemu Windows.",
     "xtool_v2_pairing_required": "Pritisnite fizični gumb na napravi xTool V2 za seznanitev z Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi ne podpira programske zaustavitve med izvajanjem opravila. Laser ustavite neposredno s fizičnim gumbom ali stikalom za napajanje.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi ne podpira programskega premora, nadaljevanja ali ročnega pomika. Namesto tega uporabite fizični gumb na laserju."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi ne podpira programskega premora, nadaljevanja ali ročnega pomika. Namesto tega uporabite fizični gumb na laserju.",
+    "short_bsl": "Ta starejši 12-bajtni krmilnik BSL podpira samo diagnostiko. Uokvirjanje in opravila so onemogočeni. Pošljite podatke o plošči v pregled."
   },
   "import": {
     "drop_to_import": "Spustite datoteke za uvoz",
@@ -5969,5 +5979,17 @@
     "different": "drugačna od pričakovanih",
     "noOutput": "Izhod ni opazen",
     "unobserved": "ni preveril"
+  },
+  "laserChecks": {
+    "x1_preview": "Predogled ostrenja za Mecpow X1 (brez gibanja)",
+    "focus_unverified": "Samo brez povezave. Ta predogled ne more premikati glave. Preverite vgrajeni krmilnik in ostrenje na stroju.",
+    "height": "Višina materiala (mm)",
+    "q_percent": "Delovni cikel impulza (%)",
+    "job_preview": "Predogled opravila brez povezave",
+    "power": "Moč (%)",
+    "height_steps": "Absolutna višina · {steps} korakov motorja",
+    "stop_time": "Simuliran preklic (ms)",
+    "backlog": "{count} segmentov zavrženih · {ms} ms v čakalni vrsti ob preklicu",
+    "stop_preview": "Dejanski čas ustavljanja ni znan. Ukazi se ne pošiljajo."
   }
 }

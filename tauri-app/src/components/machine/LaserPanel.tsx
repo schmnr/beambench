@@ -1721,6 +1721,12 @@ function LocalLaserPanel() {
                   checked={optimizationDraft.remove_overlapping}
                   onChange={(v) => updateOptimizationDraft({ remove_overlapping: v })}
                 />
+                <CheckboxRow
+                  testId="cut-shared-edges"
+                  label={t('panels.machine.laser.shared_edges')}
+                  checked={optimizationDraft.cut_shared_edges ?? false}
+                  onChange={(v) => updateOptimizationDraft({ cut_shared_edges: v })}
+                />
                 {optimizationDraft.remove_overlapping && (
                   <label className="flex min-h-8 items-center justify-between gap-3 pl-5 text-label">
                     <span className="text-bb-text-muted">

@@ -168,6 +168,8 @@ pub struct VirtualXToolV2Config {
     /// If true, acknowledges stop RPCs but never leaves `WorkPlay` (for `StopNotConfirmed` tests).
     pub refuse_idle_on_stop: bool,
     pub identity_error: Option<i64>,
+    /// Refuse one job and still send a prepared event.
+    pub reject_next_job: bool,
     pub lid_open: bool,
     pub simulated_p3_surface_distance_mm: f64,
     pub simulated_gs_focus_z_mm: f64,
@@ -202,6 +204,7 @@ impl VirtualXToolV2Config {
             fail_stop_attempts: 0,
             refuse_idle_on_stop: false,
             identity_error: None,
+            reject_next_job: false,
             lid_open: false,
             simulated_p3_surface_distance_mm: 148.3, // at v=168 -> v+d-142.3 = 174.0 -> ~5.85 mm
             simulated_gs_focus_z_mm: 145.5,
@@ -1273,6 +1276,13 @@ fn handle_json_request(
                 .and_then(Value::as_i64)
                 .unwrap_or(0)
                 == 1;
+            if !is_frame && std::mem::take(&mut g.config.reject_next_job) {
+                return (
+                    json!({"type":"response","code":103,"message":"input gcode file error","transactionId":tid}),
+                    vec![json!({"url":"/work/status","data":{"type":"WORK_PREPARED"}})],
+                    Duration::ZERO,
+                );
+            }
             g.device_state.framing = is_frame;
             if auto_start {
                 g.device_state.mode = V2WorkMode::WorkPlay;
@@ -1561,8 +1571,8 @@ mod tests {
     use super::*;
     use crate::v2::transport::{AcceptDeviceSelfSignedCert, V2Client};
     use crate::v2::types::{
-        V2CameraKind, V2Dialect, V2FileSocketMode, V2FrameTarget, V2MeasureRequest,
-        V2PairedCredentials, V2StopOptions, V2UploadTarget, X1_BED_BELOW_FOCUS,
+        V2CameraKind, V2DeviceEvent, V2Dialect, V2FileSocketMode, V2FrameTarget, V2MeasureRequest,
+        V2PairedCredentials, V2ProcessAction, V2StopOptions, V2UploadTarget, X1_BED_BELOW_FOCUS,
     };
 
     #[test]
@@ -1714,6 +1724,63 @@ mod tests {
             assert!(V2Client::connect_and_identify(server.host(), server.port(), None).is_err());
             assert_eq!(server.stop_requests_received(), 0);
         }
+    }
+
+    #[test]
+    fn rejected_gs_job_is_not_ready_but_next_upload_can_arm() {
+        let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F2UltraUv);
+        cfg.reject_next_job = true;
+        let server = VirtualXToolV2::start(cfg).unwrap();
+        let (mut client, _) =
+            V2Client::connect_and_identify(server.host(), server.port(), None).unwrap();
+        let target = V2UploadTarget::GsXf {
+            task_id: "refusal".into(),
+        };
+        let err = client
+            .upload_and_prepare_job(&target, b"rejected")
+            .unwrap_err();
+        assert!(err.to_string().contains("103"), "{err}");
+        for _ in 0..3 {
+            for ev in client.next_event(Duration::from_millis(150)).unwrap() {
+                assert!(
+                    !matches!(ev, V2DeviceEvent::StateChanged(ref state) if state.mode == V2WorkMode::WorkReady)
+                );
+                assert!(!matches!(
+                    ev,
+                    V2DeviceEvent::Process {
+                        action: V2ProcessAction::Ready
+                    }
+                ));
+            }
+        }
+        let target = V2UploadTarget::GsXf {
+            task_id: "accepted".into(),
+        };
+        assert_eq!(
+            client
+                .upload_and_prepare_job(&target, b"accepted")
+                .unwrap()
+                .mode,
+            V2WorkMode::WorkReady
+        );
+        let ready = (0..5).any(|_| {
+            client
+                .next_event(Duration::from_millis(150))
+                .unwrap()
+                .iter()
+                .any(|ev| {
+                    matches!(
+                        ev,
+                        V2DeviceEvent::Process {
+                            action: V2ProcessAction::Ready
+                        }
+                    )
+                })
+        });
+        assert!(
+            ready,
+            "the accepted upload must have its own ready notification"
+        );
     }
 
     #[test]

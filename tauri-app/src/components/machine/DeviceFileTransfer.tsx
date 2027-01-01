@@ -210,7 +210,7 @@ function TransferControls({ profile, projectId, options, wifi }: Props & { wifi:
       )}
       {!wifi && <>
         <p className="text-hint text-bb-warning-fg">{t('transfer.stop_warning')}</p>
-        <Button disabled={busy} onClick={() => void panelControl(false)}>{t('transfer.stop')}</Button>
+        <Button disabled={busy} onClick={() => void panelControl(false)}>{t(preset === 'monport_reno45_pro' ? 'transfer.stop_beta' : 'transfer.stop')}</Button>
         {preset === 'monport_reno45_pro' && <Button disabled={busy || profile.rotary_enabled}
           onClick={() => void panelControl(true)}>{t('transfer.zero')}</Button>}
       </>}

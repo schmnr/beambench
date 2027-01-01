@@ -1,6 +1,6 @@
 # Creality CR-Laser Falcon USB presets
 
-The original CR-Laser Falcon 5W, 7.5W and 10W each have a version 1 preset.
+The original CR-Laser Falcon 5W, 7.5W and 10W each have a version 2 Beta preset.
 These are documentation-based presets for stock frames and modules with
 the CV-30 controller, using the USB serial GRBL adapter. Physical Beam Bench
 testing is pending.

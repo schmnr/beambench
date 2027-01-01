@@ -32,7 +32,8 @@
     "stop": "USB-Stopp anfordern (Experimentell)",
     "zero_sent": "Bewegung angefordert. Bestätigen Sie den Abschluss am Bedienfeld und lesen Sie die Position erneut aus, bevor Sie fortfahren.",
     "zero_check": "Dadurch wird der Kopf ohne Referenzfahrt zu X0 Y0 bewegt. Bestätigen Sie am Bedienfeld, dass die Maschine bereits referenziert wurde, im Leerlauf ist und kein pausierter Auftrag vorliegt, das Lasernetzteil deaktiviert ist und der Verfahrweg frei ist. Bleiben Sie am physischen Stoppschalter. Jetzt bewegen?",
-    "zero": "Zum hinteren rechten Nullpunkt fahren (Experimentell)"
+    "zero": "Zum hinteren rechten Nullpunkt fahren (Beta)",
+    "stop_beta": "USB-Stopp anfordern (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Nur Auswahl schneiden",
@@ -589,7 +590,8 @@
       "side": "Seite",
       "side_a": "Seite A",
       "side_b": "Seite B",
-      "both_sides": "Beide Seiten"
+      "both_sides": "Beide Seiten",
+      "outline_open": "Geschlossene Kontur"
     },
     "recovery": {
       "title": "Wiederherstellungsdateien gefunden",
@@ -789,7 +791,7 @@
       "pattern_focus": "Fokussiere den Laser auf die Materialoberfläche, bevor du das Muster platzierst. Behalte den Fokus bei, bis du die Ringe fotografiert hast.",
       "pattern_width": "Breite",
       "pattern_height": "Höhe",
-      "pattern_place": "Muster platzieren",
+      "pattern_place": "Muster zum Projekt hinzufügen",
       "pattern_placed": "Das Muster liegt auf der Arbeitsfläche als Ebene „Camera pattern“. Schalte bei deinen anderen Ebenen die Ausgabe aus, stelle für diese Ebene Leistung und Geschwindigkeit für eine leichte Markierung auf deinem Material ein, dann umfahre und starte es über Laser Control. Markiere dünne, geschlossene Ringe, ohne das Material durchzuschneiden.",
       "step_prepare": "Vorbereiten",
       "step_burn": "Gravieren",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Fadenkreuz",
         "stop_crosshair": "Fadenkreuz stoppen",
         "frame_crosshair_job_hint": "Mittel-Fadenkreuz (+) in der Mitte der aktiven Grafik umrahmen",
-        "frame_crosshair_field_hint": "Mittel-Fadenkreuz (+) in der Galvo-Feldmitte (0, 0) umrahmen"
+        "frame_crosshair_field_hint": "Mittel-Fadenkreuz (+) in der Galvo-Feldmitte (0, 0) umrahmen",
+        "shared_edges": "Exakte gemeinsame Kanten einmal schneiden (nur einfache Konturen)"
       },
       "panel": {
         "positioning": "Positionierung",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden. Den Laserpunkt zur Positionierung verwenden. Fadenkreuzpositionierung und Autofokus separat einrichten."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "description": "Beta. USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "400 x 415 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "description": "Beta. USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "400 x 415 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "description": "Beta. USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "400 x 415 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. USB-Dual-Source-Voreinstellung basierend auf den veröffentlichten Einstellungen des Herstellers. Physischer Test steht aus.",
             "advisory": "116 x 116 mm, Ursprung hinten links, S1000, 1000000 Baud. Einheitliches Dual-Source-Profil (Experimental): Jeder Auftrag sendet die Startbefehle des Herstellers, danach wählt jede Ebene nach M5 455 nm Blau (M18S1) oder 1064 nm Infrarot (M18S0). Das Rahmen verwendet standardmäßig die sichtbare 455-nm-Quelle. Der Infrarotstrahl ist unsichtbar und die Quellenwahl wurde nicht an einem Gerät bestätigt: Tragen Sie Augenschutz für 455 nm und 1064 nm. Aufträge werden zeilenweise gesendet, und die Lumos-Firmware meldet möglicherweise Idle, während Bewegungen noch auslaufen. Homing und automatische Luftunterstützung sind aus. Zubehör erfordert eine separate Einrichtung."
+          },
+          "wecreat_vision_pro": {
+            "description": "Experimentell. USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "advisory": "Das Öffnen des Deckels stoppt den Laser möglicherweise nicht. Deckel geschlossen halten und an der Maschine bleiben. {width} x {height} mm, Ursprung hinten links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus."
           }
         },
         "report_active_profile": "Speichern und aktivieren Sie dieses Profil, um seine Einstellungen mit den Ergebnissen zu teilen.",
@@ -4908,7 +4915,8 @@
         "delete": "Löschen",
         "clb_review": "CLB-Import prüfen",
         "clb_summary": "{count} Vorlagen zum Importieren; {skipped} übersprungen",
-        "clb_notice": "Nur unterstützte Einstellungen werden importiert. Andere bleiben in den Notizen und müssen manuell geprüft werden. Unterebenen bleiben in einer gemeinsamen Vorlage. Prüfen Sie die Einstellungen für Ihren Laser vor der Verwendung."
+        "clb_notice": "Nur unterstützte Einstellungen werden importiert. Andere bleiben in den Notizen und müssen manuell geprüft werden. Unterebenen bleiben in einer gemeinsamen Vorlage. Prüfen Sie die Einstellungen für Ihren Laser vor der Verwendung.",
+        "import_count": "{added} Voreinstellungen hinzugefügt. {skipped} identische Voreinstellungen übersprungen."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Kunstbibliothek speichern unter",
       "dialog_add_items": "Kunstbibliothek-Elemente hinzufügen",
       "filter_library": "Beam Bench Kunstbibliothek",
-      "filter_artwork": "Grafik"
+      "filter_artwork": "Grafik",
+      "art_filter": "Grafikbibliotheken"
     },
     "camera": {
       "xrf_usb_hint": "Die XRF-Kamera hat ein eigenes USB-Kabel. Schließen Sie es an und suchen Sie erneut.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Zurückgesetzt während der Referenzfahrt.",
     "grbl_alarm_7": "Tür während der Referenzfahrt geöffnet.",
     "grbl_alarm_8": "Endschalter blieb bei der Referenzfahrt aktiv.",
-    "grbl_alarm_9": "Endschalter bei der Referenzfahrt nicht gefunden.",
+    "grbl_alarm_9": "Die Referenzfahrt konnte den Endschalter nicht finden. Prüfen Sie Schaltersignale, Referenzfahrtrichtung ($23) und Freifahrweg ($27) anhand des Maschinenhandbuchs, bevor Sie es erneut versuchen.",
     "serial_device_not_functioning": "Windows konnte den seriellen USB-Adapter an {port} nicht starten. Ziehen Sie das USB-Kabel des Lasers ab und stecken Sie es wieder ein, versuchen Sie einen anderen USB-Anschluss oder ein anderes Kabel, und versuchen Sie es dann erneut. Wenn der Fehler weiterhin auftritt, installieren Sie den seriellen USB-Treiber des Lasers neu (bei den meisten Diodenlasern CH340).",
     "serial_protocol_unrecognized": "Der Laser hat geantwortet, aber Beam Bench hat seine Steuerung nicht erkannt. Prüfen Sie die Baudrate im Maschinenprofil (die meisten GRBL-Laser verwenden 115200) und schließen Sie andere Lasersoftware, die diesen Anschluss verwendet. Wenn es weiterhin nicht klappt, öffnen Sie „Manuelle Verbindung“ unter Verbinden und wählen Sie Port und Geschwindigkeit selbst.",
     "network_grbl_no_status": "Die Steuerung unter dieser Adresse hat nicht wie ein GRBL-Laser geantwortet. Prüfen Sie IP-Adresse und Port, schließen Sie andere Apps, die mit ihr verbunden sind (viele WLAN-Module erlauben nur eine Verbindung gleichzeitig), und versuchen Sie es erneut.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "Die BSL-Galvo-Steuerplatine hat die Anfrage angenommen, aber ihre Einstellungen nicht rechtzeitig zurückgesendet. Dieser Laser verwendet möglicherweise eine andere BSL-Protokollvariante. Senden Sie Laserdetails oder zeichnen Sie die Herstellersoftware unter Windows auf.",
     "xtool_v2_pairing_required": "Drücken Sie die physische Taste an Ihrem xTool V2-Gerät, um es mit Beam Bench zu koppeln.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi unterstützt keinen Software-Stopp während eines laufenden Auftrags. Stoppen Sie den Laser direkt über seine physische Taste oder den Netzschalter.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi unterstützt Pause, Fortsetzen und manuelles Verfahren per Software nicht. Verwenden Sie stattdessen die physische Taste am Laser."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi unterstützt Pause, Fortsetzen und manuelles Verfahren per Software nicht. Verwenden Sie stattdessen die physische Taste am Laser.",
+    "short_bsl": "Dieser ältere 12-Byte-BSL-Controller unterstützt nur Diagnose. Rahmenabfahrt und Aufträge sind deaktiviert. Senden Sie die Platinendaten zur Prüfung."
   },
   "import": {
     "drop_to_import": "Dateien zum Importieren ablegen",
@@ -5969,5 +5979,17 @@
     "different": "Anders als erwartet",
     "noOutput": "Keine Ausgabe beobachtet",
     "unobserved": "nicht überprüft"
+  },
+  "laserChecks": {
+    "x1_preview": "Mecpow X1 Fokusvorschau (keine Bewegung)",
+    "focus_unverified": "Nur offline. Diese Vorschau kann den Kopf nicht bewegen. Prüfen Sie den verbauten Controller und den Fokus direkt an der Maschine.",
+    "height": "Materialhöhe (mm)",
+    "q_percent": "Puls-Tastverhältnis (%)",
+    "job_preview": "Offline-Auftragsvorschau",
+    "power": "Leistung (%)",
+    "height_steps": "Absolute Höhe · {steps} Motorschritte",
+    "stop_time": "Simulierter Abbruch (ms)",
+    "backlog": "{count} Segmente verworfen · {ms} ms bei Abbruch in der Warteschlange",
+    "stop_preview": "Die tatsächliche Stoppzeit ist unbekannt. Es werden keine Befehle gesendet."
   }
 }

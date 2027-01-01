@@ -32,7 +32,8 @@
     "stop": "USB durdurma iste (Deneysel)",
     "zero_sent": "Taşıma istendi. Devam etmeden önce panelden tamamlandığını doğrulayın ve konumu yeniden okuyun.",
     "zero_check": "Bu işlem, kafayı referans almadan X0 Y0 konumuna hareket ettirir. Panelden makinenin daha önce referans aldığını, duraklatılmış bir iş olmadan boşta olduğunu, lazer güç kaynağının devre dışı olduğunu ve hareket yolunun engelsiz olduğunu doğrulayın. Fiziksel durdurma düğmesinin yanında kalın. Şimdi hareket ettirilsin mi?",
-    "zero": "Arka sağ sıfır noktasına taşı (Deneysel)"
+    "zero": "Arka sağ sıfır noktasına taşı (Beta)",
+    "stop_beta": "USB durdurma iste (Beta)"
   },
   "agentAccess": {
     "cut_selected": "Yalnızca seçili şekilleri kes",
@@ -589,7 +590,8 @@
       "side": "Taraf",
       "side_a": "Taraf A",
       "side_b": "Taraf B",
-      "both_sides": "Her iki taraf"
+      "both_sides": "Her iki taraf",
+      "outline_open": "Kapalı ana hat"
     },
     "recovery": {
       "title": "Kurtarma dosyaları bulundu",
@@ -789,7 +791,7 @@
       "pattern_focus": "Deseni yerleştirmeden önce lazeri malzemenin yüzeyine odaklayın. Halkaların fotoğrafını çekene kadar odağı değiştirmeyin.",
       "pattern_width": "Genişlik",
       "pattern_height": "Yükseklik",
-      "pattern_place": "Deseni yerleştir",
+      "pattern_place": "Deseni projeye ekle",
       "pattern_placed": "Desen tuvalde \"Camera pattern\" katmanı olarak duruyor. Diğer katmanlarınızda Çıkış'ı kapatın, bu katmanın güç ve hızını malzemenizde hafif bir iz bırakacak şekilde ayarlayın, ardından Laser Control üzerinden çerçeveleyip başlatın. Malzemeyi kesip geçmeden ince, kapalı halkalar çizin.",
       "step_prepare": "Hazırla",
       "step_burn": "Kazı",
@@ -4055,7 +4057,8 @@
         "frame_crosshair": "Artı İşareti",
         "stop_crosshair": "Artı İşaretini Durdur",
         "frame_crosshair_job_hint": "Etkin çizimin merkezinde bir merkez artı işareti (+) çerçevele",
-        "frame_crosshair_field_hint": "Galvo alan merkezinde (0, 0) bir merkez artı işareti (+) çerçevele"
+        "frame_crosshair_field_hint": "Galvo alan merkezinde (0, 0) bir merkez artı işareti (+) çerçevele",
+        "shared_edges": "Tam olarak ortak kenarları bir kez kes (yalnızca düz konturlar)"
       },
       "panel": {
         "positioning": "Konumlandırma",
@@ -4395,15 +4398,15 @@
             "advisory": "385 x 400 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir. Konumlandırma için lazer noktasını kullanın. Artı işaretiyle konumlandırma ve otomatik odaklama ayrı kurulum gerektirir."
           },
           "creality_cr_laser_falcon_5w": {
-            "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Beta. Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "400 x 415 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir."
           },
           "creality_cr_laser_falcon_7_5w": {
-            "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Beta. Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "400 x 415 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir."
           },
           "creality_cr_laser_falcon_10w": {
-            "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Beta. Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "400 x 415 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir."
           },
           "creality_falcon2_12w": {
@@ -4851,6 +4854,10 @@
           "wecreat_lumos_flex": {
             "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı çift kaynaklı USB ön ayarı. Fiziksel test bekleniyor.",
             "advisory": "116 x 116 mm, arka-sol başlangıç, S1000, 1000000 baud. Birleştirilmiş çift kaynaklı profil (Experimental): her iş üreticinin başlangıç komutlarını gönderir, ardından her katman M5 sonrasında 455 nm mavi (M18S1) veya 1064 nm kızılötesi (M18S0) seçer. Çerçeveleme varsayılan olarak görünür 455 nm mavi kaynağı kullanır. Kızılötesi ışın görünmezdir ve kaynak seçimi makinede doğrulanmamıştır: hem 455 nm hem 1064 nm için göz koruması takın. İşler satır satır gönderilir ve Lumos yazılımı hareket sürerken Idle bildirebilir. Sıfırlama ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "wecreat_vision_pro": {
+            "description": "Deneysel. Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "Kapağı açmak lazeri durdurmayabilir. Kapağı kapalı tutun ve makinenin yanında kalın. {width} x {height} mm, arka sol başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır."
           }
         },
         "report_active_profile": "Ayarlarını sonuçlarınızla paylaşmak için bu profili kaydedip etkinleştirin.",
@@ -4908,7 +4915,8 @@
         "delete": "Sil",
         "clb_review": "CLB içe aktarımını incele",
         "clb_summary": "İçe aktarılacak ön ayar: {count}; atlanan: {skipped}",
-        "clb_notice": "Yalnızca desteklenen ayarlar içe aktarılır. Diğer ayarlar notlarda tutulur ve elle incelenmelidir. Alt katmanlar tek bir ön ayarda birlikte tutulur. Kullanmadan önce lazerinizin ayarlarını kontrol edin."
+        "clb_notice": "Yalnızca desteklenen ayarlar içe aktarılır. Diğer ayarlar notlarda tutulur ve elle incelenmelidir. Alt katmanlar tek bir ön ayarda birlikte tutulur. Kullanmadan önce lazerinizin ayarlarını kontrol edin.",
+        "import_count": "{added} ön ayar eklendi. {skipped} aynı ön ayar atlandı."
       },
       "camera": {
         "status": {
@@ -5318,7 +5326,8 @@
       "dialog_save_as": "Grafik kitaplığını farklı kaydet",
       "dialog_add_items": "Grafik kitaplığına öğe ekle",
       "filter_library": "Beam Bench grafik kitaplığı",
-      "filter_artwork": "Grafik"
+      "filter_artwork": "Grafik",
+      "art_filter": "Sanat kitaplıkları"
     },
     "camera": {
       "xrf_usb_hint": "XRF kamera ayrı bir USB kablosu kullanır. Kabloyu bağlayıp yeniden tarayın.",
@@ -5672,7 +5681,7 @@
     "grbl_alarm_6": "Referans ararken sıfırlandı.",
     "grbl_alarm_7": "Referans ararken kapak açıldı.",
     "grbl_alarm_8": "Referans ararken sınır anahtarı etkin kaldı.",
-    "grbl_alarm_9": "Referans ararken sınır anahtarı bulunamadı.",
+    "grbl_alarm_9": "Sıfırlama sırasında sınır anahtarı bulunamadı. Tekrar denemeden önce makine kılavuzuna göre anahtar sinyallerini, sıfırlama yönünü ($23) ve geri çekilme mesafesini ($27) kontrol edin.",
     "serial_device_not_functioning": "Windows, {port} üzerindeki USB seri bağdaştırıcısını başlatamadı. Lazerin USB kablosunu çıkarıp yeniden takın, başka bir USB bağlantı noktası veya kablosu deneyin ve ardından yeniden deneyin. Sorun devam ederse lazerin USB seri sürücüsünü yeniden yükleyin (çoğu diyot lazerde CH340).",
     "serial_protocol_unrecognized": "Lazer yanıt verdi, ancak Beam Bench denetleyicisini tanımadı. Makine profilindeki baud hızını kontrol edin (çoğu GRBL lazer 115200 kullanır) ve bu bağlantı noktasını kullanan diğer lazer yazılımlarını kapatın. Hâlâ olmuyorsa Bağlan düğmesinin altındaki Elle bağlantı bölümünü açın ve bağlantı noktasını ve hızı kendiniz seçin.",
     "network_grbl_no_status": "Bu adresteki denetleyici bir GRBL lazer olarak yanıt vermedi. IP adresini ve bağlantı noktasını kontrol edin, ona bağlı diğer uygulamaları kapatın (birçok Wi-Fi modülü aynı anda yalnızca bir bağlantıya izin verir) ve yeniden deneyin.",
@@ -5706,7 +5715,8 @@
     "bsl_setup_receive_timeout": "BSL galvo kartı isteği kabul etti ancak ayarlarını zamanında geri göndermedi. Bu lazer farklı bir BSL protokol çeşidi kullanıyor olabilir. Lazer ayrıntılarını gönderin veya üretici yazılımını Windows üzerinde kaydedin.",
     "xtool_v2_pairing_required": "Beam Bench ile eşleştirmek için xTool V2 makinenizdeki fiziksel düğmeye basın.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi, bir iş çalışırken yazılımla durdurmayı desteklemez. Lazeri doğrudan fiziksel düğmesinden veya güç anahtarından durdurun.",
-    "aliencell_wifi_unsupported": "Aliencell Wi-Fi yazılımla duraklatma, devam ettirme veya manuel hareketi desteklemez. Bunun yerine lazer üzerindeki fiziksel düğmeyi kullanın."
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi yazılımla duraklatma, devam ettirme veya manuel hareketi desteklemez. Bunun yerine lazer üzerindeki fiziksel düğmeyi kullanın.",
+    "short_bsl": "Bu eski 12 baytlık BSL denetleyici yalnızca tanılamayı destekler. Çerçeveleme ve işler devre dışıdır. Kart bilgilerini inceleme için gönderin."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",
@@ -5969,5 +5979,17 @@
     "different": "beklenenden farklı",
     "noOutput": "Hiçbir çıkış gözlenmemiştir",
     "unobserved": "doğrulamadı"
+  },
+  "laserChecks": {
+    "x1_preview": "Mecpow X1 odak önizlemesi (hareketsiz)",
+    "focus_unverified": "Yalnızca çevrimdışı. Bu önizleme kafayı hareket ettiremez. Takılı denetleyiciyi ve odağı makineden doğrulayın.",
+    "height": "Malzeme yüksekliği (mm)",
+    "q_percent": "Darbe görev oranı (%)",
+    "job_preview": "Çevrimdışı iş önizlemesi",
+    "power": "Güç (%)",
+    "height_steps": "Mutlak yükseklik · {steps} motor adımı",
+    "stop_time": "Simüle edilmiş iptal (ms)",
+    "backlog": "{count} segment atıldı · iptal anında kuyrukta {ms} ms",
+    "stop_preview": "Gerçek durma süresi bilinmiyor. Komut gönderilmez."
   }
 }

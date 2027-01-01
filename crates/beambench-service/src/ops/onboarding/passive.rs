@@ -445,6 +445,13 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
                     beambench_galvo::bsl::native::observed_control_shape(Some(request), &p[h..])
                 {
                     *observed_shapes.entry(shape).or_insert(0usize) += 1;
+                    if shape == "classic_12b_status_0101"
+                        && request[2..].iter().all(|&b| b == 0)
+                        && let Some(pattern) =
+                            beambench_galvo::bsl::native::short_status_shape(&p[h..])
+                    {
+                        *observed_shapes.entry(pattern).or_insert(0usize) += 1;
+                    }
                 }
             }
             previous = (ep == 6).then_some(&p[h..]);
@@ -725,7 +732,7 @@ mod tests {
             &mut pcap,
             2,
             0x88,
-            &[0x01, 0x01, 0x20, 0, 0x12, 0x34, 0x5a, 0, 0, 0, 0, 0],
+            &[0x01, 0x01, 0x26, 0, 0x12, 0x34, 0x5a, 0, 0, 0, 0, 0],
         );
         // Numbered framed status exchange on 0x06 / 0x88
         let mut n_req = [0u8; 20];
@@ -747,6 +754,7 @@ mod tests {
         let result = decode(&pcap, 4, 7, true).unwrap();
         assert!(result.get("offlineCheck").is_none());
         assert_eq!(result["observedShapes"]["classic_12b_status_0101"], 1);
+        assert_eq!(result["observedShapes"]["short_12b_idle_pattern"], 1);
         assert_eq!(result["observedShapes"]["numbered_framed_status"], 1);
         assert_eq!(result["dataOut"], 1);
         assert_eq!(result["dataIn"], 1);

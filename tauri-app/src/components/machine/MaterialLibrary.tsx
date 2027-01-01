@@ -415,7 +415,11 @@ export function MaterialLibrary() {
       // reload to offer a retry that would import the same presets twice.
       useMaterialStore.setState({ presets: merged });
       setImportReview(null);
-      useNotificationStore.getState().push(t('panels.machine.material_library.presets_imported'), 'success');
+      const added = merged.length - presets.length;
+      const skipped = importReview.presets.length - added;
+      useNotificationStore.getState().push(skipped > 0 && added >= 0
+        ? t('panels.machine.material_library.import_count', { added, skipped })
+        : t('panels.machine.material_library.presets_imported'), 'success');
     } catch (e) {
       setImportError(wrapBackendError(String(e)));
     } finally {
