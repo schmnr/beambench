@@ -59,6 +59,14 @@ files with `a+rX`, explicitly make the complete launcher chain executable for
 everyone, and do this before signing. The audit must also reject a launcher
 with no execute bits when the rest of the runtime policy is already current.
 
+## 0.2.71, GTK launcher format changed before publication
+
+Tauri CLI 2.12.6 emits the former X11 override as a comment. The packaging
+audit rejected the changed launcher before distribution. Use the active or
+commented override as the insertion point for the display, font and relaunch
+policy. Reject ambiguous hooks and require exactly one policy invocation.
+Test both input formats and the final signed desktop on all three Ubuntu hosts.
+
 ## Required prevention and troubleshooting
 
 - Audit and repair before signing. Reject bundled `libsystemd.so*` as well as

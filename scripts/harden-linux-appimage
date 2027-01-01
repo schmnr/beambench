@@ -97,8 +97,8 @@ permissions_match() {
 
 runtime_policy_matches() {
   [ -f "$gtk_hook" ] &&
-    grep -Fxq "$runtime_hook" "$gtk_hook" &&
-    ! grep -q '^export GDK_BACKEND=x11' "$gtk_hook" &&
+    [ "$(grep -Fxc "$runtime_hook" "$gtk_hook")" = 1 ] &&
+    ! grep -q 'GDK_BACKEND' "$gtk_hook" &&
     [ -x "$app_binary" ] &&
     [ -x "$app_executable" ] &&
     cmp -s "$script_dir/linux-appimage-exec.sh" "$app_executable" &&
@@ -137,8 +137,11 @@ if [ ! -f "$gtk_hook" ]; then
   echo "AppImage is missing the generated GTK launcher hook." >&2
   exit 1
 fi
-if grep -q '^export GDK_BACKEND=x11' "$gtk_hook"; then
-  sed -i '/^export GDK_BACKEND=x11/c\source "$APPDIR/usr/share/beambench/linux-runtime.sh"' "$gtk_hook"
+# Tauri 2.12 comments out the old X11 override. Both forms mark the
+# insertion point for our display, font and relaunch policy.
+gtk_marker='^(# )?export GDK_BACKEND=x11([[:blank:]]+#.*)?$'
+if [ "$(grep -Ec "$gtk_marker" "$gtk_hook")" = 1 ]; then
+  sed -i -E "/$gtk_marker/c\\$runtime_hook" "$gtk_hook"
 elif ! grep -Fxq "$runtime_hook" "$gtk_hook"; then
   echo "Unrecognized GTK launcher hook; refusing to leave display selection unpatched." >&2
   exit 1

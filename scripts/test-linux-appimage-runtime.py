@@ -160,6 +160,18 @@ printf '%s\\n%s\\n%s\\n' "${{GDK_BACKEND:-}}" "${{FONTCONFIG_FILE:-}}" "${{BEAMB
 @unittest.skipUnless(shutil.which('mksquashfs') and shutil.which('unsquashfs'), 'SquashFS tools unavailable')
 class AppImageRepairTests(unittest.TestCase):
     def test_repair_is_audited_idempotent_and_invalidates_only_the_old_signature(self):
+        for marker in ['export GDK_BACKEND=x11', '# export GDK_BACKEND=x11']:
+            with self.subTest(marker=marker):
+                self.check_repair(marker)
+
+    def test_unknown_or_ambiguous_gtk_hooks_keep_the_original_image_and_signature(self):
+        for marker in ['export GDK_BACKEND=x11,wayland',
+                       '# export GDK_BACKEND=x11\nexport GDK_BACKEND=x11',
+                       'export GTK_THEME=Adwaita']:
+            with self.subTest(marker=marker):
+                self.check_repair(marker, reject=True)
+
+    def check_repair(self, marker, reject=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             payload = root / 'payload'
@@ -181,7 +193,7 @@ class AppImageRepairTests(unittest.TestCase):
             binary.chmod(0o755)
             hook = payload / 'apprun-hooks/linuxdeploy-plugin-gtk.sh'
             hook.parent.mkdir()
-            hook.write_text('#!/bin/bash\nexport GDK_BACKEND=x11 # generated GTK hook\n')
+            hook.write_text(f'#!/bin/bash\n{marker} # generated GTK hook\n')
             squashfs = root / 'payload.squashfs'
             subprocess.run(['mksquashfs', str(payload), str(squashfs), '-noappend', '-processors', '2', '-quiet', '-no-progress'], check=True, capture_output=True)
             image = root / 'test.AppImage'
@@ -192,6 +204,14 @@ class AppImageRepairTests(unittest.TestCase):
             script = str(SCRIPTS / 'harden-linux-appimage')
             before = subprocess.run(['bash', script, '--check', str(image)], capture_output=True)
             self.assertNotEqual(before.returncode, 0)
+            if reject:
+                original = image.read_bytes()
+                attempt = subprocess.run(['bash', script, str(image)], text=True, capture_output=True)
+                self.assertNotEqual(attempt.returncode, 0)
+                self.assertIn('Unrecognized GTK launcher hook', attempt.stderr)
+                self.assertEqual(image.read_bytes(), original)
+                self.assertEqual(signature.read_text(), 'old signature')
+                return
             subprocess.run(['bash', script, str(image)], check=True, capture_output=True)
             self.assertFalse(signature.exists())
             subprocess.run(['bash', script, '--check', str(image)], check=True, capture_output=True)
@@ -202,6 +222,9 @@ class AppImageRepairTests(unittest.TestCase):
             self.assertEqual(signature.read_text(), 'new signature')
             extracted = root / 'extracted'
             subprocess.run(['unsquashfs', '-q', '-no-progress', '-o', str(len(b'fixture-runtime\n')), '-d', str(extracted), str(image)], check=True, capture_output=True)
+            repaired_hook = (extracted / hook.relative_to(payload)).read_text()
+            self.assertEqual(repaired_hook.splitlines(), [
+                '#!/bin/bash', 'source "$APPDIR/usr/share/beambench/linux-runtime.sh"'])
             self.assertFalse((extracted / 'usr/lib/libwayland-client.so.0').exists())
             self.assertFalse((extracted / 'usr/lib/libsystemd.so.0').exists())
             self.assertEqual((extracted / 'usr/lib/libordinary.so.1').read_bytes(), b'keep this library')
