@@ -34,7 +34,17 @@ function normalizeArtLibraryLoadState(payload: unknown): ArtLibraryLoadState {
   return { libraries: [], warnings: [] };
 }
 
+export interface FolderImport {
+  imported: string[];
+  skipped: number;
+  failed: string[];
+}
+
 export const artLibraryService = {
+  importFolder(sourceTitle: string, destinationTitle: string): Promise<FolderImport | null> {
+    return invoke<FolderImport | null>('import_art_library_folder', { sourceTitle, destinationTitle });
+  },
+
   async getArtLibraries(): Promise<ArtLibraryLoadState> {
     return normalizeArtLibraryLoadState(await invoke<unknown>('get_art_libraries'));
   },

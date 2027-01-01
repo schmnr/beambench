@@ -30,6 +30,7 @@ import { zoomToFitBounds, worldBoundsToScreenRect } from '../../canvas/ViewportT
 import { previewViewportForWorkspace } from '../../canvas/previewViewport';
 import { PreviewBitmapCache } from '../../canvas/previewBitmapCache';
 import type { PreviewState } from '../../stores/previewStore';
+import { SheetPreview } from './SheetPreview';
 import { MarkingSummary } from '../machine/MarkingSummary';
 import { useMachineStore } from '../../stores/machineStore';
 import { previewSourceLookup, projectUsesGalvoSettings, sourceColors, sourceLabels, type PreviewSource } from '../../canvas/previewSources';
@@ -123,6 +124,10 @@ export function PreviewWindow({
   const { t } = useTranslation();
   const appSettings = useAppStore((s) => s.settings);
   const displayUnit = (appSettings?.display_unit === 'inches' ? 'inches' : 'mm') as 'mm' | 'inches';
+  const [sheetPlan, setSheetPlan] = useState<string | null>(null);
+  const showSheets = sheetPlan !== null && sheetPlan === data?.plan_id &&
+    previewState === 'current' && !continueMode && !g3FocusTest;
+  if (sheetPlan !== null && !showSheets) setSheetPlan(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const cancelFrame = useRef<(() => void) | null>(null);
@@ -576,6 +581,7 @@ export function PreviewWindow({
   const stats = data?.stats;
 
   return createPortal(
+    <>
     <MovableResizableDialogFrame
       title={title ?? t('dialog.preview.title')}
       titleId="preview-window-title"
@@ -624,6 +630,7 @@ export function PreviewWindow({
       zIndexClassName="z-[9750]"
       closeOnBackdropClick
       onRequestClose={onClose}
+      closeOnEscape={!showSheets}
       closeDisabled={closeDisabled}
       headerActions={
         <>
@@ -720,6 +727,11 @@ export function PreviewWindow({
                   </Button>
                 ))}
               </div>
+            )}
+            {!continueMode && !g3FocusTest && data && previewState === 'current' && (
+              <Button onClick={() => { pausePlayback(); setSheetPlan(data.plan_id); }}>
+                {t('dialog.preview.sheets')}
+              </Button>
             )}
             <p className="m-0 text-hint text-bb-text-muted" data-testid="preview-options-help">
               {t('dialog.preview.options_help', {
@@ -991,7 +1003,11 @@ export function PreviewWindow({
           </div>
         </Panel>
       </div>
-    </MovableResizableDialogFrame>,
+    </MovableResizableDialogFrame>
+    {showSheets && data && (
+      <SheetPreview data={data} colors={layerColors} displayUnit={displayUnit} onClose={() => setSheetPlan(null)} />
+    )}
+    </>,
     document.body,
   );
 }

@@ -216,8 +216,8 @@ These four groups are documentation-based and await physical testing.
   documentation-based USB preset, 400 x 415 mm, physical testing pending.
 - [Creality Falcon2 Pro 40W, preset version 1](machines/creality-falcon2-pro-40w.md):
   documentation-based USB preset, physical testing pending.
-- [Creality Falcon2 Pro 60W, preset version 1](machines/creality-falcon2-pro-60w.md):
-  documentation-based USB preset, 400 x 400 mm, physical testing pending.
+- [Creality Falcon2 Pro 60W, preset version 2](machines/creality-falcon2-pro-60w.md):
+  Beta stock USB preset, 400 x 400 mm, physical testing pending.
 - [Two Trees TT-5.5S, preset version 1](machines/twotrees-tt-5-5s.md):
   documentation-based USB preset with M3, physical testing pending.
 - [Longer RAY5 10W, preset version 1](machines/longer-ray5-10w.md):

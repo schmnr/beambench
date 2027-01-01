@@ -1239,6 +1239,16 @@
       "pan_hint": "Arrastra para seleccionar un área de trazado. Mantén pulsada la barra espaciadora y arrastra para desplazarte."
     },
     "preview": {
+      "sheets": "Vista previa 3D de láminas",
+      "stacked": "Apiladas",
+      "upright": "Verticales",
+      "bent": "Curvadas",
+      "bend": "Ángulo de curvatura",
+      "gap": "Separación entre láminas",
+      "azimuth": "Rotación",
+      "sheet_help": "Cada capa de trazados vectoriales se muestra en una lámina independiente. Esta vista previa no modifica el trabajo.",
+      "sheet_limit": "Esta vista previa está limitada a 100 000 segmentos vectoriales y 64 capas. Oculta algunas capas y vuelve a intentarlo.",
+      "no_vectors": "No hay trazados vectoriales para previsualizar.",
       "fit_artwork": "Ajustar al diseño",
       "options_help": "Recorrido es el movimiento con el láser apagado. Progreso muestra el grabado completado. La sobreexploración muestra la aceleración ráster fuera del diseño. Sombrear por potencia e Invertir solo afectan a esta vista.",
       "title": "Ventana de vista previa",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Corrección manual",
+      "manual_help": "Ajusta la cuadrícula comandada como porcentaje de la mitad del campo. El abombamiento positivo ensancha el centro, el sesgo desplaza los bordes opuestos y el trapecio cambia sus anchuras relativas. Utiliza correcciones medidas. Los valores de fábrica pueden usar unidades distintas.",
+      "manual_limits": "Utiliza un campo cuadrado. Mantén cada eje dentro del límite discontinuo reduciendo la escala. El ajuste de escala está limitado a −10…0 % y el resto de ajustes a ±5 %.",
+      "manual_export": "Solo corrección manual. Comprueba las dimensiones y las esquinas antes de usar. Exportar un archivo no calibra la máquina.",
+      "scale": "Ajuste de escala",
+      "skew": "Sesgo",
+      "bulge": "Abombamiento",
+      "trapezoid": "Trapecio",
       "open_button": "Calibración de campo…",
       "title": "Calibración de campo galvo",
       "step_sheet": "1. Hoja y grabado",
@@ -4539,7 +4557,7 @@
             "description": "Ajuste USB para el hardware original basado en documentación. Comprueba el recorrido y el valor S máximo. Pruebas físicas pendientes."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Ajuste USB para el hardware original basado en documentación. Comprueba el recorrido y el valor S máximo. Pruebas físicas pendientes."
+            "description": "Beta. Ajuste USB para el hardware original basado en documentación. Comprueba el recorrido y el valor S máximo. Pruebas físicas pendientes."
           },
           "twotrees_tt_5_5s": {
             "description": "Ajuste USB para el hardware original basado en documentación. Comprueba el recorrido y el valor S máximo. Pruebas físicas pendientes."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift restringe los ángulos. Escape se borra y luego regresa a Seleccionar."
     },
     "art_library": {
+      "import_folder": "Importar carpeta de bibliotecas",
+      "folder_source": "Selecciona una carpeta que contenga bibliotecas .lbart",
+      "folder_target": "Selecciona un destino para los archivos .bbart independientes",
+      "folder_result": "Se han importado {count} bibliotecas. Se han omitido {skipped} archivos existentes. Error al importar {failed}. Selecciona una biblioteca para abrirla.",
+      "folder_empty": "No se han encontrado archivos .lbart en esta carpeta ni en sus subcarpetas.",
+      "folder_error": "No se ha podido analizar esta carpeta. Comprueba los permisos de acceso y elige una carpeta más pequeña.",
+      "open_import": "Abrir una biblioteca importada",
       "drag_help": "Arrastra el diseño al lienzo. Usa × para eliminarlo de la biblioteca.",
       "no_libraries": "No hay bibliotecas cargadas.",
       "search": "Buscar...",

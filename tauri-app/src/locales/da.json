@@ -1239,6 +1239,16 @@
       "pan_hint": "Træk for at vælge et sporingsområde. Hold mellemrumstasten nede, og træk for at panorere."
     },
     "preview": {
+      "sheets": "3D-arkforhåndsvisning",
+      "stacked": "Stablet",
+      "upright": "Oprejst",
+      "bent": "Bøjet",
+      "bend": "Bøjningsvinkel",
+      "gap": "Arkafstand",
+      "azimuth": "Rotation",
+      "sheet_help": "Hvert lag af vektorstier vises på et separat ark. Denne forhåndsvisning ændrer ikke jobbet.",
+      "sheet_limit": "Denne forhåndsvisning er begrænset til 100.000 vektorsegmenter og 64 lag. Skjul nogle lag, og prøv igen.",
+      "no_vectors": "Ingen vektorstier at forhåndsvise.",
       "fit_artwork": "Tilpas til motiv",
       "options_help": "Flytning er bevægelse med laseren slukket. Fremskridt viser den udførte brænding. Overscan viser rasteracceleration uden for motivet. Skygge efter effekt og Inverter påvirker kun denne visning.",
       "title": "Forhåndsvisningsvindue",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Manuel korrektion",
+      "manual_help": "Juster det styrede gitter som en procentdel af halvdelen af feltet. Positiv udbuling gør midten bredere, skævhed forskyder modstående kanter, og trapez ændrer deres relative bredde. Brug målte korrektioner. Fabriksværdier kan bruge andre enheder.",
+      "manual_limits": "Brug et kvadratisk felt. Hold hver akse inden for den stiplede grænse ved at reducere skalaen. Skalajustering er begrænset til −10…0 % og andre justeringer til ±5 %.",
+      "manual_export": "Kun manuel korrektion. Kontroller mål og hjørner før brug. Eksport af en fil kalibrerer ikke maskinen.",
+      "scale": "Skalajustering",
+      "skew": "Skævhed",
+      "bulge": "Udbuling",
+      "trapezoid": "Trapez",
       "open_button": "Feltkalibrering…",
       "title": "Galvo-feltkalibrering",
       "step_sheet": "1. Ark og brænding",
@@ -4539,7 +4557,7 @@
             "description": "USB-forudindstilling til original hardware baseret på dokumentation. Kontrollér vandring og maksimal S-værdi. Fysisk test afventer."
           },
           "creality_falcon2_pro_60w": {
-            "description": "USB-forudindstilling til original hardware baseret på dokumentation. Kontrollér vandring og maksimal S-værdi. Fysisk test afventer."
+            "description": "Beta. USB-forudindstilling til original hardware baseret på dokumentation. Kontrollér vandring og maksimal S-værdi. Fysisk test afventer."
           },
           "twotrees_tt_5_5s": {
             "description": "USB-forudindstilling til original hardware baseret på dokumentation. Kontrollér vandring og maksimal S-værdi. Fysisk test afventer."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift begrænser vinkler. Escape rydder og vender derefter tilbage til Vælg."
     },
     "art_library": {
+      "import_folder": "Importer biblioteksmappe",
+      "folder_source": "Vælg en mappe med .lbart-biblioteker",
+      "folder_target": "Vælg en destination til separate .bbart-filer",
+      "folder_result": "Importerede {count} biblioteker. Sprang {skipped} eksisterende filer over. Kunne ikke importere {failed}. Vælg et bibliotek for at åbne det.",
+      "folder_empty": "Ingen .lbart-filer fundet i denne mappe eller dens undermapper.",
+      "folder_error": "Kunne ikke scanne denne mappe. Kontroller adgangstilladelser, og vælg en mindre mappe.",
+      "open_import": "Åbn et importeret bibliotek",
       "drag_help": "Træk grafik ind på lærredet. Brug × til at slette den fra biblioteket.",
       "no_libraries": "Ingen biblioteker indlæst.",
       "search": "Søg...",

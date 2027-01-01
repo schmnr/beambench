@@ -36,6 +36,43 @@ pub fn create_art_library(
         .map(for_window)
 }
 #[tauri::command]
+pub async fn import_art_library_folder(
+    window: tauri::Window,
+    source_title: String,
+    destination_title: String,
+) -> Result<Option<FolderImport>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let pick = |title: String| {
+            window
+                .dialog()
+                .file()
+                .set_parent(&window)
+                .set_title(title)
+                .blocking_pick_folder()
+        };
+        let Some(source) = pick(source_title) else {
+            return Ok(None);
+        };
+        let source = source
+            .into_path()
+            .map_err(|_| "Choose a local source folder")?;
+        let Some(destination) = pick(destination_title) else {
+            return Ok(None);
+        };
+        beambench_service::ops::workflows::art_library::import_art_library_folder(
+            &source,
+            &destination
+                .into_path()
+                .map_err(|_| "Choose a local destination folder")?,
+        )
+        .map(Some)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn load_art_library(
     ctx: State<'_, Arc<ServiceContext>>,
     path: String,

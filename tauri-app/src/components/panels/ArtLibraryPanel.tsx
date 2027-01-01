@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { CopyPlus, FolderOpen, Import, Plus, Search, X } from '../../icons';
 
+import { artLibraryService, type FolderImport } from '../../services/artLibraryService';
 import { useArtLibraryStore } from '../../stores/artLibraryStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { ContextMenu } from '../shared/ContextMenu';
@@ -150,6 +151,9 @@ export function ArtLibraryPanel() {
   } | null>(null);
   const [renameDialog, setRenameDialog] = useState<RenameDialogState | null>(null);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
+  const [batch, setBatch] = useState<FolderImport | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [folderError, setFolderError] = useState(false);
   const [iconSize, setIconSize] = useState<number>(readStoredIconSize);
   useEffect(() => {
     const refresh = () => { setIconSize(readStoredIconSize()); };
@@ -195,6 +199,22 @@ export function ArtLibraryPanel() {
     if (!path || Array.isArray(path)) return;
     const name = fileStem(path);
     await createLibrary(path, name);
+  }
+
+  async function handleFolder() {
+    setImporting(true);
+    try {
+      const result = await artLibraryService.importFolder(
+        t('panels.art_library.folder_source'), t('panels.art_library.folder_target'),
+      );
+      if (!result) return;
+      setBatch(result);
+      setFolderError(false);
+    } catch {
+      setFolderError(true);
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function handleLoadLibrary() {
@@ -354,8 +374,32 @@ export function ArtLibraryPanel() {
                 label={t('panels.art_library.load_library')}
                 onClick={() => void handleLoadLibrary()}
               />
+              <IconButton size="header" icon={<Import size={16} />}
+                label={t('panels.art_library.import_folder')}
+                disabled={importing} onClick={() => void handleFolder()} />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-1" data-testid="art-library-list">
+              {importing && <progress className="w-full" aria-label={t('panels.art_library.import_folder')} />}
+              {folderError && <p role="alert">{t('panels.art_library.folder_error')}</p>}
+              {batch && (
+                <div className="space-y-1 p-1 text-hint">
+                  <p role="status">{batch.imported.length + batch.skipped + batch.failed.length === 0
+                    ? t('panels.art_library.folder_empty')
+                    : t('panels.art_library.folder_result', {
+                      count: batch.imported.length, skipped: batch.skipped, failed: batch.failed.length,
+                    })}</p>
+                  {batch.imported.length > 0 && (
+                    <select className={fieldClass + ' w-full'} aria-label={t('panels.art_library.open_import')}
+                      value="" onChange={e => { if (e.target.value) void loadLibrary(e.target.value); }}>
+                      <option value="">{t('panels.art_library.open_import')}</option>
+                      {batch.imported.map(path => (
+                        <option key={path} value={path} title={path}>{path.split(/[\\/]/).slice(-2).join('/')}</option>
+                      ))}
+                    </select>
+                  )}
+                  {batch.failed.map(path => <p className="break-all" key={path}>{path}</p>)}
+                </div>
+              )}
               {libraries.length === 0 ? (
                 <div className="p-1">
                   <EmptyState title={t('panels.art_library.no_libraries')} />

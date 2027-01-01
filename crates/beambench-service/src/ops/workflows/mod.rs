@@ -134,6 +134,31 @@ mod tests {
                     .split(") ->")
                     .next()
                     .unwrap();
+                // Desktop asks the user for both folders. Headless clients supply
+                // the two paths explicitly instead of native picker titles.
+                if group == "art_library" && name == "import_art_library_folder" {
+                    let desktop: Vec<_> = args
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    assert_eq!(
+                        desktop,
+                        [
+                            "window: tauri::Window",
+                            "source_title: String",
+                            "destination_title: String"
+                        ]
+                    );
+                    assert_eq!(
+                        entry["fields"],
+                        serde_json::json!([
+                            {"name":"source", "type":"String", "required":true},
+                            {"name":"path", "type":"String", "required":true},
+                        ])
+                    );
+                    continue;
+                }
                 for argument in args.split(',') {
                     let Some((field, _)) = argument.trim().split_once(':') else {
                         continue;

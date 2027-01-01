@@ -25178,6 +25178,41 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn homing_settings_do_not_expand_the_usable_area_for_framing() {
+        let mut profile = MachineProfile {
+            bed_width_mm: 225.,
+            bed_height_mm: 225.,
+            origin: beambench_core::WorkspaceOrigin::BottomLeft,
+            ..Default::default()
+        };
+        let mut settings = GrblSettings::new();
+        for (key, value) in [(23, 2.), (27, 3.), (130, 240.), (131, 240.)] {
+            settings.set(key, value);
+        }
+        assert!(apply_grbl_settings_to_profile(&mut profile, &settings, None).travel_mismatch);
+        let (ctx, transport) = ready_grbl_context(profile);
+        let mut project = frame_project();
+        project.workspace.origin = beambench_core::WorkspaceOrigin::BottomLeft;
+        project.workspace.bed_width_mm = 240.;
+        project.workspace.bed_height_mm = 240.;
+        // With bottom-left origin, canvas Y 11..21 maps to machine Y
+        // 219..229. The last four mm are travel beyond the usable bed.
+        project.objects[0].bounds = Bounds::new(Point2D::new(10., 11.), Point2D::new(20., 21.));
+        *ctx.project.lock().unwrap() = Some(project);
+        let error = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
+        assert_eq!(
+            error.details.as_ref().map(|d| &d["kind"]),
+            Some(&json!("machine_bounds_exceeded")),
+            "{error:?}"
+        );
+        assert!(
+            !sent_lines(&transport)
+                .iter()
+                .any(|line| line.starts_with("G0") || line.starts_with("G1"))
+        );
+    }
+
+    #[test]
     fn frame_job_rejects_motion_inside_project_but_outside_active_machine_profile() {
         let profile = MachineProfile {
             name: "ACMER S2".to_string(),
@@ -26291,19 +26326,24 @@ pub(crate) mod tests {
         for id in [
             None,
             Some("generic_grbl_diode"),
+            Some("creality_falcon2_pro_60w"),
             Some("sculpfun_s30_pro_max_20w"),
         ] {
             let mut profile = MachineProfile {
                 preset_id: id.map(String::from),
                 bed_width_mm: 225.,
                 bed_height_mm: 225.,
+                origin: beambench_core::WorkspaceOrigin::BottomLeft,
                 ..Default::default()
             };
             let mut settings = GrblSettings::new();
+            settings.set(23, 2.);
+            settings.set(27, 3.);
             settings.set(130, 240.);
             settings.set(131, 240.);
             assert!(apply_grbl_settings_to_profile(&mut profile, &settings, None).travel_mismatch);
             assert_eq!((profile.bed_width_mm, profile.bed_height_mm), (225., 225.));
+            assert_eq!(profile.origin, beambench_core::WorkspaceOrigin::BottomLeft);
             profile.grbl_use_controller_bed = true;
             assert!(!apply_grbl_settings_to_profile(&mut profile, &settings, None).travel_mismatch);
             assert_eq!((profile.bed_width_mm, profile.bed_height_mm), (240., 240.));

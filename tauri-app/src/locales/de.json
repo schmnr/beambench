@@ -1239,6 +1239,16 @@
       "pan_hint": "Ziehen, um einen Bereich zum Nachzeichnen auszuwählen. Leertaste halten und ziehen, um zu verschieben."
     },
     "preview": {
+      "sheets": "3D-Blattvorschau",
+      "stacked": "Gestapelt",
+      "upright": "Aufrecht",
+      "bent": "Gebogen",
+      "bend": "Biegewinkel",
+      "gap": "Blattabstand",
+      "azimuth": "Drehung",
+      "sheet_help": "Jede Ebene von Vektorpfaden wird auf einem eigenen Blatt angezeigt. Diese Vorschau ändert den Auftrag nicht.",
+      "sheet_limit": "Diese Vorschau ist auf 100.000 Vektorsegmente und 64 Ebenen begrenzt. Blenden Sie einige Ebenen aus und versuchen Sie es erneut.",
+      "no_vectors": "Keine Vektorpfade für die Vorschau vorhanden.",
       "fit_artwork": "Motiv anpassen",
       "options_help": "Leerfahrten sind Bewegungen bei ausgeschaltetem Laser. Fortschritt zeigt die bereits ausgeführte Bearbeitung. Overscan zeigt die Rasterbeschleunigung außerhalb des Motivs. Leistungsschattierung und Invertieren betreffen nur diese Anzeige.",
       "title": "Vorschaufenster",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Manuelle Korrektur",
+      "manual_help": "Passen Sie das gesteuerte Raster als Prozentsatz der halben Feldgröße an. Positive Wölbung verbreitert die Mitte, Scherung verschiebt gegenüberliegende Kanten und Trapez ändert deren relative Breiten. Verwenden Sie gemessene Korrekturen. Werkswerte verwenden möglicherweise andere Einheiten.",
+      "manual_limits": "Verwenden Sie ein quadratisches Feld. Halten Sie jede Achse durch Verringern der Skalierung innerhalb der gestrichelten Begrenzung. Die Skalierungsanpassung ist auf −10…0 % begrenzt, andere Anpassungen auf ±5 %.",
+      "manual_export": "Nur manuelle Korrektur. Prüfen Sie Abmessungen und Ecken vor der Verwendung. Das Exportieren einer Datei kalibriert die Maschine nicht.",
+      "scale": "Skalierungsanpassung",
+      "skew": "Scherung",
+      "bulge": "Wölbung",
+      "trapezoid": "Trapez",
       "open_button": "Feldkalibrierung…",
       "title": "Galvo-Feldkalibrierung",
       "step_sheet": "1. Bogen & Brennen",
@@ -4539,7 +4557,7 @@
             "description": "USB-Voreinstellung für Originalhardware auf Basis der Dokumentation. Verfahrweg und maximalen S-Wert prüfen. Praxistest steht aus."
           },
           "creality_falcon2_pro_60w": {
-            "description": "USB-Voreinstellung für Originalhardware auf Basis der Dokumentation. Verfahrweg und maximalen S-Wert prüfen. Praxistest steht aus."
+            "description": "Beta. USB-Voreinstellung für Originalhardware auf Basis der Dokumentation. Verfahrweg und maximalen S-Wert prüfen. Praxistest steht aus."
           },
           "twotrees_tt_5_5s": {
             "description": "USB-Voreinstellung für Originalhardware auf Basis der Dokumentation. Verfahrweg und maximalen S-Wert prüfen. Praxistest steht aus."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift schränkt Winkel ein. Escape wird gelöscht und kehrt dann zu „Auswählen“ zurück."
     },
     "art_library": {
+      "import_folder": "Bibliotheksordner importieren",
+      "folder_source": "Ordner mit .lbart-Bibliotheken auswählen",
+      "folder_target": "Zielordner für separate .bbart-Dateien auswählen",
+      "folder_result": "{count} Bibliotheken importiert. {skipped} vorhandene Dateien übersprungen. {failed} fehlgeschlagen. Wählen Sie eine Bibliothek aus, um sie zu öffnen.",
+      "folder_empty": "Keine .lbart-Dateien in diesem Ordner oder seinen Unterordnern gefunden.",
+      "folder_error": "Dieser Ordner konnte nicht durchsucht werden. Prüfen Sie die Zugriffsrechte und wählen Sie einen kleineren Ordner.",
+      "open_import": "Importierte Bibliothek öffnen",
       "drag_help": "Grafik auf die Arbeitsfläche ziehen. Mit × aus der Bibliothek löschen.",
       "no_libraries": "Keine Bibliotheken geladen.",
       "search": "Suchen...",

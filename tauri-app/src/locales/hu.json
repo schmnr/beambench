@@ -1239,6 +1239,16 @@
       "pan_hint": "Húzással jelölje ki a vektorizálandó területet. Tartsa lenyomva a szóközt, és húzással mozgassa a nézetet."
     },
     "preview": {
+      "sheets": "3D lap-előnézet",
+      "stacked": "Egymásra helyezve",
+      "upright": "Álló",
+      "bent": "Hajlított",
+      "bend": "Hajlítási szög",
+      "gap": "Laptávolság",
+      "azimuth": "Forgatás",
+      "sheet_help": "A vektoros útvonalak minden rétege külön lapon jelenik meg. Ez az előnézet nem módosítja a munkát.",
+      "sheet_limit": "Ez az előnézet legfeljebb 100 000 vektorszakaszra és 64 rétegre korlátozódik. Rejtsen el néhány réteget, és próbálja újra.",
+      "no_vectors": "Nincsenek előnézetbe helyezhető vektoros útvonalak.",
       "fit_artwork": "Igazítás a rajzhoz",
       "options_help": "Az Útvonal a kikapcsolt lézerrel végzett mozgást jelzi. Az Előrehaladás az elkészült égetést mutatja. Az Overscan a grafikán túli rasztergyorsítást mutatja. A Teljesítmény szerinti árnyalás és az Invertálás csak ezt a nézetet érinti.",
       "title": "Előnézet ablak",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Kézi korrekció",
+      "manual_help": "A vezérelt rács módosítása a munkamező felének százalékában. A pozitív domborodás kiszélesíti a közepet, a ferdeség eltolja a szemközti éleket, a trapéz pedig megváltoztatja a relatív szélességüket. Használjon mért korrekciókat. A gyári értékek eltérő mértékegységet használhatnak.",
+      "manual_limits": "Használjon négyzet alakú mezőt. A lépték csökkentésével tartsa mindkét tengelyt a szaggatott határon belül. A léptékkorrekció −10…0%-ra, a többi korrekció pedig ±5%-ra korlátozódik.",
+      "manual_export": "Csak kézi korrekció. Használat előtt ellenőrizze a méreteket és a sarkokat. A fájl exportálása nem kalibrálja a gépet.",
+      "scale": "Léptékkorrekció",
+      "skew": "Ferdeség",
+      "bulge": "Domborodás",
+      "trapezoid": "Trapéz",
       "open_button": "Mezőkalibrálás…",
       "title": "Galvo mezőkalibrálás",
       "step_sheet": "1. Lap és gravírozás",
@@ -4539,7 +4557,7 @@
             "description": "Dokumentáció alapján készült USB-beállítás az eredeti hardverhez. Ellenőrizze a mozgástartományt és a maximális S-értéket. A gépen történő tesztelés még nem történt meg."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Dokumentáció alapján készült USB-beállítás az eredeti hardverhez. Ellenőrizze a mozgástartományt és a maximális S-értéket. A gépen történő tesztelés még nem történt meg."
+            "description": "Beta. Dokumentáció alapján készült USB-beállítás az eredeti hardverhez. Ellenőrizze a mozgástartományt és a maximális S-értéket. A gépen történő tesztelés még nem történt meg."
           },
           "twotrees_tt_5_5s": {
             "description": "Dokumentáció alapján készült USB-beállítás az eredeti hardverhez. Ellenőrizze a mozgástartományt és a maximális S-értéket. A gépen történő tesztelés még nem történt meg."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "A Shift korlátozza a szögeket. A Escape törli, majd visszatér a Kiválasztáshoz."
     },
     "art_library": {
+      "import_folder": "Könyvtármappa importálása",
+      "folder_source": "Válasszon egy .lbart könyvtárakat tartalmazó mappát",
+      "folder_target": "Válasszon célmappát a különálló .bbart fájlokhoz",
+      "folder_result": "{count} könyvtár importálva. {skipped} meglévő fájl kihagyva. {failed} importálása sikertelen. Válasszon ki egy könyvtárat a megnyitásához.",
+      "folder_empty": "Nem találhatók .lbart fájlok ebben a mappában vagy az almappáiban.",
+      "folder_error": "A mappa nem vizsgálható át. Ellenőrizze a hozzáférési jogosultságokat, és válasszon egy kisebb mappát.",
+      "open_import": "Importált könyvtár megnyitása",
       "drag_help": "Húzza a grafikát a vászonra. A × gombbal törölheti a könyvtárból.",
       "no_libraries": "Nincsenek betöltött könyvtárak.",
       "search": "Keresés...",

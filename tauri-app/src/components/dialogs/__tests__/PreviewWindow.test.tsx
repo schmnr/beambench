@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { projectSheets } from '../../../canvas/sheetPreview';
 import { sourceColors } from '../../../canvas/previewSources';
 import { PreviewWindow } from '../PreviewWindow';
 import { makeAppSettings, makeLayer, makeWorkspace } from '../../../test-utils/projectFixtures';
@@ -122,6 +123,36 @@ describe('PreviewWindow', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it('limits projection work and preserves vector layer IDs through depth sorting', () => {
+    const data = buildPreviewData('many', 10);
+    const layer = data.layers[0];
+    const options = {mode: 'upright' as const, azimuth: 180, gap: 10, bend: 90};
+    data.layers = [{ ...layer, vector_paths: [] }, layer, { ...layer, layer_id: 'other' }];
+    const scene = projectSheets(data, options);
+    expect(typeof scene !== 'string' && scene.sheets.map(s => s.index)).toEqual([2, 1]);
+    data.layers = Array(65).fill(layer);
+    expect(projectSheets(data, options)).toBe('sheet_limit');
+    data.layers = [];
+    expect(projectSheets(data, options)).toBe('no_vectors');
+    data.layers = [{ ...layer, vector_paths: [{...layer.vector_paths[0], points: Array(100001).fill({x:0,y:0})}] }];
+    expect(projectSheets(data, options)).toBe('sheet_limit');
+  });
+
+  it('opens a separate sheet view and bends the vector drawing without changing the job', () => {
+    const data = buildPreviewData('sheets', 10);
+    const original = JSON.stringify(data);
+    render(<PreviewWindow data={data} previewState="current" layers={[makeLayer()]} workspace={null} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '3D sheet preview' }));
+    const drawing = screen.getByRole('img', { name: '3D sheet preview' });
+    const originalPath = drawing.querySelector('path')!.getAttribute('d');
+    fireEvent.click(screen.getByRole('button', { name: 'Upright' }));
+    expect(drawing.querySelector('path')!.getAttribute('d')).not.toEqual(originalPath);
+    fireEvent.click(screen.getByRole('button', { name: 'Bent' }));
+    expect(screen.getByRole('slider', { name: /Bend angle/ })).toBeTruthy();
+    expect(drawing.querySelector('path')!.getAttribute('d')!.length).toBeGreaterThan(originalPath!.length);
+    expect(JSON.stringify(data)).toBe(original);
   });
 
   it('shows the planned part and hole offsets even on split contours', () => {

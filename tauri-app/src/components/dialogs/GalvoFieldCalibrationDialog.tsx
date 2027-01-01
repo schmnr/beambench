@@ -1,3 +1,4 @@
+import { gridLines, manualCorrection, terms, zeroAxis } from '../../services/manualFieldCorrection';
 import { hasUvSource } from '../../utils/galvoSource';
 import { draftControls } from '../../commands/dialogControl';
 import { useCalibrationFrame } from '../../hooks/useCalibrationFrame';
@@ -46,7 +47,8 @@ type WizardStep = typeof STEP_SHEET | typeof STEP_MEASURE | typeof STEP_EXPORT;
 
 const MODE_PHOTO = 'photo' as const;
 const MODE_RULER = 'ruler' as const;
-type MeasureMode = typeof MODE_PHOTO | typeof MODE_RULER;
+const MODE_MANUAL = 'manual' as const;
+type MeasureMode = typeof MODE_PHOTO | typeof MODE_RULER | typeof MODE_MANUAL;
 
 const PAPER_A4: FieldCalPaper = 'a4';
 const PAPER_LETTER: FieldCalPaper = 'letter';
@@ -131,6 +133,8 @@ export function GalvoFieldCalibrationDialog({
   );
   const [plan, setPlan] = useState<FieldCalSheetPlan | null>(null);
   const [measureMode, setMeasureMode] = useState<MeasureMode>(MODE_PHOTO);
+  const [axes, setAxes] = useState({ X: zeroAxis, Y: zeroAxis });
+  const manual = manualCorrection(fieldWidthMm, fieldHeightMm, axes.X, axes.Y);
   const [scanMode, setScanMode] = useState(false);
   const [scanDpi, setScanDpi] = useState(300);
   const [photoAnalysis, setPhotoAnalysis] = useState<FieldCalPhotoAnalysis | null>(null);
@@ -541,6 +545,15 @@ export function GalvoFieldCalibrationDialog({
     }
   };
 
+  const manualBlocked = !manual || busy || framing || framingBusy || burning ||
+    terms.every(term => axes.X[term] === 0 && axes.Y[term] === 0);
+  const handleManual = () => {
+    if (!manual || manualBlocked) return;
+    setError('');
+    setSolved({ correction: { ...manual, date: new Date().toISOString() }, points: [] });
+    setStep(STEP_EXPORT);
+  };
+
   const handleExportBslLensMap = async () => {
     if (!solved) return;
     setError('');
@@ -608,10 +621,10 @@ export function GalvoFieldCalibrationDialog({
             down: down => updateRuler({ down }), up: up => updateRuler({ up }),
           }, undefined, {
             step: [STEP_SHEET, STEP_MEASURE, STEP_EXPORT], paper: [PAPER_A4, PAPER_LETTER, PAPER_A3, PAPER_TABLOID],
-            measureMode: [MODE_PHOTO, MODE_RULER],
+            measureMode: [MODE_PHOTO, MODE_RULER, MODE_MANUAL],
           }),
-        actions: busy || framing || framingBusy || burning || !plan ? {} : {
-          solve: measureMode === MODE_RULER ? handleSolveRuler : photoAnalysis ? handleSolvePhoto : undefined,
+        actions: busy || framing || framingBusy || burning || (!plan && measureMode !== MODE_MANUAL) ? {} : {
+          solve: measureMode === MODE_MANUAL ? (manualBlocked ? undefined : handleManual) : measureMode === MODE_RULER ? handleSolveRuler : photoAnalysis ? handleSolvePhoto : undefined,
         },
       }}
       title={t('dialog.galvo_field_cal.title')}
@@ -870,9 +883,49 @@ export function GalvoFieldCalibrationDialog({
                 >
                   {t('dialog.galvo_field_cal.mode_ruler')}
                 </DialogButton>
+                <DialogButton
+                  disabled={busy}
+                  tone={measureMode === MODE_MANUAL ? DIALOG_TONE.primary : DIALOG_TONE.secondary}
+                  onClick={() => handleMeasureModeChange(MODE_MANUAL)}
+                  data-testid="galvo-field-cal-mode-manual"
+                >
+                  {t('dialog.galvo_field_cal.manual')}
+                </DialogButton>
               </div>
 
-              {measureMode === MODE_PHOTO ? (
+              {measureMode === MODE_MANUAL ? (
+                <div className="space-y-3">
+                  <p className="text-label">{t('dialog.galvo_field_cal.manual_help')}</p>
+                  {fieldWidthMm === fieldHeightMm && <div className="flex flex-wrap gap-3 items-center">
+                    <div className="grid grid-cols-2 gap-2 flex-1 min-w-60">
+                      {terms.map(term => (['X', 'Y'] as const).map(axis => (
+                        <NumberInput key={axis + term}
+                          label={t('dialog.galvo_field_cal.' + term) + ' ' + axis + ' (%)'}
+                          testId={'manual-' + axis + '-' + term}
+                          value={axes[axis][term]} step={0.1}
+                          min={term === 'scale' ? -10 : -5} max={term === 'scale' ? 0 : 5} wrapLabel
+                          onChange={value => {
+                            if (!Number.isFinite(value)) return;
+                            invalidateSolved();
+                            setAxes(prev => ({ ...prev, [axis]: { ...prev[axis], [term]: value } }));
+                          }}
+                        />
+                      )))}
+                    </div>
+                    <svg viewBox="-128 -128 256 256" width={192} height={192} fill="none" aria-hidden>
+                      <rect x={-100} y={-100} width={200} height={200} stroke="currentColor" strokeDasharray="5 5"/>
+                      <g stroke={manual ? '#0d9488' : '#e05238'} strokeWidth={1.5}>
+                        {gridLines(axes.X, axes.Y).map((points, i) => <polyline key={i} points={points}/>)}
+                      </g>
+                    </svg>
+                  </div>}
+                  <p className="text-label" role={manual ? undefined : 'alert'}>{t('dialog.galvo_field_cal.manual_limits')}</p>
+                  <DialogButton tone={DIALOG_TONE.primary} disabled={manualBlocked}
+                    onClick={handleManual} data-testid="galvo-field-cal-solve-manual">
+                    {t('dialog.galvo_field_cal.step_export')}
+                  </DialogButton>
+                </div>
+              ) : measureMode === MODE_PHOTO ? (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-4">
                     <Toggle
@@ -1041,7 +1094,9 @@ export function GalvoFieldCalibrationDialog({
         {step === STEP_EXPORT && (
           <DialogSection title={t('dialog.galvo_field_cal.step_export')}>
             <div className="space-y-3">
-              {solved ? (
+              {solved?.correction.basis === 'manual' ? (
+                <p data-testid="galvo-field-cal-results">{t('dialog.galvo_field_cal.manual_export')}</p>
+              ) : solved ? (
                 <div className="space-y-1 text-label" data-testid="galvo-field-cal-results">
                   <p>
                     {t('dialog.galvo_field_cal.before_error', {

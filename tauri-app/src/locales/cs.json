@@ -1239,6 +1239,16 @@
       "pan_hint": "Tažením vyberte oblast vektorizace. Podržte mezerník a tažením posouvejte."
     },
     "preview": {
+      "sheets": "3D náhled listů",
+      "stacked": "Stohované",
+      "upright": "Vzpřímené",
+      "bent": "Ohnuté",
+      "bend": "Úhel ohybu",
+      "gap": "Rozestup listů",
+      "azimuth": "Otočení",
+      "sheet_help": "Každá vrstva vektorových cest je zobrazena na samostatném listu. Tento náhled nemění samotnou úlohu.",
+      "sheet_limit": "Tento náhled je omezen na 100 000 vektorových segmentů a 64 vrstev. Skryjte některé vrstvy a zkuste to znovu.",
+      "no_vectors": "Žádné vektorové cesty k náhledu.",
       "fit_artwork": "Přizpůsobit kresbě",
       "options_help": "Přesuny jsou pohyby s vypnutým laserem. Průběh ukazuje dokončené pálení. Přesah ukazuje zrychlování rastru za hranicemi grafiky. Stínování podle výkonu a Inverze ovlivňují pouze toto zobrazení.",
       "title": "Okno náhledu",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Ruční korekce",
+      "manual_help": "Upravte řízenou mřížku jako procento poloviny pracovního pole. Kladné vyboulení rozšiřuje střed, zkosení posouvá protilehlé okraje a lichoběžník mění jejich relativní šířku. Použijte naměřené korekce. Tovární hodnoty mohou používat jiné jednotky.",
+      "manual_limits": "Použijte čtvercové pole. Udržte každou osu uvnitř přerušované hranice snížením měřítka. Úprava měřítka je omezena na −10…0 % a ostatní úpravy na ±5 %.",
+      "manual_export": "Pouze ruční korekce. Před použitím ověřte rozměry a rohy. Export souboru stroj nekalibruje.",
+      "scale": "Úprava měřítka",
+      "skew": "Zkosení",
+      "bulge": "Vyboulení",
+      "trapezoid": "Lichoběžník",
       "open_button": "Kalibrace pole…",
       "title": "Kalibrace pole galvo",
       "step_sheet": "1. List a vypálení",
@@ -4539,7 +4557,7 @@
             "description": "Předvolba USB pro původní hardware podle dokumentace. Ověřte rozsah pohybu a maximální hodnotu S. Fyzické testování čeká na provedení."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Předvolba USB pro původní hardware podle dokumentace. Ověřte rozsah pohybu a maximální hodnotu S. Fyzické testování čeká na provedení."
+            "description": "Beta. Předvolba USB pro původní hardware podle dokumentace. Ověřte rozsah pohybu a maximální hodnotu S. Fyzické testování čeká na provedení."
           },
           "twotrees_tt_5_5s": {
             "description": "Předvolba USB pro původní hardware podle dokumentace. Ověřte rozsah pohybu a maximální hodnotu S. Fyzické testování čeká na provedení."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift omezuje úhly. Escape se vymaže a poté se vrátí na Select."
     },
     "art_library": {
+      "import_folder": "Importovat složku knihoven",
+      "folder_source": "Vyberte složku obsahující knihovny .lbart",
+      "folder_target": "Vyberte cílovou složku pro samostatné soubory .bbart",
+      "folder_result": "Importováno knihoven: {count}. Přeskočeno existujících souborů: {skipped}. Nezdařilo se importovat: {failed}. Vyberte knihovnu pro její otevření.",
+      "folder_empty": "V této složce ani v jejích podsložkách nebyly nalezeny žádné soubory .lbart.",
+      "folder_error": "Tuto složku se nepodařilo prohledat. Zkontrolujte přístupová oprávnění a vyberte menší složku.",
+      "open_import": "Otevřít importovanou knihovnu",
       "drag_help": "Přetáhněte grafiku na plátno. Pomocí × ji z knihovny odstraníte.",
       "no_libraries": "Nejsou načteny žádné knihovny.",
       "search": "Hledat...",

@@ -1239,6 +1239,16 @@
       "pan_hint": "Sleep om een overtrekgebied te selecteren. Houd de spatiebalk ingedrukt en sleep om te verschuiven."
     },
     "preview": {
+      "sheets": "3D-velvoorbeeld",
+      "stacked": "Gestapeld",
+      "upright": "Rechtop",
+      "bent": "Gebogen",
+      "bend": "Buighoek",
+      "gap": "Velafstand",
+      "azimuth": "Rotatie",
+      "sheet_help": "Elke laag met vectorpaden wordt op een apart vel weergegeven. Dit voorbeeld wijzigt de opdracht niet.",
+      "sheet_limit": "Dit voorbeeld is beperkt tot 100.000 vectorsegmenten en 64 lagen. Verberg enkele lagen en probeer het opnieuw.",
+      "no_vectors": "Geen vectorpaden om weer te geven.",
       "fit_artwork": "Ontwerp passend maken",
       "options_help": "Verplaatsing is beweging met de laser uit. Voortgang toont de voltooide bewerking. Overscan toont rasterversnelling buiten de afbeelding. Arceren op vermogen en Omkeren beïnvloeden alleen deze weergave.",
       "title": "Voorbeeldvenster",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Handmatige correctie",
+      "manual_help": "Pas het aangestuurde raster aan als percentage van de helft van het veld. Een positieve bolling verbreedt het midden, scheeftrekking verschuift tegenoverliggende randen en trapezium verandert hun relatieve breedten. Gebruik gemeten correcties. Fabriekswaarden kunnen andere eenheden gebruiken.",
+      "manual_limits": "Gebruik een vierkant veld. Houd elke as binnen de gestippelde grens door de schaal te verlagen. Schaalaanpassing is beperkt tot −10…0% en andere aanpassingen tot ±5%.",
+      "manual_export": "Alleen handmatige correctie. Controleer afmetingen en hoeken voor gebruik. Het exporteren van een bestand kalibreert de machine niet.",
+      "scale": "Schaalaanpassing",
+      "skew": "Scheeftrekking",
+      "bulge": "Bolling",
+      "trapezoid": "Trapezium",
       "open_button": "Veldkalibratie…",
       "title": "Galvo-veldkalibratie",
       "step_sheet": "1. Vel en graveren",
@@ -4539,7 +4557,7 @@
             "description": "USB-voorinstelling voor originele hardware op basis van documentatie. Controleer het bereik en de maximale S-waarde. Praktijktests zijn nog niet uitgevoerd."
           },
           "creality_falcon2_pro_60w": {
-            "description": "USB-voorinstelling voor originele hardware op basis van documentatie. Controleer het bereik en de maximale S-waarde. Praktijktests zijn nog niet uitgevoerd."
+            "description": "Beta. USB-voorinstelling voor originele hardware op basis van documentatie. Controleer het bereik en de maximale S-waarde. Praktijktests zijn nog niet uitgevoerd."
           },
           "twotrees_tt_5_5s": {
             "description": "USB-voorinstelling voor originele hardware op basis van documentatie. Controleer het bereik en de maximale S-waarde. Praktijktests zijn nog niet uitgevoerd."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift beperkt hoeken. Escape wordt gewist en keert vervolgens terug naar Select."
     },
     "art_library": {
+      "import_folder": "Bibliotheekmap importeren",
+      "folder_source": "Kies een map met .lbart-bibliotheken",
+      "folder_target": "Kies een doelmap voor afzonderlijke .bbart-bestanden",
+      "folder_result": "{count} bibliotheken geïmporteerd. {skipped} bestaande bestanden overgeslagen. Importeren mislukt voor {failed}. Selecteer een bibliotheek om deze te openen.",
+      "folder_empty": "Geen .lbart-bestanden gevonden in deze map of de submappen ervan.",
+      "folder_error": "Kan deze map niet scannen. Controleer de toegangsrechten en kies een kleinere map.",
+      "open_import": "Een geïmporteerde bibliotheek openen",
       "drag_help": "Sleep illustraties naar het canvas. Gebruik × om ze uit de bibliotheek te verwijderen.",
       "no_libraries": "Geen bibliotheken geladen.",
       "search": "Zoeken...",

@@ -803,6 +803,10 @@ describe('MachineProfileDialog', () => {
     if (presetId.startsWith('longer_nano_duo_')) {
       expect(screen.getByText(/wear eye protection rated for both 450 nm and 1064 nm/)).toBeDefined();
     }
+    if (presetId.startsWith('creality_falcon2_pro_')) {
+      const description = screen.getByText(/Documentation-based USB preset for stock hardware/);
+      expect(description.textContent?.startsWith('Beta.')).toBe(presetId === 'creality_falcon2_pro_60w');
+    }
     if (usbEvidence) {
       expect(screen.getByText(/Documentation-based GRBL 1.1 USB preset/)).toBeDefined();
       if (presetId === 'cnc_3018_pro_awoopecker_v3_1') {

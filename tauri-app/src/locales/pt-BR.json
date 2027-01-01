@@ -1239,6 +1239,16 @@
       "pan_hint": "Arraste para selecionar uma área de traçado. Segure a barra de espaço e arraste para mover a visualização."
     },
     "preview": {
+      "sheets": "Pré-visualização de folhas 3D",
+      "stacked": "Empilhadas",
+      "upright": "Verticais",
+      "bent": "Curvadas",
+      "bend": "Ângulo de curvatura",
+      "gap": "Espaçamento entre folhas",
+      "azimuth": "Rotação",
+      "sheet_help": "Cada camada de caminhos vetoriais é exibida em uma folha separada. Esta pré-visualização não altera o trabalho.",
+      "sheet_limit": "Esta pré-visualização é limitada a 100.000 segmentos vetoriais e 64 camadas. Oculte algumas camadas e tente novamente.",
+      "no_vectors": "Nenhum caminho vetorial para pré-visualizar.",
       "fit_artwork": "Ajustar à arte",
       "options_help": "Deslocamento é o movimento com o laser desligado. Progresso mostra a gravação concluída. Overscan mostra a aceleração raster além da arte. Sombrear por potência e Inverter afetam apenas esta visualização.",
       "title": "Janela de visualização",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Correção manual",
+      "manual_help": "Ajuste a grade comandada como uma porcentagem da metade do campo. Um abaulamento positivo alarga o meio, a inclinação desloca as bordas opostas e o trapézio altera suas larguras relativas. Use correções medidas. Os valores de fábrica podem usar unidades diferentes.",
+      "manual_limits": "Use um campo quadrado. Mantenha cada eixo dentro do limite tracejado reduzindo a escala. O ajuste de escala é limitado a −10…0% e os demais ajustes a ±5%.",
+      "manual_export": "Apenas correção manual. Verifique as dimensões e os cantos antes de usar. Exportar um arquivo não calibra a máquina.",
+      "scale": "Ajuste de escala",
+      "skew": "Inclinação",
+      "bulge": "Abaulamento",
+      "trapezoid": "Trapézio",
       "open_button": "Calibração de campo…",
       "title": "Calibração de campo galvo",
       "step_sheet": "1. Folha e gravação",
@@ -4539,7 +4557,7 @@
             "description": "Predefinição USB para o hardware original baseada na documentação. Confira o curso e o valor S máximo. Testes físicos pendentes."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Predefinição USB para o hardware original baseada na documentação. Confira o curso e o valor S máximo. Testes físicos pendentes."
+            "description": "Beta. Predefinição USB para o hardware original baseada na documentação. Confira o curso e o valor S máximo. Testes físicos pendentes."
           },
           "twotrees_tt_5_5s": {
             "description": "Predefinição USB para o hardware original baseada na documentação. Confira o curso e o valor S máximo. Testes físicos pendentes."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift restringe ângulos. Escape é limpo e retorna para Selecionar."
     },
     "art_library": {
+      "import_folder": "Importar pasta de bibliotecas",
+      "folder_source": "Escolha uma pasta contendo bibliotecas .lbart",
+      "folder_target": "Escolha um destino para os arquivos .bbart separados",
+      "folder_result": "{count} bibliotecas importadas. {skipped} arquivos existentes ignorados. Falha ao importar {failed}. Selecione uma biblioteca para abri-la.",
+      "folder_empty": "Nenhum arquivo .lbart encontrado nesta pasta ou em suas subpastas.",
+      "folder_error": "Não foi possível verificar esta pasta. Verifique as permissões de acesso e escolha uma pasta menor.",
+      "open_import": "Abrir uma biblioteca importada",
       "drag_help": "Arraste a arte para a tela. Use × para excluí-la da biblioteca.",
       "no_libraries": "Nenhuma biblioteca carregada.",
       "search": "Pesquisar...",

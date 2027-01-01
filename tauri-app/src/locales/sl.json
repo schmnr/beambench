@@ -1239,6 +1239,16 @@
       "pan_hint": "Povlecite, da izberete območje sledenja. Držite preslednico in povlecite za premikanje."
     },
     "preview": {
+      "sheets": "3D-predogled listov",
+      "stacked": "Zloženo",
+      "upright": "Pokončno",
+      "bent": "Upognjeno",
+      "bend": "Kot upogiba",
+      "gap": "Razmik med listi",
+      "azimuth": "Vrtenje",
+      "sheet_help": "Vsak sloj vektorskih poti je prikazan na svojem listu. Ta predogled ne spremeni opravila.",
+      "sheet_limit": "Ta predogled je omejen na 100.000 vektorskih segmentov in 64 slojev. Skrijte nekaj slojev in poskusite znova.",
+      "no_vectors": "Ni vektorskih poti za predogled.",
       "fit_artwork": "Prilagodi risbi",
       "options_help": "Premik je gibanje z izklopljenim laserjem. Napredek prikazuje dokončano žganje. Overscan prikazuje rastrski pospešek zunaj grafike. Senčenje glede na moč in Obrni vplivata samo na ta prikaz.",
       "title": "Okno za predogled",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Ročna korekcija",
+      "manual_help": "Prilagodite zadano mrežo kot odstotek polovice polja. Pozitivna izbočenost razširi sredino, poševnost zamakne nasprotna robova, trapez pa spremeni njuni relativni širini. Uporabite izmerjene popravke. Tovarniške vrednosti lahko uporabljajo druge enote.",
+      "manual_limits": "Uporabite kvadratno polje. Z zmanjšanjem merila ohranite vsako os znotraj črtkane meje. Prilagoditev merila je omejena na −10…0 %, druge prilagoditve pa na ±5 %.",
+      "manual_export": "Samo ročna korekcija. Pred uporabo preverite mere in vogale. Izvoz datoteke ne umeri stroja.",
+      "scale": "Prilagoditev merila",
+      "skew": "Poševnost",
+      "bulge": "Izbočenost",
+      "trapezoid": "Trapez",
       "open_button": "Kalibracija polja…",
       "title": "Kalibracija polja galvo",
       "step_sheet": "1. List in graviranje",
@@ -4539,7 +4557,7 @@
             "description": "Prednastavitev USB za izvirno strojno opremo na podlagi dokumentacije. Preverite hod in največjo vrednost S. Fizično testiranje še ni opravljeno."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Prednastavitev USB za izvirno strojno opremo na podlagi dokumentacije. Preverite hod in največjo vrednost S. Fizično testiranje še ni opravljeno."
+            "description": "Beta. Prednastavitev USB za izvirno strojno opremo na podlagi dokumentacije. Preverite hod in največjo vrednost S. Fizično testiranje še ni opravljeno."
           },
           "twotrees_tt_5_5s": {
             "description": "Prednastavitev USB za izvirno strojno opremo na podlagi dokumentacije. Preverite hod in največjo vrednost S. Fizično testiranje še ni opravljeno."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift omejuje kote. Escape počisti, nato pa se vrne v Select."
     },
     "art_library": {
+      "import_folder": "Uvozi mapo s knjižnicami",
+      "folder_source": "Izberite mapo s knjižnicami .lbart",
+      "folder_target": "Izberite cilj za ločene datoteke .bbart",
+      "folder_result": "Uvoženih knjižnic: {count}. Preskočenih obstoječih datotek: {skipped}. Neuspešnih uvozov: {failed}. Izberite knjižnico, da jo odprete.",
+      "folder_empty": "V tej mapi in njenih podmapah ni najdenih datotek .lbart.",
+      "folder_error": "Te mape ni bilo mogoče pregledati. Preverite dovoljenja za dostop in izberite manjšo mapo.",
+      "open_import": "Odpri uvoženo knjižnico",
       "drag_help": "Povlecite grafiko na platno. Z × jo izbrišete iz knjižnice.",
       "no_libraries": "Nobena knjižnica ni naložena.",
       "search": "Iskanje...",

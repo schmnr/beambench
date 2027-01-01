@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "serial": 17,
+  "serial": 18,
   "published": "2027-01-01",
   "min_app_version": "0.2.71",
   "progress": [
@@ -1565,15 +1565,15 @@
     },
     {
       "id": "atomstack_m4",
-      "version": 1,
+      "version": 2,
       "name": "AtomStack M4 (20W Fiber)",
       "manufacturer": "AtomStack",
       "model": "M4 (20W Fiber)",
       "description": {
-        "en": "Documentation-based BSL fiber galvo profile (70 x 70 mm field). Physical testing pending."
+        "en": "BSL fiber galvo, 70 x 70 mm. Older 12-byte boards support diagnostics only. Physical testing pending."
       },
       "advisory": {
-        "en": "70 x 70 mm field, rear-left origin, 20-80 kHz fiber source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
+        "en": "Older 12-byte BSL boards support diagnostics only. Framing and jobs are unavailable on these boards. For supported boards with a 70 x 70 mm field and 20-80 kHz fiber source, use rear-left origin. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -8162,7 +8162,7 @@
     },
     {
       "id": "sculpfun_v5",
-      "version": 2,
+      "version": 3,
       "name": "Sculpfun V5 UV (150 mm lens)",
       "manufacturer": "Sculpfun",
       "model": "V5 (5W UV)",
@@ -8170,7 +8170,7 @@
         "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 30-100 kHz UV source. Import your factory lens correction file from the bundled controller software. Factory configuration swaps X/Y galvo axes (galvo 2 on X). For the 70 mm lens, select the separate 70 mm preset. Verify scale and orientation using the manufacturer’s procedure. Avoid physical framing as it may activate the UV beam."
+        "en": "150 x 150 mm field, rear-left origin, 30-100 kHz UV source. Import your factory lens correction file from the bundled controller software. Factory configuration swaps X/Y galvo axes (galvo 2 on X). For the 70 mm lens, select the separate 70 mm preset. Verify scale, orientation and corner distortion across the full field using the manufacturer’s procedure. A small square cannot confirm edge accuracy. Avoid physical framing as it may activate the UV beam."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,

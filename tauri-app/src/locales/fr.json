@@ -1239,6 +1239,16 @@
       "pan_hint": "Faites glisser pour sélectionner une zone de vectorisation. Maintenez la barre d'espace et faites glisser pour vous déplacer."
     },
     "preview": {
+      "sheets": "Aperçu 3D des feuilles",
+      "stacked": "Empilées",
+      "upright": "Verticales",
+      "bent": "Courbées",
+      "bend": "Angle de courbure",
+      "gap": "Espacement des feuilles",
+      "azimuth": "Rotation",
+      "sheet_help": "Chaque calque de tracés vectoriels est affiché sur une feuille distincte. Cet aperçu ne modifie pas le travail.",
+      "sheet_limit": "Cet aperçu est limité à 100 000 segments vectoriels et 64 calques. Masquez certains calques et réessayez.",
+      "no_vectors": "Aucun tracé vectoriel à prévisualiser.",
       "fit_artwork": "Ajuster au dessin",
       "options_help": "Déplacement indique un mouvement laser éteint. Progression montre la gravure terminée. Le surbalayage montre l’accélération raster au-delà du motif. Ombrage par puissance et Inverser n’affectent que cet affichage.",
       "title": "Fenêtre d'aperçu",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Correction manuelle",
+      "manual_help": "Ajustez la grille commandée en pourcentage de la moitié du champ. Un bombement positif élargit le milieu, le cisaillement décale les bords opposés et le trapèze modifie leurs largeurs relatives. Utilisez des corrections mesurées. Les valeurs d'usine peuvent utiliser d'autres unités.",
+      "manual_limits": "Utilisez un champ carré. Maintenez chaque axe à l'intérieur de la limite en pointillés en réduisant l'échelle. L'ajustement d'échelle est limité à −10…0 % et les autres ajustements à ±5 %.",
+      "manual_export": "Correction manuelle uniquement. Vérifiez les dimensions et les coins avant utilisation. L'exportation d'un fichier ne calibre pas la machine.",
+      "scale": "Ajustement d'échelle",
+      "skew": "Cisaillement",
+      "bulge": "Bombement",
+      "trapezoid": "Trapèze",
       "open_button": "Étalonnage du champ…",
       "title": "Étalonnage du champ galvo",
       "step_sheet": "1. Feuille et gravure",
@@ -4539,7 +4557,7 @@
             "description": "Préréglage USB pour le matériel d’origine basé sur la documentation. Vérifiez la course et la valeur S maximale. Essais physiques en attente."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Préréglage USB pour le matériel d’origine basé sur la documentation. Vérifiez la course et la valeur S maximale. Essais physiques en attente."
+            "description": "Beta. Préréglage USB pour le matériel d’origine basé sur la documentation. Vérifiez la course et la valeur S maximale. Essais physiques en attente."
           },
           "twotrees_tt_5_5s": {
             "description": "Préréglage USB pour le matériel d’origine basé sur la documentation. Vérifiez la course et la valeur S maximale. Essais physiques en attente."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift contraint les angles. Escape s'efface, puis revient à Sélectionner."
     },
     "art_library": {
+      "import_folder": "Importer un dossier de bibliothèques",
+      "folder_source": "Choisissez un dossier contenant des bibliothèques .lbart",
+      "folder_target": "Choisissez une destination pour les fichiers .bbart séparés",
+      "folder_result": "{count} bibliothèques importées. {skipped} fichiers existants ignorés. {failed} échecs d'importation. Sélectionnez une bibliothèque pour l'ouvrir.",
+      "folder_empty": "Aucun fichier .lbart trouvé dans ce dossier ou ses sous-dossiers.",
+      "folder_error": "Impossible d'analyser ce dossier. Vérifiez les autorisations d'accès et choisissez un dossier plus petit.",
+      "open_import": "Ouvrir une bibliothèque importée",
       "drag_help": "Faites glisser l’illustration sur la zone de travail. Utilisez × pour la supprimer de la bibliothèque.",
       "no_libraries": "Aucune bibliothèque chargée.",
       "search": "Rechercher...",

@@ -751,9 +751,25 @@ mod tests {
         );
         push_pkt(&mut pcap, 6, 0x84, &[0xfe, 0xff, 0, 20, 1, 1, 0xfa, 1]);
 
+        for (index, flags) in [0x4e, 0x66, 0x6e].into_iter().enumerate() {
+            let id = 7 + index as u32 * 2;
+            push_pkt(&mut pcap, id, 0x06, &[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            push_pkt(
+                &mut pcap,
+                id + 1,
+                0x88,
+                &[1, 1, flags, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            );
+        }
         let result = decode(&pcap, 4, 7, true).unwrap();
         assert!(result.get("offlineCheck").is_none());
-        assert_eq!(result["observedShapes"]["classic_12b_status_0101"], 1);
+        assert_eq!(result["observedShapes"]["classic_12b_status_0101"], 4);
+        for flags in ["4e", "66", "6e"] {
+            assert_eq!(
+                result["observedShapes"][format!("short_12b_m4_pattern_{flags}")],
+                1
+            );
+        }
         assert_eq!(result["observedShapes"]["short_12b_idle_pattern"], 1);
         assert_eq!(result["observedShapes"]["numbered_framed_status"], 1);
         assert_eq!(result["dataOut"], 1);

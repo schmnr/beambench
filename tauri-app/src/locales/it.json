@@ -1239,6 +1239,16 @@
       "pan_hint": "Trascina per selezionare un'area da ricalcare. Tieni premuta la barra spaziatrice e trascina per spostarti."
     },
     "preview": {
+      "sheets": "Anteprima fogli 3D",
+      "stacked": "Impilati",
+      "upright": "Verticali",
+      "bent": "Piegati",
+      "bend": "Angolo di piegatura",
+      "gap": "Spaziatura fogli",
+      "azimuth": "Rotazione",
+      "sheet_help": "Ogni livello di tracciati vettoriali viene mostrato su un foglio separato. Questa anteprima non modifica il lavoro.",
+      "sheet_limit": "Questa anteprima è limitata a 100.000 segmenti vettoriali e 64 livelli. Nascondi alcuni livelli e riprova.",
+      "no_vectors": "Nessun tracciato vettoriale da visualizzare in anteprima.",
       "fit_artwork": "Adatta al disegno",
       "options_help": "Spostamento indica il movimento con laser spento. Avanzamento mostra la lavorazione completata. La sovrascansione mostra l’accelerazione raster oltre il disegno. Ombreggia per potenza e Inverti modificano solo questa vista.",
       "title": "Finestra di anteprima",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Correzione manuale",
+      "manual_help": "Regola la griglia comandata come percentuale di metà del campo. Una bombatura positiva allarga il centro, l'inclinazione sposta i bordi opposti e il trapezio ne modifica la larghezza relativa. Usa correzioni misurate. I valori di fabbrica potrebbero usare unità diverse.",
+      "manual_limits": "Usa un campo quadrato. Mantieni ciascun asse entro il bordo tratteggiato riducendo la scala. La regolazione della scala è limitata a −10…0% e le altre regolazioni a ±5%.",
+      "manual_export": "Solo correzione manuale. Verifica dimensioni e angoli prima dell'uso. L'esportazione di un file non calibra la macchina.",
+      "scale": "Regolazione scala",
+      "skew": "Inclinazione",
+      "bulge": "Bombatura",
+      "trapezoid": "Trapezio",
       "open_button": "Calibrazione campo…",
       "title": "Calibrazione campo galvo",
       "step_sheet": "1. Foglio e incisione",
@@ -4539,7 +4557,7 @@
             "description": "Preimpostazione USB per hardware originale basata sulla documentazione. Verifica la corsa e il valore S massimo. Test fisici ancora da eseguire."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Preimpostazione USB per hardware originale basata sulla documentazione. Verifica la corsa e il valore S massimo. Test fisici ancora da eseguire."
+            "description": "Beta. Preimpostazione USB per hardware originale basata sulla documentazione. Verifica la corsa e il valore S massimo. Test fisici ancora da eseguire."
           },
           "twotrees_tt_5_5s": {
             "description": "Preimpostazione USB per hardware originale basata sulla documentazione. Verifica la corsa e il valore S massimo. Test fisici ancora da eseguire."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift vincola gli angoli. Escape si cancella, quindi torna a Seleziona."
     },
     "art_library": {
+      "import_folder": "Importa cartella librerie",
+      "folder_source": "Scegli una cartella contenente librerie .lbart",
+      "folder_target": "Scegli una destinazione per i singoli file .bbart",
+      "folder_result": "Importate {count} librerie. Ignorati {skipped} file esistenti. Importazione fallita per {failed}. Seleziona una libreria per aprirla.",
+      "folder_empty": "Nessun file .lbart trovato in questa cartella o nelle sue sottocartelle.",
+      "folder_error": "Impossibile analizzare questa cartella. Controlla i permessi di accesso e scegli una cartella più piccola.",
+      "open_import": "Apri una libreria importata",
       "drag_help": "Trascina la grafica nell’area di lavoro. Usa × per eliminarla dalla libreria.",
       "no_libraries": "Nessuna libreria caricata.",
       "search": "Cerca...",

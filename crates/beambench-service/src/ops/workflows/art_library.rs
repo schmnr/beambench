@@ -44,7 +44,12 @@ pub fn create_art_library(
 /// Convert into a new native library. Never overwrite the source or change
 /// the open project. Artwork uses the destination layer when inserted.
 fn convert_art_library(source: &Path, destination: &Path) -> Result<(), String> {
-    use std::io::{Read, Write};
+    let data = converted_library_bytes(source, destination)?;
+    write_new_library(destination, &data)
+}
+
+fn converted_library_bytes(source: &Path, destination: &Path) -> Result<Vec<u8>, String> {
+    use std::io::Read;
     if !source
         .extension()
         .is_some_and(|s| s.eq_ignore_ascii_case("lbart"))
@@ -108,17 +113,137 @@ fn convert_art_library(source: &Path, destination: &Path) -> Result<(), String> 
     if data.len() > beambench_core::import_lbart::MAX_LIBRARY_BYTES {
         return Err("Art library is too large".into());
     }
+    Ok(data)
+}
+
+fn write_new_library(destination: &Path, data: &[u8]) -> Result<(), String> {
+    use std::io::Write;
     let parent = destination
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let mut out = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
-    out.write_all(&data)
+    out.write_all(data)
         .and_then(|_| out.as_file().sync_all())
         .map_err(|e| e.to_string())?;
     out.persist_noclobber(destination)
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct FolderImport {
+    pub imported: Vec<String>,
+    pub skipped: usize,
+    pub failed: Vec<String>,
+}
+
+/// Scan before converting so a traversal limit never leaves a partial import.
+/// The window gets paths only. Opened libraries continue to use normal persistence.
+pub fn import_art_library_folder(
+    source: &Path,
+    destination: &Path,
+) -> Result<FolderImport, String> {
+    use std::fs;
+    let error = |e: std::io::Error| e.to_string();
+    let source = source.canonicalize().map_err(error)?;
+    if !source.is_dir() {
+        return Err("Choose an existing source folder".into());
+    }
+    let selected = destination;
+    let destination = selected.canonicalize().map_err(error)?;
+    if !destination.is_dir() {
+        return Err("Choose an existing destination folder".into());
+    }
+    let mut visited = HashSet::from([source.clone()]);
+    let mut dirs = vec![PathBuf::new()];
+    let mut files = Vec::new();
+    let mut entries = 0;
+    while let Some(dir) = dirs.pop() {
+        for item in fs::read_dir(source.join(&dir)).map_err(error)? {
+            let item = item.map_err(error)?;
+            let kind = item.file_type().map_err(error)?;
+            let relative = dir.join(item.file_name());
+            entries += 1;
+            if entries > 50_000 || relative.components().count() > 64 {
+                return Err("Library folder is too large or deeply nested".into());
+            }
+            if kind.is_dir() {
+                let canonical = item.path().canonicalize().map_err(error)?;
+                if !canonical.starts_with(&source) {
+                    return Err("Library directory is outside the selected folder".into());
+                }
+                if visited.insert(canonical) {
+                    dirs.push(relative);
+                }
+            } else if kind.is_file()
+                && relative
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("lbart"))
+            {
+                files.push(relative);
+                if files.len() > 1000 {
+                    return Err("Choose at most 1000 libraries at a time".into());
+                }
+            }
+        }
+    }
+    files.sort();
+    let mut result = FolderImport::default();
+    let mut written = HashSet::new();
+    for relative in files {
+        let mut convert = || -> Result<Option<String>, String> {
+            let input = source.join(&relative);
+            if !input.symlink_metadata().map_err(error)?.is_file()
+                || !input.canonicalize().map_err(error)?.starts_with(&source)
+            {
+                return Err("Invalid source library".into());
+            }
+            let target = relative.with_extension("bbart");
+            let path = selected
+                .join(&target)
+                .into_os_string()
+                .into_string()
+                .map_err(|_| "Invalid library path")?;
+            let output = destination.join(target);
+            if written.contains(&output) {
+                return Err("Two libraries have the same destination name".into());
+            }
+            if output.symlink_metadata().is_ok() {
+                return Ok(None);
+            }
+            let data = converted_library_bytes(&input, &output)?;
+            let mut parent = destination.clone();
+            for component in relative.parent().unwrap_or(Path::new("")).components() {
+                parent.push(component);
+                match fs::create_dir(&parent) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                        if !parent.symlink_metadata().map_err(error)?.is_dir()
+                            || !parent
+                                .canonicalize()
+                                .map_err(error)?
+                                .starts_with(&destination)
+                        {
+                            return Err("Unsafe output directory".into());
+                        }
+                    }
+                    Err(e) => return Err(e.to_string()),
+                }
+            }
+            write_new_library(&output, &data)?;
+            written.insert(output);
+            Ok(Some(path))
+        };
+        match convert() {
+            Ok(Some(path)) => result.imported.push(path),
+            Ok(None) => result.skipped += 1,
+            Err(reason) => result
+                .failed
+                .push(format!("{} — {reason}", relative.display())),
+        }
+    }
+    Ok(result)
 }
 
 pub fn load_art_library(
@@ -903,6 +1028,7 @@ super::define_commands! {
 svc;
 get_art_libraries { } => get_art_libraries (svc);
 create_art_library { path : String , name : String } => create_art_library (svc , path , name);
+import_art_library_folder { source : String , path : String } => import_art_library_folder (Path::new(&source), Path::new(&path));
 load_art_library { path : String , source : Option < String > } => load_art_library (svc , path , source);
 unload_art_library { library_id : String } => unload_art_library (svc , library_id);
 save_art_library_as { library_id : String , path : String } => save_art_library_as (svc , library_id , path);
@@ -953,6 +1079,39 @@ mod tests {
         assert!(super::convert_art_library(&source, &dest).is_err());
         assert_eq!(fs::read(&dest).unwrap(), before);
         assert_eq!(fs::read(&source).unwrap(), bytes);
+        let nested = dir.path().join("sub");
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join("drawing.LBART"), &bytes).unwrap();
+        fs::write(nested.join("bad.lbart"), b"invalid").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.path(), nested.join("loop")).unwrap();
+        let batch = super::import_art_library_folder(dir.path(), dir.path()).unwrap();
+        assert_eq!(batch.skipped, 1);
+        assert_eq!(batch.failed.len(), 1);
+        assert_eq!(batch.imported.len(), 1);
+        assert!(nested.join("drawing.bbart").is_file());
+        assert!(!nested.join("bad.bbart").exists());
+        assert_eq!(fs::read(&dest).unwrap(), before);
+
+        let output = tempdir().unwrap();
+        let broken = dir.path().join("broken");
+        fs::create_dir(&broken).unwrap();
+        fs::write(broken.join("bad.lbart"), b"bad").unwrap();
+        let batch = super::import_art_library_folder(dir.path(), output.path()).unwrap();
+        assert_eq!(batch.failed.len(), 2);
+        assert_eq!(batch.imported.len(), 2);
+        assert!(!output.path().join("broken").exists());
+        assert!(
+            batch.imported.contains(
+                &output
+                    .path()
+                    .join("sub/drawing.bbart")
+                    .display()
+                    .to_string()
+            )
+        );
+        assert!(super::import_art_library_folder(&source, output.path()).is_err());
+
         fs::write(&source, &bytes[..bytes.len() - 1]).unwrap();
         let bad = dir.path().join("bad.bbart");
         assert!(super::convert_art_library(&source, &bad).is_err());

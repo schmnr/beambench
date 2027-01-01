@@ -1239,6 +1239,16 @@
       "pan_hint": "Przeciągnij, aby zaznaczyć obszar wektoryzacji. Przytrzymaj spację i przeciągnij, aby przesunąć widok."
     },
     "preview": {
+      "sheets": "Podgląd arkuszy 3D",
+      "stacked": "W stosie",
+      "upright": "Pionowo",
+      "bent": "Wygięte",
+      "bend": "Kąt wygięcia",
+      "gap": "Odstęp arkuszy",
+      "azimuth": "Obrót",
+      "sheet_help": "Każda warstwa ścieżek wektorowych jest wyświetlana na osobnym arkuszu. Ten podgląd nie zmienia zadania.",
+      "sheet_limit": "Ten podgląd jest ograniczony do 100 000 segmentów wektorowych i 64 warstw. Ukryj część warstw i spróbuj ponownie.",
+      "no_vectors": "Brak ścieżek wektorowych do podglądu.",
       "fit_artwork": "Dopasuj do grafiki",
       "options_help": "Przejazd to ruch z wyłączonym laserem. Postęp pokazuje ukończone wypalanie. Overscan pokazuje przyspieszenie rastra poza grafiką. Cieniowanie według mocy i Odwróć wpływają tylko na ten widok.",
       "title": "Okno podglądu",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Korekcja ręczna",
+      "manual_help": "Dostosuj zadaną siatkę jako procent połowy pola. Dodatnie wybrzuszenie poszerza środek, skos przesuwa przeciwległe krawędzie, a trapez zmienia ich względną szerokość. Użyj zmierzonych korekcji. Wartości fabryczne mogą wykorzystywać inne jednostki.",
+      "manual_limits": "Użyj kwadratowego pola. Utrzymaj każdą oś w obrębie przerywanej granicy, zmniejszając skalę. Regulacja skali jest ograniczona do −10…0%, a pozostałe regulacje do ±5%.",
+      "manual_export": "Tylko korekcja ręczna. Przed użyciem sprawdź wymiary i narożniki. Eksport pliku nie kalibruje maszyny.",
+      "scale": "Regulacja skali",
+      "skew": "Skos",
+      "bulge": "Wybrzuszenie",
+      "trapezoid": "Trapez",
       "open_button": "Kalibracja pola…",
       "title": "Kalibracja pola galvo",
       "step_sheet": "1. Arkusz i wypalanie",
@@ -4539,7 +4557,7 @@
             "description": "Ustawienie USB dla oryginalnego sprzętu na podstawie dokumentacji. Sprawdź zakres ruchu i maksymalną wartość S. Testy na urządzeniu są jeszcze nieprzeprowadzone."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Ustawienie USB dla oryginalnego sprzętu na podstawie dokumentacji. Sprawdź zakres ruchu i maksymalną wartość S. Testy na urządzeniu są jeszcze nieprzeprowadzone."
+            "description": "Beta. Ustawienie USB dla oryginalnego sprzętu na podstawie dokumentacji. Sprawdź zakres ruchu i maksymalną wartość S. Testy na urządzeniu są jeszcze nieprzeprowadzone."
           },
           "twotrees_tt_5_5s": {
             "description": "Ustawienie USB dla oryginalnego sprzętu na podstawie dokumentacji. Sprawdź zakres ruchu i maksymalną wartość S. Testy na urządzeniu są jeszcze nieprzeprowadzone."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift ogranicza kąty. Escape zostanie wyczyszczony, a następnie powróci do Wybierz."
     },
     "art_library": {
+      "import_folder": "Importuj folder biblioteki",
+      "folder_source": "Wybierz folder zawierający biblioteki .lbart",
+      "folder_target": "Wybierz lokalizację docelową dla osobnych plików .bbart",
+      "folder_result": "Zaimportowano biblioteki: {count}. Pominięto istniejące pliki: {skipped}. Nie udało się zaimportować: {failed}. Wybierz bibliotekę, aby ją otworzyć.",
+      "folder_empty": "Nie znaleziono plików .lbart w tym folderze ani w jego podfolderach.",
+      "folder_error": "Nie można przeskanować tego folderu. Sprawdź uprawnienia dostępu i wybierz mniejszy folder.",
+      "open_import": "Otwórz zaimportowaną bibliotekę",
       "drag_help": "Przeciągnij grafikę na obszar roboczy. Użyj ×, aby usunąć ją z biblioteki.",
       "no_libraries": "Nie wczytano bibliotek.",
       "search": "Szukaj...",

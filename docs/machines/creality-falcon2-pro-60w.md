@@ -1,8 +1,8 @@
 # Creality Falcon2 Pro 60W preset evidence
 
-- Preset: `creality_falcon2_pro_60w`, version 1.
+- Preset: `creality_falcon2_pro_60w`, version 2.
 - Scope: stock Falcon2 Pro 60W with its original module and USB GRBL 1.1 controller.
-- Evidence level: Documentation-based. Physical Beam Bench testing is pending.
+- Beta for stock USB GRBL. The preset uses documented settings. Physical Beam Bench testing is pending.
 - Sources checked: 2026-10-14.
 - Excluded: Falcon2 without Pro, Pro S, other wattage models, replacement
   controllers or modules, rotary accessories and offline TF-card operation.

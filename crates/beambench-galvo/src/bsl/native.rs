@@ -240,12 +240,16 @@ pub fn recorded_status(request: &[u8], reply: &[u8]) -> Option<&'static str> {
     })
 }
 
-/// Status signatures observed on a 12-byte GA controller. These are evidence
+/// Status signatures observed on 12-byte GA and M4 controllers. These are evidence
 /// for setup diagnostics only. They cannot confirm that output is off.
 pub fn short_status_shape(reply: &[u8]) -> Option<&'static str> {
     match reply {
         [1, 1, 0x26 | 0x2e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_idle_pattern"),
         [1, 1, 0x0e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_running_pattern"),
+        // Keep the M4 observations separate. No stop acknowledgement was recorded.
+        [1, 1, 0x4e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_m4_pattern_4e"),
+        [1, 1, 0x66, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_m4_pattern_66"),
+        [1, 1, 0x6e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_m4_pattern_6e"),
         _ => None,
     }
 }
@@ -2736,6 +2740,9 @@ mod tests {
     #[test]
     fn short_controller_patterns_are_diagnostic_only() {
         for (flags, expected) in [
+            (0x4e, "short_12b_m4_pattern_4e"),
+            (0x66, "short_12b_m4_pattern_66"),
+            (0x6e, "short_12b_m4_pattern_6e"),
             (0x26, "short_12b_idle_pattern"),
             (0x2e, "short_12b_idle_pattern"),
             (0x0e, "short_12b_running_pattern"),
@@ -2748,6 +2755,10 @@ mod tests {
                 Some("classic_12b_status_0101")
             );
             assert_eq!(short_status_shape(&reply[..11]), None);
+            let mut malformed = reply;
+            malformed[3] = 1;
+            assert_eq!(short_status_shape(&malformed), None);
+            assert_eq!(recorded_status(req, &reply), None);
             assert_eq!(
                 observed_control_shape(Some(&OLDER_QUESTIONS[1].1), &reply),
                 None

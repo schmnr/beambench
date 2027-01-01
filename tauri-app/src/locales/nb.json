@@ -1239,6 +1239,16 @@
       "pan_hint": "Dra for å velge et sporingsområde. Hold inne mellomromstasten og dra for å panorere."
     },
     "preview": {
+      "sheets": "3D-arkforhåndsvisning",
+      "stacked": "Stablet",
+      "upright": "Oppreist",
+      "bent": "Bøyd",
+      "bend": "Bøyevinkel",
+      "gap": "Arkavstand",
+      "azimuth": "Rotasjon",
+      "sheet_help": "Hvert lag med vektorbaner vises på et eget ark. Denne forhåndsvisningen endrer ikke jobben.",
+      "sheet_limit": "Denne forhåndsvisningen er begrenset til 100 000 vektorsegmenter og 64 lag. Skjul noen lag og prøv på nytt.",
+      "no_vectors": "Ingen vektorbaner å forhåndsvise.",
       "fit_artwork": "Tilpass til motiv",
       "options_help": "Forflytning er bevegelse med laseren av. Fremdrift viser fullført brenning. Overskanning viser rasterakselerasjon utenfor motivet. Skyggelegging etter effekt og Inverter påvirker bare denne visningen.",
       "title": "Forhåndsvisningsvindu",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Manuell korrigering",
+      "manual_help": "Juster det kommanderte rutenettet som en prosentandel av halve arbeidsfeltet. Positiv utbuling utvider midten, skjevhet forskyver motsatte kanter, og trapes endrer deres relative bredder. Bruk målte korrigeringer. Fabrikkverdier kan bruke andre enheter.",
+      "manual_limits": "Bruk et kvadratisk felt. Hold hver akse innenfor den stiplede grensen ved å redusere skalaen. Skalajustering er begrenset til −10…0% og andre justeringer til ±5%.",
+      "manual_export": "Kun manuell korrigering. Kontroller mål og hjørner før bruk. Eksport av en fil kalibrerer ikke maskinen.",
+      "scale": "Skalajustering",
+      "skew": "Skjevhet",
+      "bulge": "Utbuling",
+      "trapezoid": "Trapes",
       "open_button": "Feltkalibrering…",
       "title": "Galvo-feltkalibrering",
       "step_sheet": "1. Ark og brenning",
@@ -4539,7 +4557,7 @@
             "description": "USB-forhåndsinnstilling for original maskinvare basert på dokumentasjon. Kontroller vandring og maksimal S-verdi. Fysisk testing gjenstår."
           },
           "creality_falcon2_pro_60w": {
-            "description": "USB-forhåndsinnstilling for original maskinvare basert på dokumentasjon. Kontroller vandring og maksimal S-verdi. Fysisk testing gjenstår."
+            "description": "Beta. USB-forhåndsinnstilling for original maskinvare basert på dokumentasjon. Kontroller vandring og maksimal S-verdi. Fysisk testing gjenstår."
           },
           "twotrees_tt_5_5s": {
             "description": "USB-forhåndsinnstilling for original maskinvare basert på dokumentasjon. Kontroller vandring og maksimal S-verdi. Fysisk testing gjenstår."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift begrenser vinkler. Escape sletter, og går deretter tilbake til Velg."
     },
     "art_library": {
+      "import_folder": "Importer bibliotekmappe",
+      "folder_source": "Velg en mappe som inneholder .lbart-biblioteker",
+      "folder_target": "Velg en målmappe for separate .bbart-filer",
+      "folder_result": "Importerte {count} biblioteker. Hoppet over {skipped} eksisterende filer. Kunne ikke importere {failed}. Velg et bibliotek for å åpne det.",
+      "folder_empty": "Fant ingen .lbart-filer i denne mappen eller dens undermapper.",
+      "folder_error": "Kunne ikke skanne denne mappen. Kontroller tilgangstillatelsene og velg en mindre mappe.",
+      "open_import": "Åpne et importert bibliotek",
       "drag_help": "Dra grafikk til lerretet. Bruk × for å slette den fra biblioteket.",
       "no_libraries": "Ingen biblioteker lastet.",
       "search": "Søk...",

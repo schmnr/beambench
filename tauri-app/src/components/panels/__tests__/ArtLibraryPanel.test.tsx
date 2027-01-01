@@ -1,3 +1,4 @@
+import { artLibraryService } from '../../../services/artLibraryService';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, createEvent } from '@testing-library/react';
 import { open, save } from '@tauri-apps/plugin-dialog';
@@ -22,6 +23,7 @@ vi.mock('../../../services/artLibraryService', () => ({
   artLibraryService: {
     getArtLibraries: vi.fn().mockResolvedValue({ libraries: [], warnings: [] }),
     createArtLibrary: vi.fn(),
+    importFolder: vi.fn(),
     loadArtLibrary: vi.fn(),
     unloadArtLibrary: vi.fn(),
     saveArtLibraryAs: vi.fn(),
@@ -238,6 +240,20 @@ describe('ArtLibraryPanel', () => {
       });
     });
     expect(createLibrary).toHaveBeenCalledWith('/tmp/New Shapes.bbart', 'New Shapes');
+  });
+
+  it('keeps converted libraries closed until selected', async () => {
+    const loadLibrary = vi.fn();
+    vi.mocked(artLibraryService.importFolder).mockResolvedValueOnce({
+      imported: ['/out/a.bbart', '/out/sub/b.bbart'], skipped: 1, failed: ['bad.lbart'],
+    });
+    await renderPanel({ loadLibrary } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Import library folder' }));
+    const list = await screen.findByLabelText('Open an imported library');
+    expect(artLibraryService.importFolder).toHaveBeenCalledOnce();
+    expect(loadLibrary).not.toHaveBeenCalled();
+    fireEvent.change(list, { target: { value: '/out/sub/b.bbart' } });
+    expect(loadLibrary).toHaveBeenCalledWith('/out/sub/b.bbart');
   });
 
   it('converts imported art only after a new destination is selected', async () => {

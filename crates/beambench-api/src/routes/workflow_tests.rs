@@ -210,6 +210,32 @@ async fn library_selection_round_trip_inserts_editable_art_and_undo_removes_it()
 }
 
 #[tokio::test]
+async fn folder_import_validates_both_paths_and_returns_only_a_summary() {
+    let (ctx, _) = fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let valid = dir.path();
+    for args in [
+        json!({"source":"relative","path":valid}),
+        json!({"source":valid,"path":"relative"}),
+        json!({"source":valid.join(".."),"path":valid}),
+    ] {
+        let mut body = args;
+        body["command"] = json!("import_art_library_folder");
+        let (status, result) = call(&ctx, "POST", "/api/v1/workflows/art_library", body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{result}");
+        assert!(result.to_string().contains("Output path"), "{result}");
+    }
+    let result = native(
+        &ctx,
+        "art_library",
+        "import_art_library_folder",
+        json!({"source":valid,"path":valid}),
+    )
+    .await;
+    assert_eq!(result, json!({"imported":[], "failed":[], "skipped":0}));
+}
+
+#[tokio::test]
 async fn art_conversion_checks_the_source_before_file_access() {
     let (ctx, _) = fixture();
     let dir = tempfile::tempdir().unwrap();

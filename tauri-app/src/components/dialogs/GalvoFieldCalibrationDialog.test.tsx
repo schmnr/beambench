@@ -103,6 +103,26 @@ afterEach(() => {
 });
 
 describe('GalvoFieldCalibrationDialog', () => {
+  it('exports manual correction offline without claiming measured accuracy', async () => {
+    vi.mocked(save).mockResolvedValueOnce('/tmp/manual.json');
+    render(<GalvoFieldCalibrationDialog onClose={vi.fn()} />);
+    await screen.findByTestId('galvo-field-cal-summary');
+    fireEvent.click(screen.getByRole('tab', { name: '2. Measure' }));
+    fireEvent.click(screen.getByTestId('galvo-field-cal-mode-manual'));
+    const submit = screen.getByTestId('galvo-field-cal-solve-manual') as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('manual-X-bulge'), { target: { value: '2' } });
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('manual-X-scale'), { target: { value: '-3' } });
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    expect(screen.getByTestId('galvo-field-cal-results').textContent).not.toContain('RMS');
+    fireEvent.click(screen.getByTestId('galvo-field-cal-export-bsl'));
+    await waitFor(() => expect(galvoFieldCalService.exportBslLensMap).toHaveBeenCalledWith(
+      expect.objectContaining({ basis: 'manual', dots: 0, hx: 55, px: [0, 54.45, 0, 0, 0, 0, 0, 0, -1.1, 0] }), expect.anything(), 110, '/tmp/manual.json',
+    ));
+  });
+
   it('plans sheet and saves PDF via native dialog', async () => {
     vi.mocked(save).mockResolvedValue('/tmp/sheet.pdf');
     render(<GalvoFieldCalibrationDialog onClose={vi.fn()} initialFieldWidthMm={140} initialFieldHeightMm={140} />);

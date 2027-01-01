@@ -1239,6 +1239,16 @@
       "pan_hint": "Valitse jäljitysalue vetämällä. Panoroi pitämällä välilyöntiä pohjassa ja vetämällä."
     },
     "preview": {
+      "sheets": "3D-arkkiesikatselu",
+      "stacked": "Pinottu",
+      "upright": "Pystyssä",
+      "bent": "Taivutettu",
+      "bend": "Taivutuskulma",
+      "gap": "Arkkien väli",
+      "azimuth": "Kierto",
+      "sheet_help": "Jokainen vektoripolkujen taso näytetään erillisellä arkilla. Tämä esikatselu ei muuta työtä.",
+      "sheet_limit": "Tämä esikatselu on rajoitettu 100 000 vektorisegmenttiin ja 64 tasoon. Piilota joitakin tasoja ja yritä uudelleen.",
+      "no_vectors": "Ei esikatseltavia vektoripolkuja.",
       "fit_artwork": "Sovita kuvaan",
       "options_help": "Siirtymä on liikettä laser sammutettuna. Edistyminen näyttää valmiin työstön. Ylipyyhkäisy näyttää rasterikiihdytyksen kuvan ulkopuolella. Tehon mukaan varjostus ja Käänteinen vaikuttavat vain tähän näkymään.",
       "title": "Esikatseluikkuna",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Manuaalinen korjaus",
+      "manual_help": "Säädä ohjattua ruudukkoa prosenttiosuutena kentän puolikkaasta. Positiivinen pullistuma leventää keskiosaa, vinoutus siirtää vastakkaisia reunoja ja puolisuunnikas muuttaa niiden suhteellisia leveyksiä. Käytä mitattuja korjauksia. Tehdasarvot voivat käyttää eri yksiköitä.",
+      "manual_limits": "Käytä neliönmuotoista kenttää. Pidä kumpikin akseli katkoviivarajan sisäpuolella pienentämällä mittakaavaa. Mittakaavan säätö on rajoitettu arvoon −10…0 % ja muut säädöt arvoon ±5 %.",
+      "manual_export": "Vain manuaalinen korjaus. Tarkista mitat ja kulmat ennen käyttöä. Tiedoston vieminen ei kalibroi konetta.",
+      "scale": "Mittakaavan säätö",
+      "skew": "Vinoutus",
+      "bulge": "Pullistuma",
+      "trapezoid": "Puolisuunnikas",
       "open_button": "Kentän kalibrointi…",
       "title": "Galvo-kentän kalibrointi",
       "step_sheet": "1. Arkki ja poltto",
@@ -4539,7 +4557,7 @@
             "description": "Dokumentaatioon perustuva USB-esiasetus alkuperäiselle laitteistolle. Tarkista liikealue ja S-arvon enimmäismäärä. Fyysinen testaus on vielä tekemättä."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Dokumentaatioon perustuva USB-esiasetus alkuperäiselle laitteistolle. Tarkista liikealue ja S-arvon enimmäismäärä. Fyysinen testaus on vielä tekemättä."
+            "description": "Beta. Dokumentaatioon perustuva USB-esiasetus alkuperäiselle laitteistolle. Tarkista liikealue ja S-arvon enimmäismäärä. Fyysinen testaus on vielä tekemättä."
           },
           "twotrees_tt_5_5s": {
             "description": "Dokumentaatioon perustuva USB-esiasetus alkuperäiselle laitteistolle. Tarkista liikealue ja S-arvon enimmäismäärä. Fyysinen testaus on vielä tekemättä."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift rajoittaa kulmia. Escape tyhjentää ja palaa sitten Select-tilaan."
     },
     "art_library": {
+      "import_folder": "Tuo kirjastokansio",
+      "folder_source": "Valitse kansio, joka sisältää .lbart-kirjastoja",
+      "folder_target": "Valitse kohde erillisille .bbart-tiedostoille",
+      "folder_result": "Tuotu {count} kirjastoa. Ohitettu {skipped} olemassa olevaa tiedostoa. Epäonnistui: {failed}. Avaa kirjasto valitsemalla se.",
+      "folder_empty": "Tästä kansiosta tai sen alikansioista ei löytynyt .lbart-tiedostoja.",
+      "folder_error": "Tätä kansiota ei voitu käydä läpi. Tarkista käyttöoikeudet ja valitse pienempi kansio.",
+      "open_import": "Avaa tuotu kirjasto",
       "drag_help": "Vedä grafiikka piirtoalueelle. Poista se kirjastosta painamalla ×.",
       "no_libraries": "Ei ladattuja kirjastoja.",
       "search": "Hae...",

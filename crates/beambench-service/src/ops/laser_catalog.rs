@@ -588,7 +588,7 @@ mod tests {
     fn the_embedded_catalog_parses_with_nothing_skipped() {
         let catalog = parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).unwrap();
         assert!(catalog.skipped.is_empty(), "{:?}", catalog.skipped);
-        assert_eq!(catalog.serial, 17);
+        assert_eq!(catalog.serial, 18);
         let aliencell: Vec<_> = catalog
             .declarative_profiles
             .iter()
@@ -608,6 +608,18 @@ mod tests {
                 "embedded profile {} must be documentation_based",
                 profile.id
             );
+        }
+        for (id, version, warning) in [
+            ("atomstack_m4", 2, "diagnostics only"),
+            ("sculpfun_v5", 3, "corner distortion"),
+        ] {
+            let profile = catalog
+                .declarative_profiles
+                .iter()
+                .find(|p| p.id == id)
+                .unwrap();
+            assert_eq!(profile.version, version);
+            assert!(profile.advisory["en"].contains(warning));
         }
         for id in [
             "commarker_omni_x",

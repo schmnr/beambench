@@ -1239,6 +1239,16 @@
       "pan_hint": "İzleme alanı seçmek için sürükleyin. Görünümü kaydırmak için boşluk tuşunu basılı tutup sürükleyin."
     },
     "preview": {
+      "sheets": "3D levha önizlemesi",
+      "stacked": "Üst üste",
+      "upright": "Dik",
+      "bent": "Bükülmüş",
+      "bend": "Büküm açısı",
+      "gap": "Levha aralığı",
+      "azimuth": "Döndürme",
+      "sheet_help": "Her vektör yolu katmanı ayrı bir levhada gösterilir. Bu önizleme işi değiştirmez.",
+      "sheet_limit": "Bu önizleme 100.000 vektör segmenti ve 64 katman ile sınırlıdır. Bazı katmanları gizleyip tekrar deneyin.",
+      "no_vectors": "Önizlenecek vektör yolu yok.",
       "fit_artwork": "Çizimi Sığdır",
       "options_help": "Hareket, lazer kapalıyken yapılan harekettir. İlerleme tamamlanan yakmayı gösterir. Aşırı Tarama, çalışmanın dışındaki raster hızlanmasını gösterir. Güce Göre Gölge ve Ters Çevir yalnızca bu görünümü etkiler.",
       "title": "Önizleme Penceresi",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Manuel düzeltme",
+      "manual_help": "Komut verilen ızgarayı alanın yarısının yüzdesi olarak ayarlayın. Pozitif bombelik ortayı genişletir, eğiklik karşılıklı kenarları kaydırır ve yamuk bunların göreli genişliklerini değiştirir. Ölçülen düzeltmeleri kullanın. Fabrika değerleri farklı birimler kullanabilir.",
+      "manual_limits": "Kare bir alan kullanın. Ölçeği küçülterek her ekseni kesikli sınır içinde tutun. Ölçek ayarı %−10…0, diğer ayarlar ise ±%5 ile sınırlıdır.",
+      "manual_export": "Yalnızca manuel düzeltme. Kullanmadan önce boyutları ve köşeleri doğrulayın. Bir dosyayı dışa aktarmak makineyi kalibre etmez.",
+      "scale": "Ölçek ayarı",
+      "skew": "Eğiklik",
+      "bulge": "Bombelik",
+      "trapezoid": "Yamuk",
       "open_button": "Alan kalibrasyonu…",
       "title": "Galvo Alan Kalibrasyonu",
       "step_sheet": "1. Sayfa ve Yakma",
@@ -4539,7 +4557,7 @@
             "description": "Belgeler temelinde hazırlanmış, standart donanım için USB ön ayarı. Hareket mesafesini ve en yüksek S değerini kontrol edin. Fiziksel testler henüz yapılmadı."
           },
           "creality_falcon2_pro_60w": {
-            "description": "Belgeler temelinde hazırlanmış, standart donanım için USB ön ayarı. Hareket mesafesini ve en yüksek S değerini kontrol edin. Fiziksel testler henüz yapılmadı."
+            "description": "Beta. Belgeler temelinde hazırlanmış, standart donanım için USB ön ayarı. Hareket mesafesini ve en yüksek S değerini kontrol edin. Fiziksel testler henüz yapılmadı."
           },
           "twotrees_tt_5_5s": {
             "description": "Belgeler temelinde hazırlanmış, standart donanım için USB ön ayarı. Hareket mesafesini ve en yüksek S değerini kontrol edin. Fiziksel testler henüz yapılmadı."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift açıları kısıtlar. Escape temizlenir ve ardından Seç'e geri döner."
     },
     "art_library": {
+      "import_folder": "Kitaplık klasörünü içe aktar",
+      "folder_source": ".lbart kitaplıklarını içeren bir klasör seçin",
+      "folder_target": "Ayrı .bbart dosyaları için bir hedef seçin",
+      "folder_result": "{count} kitaplık içe aktarıldı. Mevcut {skipped} dosya atlandı. {failed} içe aktarma başarısız oldu. Açmak için bir kitaplık seçin.",
+      "folder_empty": "Bu klasörde veya alt klasörlerinde .lbart dosyası bulunamadı.",
+      "folder_error": "Bu klasör taranamadı. Erişim izinlerini kontrol edin ve daha küçük bir klasör seçin.",
+      "open_import": "İçe aktarılmış bir kitaplığı aç",
       "drag_help": "Çalışmayı tuvale sürükleyin. Kitaplıktan silmek için × kullanın.",
       "no_libraries": "Yüklü kitaplık yok.",
       "search": "Ara...",

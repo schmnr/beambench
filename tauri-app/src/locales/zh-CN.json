@@ -1239,6 +1239,16 @@
       "pan_hint": "拖动以选择描摹区域。按住空格键并拖动可平移视图。"
     },
     "preview": {
+      "sheets": "3D 薄片预览",
+      "stacked": "堆叠",
+      "upright": "直立",
+      "bent": "弯曲",
+      "bend": "弯曲角度",
+      "gap": "薄片间距",
+      "azimuth": "旋转",
+      "sheet_help": "每一层矢量路径都会显示在单独的薄片上。此预览不会更改作业。",
+      "sheet_limit": "此预览上限为 100,000 条矢量线段和 64 个图层。请隐藏部分图层后重试。",
+      "no_vectors": "没有可预览的矢量路径。",
       "fit_artwork": "适合图稿",
       "options_help": "“行程”表示激光关闭时的移动。“进度”显示已完成的加工。“过扫描”显示图稿范围外的栅格加速段。“按功率着色”和“反转”只影响此处的显示。",
       "title": "预览窗口",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "手动校正",
+      "manual_help": "按半幅面的百分比调整指令网格。正凸度会加宽中部，斜切会平移对边，梯形会改变对边的相对宽度。请使用实测校正值。出厂数值可能采用不同单位。",
+      "manual_limits": "请使用正方形幅面。可通过减小缩放比例使各轴保持在虚线边界内。缩放调整限制在 −10…0% 以内，其余调整限制在 ±5% 以内。",
+      "manual_export": "仅限手动校正。使用前请核对尺寸与边角。导出文件并不会校准设备。",
+      "scale": "缩放调整",
+      "skew": "斜切",
+      "bulge": "凸度",
+      "trapezoid": "梯形",
       "open_button": "场镜校准…",
       "title": "振镜场镜校准",
       "step_sheet": "1. 图纸与标刻",
@@ -4539,7 +4557,7 @@
             "description": "基于文档的原装硬件 USB 预设。请核对行程和最大 S 值。尚未进行实机测试。"
           },
           "creality_falcon2_pro_60w": {
-            "description": "基于文档的原装硬件 USB 预设。请核对行程和最大 S 值。尚未进行实机测试。"
+            "description": "Beta. 基于文档的原装硬件 USB 预设。请核对行程和最大 S 值。尚未进行实机测试。"
           },
           "twotrees_tt_5_5s": {
             "description": "基于文档的原装硬件 USB 预设。请核对行程和最大 S 值。尚未进行实机测试。"
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift 约束角度。 Escape 清除，然后返回到选择。"
     },
     "art_library": {
+      "import_folder": "导入图库文件夹",
+      "folder_source": "选择包含 .lbart 图库的文件夹",
+      "folder_target": "选择用于保存独立 .bbart 文件的目标文件夹",
+      "folder_result": "已导入 {count} 个图库，跳过 {skipped} 个现有文件，导入失败 {failed} 个。请选择一个图库以打开。",
+      "folder_empty": "在此文件夹及其子文件夹中未找到 .lbart 文件。",
+      "folder_error": "无法扫描此文件夹。请检查访问权限并选择较小的文件夹。",
+      "open_import": "打开已导入的图库",
       "drag_help": "将图稿拖到画布上。使用 × 可将其从图库中删除。",
       "no_libraries": "未加载任何库。",
       "search": "搜索...",

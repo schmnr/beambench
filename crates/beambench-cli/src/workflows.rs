@@ -153,7 +153,7 @@ fn native_request(
     }
     // Relative file paths in input JSON are relative to the caller, just like CLI paths.
     if group == "art_library"
-        && operation == "load_art_library"
+        && matches!(operation, "load_art_library" | "import_art_library_folder")
         && let Some(Value::String(source)) = object.get_mut("source")
     {
         *source = api_file_path(source)?;
@@ -192,6 +192,7 @@ fn command_name(operation: &str) -> String {
         "get_art_libraries" => "list",
         "create_art_library" => "create",
         "load_art_library" => "load",
+        "import_art_library_folder" => "import-folder",
         "unload_art_library" => "unload",
         "save_art_library_as" => "save-as",
         "rename_art_library" => "rename",

@@ -916,6 +916,7 @@ fn main() {
             // Art Library
             commands::art_library::get_art_libraries,
             commands::art_library::create_art_library,
+            commands::art_library::import_art_library_folder,
             commands::art_library::load_art_library,
             commands::art_library::unload_art_library,
             commands::art_library::save_art_library_as,

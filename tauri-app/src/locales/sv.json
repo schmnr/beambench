@@ -1239,6 +1239,16 @@
       "pan_hint": "Dra för att välja ett kalkeringsområde. Håll ned mellanslag och dra för att panorera."
     },
     "preview": {
+      "sheets": "3D-förhandsvisning av ark",
+      "stacked": "Staplade",
+      "upright": "Stående",
+      "bent": "Böjda",
+      "bend": "Böjningsvinkel",
+      "gap": "Arkavstånd",
+      "azimuth": "Rotation",
+      "sheet_help": "Varje lager med vektorbanor visas på ett separat ark. Förhandsvisningen ändrar inte jobbet.",
+      "sheet_limit": "Den här förhandsvisningen är begränsad till 100 000 vektorsegment och 64 lager. Dölj några lager och försök igen.",
+      "no_vectors": "Inga vektorbanor att förhandsvisa.",
       "fit_artwork": "Anpassa till motiv",
       "options_help": "Förflyttning är rörelse med lasern avstängd. Förlopp visar slutförd bränning. Överskanning visar rasteracceleration utanför motivet. Skuggning efter effekt och Invertera påverkar bara denna vy.",
       "title": "Förhandsgranskningsfönster",
@@ -2803,6 +2813,14 @@
       }
     },
     "galvo_field_cal": {
+      "manual": "Manuell korrigering",
+      "manual_help": "Justera det styrda rutnätet i procent av halva fältet. Positiv utbuktning breddar mitten, skevning förskjuter motsatta kanter och trapets ändrar deras inbördes bredd. Använd uppmätta korrigeringar. Fabriksvärden kan använda andra enheter.",
+      "manual_limits": "Använd ett kvadratiskt fält. Håll varje axel innanför den streckade gränsen genom att minska skalan. Skaljusteringen är begränsad till −10…0 % och övriga justeringar till ±5 %.",
+      "manual_export": "Endast manuell korrigering. Kontrollera mått och hörn före användning. Att exportera en fil kalibrerar inte maskinen.",
+      "scale": "Skaljustering",
+      "skew": "Skevning",
+      "bulge": "Utbuktning",
+      "trapezoid": "Trapets",
       "open_button": "Fältkalibrering…",
       "title": "Galvo-fältkalibrering",
       "step_sheet": "1. Ark och bränning",
@@ -4539,7 +4557,7 @@
             "description": "USB-förinställning för originalhårdvara baserad på dokumentation. Kontrollera rörelseområde och högsta S-värde. Fysisk testning återstår."
           },
           "creality_falcon2_pro_60w": {
-            "description": "USB-förinställning för originalhårdvara baserad på dokumentation. Kontrollera rörelseområde och högsta S-värde. Fysisk testning återstår."
+            "description": "Beta. USB-förinställning för originalhårdvara baserad på dokumentation. Kontrollera rörelseområde och högsta S-värde. Fysisk testning återstår."
           },
           "twotrees_tt_5_5s": {
             "description": "USB-förinställning för originalhårdvara baserad på dokumentation. Kontrollera rörelseområde och högsta S-värde. Fysisk testning återstår."
@@ -5301,6 +5319,13 @@
       "keyboard_hint": "Shift begränsar vinklar. Escape rensas och återgår sedan till Välj."
     },
     "art_library": {
+      "import_folder": "Importera biblioteksmapp",
+      "folder_source": "Välj en mapp som innehåller .lbart-bibliotek",
+      "folder_target": "Välj en målplats för separata .bbart-filer",
+      "folder_result": "Importerade {count} bibliotek. Hoppade över {skipped} befintliga filer. Misslyckades med att importera {failed}. Välj ett bibliotek för att öppna det.",
+      "folder_empty": "Inga .lbart-filer hittades i den här mappen eller dess undermappar.",
+      "folder_error": "Kunde inte skanna den här mappen. Kontrollera åtkomstbehörigheterna och välj en mindre mapp.",
+      "open_import": "Öppna ett importerat bibliotek",
       "drag_help": "Dra grafik till arbetsytan. Använd × för att ta bort den från biblioteket.",
       "no_libraries": "Inga bibliotek inlästa.",
       "search": "Sök...",

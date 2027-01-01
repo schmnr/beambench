@@ -20,6 +20,13 @@
 - Import supported `.lbart` artwork into a new `.bbart` library. Material imports now skip identical presets while keeping edited versions.
 - Clarified the camera alignment pattern button and added limit switch, homing direction and pull-off checks to the GRBL alarm 9 message.
 
+- AtomStack M4 diagnostics recognize three additional older BSL status patterns in USB replies and recordings. These controllers remain limited to diagnostics.
+- Creality Falcon2 Pro 60W is Beta for stock USB GRBL. The 400 × 400 mm workspace and connection defaults are unchanged.
+- The Sculpfun V5 150 mm setup now highlights full-field distortion checks.
+- Galvo field calibration can preview and export manual scale, bulge, skew and trapezoid corrections for square fields. Enter measured adjustments in percent. Factory settings can use different units.
+- Import a folder of `.lbart` libraries, including subfolders, into separate `.bbart` files. Existing files are skipped and each new library opens on demand. The CLI offers `art-library import-folder` with `source` and destination `path` in the input JSON.
+- The job preview can show vector layers as stacked, upright or bent sheets with adjustable spacing and rotation.
+
 ## 0.2.71
 
 - In laser setup, select the USB port for an idle Snapmaker Artisan to check its identity, laser wattage, safety code, lock and emergency button. An offline example shows how short moves limit queued motion. This experimental check cannot control the laser or stop a job.

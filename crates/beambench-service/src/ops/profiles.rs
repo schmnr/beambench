@@ -3519,9 +3519,9 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
         // Sources and stock hardware scope: docs/machines/creality-falcon2-pro-60w.md.
         StaticProfilePreset {
             id: "creality_falcon2_pro_60w",
-            version: 1,
+            version: 2,
             name: "Creality Falcon2 Pro 60W",
-            description: "Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
+            description: "Beta. Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
             guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
@@ -10701,6 +10701,15 @@ mod tests {
     }
 
     #[test]
+    fn falcon2_pro_beta_is_scoped_to_stock_60w_usb() {
+        for watts in [22, 40, 60] {
+            let p = find_preset(&format!("creality_falcon2_pro_{watts}w")).unwrap();
+            assert_eq!(p.description.starts_with("Beta."), watts == 60);
+            assert_eq!(p.bed_height_mm, if watts == 60 { 400. } else { 415. });
+        }
+    }
+
+    #[test]
     fn stock_falcon_a1_beta_is_limited_to_the_usb_10w_model() {
         let preset = find_preset("creality_falcon_a1_10w").unwrap();
         assert!(preset.description.starts_with("Beta."));
@@ -11408,8 +11417,10 @@ mod tests {
             let result = apply_profile_preset(&ctx, created.id, preset_id).unwrap();
             let profile = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
             assert_eq!(profile.preset_id.as_deref(), Some(preset_id));
-            let version = if preset_id == "creality_falcon_a1_10w"
-                || preset_id.starts_with("creality_cr_laser_falcon_")
+            let version = if matches!(
+                preset_id,
+                "creality_falcon_a1_10w" | "creality_falcon2_pro_60w"
+            ) || preset_id.starts_with("creality_cr_laser_falcon_")
             {
                 2
             } else {
