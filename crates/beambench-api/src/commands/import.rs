@@ -639,6 +639,7 @@ pub async fn trace_image(
     trace_alpha: bool,
     sketch_trace: bool,
     delete_source: bool,
+    compound: Option<bool>,
     boundary: Option<imports::TraceBoundaryPx>,
 ) -> Result<Vec<ProjectObject>, String> {
     let input = imports::TraceImageInput {
@@ -655,10 +656,12 @@ pub async fn trace_image(
         boundary,
     };
     let started_at = Instant::now();
-    let objects = tokio::task::spawn_blocking(move || imports::trace_raster_image(&svc, input))
-        .await
-        .map_err(|e| format!("Trace task failed: {e}"))?
-        .map_err(|e| e.to_string())?;
+    let objects = tokio::task::spawn_blocking(move || {
+        imports::trace_raster_image_with_options(&svc, input, compound.unwrap_or(false))
+    })
+    .await
+    .map_err(|e| format!("Trace task failed: {e}"))?
+    .map_err(|e| e.to_string())?;
     tracing::info!(target: "perf", operation = "trace_image", duration_ms = started_at.elapsed().as_millis());
     Ok(objects)
 }

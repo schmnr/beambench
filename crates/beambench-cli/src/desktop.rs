@@ -165,7 +165,13 @@ pub(super) fn command_index(filter: Option<String>) -> Value {
             {
                 visit(child, &format!("{path} {}", child.get_name()), rows, filter);
             }
-        } else if path.contains(filter) {
+        } else if path.contains(filter)
+            || (matches!(filter, "canvas" | "screenshot")
+                && (path.ends_with("design render") || path.ends_with("camera overlay render")))
+            || (matches!(filter, "connect_bsl" | "connect-bsl" | "bsl usb")
+                && (path.ends_with("machine discover")
+                    || path.ends_with("machine connect-candidate")))
+        {
             let args=cmd.get_arguments().filter(|a|!a.is_hide_set() && !a.is_global_set() && a.get_id()!="help").map(|a|json!({
                 "name":a.get_id().as_str(), "long":a.get_long(), "short":a.get_short(),
                 "position":a.get_index(), "required":a.is_required_set(),
@@ -185,8 +191,41 @@ pub(super) fn command_index(filter: Option<String>) -> Value {
         &mut rows,
         filter.as_deref().unwrap_or_default(),
     );
-    json!({"schema_version":1,"commands":rows,"desktop_operations":"beambench-cli desktop schema --json","input_types":"beambench-cli agent types",
-        "global_flags":root.get_arguments().filter(|a|a.is_global_set()).filter_map(|a|a.get_long()).collect::<Vec<_>>()})
+    let mut index = json!({"schema_version":1,"commands":rows,"desktop_operations":"beambench-cli desktop schema --json","input_types":"beambench-cli agent types",
+        "global_flags":root.get_arguments().filter(|a|a.is_global_set()).filter_map(|a|a.get_long()).collect::<Vec<_>>()});
+    index_actions(
+        &mut index,
+        filter.as_deref(),
+        json!(beambench_api::routes::desktop::shared_operations()),
+    );
+    index
+}
+
+pub(super) fn index_actions(index: &mut Value, filter: Option<&str>, operations: Value) {
+    let query = filter
+        .unwrap_or_default()
+        .to_lowercase()
+        .replace(['-', ' '], "_");
+    let hits = operations
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|v| {
+            ["name", "group"]
+                .iter()
+                .any(|k| v[k].as_str().is_some_and(|s| s.contains(&query)))
+        })
+        .map(|v| {
+            let op = v["name"].as_str().unwrap_or_default();
+            json!({
+                "operation":op, "description":v["description"],
+                "schema":format!("desktop schema {op}"),
+                "validate":format!("desktop validate {op} --input FILE"),
+                "run":format!("desktop run {op} --input FILE")
+            })
+        })
+        .collect::<Vec<_>>();
+    index["actions"] = json!(hits);
 }
 
 pub(super) fn type_index(filter: Option<String>) -> Value {

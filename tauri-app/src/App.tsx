@@ -68,7 +68,7 @@ import { useWelcomeStore, shouldShowWelcome, hasActivePaidConnection } from './s
 import { useMacroStore } from './stores/macroStore';
 import { useNotificationStore } from './stores/notificationStore';
 import { localizeBackendMessage, localizeImportWarning, wrapBackendError } from './i18n/errors';
-import { handleWorkspaceRequest } from './commands/agentWorkspace';
+import { handleWorkspaceRequest, trackWorkspaceRefresh } from './commands/agentWorkspace';
 import { useEventListener } from './hooks/useEventListener';
 import { useAutosave } from './hooks/useAutosave';
 import { useMachinePolling } from './hooks/useMachinePolling';
@@ -182,6 +182,7 @@ interface CameraOverlayRenderRequestedPayload {
   request_id?: string;
   options?: {
     output_path?: string;
+    frame_id?: string | null;
     view?: 'fit' | 'current';
     format?: string;
   };
@@ -1256,7 +1257,9 @@ function App() {
           await waitForWorkspacePaint();
         }
       }
-      const path = await exportCanvasScreenshot(outputPath, 'png');
+      await useCameraStore.getState().refreshOverlayState();
+      await waitForWorkspacePaint();
+      const path = await exportCanvasScreenshot(outputPath, 'png', payload.options?.frame_id);
       await cameraService.completeOverlayRenderRequest(requestId, path, null);
     } catch (error) {
       await cameraService.completeOverlayRenderRequest(
@@ -1698,10 +1701,11 @@ function App() {
     }
     if (event.type === 'project.api.document') {
       const { path, replaced } = event.payload as { path: string | null; replaced: boolean };
-      void useProjectStore.getState().loadProject({ invalidatePreview: replaced, document: { path, replaced } });
+      void trackWorkspaceRefresh(useProjectStore.getState().loadProject({ invalidatePreview: replaced, document: { path, replaced } }));
     }
     if (event.type === 'project.design.transaction_applied' || event.type === 'project.workflow.applied') {
-      void useProjectStore.getState().loadProject({ invalidatePreview: true });
+      const transactionId = (event.payload as { transaction_id?: string } | undefined)?.transaction_id;
+      void trackWorkspaceRefresh(useProjectStore.getState().loadProject({ invalidatePreview: true }), transactionId);
     }
     if (event.type === 'art_library.workflow.applied') {
       void useArtLibraryStore.getState().loadLibraries();

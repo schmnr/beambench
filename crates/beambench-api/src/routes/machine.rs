@@ -39,6 +39,7 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/connect/usb", post(connect_usb))
         .route("/usb/lihuiyu", get(list_lihuiyu_usb_devices))
         .route("/usb/jcz", get(list_jcz_usb_devices))
+        .route("/bsl/cover", get(read_bsl_cover))
         .route("/bsl/cover-observation", post(observe_bsl_cover))
         // The earlier name of the same route.
         .route("/g3/cover-observation", post(observe_bsl_cover))
@@ -56,6 +57,22 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/overrides/reset", post(reset_overrides))
         .route("/console", get(get_console_log))
         .route("/send", post(send_gcode))
+}
+
+#[derive(Deserialize)]
+struct CoverQuery {
+    profile_id: Option<beambench_core::MachineProfileId>,
+}
+
+async fn read_bsl_cover(
+    State(ctx): State<Arc<ServiceContext>>,
+    axum::extract::Query(query): axum::extract::Query<CoverQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    tokio::task::spawn_blocking(move || discovery::session_cover(&ctx, query.profile_id))
+        .await
+        .map_err(|e| map_service_error(beambench_service::ServiceError::internal(e.to_string())))?
+        .map(Json)
+        .map_err(map_service_error)
 }
 
 #[derive(Deserialize)]

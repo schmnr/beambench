@@ -83,7 +83,7 @@ pub struct AddObjectAtomicResult {
     pub created_layer: Option<Layer>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct UpdateObjectInput {
     pub name: Option<String>,
     pub visible: Option<bool>,
@@ -9099,6 +9099,7 @@ pub(crate) mod tests {
         let project_id = *project.metadata.project_id.as_uuid();
         *ctx.project.lock().unwrap() = Some(project);
         RunRecord {
+            run_id: uuid::Uuid::new_v4(),
             repeat_options: None,
             project_id,
             part: None,
@@ -9292,6 +9293,7 @@ pub(crate) mod tests {
         let project_id = *project.metadata.project_id.as_uuid();
         *ctx.project.lock().unwrap() = Some(project);
         RunRecord {
+            run_id: uuid::Uuid::new_v4(),
             repeat_options: None,
             project_id,
             part: None,

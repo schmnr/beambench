@@ -923,7 +923,7 @@ export function Canvas() {
     if (!baseCanvas || !overlayCanvas) return null;
     // The window may be hidden with an image or font repaint still queued.
     renderScene();
-    return { baseCanvas, overlayCanvas };
+    return { baseCanvas, overlayCanvas, paintedCameraFrameId: baseRendererRef.current?.paintedCameraFrameId };
   }), [renderScene]);
 
   const requestRender = useCallback(() => {

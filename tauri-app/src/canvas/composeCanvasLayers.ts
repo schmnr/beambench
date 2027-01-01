@@ -1,4 +1,5 @@
 export interface CanvasScreenshotSource {
+  paintedCameraFrameId?: string | null;
   baseCanvas: HTMLCanvasElement;
   overlayCanvas: HTMLCanvasElement;
 }

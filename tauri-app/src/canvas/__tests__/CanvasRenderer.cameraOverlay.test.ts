@@ -149,13 +149,17 @@ describe('CanvasRenderer camera overlay', () => {
     };
     renderer.ensureCameraOverlayImage('frame-1', 'asset://frame-1.png');
     expect(draw('frame-1')).toBe(true);
+    expect(renderer.paintedCameraFrameId).toBe('frame-1');
     // The next picture is known but its file has not loaded yet.
     expect(draw('frame-2')).toBe(true);
+    expect(renderer.paintedCameraFrameId).toBe('frame-1');
     // Hiding the overlay lets go of the old picture.
     expect(draw(null)).toBe(false);
+    expect(renderer.paintedCameraFrameId).toBeNull();
     expect(draw('frame-2')).toBe(false);
     renderer.ensureCameraOverlayImage('frame-2', 'asset://frame-2.png');
     expect(draw('frame-2')).toBe(true);
+    expect(renderer.paintedCameraFrameId).toBe('frame-2');
   });
 
   it('rebuilds the corrected picture when the fisheye lens changes', () => {

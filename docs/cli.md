@@ -115,6 +115,45 @@ the selected host lacks the window.
 A listed operation can also depend on hardware, a supported OS, or a credential
 store. Manual hold-to-fire stays with the operator. Stop remains available.
 
+### Checking a design with an agent
+
+Start with `agent state --compact` and `camera doctor --json`. Check the
+client path, versions, open project, profile and host mode. If the shell
+cannot find the CLI, use the standalone executable from the matching release.
+Enable Local API on the desktop that owns the project. `agent commands trace`
+searches shared operations offline. Add `--live` to search the connected host.
+For a BSL USB device use `machine discover` and `machine connect-candidate`.
+Match the device identity each time because candidate IDs belong to a scan.
+
+- Use `project import-image --layer LAYER_ID --width-mm WIDTH FILE` to
+  preserve the aspect ratio at a known size. Pass-through DPI must be off.
+  `desktop schema trace_image --json` lists defaults. Validate with
+  `desktop validate trace_image --input FILE` before using `desktop run`.
+  A JSON object with `object_id` is enough. Set `compound` to true for one
+  vector with multiple contours. The source stays unless `delete_source`
+  is true. Check that a retained source cannot also engrave.
+- In a design transaction, set `operation` on `add_cut_entry` and put the
+  requested changes in `settings`. Review `summary.resolved_entries`.
+  Layer and entry output switches both matter. Speeds in transactions use
+  mm/min. Material list intent is inferred from the preset name and operation.
+  Verify the actual stock and settings independently.
+- If `workspace_state` reports a refresh, wait for `retry_after_ms` and
+  check `last_rendered_transaction_id` before selecting. Inspect artwork
+  with `design render --selection-only --selected-ids ID --tight --png FILE`.
+  Choose either PNG or SVG. The default selection margin is 1 mm per side.
+- For placement, use `camera capture --compact`, then
+  `camera overlay render --view current --frame-id ID --json` with the
+  returned frame ID and a visible overlay. Check `camera_drawn` and the
+  timestamp. An artwork-only image cannot establish placement. Rendering
+  requires both camera and export permissions.
+- `machine read-bsl-cover` samples the connected idle board with Connect
+  permission. It does not record a new observation. Check the input,
+  configured polarity, saved comparison and whether cover checks are disabled.
+  An unknown input or missing comparison cannot confirm a closed cover.
+  BSL reference targets and height-table status do not measure the surface.
+  Check the pilot result separately from height convergence. Refresh camera
+  placement after lift motion.
+
 ### Confirmations
 
 These examples describe **Standard checks**. A confirmation comes from the
@@ -232,6 +271,43 @@ With Standard checks, macro execution requires `--confirm-raw-gcode`. A macro co
 `job preflight` returns the complete report and exits nonzero for a failed preflight. A warning report can be inspected with a zero exit status. Both `job start` and `job run` stop for failures. Use `--confirm-advisories` to accept reviewed warnings with Standard checks. Full Control accepts warnings automatically unless overridden.
 
 The app owns the job after it starts. Interrupting the CLI with Ctrl+C, closing its terminal, or losing the API connection does not cancel the machine's job. Use `beambench-cli job cancel` or Stop in the app. `job progress` can inspect the current job from another CLI invocation. Completion, cancellation, streaming failure, and an unexpected return to Idle terminate the waiting command; failure reports retain the controller's error details when available.
+
+### Reviewing and tracking one supervised run
+
+1. For disabled artwork, use `job check --include-disabled LAYER_ID --json`.
+   Comma-separated IDs enable those parent layers on a temporary copy.
+   Other enabled layers stay in the plan and disabled entries stay off.
+   The live document is unchanged. A copy returns `review_only: true`
+   and cannot produce a start ID.
+2. Check the intended live output with `job check --workspace-options --json`.
+   Inspect the selected objects, layer switches, passes, units, bounds,
+   advisories, cover checks, repeat settings and pedal state together.
+   Planner segment counts differ from controller instruction counts.
+   A connected, idle machine alone says nothing about job readiness.
+3. Summarize the exact job and collect outstanding operator checks together.
+   Reuse current answers for the same setup. Ask again if conditions change
+   or a check is unknown. Software cannot establish the stock, focus on the
+   workpiece, ventilation or an operator's ability to intervene. Permission
+   settings control access. `desktop validate` lists physical effects even
+   when no confirmation flags are required.
+4. For an authorized, supervised start, pass the live `review.review_id`
+   to `job start --workspace-options --review-id ID` with the required
+   confirmations. The host consumes the ID once, reruns preflight and compares
+   the document, paths, profile, connection, production state, options and
+   advisories. A later live check replaces the ID. If the ID is missing or
+   rejected, inspect the state and review again. Never fall back to an
+   unguarded start automatically.
+5. Record the returned `run_id`. Use `job progress` while running and
+   `job result RUN_ID --json` for the terminal state. A host retains up to
+   16 results in memory. Idle, a lost response or a missing receipt leaves
+   the outcome uncertain. Check the controller and event history before
+   considering another start. Never automatically resend a start request.
+
+API clients can use `POST /api/v1/jobs/review` with `include_disabled`,
+`POST /api/v1/jobs/preflight` for live checks, `POST /api/v1/jobs/start-reviewed`
+with `review_id` and the same options, and `GET /api/v1/jobs/result/{run_id}`.
+The existing Start endpoint remains available. The reviewed route applies
+the same owner permissions and remote control restrictions.
 
 ## Scripting and troubleshooting
 

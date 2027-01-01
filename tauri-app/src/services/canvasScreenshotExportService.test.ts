@@ -99,6 +99,25 @@ describe('canvasScreenshotExportService', () => {
       .toBeLessThan(outputContext.drawImage.mock.invocationCallOrder[0]);
   });
 
+  it('waits for the requested camera image to replace the previously painted one', async () => {
+    const stale = createMockCanvas(12, 12);
+    const fresh = createMockCanvas(12, 12);
+    const output = createMockContext();
+    mockCanvasCreation(createMockCanvas(0, 0, output));
+    vi.mocked(invoke).mockResolvedValue('/tmp/current.png');
+    let calls = 0;
+    const unregister = registerCanvasScreenshotProvider(() => (++calls === 1
+      ? { baseCanvas: stale, overlayCanvas: stale, paintedCameraFrameId: 'previous' }
+      : { baseCanvas: fresh, overlayCanvas: fresh, paintedCameraFrameId: 'new' }));
+    try {
+      await exportCanvasScreenshot('/tmp/current.png', 'png', 'new');
+      expect(calls).toBe(2);
+      expect(output.drawImage).toHaveBeenNthCalledWith(1, fresh, 0, 0, 12, 12);
+    } finally {
+      unregister();
+    }
+  });
+
   it('exports PNG bytes through the narrow Tauri byte writer', async () => {
     const outputContext = createMockContext();
     const outputCanvas = createMockCanvas(0, 0, outputContext, (callback) => {

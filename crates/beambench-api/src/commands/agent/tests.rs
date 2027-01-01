@@ -553,6 +553,7 @@ async fn headless_playback_renders_different_start_and_end_images() {
             beambench_common::CameraOverlayRenderView::Fit,
             true,
             (800, 500),
+            None,
         )
         .await
         .unwrap();

@@ -703,6 +703,52 @@ pub fn capabilities() -> Vec<AgentCapability> {
             vec![],
         ),
         cap(
+            "job.review",
+            "Review Disabled Layers on a Copy",
+            "job",
+            "job_prepare",
+            "supported",
+            Some("beambench-cli job check --include-disabled <layer-id> --json"),
+            Some(("POST", "/api/v1/jobs/review")),
+            None,
+            None,
+            vec![],
+            vec![],
+            vec!["Review only. Does not enable output or issue a review ID."],
+        ),
+        cap(
+            "job.start_reviewed",
+            "Start the Reviewed Job Once",
+            "job",
+            "hardware_laser",
+            "supported",
+            Some(
+                "beambench-cli job start --review-id <id> --confirm-motion --confirm-laser-on --json",
+            ),
+            Some(("POST", "/api/v1/jobs/start-reviewed")),
+            None,
+            None,
+            vec!["confirm_motion", "confirm_laser_on"],
+            vec![],
+            vec![
+                "Use the latest live job check ID with identical options. The host repeats preflight and compares the plan.",
+            ],
+        ),
+        cap(
+            "job.result",
+            "Read a Retained Job Outcome",
+            "job",
+            "job_prepare",
+            "supported",
+            Some("beambench-cli job result <id> --json"),
+            Some(("GET", "/api/v1/jobs/result/{run_id}")),
+            None,
+            None,
+            vec![],
+            vec![],
+            vec!["Use the run ID from Start. An absent result leaves completion unknown."],
+        ),
+        cap(
             "job.start",
             "Start Laser Job",
             "job",
@@ -964,6 +1010,14 @@ pub fn capabilities_response() -> Value {
     })
 }
 
+const SUPERVISED_JOB: &[&str] = &[
+    "Use agent state --compact and desktop validate to check the host and physical effects. Access rules and operator verification are separate.",
+    "Use job check --include-disabled LAYER_ID to preview a copy. For live output use job check --json with the intended options. Review the paths, settings, advisories, placement and repeat controls.",
+    "Summarize the specific job. Group unresolved operator checks together. Reuse current answers for unchanged conditions. Verify material, surface focus, enclosure, ventilation, supervision and emergency stop access.",
+    "For an authorized supervised start, use job start --review-id ID with the same options and required confirmations. A missing or rejected ID means check the state and review again.",
+    "Keep the returned run_id. Check job result RUN_ID after the controller returns to idle. Never automatically repeat Start when completion is uncertain.",
+];
+
 pub fn guide_response() -> Value {
     json!({
         "schema_version": AGENT_SCHEMA_VERSION,
@@ -1014,6 +1068,7 @@ pub fn guide_response() -> Value {
                 ]
             }
         ],
+        "supervised_job": SUPERVISED_JOB,
         "safety_summary": {
             "permissions":"Run beambench-cli agent permissions --json first. The host starts read-only. Blocked actions cannot be confirmed.",
             "advisories_flag":"--confirm-advisories",
@@ -1083,7 +1138,11 @@ pub fn guide_markdown() -> String {
     out.push_str("- Signed-in libraries and saved remote hosts require `--confirm-external`. System clipboard access requires `--confirm-clipboard`.\n");
     out.push_str("- Recording diagnostics requires `--confirm-recording`. Sending a report requires `--confirm-submit`. Manual hold-to-fire stays on the operator's screen.\n");
     out.push_str("- `SELECTION_STALE` is advisory and does not block commands.\n\n");
-    out.push_str("## Capabilities\n\n");
+    out.push_str("## Supervised jobs\n\n");
+    for (i, step) in SUPERVISED_JOB.iter().enumerate() {
+        out.push_str(&format!("{}. {step}\n", i + 1));
+    }
+    out.push_str("\n## Capabilities\n\n");
     out.push_str("`debug_refs` in the JSON registry are human traceability metadata only. Agents should use the CLI and API fields, not Tauri or menu command names, as invokable interfaces.\n\n");
     out.push_str("| ID | Status | Kind | CLI | API | Confirmations |\n");
     out.push_str("| --- | --- | --- | --- | --- | --- |\n");
@@ -1387,7 +1446,10 @@ pub fn agent_state_for_listener(
                     ));
                 }
             }
-            if freshness > SELECTION_STALE_MS || project_mismatch || !missing_ids.is_empty() {
+            if (freshness > SELECTION_STALE_MS && !selection.selected_object_ids.is_empty())
+                || project_mismatch
+                || !missing_ids.is_empty()
+            {
                 warnings.push(warning(
                     "SELECTION_STALE",
                     "The last synced frontend selection is stale or no longer resolves cleanly.",

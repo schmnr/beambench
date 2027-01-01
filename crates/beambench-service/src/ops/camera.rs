@@ -122,6 +122,7 @@ pub struct CameraOverlayNudge {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CameraOverlayRenderRequest {
+    pub frame_id: Option<String>,
     pub output_path: String,
     pub view: CameraOverlayRenderView,
     pub keep: bool,
@@ -2466,6 +2467,18 @@ pub async fn request_overlay_render(
     }
     let request_id = Uuid::new_v4().to_string();
     let (tx, rx) = tokio::sync::oneshot::channel();
+    let state = get_camera_state(&ctx)?;
+    let frame = state.frame.filter(|_| {
+        state.display.overlay_visible
+            && state.display.overlay_opacity > 0.
+            && state.display.effective_transform.is_some()
+    });
+    let frame_id = frame.as_ref().map(|f| f.handle_id.clone());
+    if input.frame_id.is_some() && input.frame_id != frame_id {
+        return Err(ServiceError::invalid_state(
+            "Requested frame unavailable, replaced or hidden. Check camera state and overlay visibility.",
+        ));
+    }
     let temporary = !input.keep;
     {
         let mut pending = ctx
@@ -2478,6 +2491,7 @@ pub async fn request_overlay_render(
             ));
         }
         *pending = Some(PendingCameraOverlayRenderRequest {
+            frame,
             request_id: request_id.clone(),
             view: input.view,
             temporary,
@@ -2485,6 +2499,7 @@ pub async fn request_overlay_render(
         });
     }
     let options = CameraOverlayRenderOptions {
+        frame_id,
         output_path: input.output_path.clone(),
         view: input.view,
         format: "png".to_string(),
@@ -2559,6 +2574,8 @@ pub fn complete_camera_overlay_render_request(
         let path = path.ok_or_else(|| ServiceError::invalid_input("Missing render output path"))?;
         let bytes = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
         Ok(CameraOverlayRenderResult {
+            frame_id: pending.frame.as_ref().map(|f| f.handle_id.clone()),
+            captured_at: pending.frame.map(|f| f.captured_at),
             schema_version: CAMERA_AGENT_SCHEMA_VERSION,
             path,
             view: pending.view,
@@ -3350,6 +3367,7 @@ mod tests {
         let (tx, _rx) = tokio::sync::oneshot::channel();
         *ctx.pending_camera_overlay_render_request.lock().unwrap() =
             Some(PendingCameraOverlayRenderRequest {
+                frame: None,
                 request_id: "existing-render".to_string(),
                 view: CameraOverlayRenderView::Fit,
                 temporary: true,
@@ -3359,6 +3377,7 @@ mod tests {
         let err = request_overlay_render(
             ctx,
             CameraOverlayRenderRequest {
+                frame_id: None,
                 output_path: std::env::temp_dir()
                     .join("beam-bench-render-busy-test.png")
                     .to_string_lossy()

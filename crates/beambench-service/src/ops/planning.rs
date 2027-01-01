@@ -807,6 +807,15 @@ fn prepare_job_snapshot_with(
     sync_current_position(ctx)?;
     let project = current_project(ctx)?;
     let profile = resolve_profile(&project)?;
+    plan_snapshot(ctx, options, project, profile)
+}
+
+pub(super) fn plan_snapshot(
+    ctx: &ServiceContext,
+    options: &SessionJobOptions,
+    project: Project,
+    profile: MachineProfile,
+) -> ServiceResult<(ExecutionPlan, Project, MachineProfile)> {
     let (effective, origin) = apply_session_job_options(project.clone(), options)?;
     let plan = build_plan_for_snapshot(
         ctx,

@@ -107,6 +107,7 @@ pub struct DesignTransactionSummary {
     pub deleted_object_ids: Vec<ObjectId>,
     pub touched_layer_ids: Vec<LayerId>,
     pub touched_cut_entry_ids: Vec<CutEntryId>,
+    pub resolved_entries: Vec<Value>,
     #[serde(default)]
     pub refs: HashMap<String, Value>,
 }
@@ -277,7 +278,16 @@ fn operation_schemas() -> Vec<Value> {
             "create_layer",
             "layer",
             &["name"],
-            &["operation", "color", "color_tag", "speed", "power", "ref"],
+            &[
+                "operation",
+                "color",
+                "color_tag",
+                "entry_patch",
+                "settings",
+                "speed_mm_min",
+                "power_percent",
+                "ref",
+            ],
             &[],
             json!({"operation": "line", "color": DEFAULT_DESIGN_LAYER_COLOR}),
             json!({
@@ -293,11 +303,14 @@ fn operation_schemas() -> Vec<Value> {
             &["layer"],
             &[
                 "name",
-                "operation",
+                "patch",
+                "enabled",
+                "global_passes",
+                "focus_step_mm",
+                "fill_opacity",
                 "color",
                 "color_tag",
                 "visible",
-                "locked",
                 "ref",
             ],
             &["layer"],
@@ -326,16 +339,16 @@ fn operation_schemas() -> Vec<Value> {
             "add_cut_entry",
             "cut_entry",
             &["layer"],
-            &["operation", "settings", "ref"],
-            &["layer"],
-            json!({"entry": "primary"}),
-            json!({"op": "add_cut_entry", "layer": "$cut_layer", "operation": "Line", "ref": "line_entry"}),
+            &["operation", "after", "settings", "patch", "ref"],
+            &["layer", "cut_entry"],
+            json!({"inherit": "preceding entry, or last entry when after is omitted"}),
+            json!({"op": "add_cut_entry", "layer": "$cut_layer", "operation": "line", "settings":{"speed_mm_min":3000,"power_percent":10}, "ref": "line_entry"}),
         ),
         op_schema(
             "update_cut_entry",
             "cut_entry",
             &["entry"],
-            &["operation", "settings", "ref"],
+            &["operation", "settings", "patch", "ref"],
             &["cut_entry", "layer"],
             json!({}),
             json!({"op": "update_cut_entry", "entry": {"layer": "$cut_layer", "entry": "primary"}, "settings": {"speed_mm_min": 3000.0}}),
@@ -472,6 +485,8 @@ fn operation_schemas() -> Vec<Value> {
                 "data",
                 "object_data",
                 "layer",
+                "lock_aspect_ratio",
+                "transform_locks",
                 "power_scale",
                 "priority",
                 "ref",
@@ -905,6 +920,7 @@ pub fn run_transaction(
     }
 
     result.summary = build_summary(plan.operations.len(), &refs, &tracking);
+    result.summary.resolved_entries = output_entries(&working, &result.summary.touched_layer_ids);
     if mode == TransactionMode::Apply {
         if let Err(err) = commit_design_project(
             ctx,
@@ -981,8 +997,25 @@ fn build_summary(
         deleted_object_ids: unique_ids(&tracking.deleted),
         touched_layer_ids: unique_ids(&tracking.layers),
         touched_cut_entry_ids: unique_ids(&tracking.cut_entries),
+        resolved_entries: Vec::new(),
         refs: refs_json,
     }
+}
+
+/// Resolve the final order and both output switches, including inherited settings.
+pub fn output_entries(project: &Project, layers: &[LayerId]) -> Vec<Value> {
+    let layers: HashSet<_> = layers.iter().copied().collect();
+    project.layers.iter().filter(|l| layers.contains(&l.id)).flat_map(|layer| {
+        layer.entries.iter().enumerate().map(move |(index,e)| json!({
+            "layer_id":layer.id,"layer_name":layer.name,"entry_id":e.id,"entry_index":index,
+            "operation":e.operation,"layer_enabled":layer.enabled,"output_enabled":e.output_enabled,
+            "effective_output": layer.enabled && !layer.is_tool_layer && e.output_enabled && e.operation != OperationType::Tool,
+            "power_percent":e.power_percent,"speed_mm_min":e.speed_mm_min,"speed_mm_s":e.speed_mm_min/60.,
+            "source_id":e.galvo.as_ref().and_then(|g| g.source_id.as_ref()).or(e.gcode_source_id.as_ref()),
+            "passes":e.passes_for_operation(),"global_passes":layer.global_passes,
+            "line_interval_mm":e.raster_settings.as_ref().map(|r| r.line_interval_mm)
+        }))
+    }).collect()
 }
 
 fn unique_ids<T: Copy + Eq + std::hash::Hash>(ids: &[T]) -> Vec<T> {
@@ -1536,6 +1569,151 @@ fn object_bounds_from_xy(value: &Value, width: f64, height: f64) -> Result<Bound
     ))
 }
 
+fn invalid_field(message: impl Into<String>) -> DesignError {
+    DesignError {
+        op_index: None,
+        op: None,
+        code: "INVALID_FIELD",
+        message: message.into(),
+    }
+}
+
+// Keep strict decoding local to transactions. File readers still accept fields
+// written by newer releases. Never quietly ignore a requested hardware setting.
+fn strict_fields<T: DeserializeOwned>(value: &Value) -> Result<T, DesignError> {
+    let mut ignored = Vec::new();
+    let parsed = serde_ignored::deserialize(value, |path| ignored.push(path.to_string()))
+        .map_err(|e| invalid_field(e.to_string()))?;
+    if !ignored.is_empty() {
+        return Err(invalid_field(format!(
+            "Unknown field(s): {}",
+            ignored.join(", ")
+        )));
+    }
+    Ok(parsed)
+}
+
+fn patch_fields(
+    value: &Value,
+    selectors: &[&str],
+    wrappers: &[&str],
+) -> Result<Value, DesignError> {
+    let mut result = serde_json::Map::new();
+    let mut nested = false;
+    for (key, val) in value
+        .as_object()
+        .ok_or_else(|| invalid_field("Expected an operation object"))?
+    {
+        if ["op", "ref", "out"].contains(&key.as_str()) || selectors.contains(&key.as_str()) {
+            continue;
+        }
+        if wrappers.contains(&key.as_str()) {
+            if nested {
+                return Err(invalid_field("Use a single settings or patch object"));
+            }
+            nested = true;
+            for (field, v) in val
+                .as_object()
+                .ok_or_else(|| invalid_field(format!("{key} must be an object")))?
+            {
+                insert_field(&mut result, field, v)?;
+            }
+        } else {
+            insert_field(&mut result, key, val)?;
+        }
+    }
+    Ok(Value::Object(result))
+}
+
+fn insert_field(
+    fields: &mut serde_json::Map<String, Value>,
+    key: &str,
+    value: &Value,
+) -> Result<(), DesignError> {
+    if fields
+        .insert(key.into(), value.clone())
+        .is_some_and(|existing| existing != *value)
+    {
+        return Err(invalid_field(format!("Conflicting values for {key}")));
+    }
+    Ok(())
+}
+
+fn entry_patch(mut fields: Value) -> Result<CutEntryPatch, DesignError> {
+    // Older schemas showed "Line" even though the wire enum is snake_case.
+    if let Some(Value::String(op)) = fields.get_mut("operation") {
+        op.make_ascii_lowercase();
+    }
+    for (key, v) in fields.as_object().unwrap() {
+        if key == "id"
+            || (v.is_null()
+                && !matches!(
+                    key.as_str(),
+                    "power_mode"
+                        | "galvo"
+                        | "laser_tube"
+                        | "gcode_source_id"
+                        | "raster_settings"
+                        | "vector_settings"
+                ))
+        {
+            return Err(invalid_field(format!("Invalid cut setting: {key}")));
+        }
+    }
+    let mut patch: CutEntryPatch = strict_fields(&fields)?;
+    // Distinguish an explicit reset from an omitted field.
+    if fields.get("raster_settings") == Some(&Value::Null) {
+        patch.raster_settings = Some(None);
+    }
+    if fields.get("vector_settings") == Some(&Value::Null) {
+        patch.vector_settings = Some(None);
+    }
+    if patch.speed_mm_min.is_some_and(|v| v <= 0.)
+        || [patch.power_percent, patch.power_min_percent]
+            .into_iter()
+            .flatten()
+            .any(|v| !(0.0..=100.).contains(&v))
+        || patch
+            .laser_tube
+            .flatten()
+            .and_then(|t| t.second)
+            .is_some_and(|p| !p.is_valid())
+    {
+        return Err(invalid_field(
+            "Speed must be positive and power must be between 0 and 100 percent",
+        ));
+    }
+    Ok(patch)
+}
+
+fn apply_entry_patch(
+    layer: &mut Layer,
+    id: CutEntryId,
+    patch: &CutEntryPatch,
+) -> Result<(), DesignError> {
+    if layer.is_tool_layer || patch.operation == Some(OperationType::Tool) {
+        return Err(invalid_field("Tool layers do not support cut settings"));
+    }
+    let e = layer
+        .entries
+        .iter_mut()
+        .find(|e| e.id == id)
+        .ok_or_else(|| invalid_field("Cut entry not found"))?;
+    let operation = patch.operation.unwrap_or(e.operation);
+    if (!operation.uses_raster_settings()
+        && patch.raster_settings.as_ref().is_some_and(Option::is_some))
+        || (operation.uses_raster_settings()
+            && operation != OperationType::OffsetFill
+            && patch.vector_settings.as_ref().is_some_and(Option::is_some))
+    {
+        return Err(invalid_field(
+            "Raster or vector settings do not match the operation",
+        ));
+    }
+    e.apply_patch(patch);
+    Ok(())
+}
+
 fn create_layer(
     project: &mut Project,
     value: &Value,
@@ -1544,15 +1722,27 @@ fn create_layer(
     #[derive(Deserialize)]
     struct Input {
         name: String,
-        #[serde(default)]
-        operation: OperationType,
         #[serde(default, alias = "color")]
         color_tag: Option<String>,
-        #[serde(default)]
-        entry_patch: Option<CutEntryPatch>,
     }
     let input: Input = parse(value)?;
-    let mut layer = Layer::new_single_entry(input.name, input.operation);
+    let mut fields = patch_fields(
+        value,
+        &["name", "color", "color_tag"],
+        &["settings", "entry_patch"],
+    )?;
+    for (alias, key) in [("speed", "speed_mm_min"), ("power", "power_percent")] {
+        if let Some(v) = fields.as_object_mut().unwrap().remove(alias) {
+            insert_field(fields.as_object_mut().unwrap(), key, &v)?;
+        }
+    }
+    let has_settings = fields
+        .as_object()
+        .unwrap()
+        .keys()
+        .any(|key| key != "operation");
+    let patch = entry_patch(fields)?;
+    let mut layer = Layer::new_single_entry(input.name, patch.operation.unwrap_or_default());
     let color_tag = input
         .color_tag
         .unwrap_or_else(|| DEFAULT_DESIGN_LAYER_COLOR.to_string());
@@ -1561,9 +1751,13 @@ fn create_layer(
     );
     layer.is_tool_layer = beambench_common::is_tool_color(&layer.color_tag.0);
     if layer.is_tool_layer || layer.primary_entry().operation == OperationType::Tool {
+        if has_settings || patch.operation.is_some_and(|op| op != OperationType::Tool) {
+            return Err(invalid_field("Tool layers do not support cut settings"));
+        }
         layer.canonicalize_tool_layer();
-    } else if let Some(patch) = input.entry_patch {
-        layer.entries[0].apply_patch(&patch);
+    } else {
+        let id = layer.primary_entry().id;
+        apply_entry_patch(&mut layer, id, &patch)?;
     }
     let id = project.add_layer(layer).id;
     tracking.layers.push(id);
@@ -1577,11 +1771,7 @@ fn update_layer(
     tracking: &mut Tracking,
 ) -> Result<RefValue, DesignError> {
     let layer_id = resolve_layer(get_field(value, "layer")?, refs, project)?;
-    let patch: LayerPatch = if let Some(patch) = value.get("patch") {
-        parse(patch)?
-    } else {
-        parse(value)?
-    };
+    let patch: LayerPatch = strict_fields(&patch_fields(value, &["layer"], &["patch"])?)?;
     let layer = project
         .find_layer_mut(layer_id)
         .ok_or_else(|| DesignError {
@@ -1598,6 +1788,9 @@ fn update_layer(
     }
     if let Some(visible) = patch.visible {
         layer.visible = visible;
+    }
+    if let Some(opacity) = patch.fill_opacity {
+        layer.fill_opacity = opacity.clamp(0., 1.);
     }
     if let Some(global_passes) = patch.global_passes {
         beambench_core::validate_global_passes(global_passes).map_err(|message| DesignError {
@@ -1705,6 +1898,11 @@ fn add_cut_entry(
     tracking: &mut Tracking,
 ) -> Result<RefValue, DesignError> {
     let layer_id = resolve_layer(get_field(value, "layer")?, refs, project)?;
+    let patch = entry_patch(patch_fields(
+        value,
+        &["layer", "after"],
+        &["patch", "settings"],
+    )?)?;
     let after_entry_id = value
         .get("after")
         .map(|selector| resolve_cut_entry(selector, refs, project).map(|(_, entry_id)| entry_id))
@@ -1718,6 +1916,7 @@ fn add_cut_entry(
             message: "Failed to add cut entry".to_string(),
         })?;
     tracking.layers.push(layer_id);
+    apply_entry_patch(project.find_layer_mut(layer_id).unwrap(), entry.id, &patch)?;
     tracking.cut_entries.push(entry.id);
     Ok(RefValue::CutEntry {
         layer_id,
@@ -1733,20 +1932,15 @@ fn update_cut_entry(
 ) -> Result<RefValue, DesignError> {
     let selector = cut_entry_selector_from_op(value)?;
     let (layer_id, entry_id) = resolve_cut_entry(selector, refs, project)?;
-    let patch: CutEntryPatch =
-        if let Some(patch) = value.get("patch").or_else(|| value.get("settings")) {
-            parse(patch)?
-        } else {
-            parse(value)?
-        };
-    project
-        .update_cut_entry(layer_id, entry_id, &patch)
-        .ok_or_else(|| DesignError {
-            op_index: None,
-            op: None,
-            code: "INVALID_FIELD",
-            message: "Cut entry not found".to_string(),
-        })?;
+    let patch = entry_patch(patch_fields(
+        value,
+        &["entry", "entry_id", "entry_index", "target", "layer"],
+        &["patch", "settings"],
+    )?)?;
+    let layer = project
+        .find_layer_mut(layer_id)
+        .ok_or_else(|| invalid_field("Layer not found"))?;
+    apply_entry_patch(layer, entry_id, &patch)?;
     tracking.layers.push(layer_id);
     tracking.cut_entries.push(entry_id);
     Ok(RefValue::CutEntry { layer_id, entry_id })
@@ -2277,35 +2471,17 @@ fn update_object(
         .get("layer")
         .map(|v| resolve_layer(v, refs, project))
         .transpose()?;
-    let mut input = UpdateObjectInput {
-        layer_id,
-        ..Default::default()
-    };
-    if let Some(name) = value.get("name").and_then(Value::as_str) {
-        input.name = Some(name.to_string());
+    let mut input: UpdateObjectInput = strict_fields(&patch_fields(
+        value,
+        &["object", "layer", "data", "object_data"],
+        &[],
+    )?)?;
+    if input.layer_id.is_some()
+        || (value.get("data").is_some() && value.get("object_data").is_some())
+    {
+        return Err(invalid_field("Use layer and a single data field"));
     }
-    if let Some(visible) = value.get("visible").and_then(Value::as_bool) {
-        input.visible = Some(visible);
-    }
-    if let Some(locked) = value.get("locked").and_then(Value::as_bool) {
-        input.locked = Some(locked);
-    }
-    if let Some(bounds) = value.get("bounds") {
-        input.bounds = Some(parse(bounds)?);
-    }
-    if let Some(transform) = value.get("transform") {
-        input.transform = Some(parse(transform)?);
-    }
-    if let Some(lock_aspect_ratio) = value.get("lock_aspect_ratio").and_then(Value::as_bool) {
-        input.lock_aspect_ratio = Some(lock_aspect_ratio);
-    }
-    if let Some(power_scale) = value.get("power_scale").and_then(Value::as_f64) {
-        input.power_scale = Some(power_scale);
-    }
-    if let Some(priority) = value.get("priority").and_then(Value::as_i64) {
-        input.priority = Some(priority as i32);
-    }
-
+    input.layer_id = layer_id;
     let data = value
         .get("data")
         .or_else(|| value.get("object_data"))
@@ -4261,6 +4437,72 @@ mod tests {
             .unwrap();
         assert_eq!(layer.entries[0].speed_mm_min, 6000.0);
         assert_eq!(layer.entries[0].power_percent, 1.0);
+    }
+
+    #[test]
+    fn mixed_passes_resolve_in_order_and_undo_together() {
+        let ctx = ctx_with_project();
+        let before = ctx.project.lock().unwrap().clone().unwrap();
+        let ops = json!([
+            {"op":"create_layer","ref":"art","name":"Badge","operation":"fill","entry_patch":{"power_percent":44.0}},
+            {"op":"update_layer","layer":"$art","patch":{"enabled":false}},
+            {"op":"add_cut_entry","layer":"$art","operation":"Line","ref":"edge","after":{"layer":"$art","entry":"primary"},
+              "settings":{"speed_mm_min":3200.,"power_percent":14.,"galvo":{"source_id":"diode"}}},
+            {"op":"update_cut_entry","entry":"$edge","power_percent":11.,"settings":{"output_enabled":true}}
+        ]);
+        for mode in [TransactionMode::Plan, TransactionMode::Apply] {
+            let r = run_transaction(&ctx, plan(ops.clone()), mode);
+            assert!(r.error.is_none(), "{:?}", r.error);
+            let entries = r.summary.resolved_entries;
+            assert_eq!(entries.len(), 2);
+            assert_eq!(entries[0]["operation"], "fill");
+            assert_eq!(entries[1]["operation"], "line");
+            assert_eq!(entries[1]["effective_output"], false);
+            assert_eq!(entries[1]["power_percent"], 11.);
+            assert_eq!(entries[1]["source_id"], "diode");
+        }
+        {
+            let p = ctx.project.lock().unwrap();
+            let l = p
+                .as_ref()
+                .unwrap()
+                .layers
+                .iter()
+                .find(|l| l.name == "Badge")
+                .unwrap();
+            assert_eq!(l.entries[0].power_percent, 44.);
+            assert_eq!(l.entries[1].speed_mm_min, 3200.);
+            assert!(l.entries[1].raster_settings.is_none());
+            assert!(l.entries[1].vector_settings.is_some());
+        }
+        assert_eq!(
+            project_ops::undo_project(&ctx).unwrap().layers,
+            before.layers
+        );
+    }
+
+    #[test]
+    fn malformed_entry_settings_leave_no_clones() {
+        let ctx = ctx_with_project();
+        let before = ctx.project.lock().unwrap().clone();
+        for bad in [
+            json!({"operation":"fill"}),
+            json!({"galvo":{"source":"wrong_key"}}),
+            json!({"speed_mm_s":20}),
+            json!({"power_percent":101}),
+            json!(false),
+        ] {
+            let r = run_transaction(
+                &ctx,
+                plan(json!([
+                    {"op":"create_layer","ref":"a","name":"test"},
+                    {"op":"add_cut_entry","layer":"$a","operation":"line","settings":bad}
+                ])),
+                TransactionMode::Apply,
+            );
+            assert_eq!(r.error.unwrap().code, "INVALID_FIELD");
+            assert_eq!(*ctx.project.lock().unwrap(), before);
+        }
     }
 
     #[test]

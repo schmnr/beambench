@@ -708,7 +708,7 @@ pub struct LaserTubeSettings {
 }
 
 impl SecondTubePower {
-    fn is_valid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         [self.power_percent, self.power_min_percent]
             .iter()
             .all(|power| (0.0..=100.0).contains(power))

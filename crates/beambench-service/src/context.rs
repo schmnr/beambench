@@ -91,6 +91,7 @@ pub struct PendingBslFocusFrame {
 }
 
 pub struct PendingCameraOverlayRenderRequest {
+    pub frame: Option<CameraFrameHandle>,
     pub request_id: String,
     pub view: beambench_common::CameraOverlayRenderView,
     pub temporary: bool,
@@ -296,6 +297,10 @@ pub struct ServiceContext {
     /// Last terminal job evidence retained for feedback after live job/session
     /// state has been cleared.
     pub last_terminal_job: Mutex<Option<DiagnosticTerminalJob>>,
+    /// Last passing live API review. The ID matches a snapshot, never a permission.
+    pub(crate) job_review: Mutex<Option<(uuid::Uuid, [u8; 32])>>,
+    /// Bounded, host-local run receipts. Never include diagnostic console traffic.
+    pub(crate) job_receipts: Mutex<VecDeque<(uuid::Uuid, serde_json::Value)>>,
     // A toast from a failed job can outlive a reconnect and a new job.
     pub(crate) previous_failed_job: Mutex<Option<DiagnosticTerminalJob>>,
     /// Frame requests and frozen command traces, independent of polling/reconnect logs.
@@ -444,6 +449,8 @@ impl ServiceContext {
             pending_bsl_focus_frame: Mutex::new(None),
             last_job_progress: Mutex::new(None),
             last_terminal_job: Mutex::new(None),
+            job_review: Mutex::new(None),
+            job_receipts: Mutex::new(VecDeque::new()),
             previous_failed_job: Mutex::new(None),
             frame_diagnostics: Mutex::new(VecDeque::new()),
             events: tx,
@@ -534,6 +541,8 @@ impl ServiceContext {
             pending_bsl_focus_frame: Mutex::new(None),
             last_job_progress: Mutex::new(None),
             last_terminal_job: Mutex::new(None),
+            job_review: Mutex::new(None),
+            job_receipts: Mutex::new(VecDeque::new()),
             previous_failed_job: Mutex::new(None),
             frame_diagnostics: Mutex::new(VecDeque::new()),
             events: tx,
@@ -890,6 +899,8 @@ impl ServiceContext {
             pending_relative_frame_confirmation,
             last_job_progress,
             last_terminal_job,
+            job_receipts,
+            job_review,
             previous_failed_job,
             frame_diagnostics,
             optimization_runtime,

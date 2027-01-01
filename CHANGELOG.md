@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- CLI design transactions now apply the requested operation and settings when adding a pass, reject unsupported settings and report resolved output, power, speed and pass counts.
+- Agent search includes shared and live desktop operations. Compact state, camera diagnostics, device identity and permission errors make it easier to find the right host, frame and connection.
+- Camera overlay renders can require the exact captured frame. Workspace state reports refresh progress and the last rendered design transaction.
+- Image imports accept a physical width. Native tracing provides defaults and can combine contours into one object. Selection renders can omit the margin.
+- Connected BSL cover reads use the idle host session. Autofocus validation shows pilot and lift effects at every access level. Presets show inferred intent and both speed units.
+- Job checks explain empty output and can review disabled layers on a copy. Optional single-use review IDs guard against starting a changed job. Starts report actual advisory counts and a run ID for looking up short jobs after completion.
+
 - Panning complex vector artwork now reuses more rendered paths within a fixed cache budget.
 - Large xTool F-series uploads use temporary storage and check the complete job before transfer. Allow free space for the job file.
 - Apply to matching layers now lets you choose individual sub-layers. Customized entries start unchecked, and one Undo restores all changes.

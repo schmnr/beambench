@@ -560,6 +560,7 @@ pub enum CameraOverlayRenderView {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CameraOverlayRenderOptions {
+    pub frame_id: Option<String>,
     pub output_path: String,
     pub view: CameraOverlayRenderView,
     pub format: String,
@@ -567,6 +568,8 @@ pub struct CameraOverlayRenderOptions {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CameraOverlayRenderResult {
+    pub frame_id: Option<String>,
+    pub captured_at: Option<String>,
     pub schema_version: u32,
     pub path: String,
     pub view: CameraOverlayRenderView,

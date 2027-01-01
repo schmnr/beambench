@@ -68,6 +68,43 @@ pub fn render_print_document_with_options(
     selected_ids: &[ObjectId],
     crop_to_content: bool,
 ) -> Result<PrintDocument, String> {
+    render_with_margin(
+        project,
+        mode,
+        appearance,
+        selection_only,
+        selected_ids,
+        crop_to_content,
+        1.,
+    )
+}
+
+/// A visual selection with no surrounding margin. Keep ordinary printing unchanged.
+pub fn render_tight_selection(
+    project: &Project,
+    mode: PrintMode,
+    ids: &[ObjectId],
+) -> Result<PrintDocument, String> {
+    render_with_margin(
+        project,
+        mode,
+        PrintAppearance::Operation,
+        true,
+        ids,
+        true,
+        0.,
+    )
+}
+
+fn render_with_margin(
+    project: &Project,
+    mode: PrintMode,
+    appearance: PrintAppearance,
+    selection_only: bool,
+    selected_ids: &[ObjectId],
+    crop_to_content: bool,
+    margin: f64,
+) -> Result<PrintDocument, String> {
     // A group has no geometry of its own: selecting one selects the artwork
     // inside it, at any depth.
     let mut selected = Vec::new();
@@ -87,7 +124,13 @@ pub fn render_print_document_with_options(
         })
         .collect();
     let bounds = if crop_to_content {
-        content_bounds(&objects).unwrap_or_else(|| workspace_bounds(project))
+        match content_bounds(&objects, margin) {
+            Some(bounds) => bounds,
+            None if margin == 0. => {
+                return Err("Tight bounds require visible selected objects".into());
+            }
+            None => workspace_bounds(project),
+        }
     } else {
         workspace_bounds(project)
     };
@@ -211,11 +254,6 @@ pub fn render_print_png_with_options(
     crop_to_content: bool,
     pixels_per_mm: f64,
 ) -> Result<Vec<u8>, String> {
-    let pixels_per_mm = if pixels_per_mm.is_finite() && pixels_per_mm > 0.0 {
-        pixels_per_mm
-    } else {
-        4.0
-    };
     let document = render_print_document_with_options(
         project,
         mode,
@@ -224,9 +262,20 @@ pub fn render_print_png_with_options(
         selected_ids,
         crop_to_content,
     )?;
-    let width_px = ((document.width_mm * pixels_per_mm).round() as u32).max(1);
-    let height_px = ((document.height_mm * pixels_per_mm).round() as u32).max(1);
-    render_svg_document_to_png(&document.svg, width_px, height_px)
+    document.png(pixels_per_mm)
+}
+
+impl PrintDocument {
+    pub fn png(&self, pixels_per_mm: f64) -> Result<Vec<u8>, String> {
+        let pixels_per_mm = if pixels_per_mm.is_finite() && pixels_per_mm > 0. {
+            pixels_per_mm
+        } else {
+            4.
+        };
+        let width_px = ((self.width_mm * pixels_per_mm).round() as u32).max(1);
+        let height_px = ((self.height_mm * pixels_per_mm).round() as u32).max(1);
+        render_svg_document_to_png(&self.svg, width_px, height_px)
+    }
 }
 
 fn workspace_bounds(project: &Project) -> Bounds {
@@ -239,7 +288,7 @@ fn workspace_bounds(project: &Project) -> Bounds {
     )
 }
 
-fn content_bounds(objects: &[ProjectObject]) -> Option<Bounds> {
+fn content_bounds(objects: &[ProjectObject], margin: f64) -> Option<Bounds> {
     let mut combined: Option<Bounds> = None;
     for object in objects {
         let center = Point2D::new(
@@ -265,10 +314,9 @@ fn content_bounds(objects: &[ProjectObject]) -> Option<Bounds> {
         combined = Some(combined.map_or(object_bounds, |bounds| bounds.union(&object_bounds)));
     }
     combined.map(|bounds| {
-        const PADDING_MM: f64 = 1.0;
         Bounds::new(
-            Point2D::new(bounds.min.x - PADDING_MM, bounds.min.y - PADDING_MM),
-            Point2D::new(bounds.max.x + PADDING_MM, bounds.max.y + PADDING_MM),
+            Point2D::new(bounds.min.x - margin, bounds.min.y - margin),
+            Point2D::new(bounds.max.x + margin, bounds.max.y + margin),
         )
     })
 }
@@ -497,6 +545,23 @@ mod tests {
         let doc = render_print_document(&project, PrintMode::Color).unwrap();
 
         assert!(doc.svg.contains(r##"stroke="#00AAFF""##));
+    }
+
+    #[test]
+    fn tight_selection_preserves_artwork_dimensions() {
+        let mut project = test_project();
+        let layer = Layer::new("Line", OperationType::Line);
+        let object = rect("rect", layer.id, 10.);
+        let id = object.id;
+        let width = object.bounds.width();
+        project.add_layer(layer);
+        project.add_object(object);
+        let tight = render_tight_selection(&project, PrintMode::Black, &[id]).unwrap();
+        let padded =
+            render_print_document_with_selection(&project, PrintMode::Black, true, &[id]).unwrap();
+        assert_eq!(tight.width_mm, width);
+        assert_eq!(padded.width_mm, width + 2.);
+        assert!(render_tight_selection(&project, PrintMode::Black, &[]).is_err());
     }
 
     #[test]

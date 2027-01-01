@@ -1,3 +1,4 @@
+import { waitForWorkspacePaint } from '../utils/workspaceFrame';
 import { flushSync } from 'react-dom';
 import { laserDialogs } from './workspaceControls';
 import { runWorkspaceTool } from './agentTools';
@@ -90,10 +91,34 @@ function savedMachine() {
   return profiles.find(profile => profile.id === activeProfileId);
 }
 
+let pendingRefreshes = 0;
+let lastTransaction: { projectId: string; transactionId: string } | null = null;
+let latestDesignRefresh = 0;
+
+// Track work through paint, including the gap after the project request settles.
+export async function trackWorkspaceRefresh(refresh: Promise<void>, transactionId?: string) {
+  pendingRefreshes += 1;
+  const sequence = transactionId ? ++latestDesignRefresh : null;
+  try {
+    await refresh;
+    const { project, error } = useProjectStore.getState();
+    if (transactionId && project && !error) {
+      await waitForWorkspacePaint();
+      if (sequence === latestDesignRefresh && useProjectStore.getState().project === project) {
+        lastTransaction = { projectId: project.metadata.project_id, transactionId };
+      }
+    }
+  } finally {
+    pendingRefreshes -= 1;
+  }
+}
+
 function snapshot() {
   const ps = useProjectStore.getState();
   const ui = useUiStore.getState();
-  const busy = isModalDialogOpen() || !!ui.textEditObjectId || ps.loading || ui.nestingInProgress;
+  const busyReason = isModalDialogOpen() ? 'dialog' : ui.textEditObjectId ? 'text_edit'
+    : ui.nestingInProgress ? 'nesting' : pendingRefreshes ? 'refresh' : ps.loading ? 'loading' : null;
+  const busy = busyReason !== null;
   const menu = new Map<AppCommandId, {enabled?: boolean; checked?: boolean}>();
   for (const item of getAppCommandState().items) {
     const prior = menu.get(item.id);
@@ -116,7 +141,9 @@ function snapshot() {
     jog_distance_mm: ui.moveWindowJogDistanceMm, jog_feed_mm_min: ui.moveWindowJogFeedRateMmMin,
     object_count: ps.project?.objects.length ?? 0, has_clipboard: hasClipboardData(),
     dialog: dialogSnapshot(),
-    busy, mode: ui.workspaceMode, tool: ui.activeTool, zoom: ui.zoom, offset: [ui.viewportOffset.x, ui.viewportOffset.y],
+    busy, busy_reason: busyReason, retry_after_ms: busyReason === 'refresh' ? 100 : null,
+    last_rendered_transaction_id: lastTransaction?.projectId === ps.project?.metadata.project_id ? lastTransaction?.transactionId : null,
+    mode: ui.workspaceMode, tool: ui.activeTool, zoom: ui.zoom, offset: [ui.viewportOffset.x, ui.viewportOffset.y],
     show_last_position: ui.showLastPosition, measured_area: useCameraStore.getState().measuredArea != null,
     flash_layer: ui.flashedLayerId, viewport: getCanvasViewportSize(), grid: ui.gridVisible, snap_to_grid: ui.snapToGrid,
     snap_to_objects: ui.snapToObjects, side_panels: ui.sidePanelsVisible, artwork_display: ui.artworkDisplayMode,
@@ -164,6 +191,9 @@ export async function applyWorkspaceAction(action: Action) {
   if (action.kind === 'action' && action.action === 'welcome.close' && before.welcome_open && action.project_id === before.project_id) {
     useWelcomeStore.getState().closeDialog();
     return snapshot();
+  }
+  if (before.busy_reason === 'refresh') {
+    throw new Error('Workspace is refreshing. Check workspace_state again in 100 ms before retrying the selection.');
   }
   if (before.busy) throw new Error('Finish the current edit or close the dialog first.');
   const ps = useProjectStore.getState();

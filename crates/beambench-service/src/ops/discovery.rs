@@ -7,7 +7,7 @@ pub use crate::bsl_runtime::autofocus::{
 };
 pub use crate::bsl_runtime::camera_align::align_bsl_camera;
 pub use crate::bsl_runtime::cover::{
-    CoverInputStatus, CoverObservation, CoverPosition, inspect_cover, observe_cover,
+    CoverInputStatus, CoverObservation, CoverPosition, inspect_cover, observe_cover, session_cover,
 };
 pub use crate::bsl_runtime::{
     InputReading, read_axes as read_session_bsl_axes, read_inputs as read_bsl_inputs,

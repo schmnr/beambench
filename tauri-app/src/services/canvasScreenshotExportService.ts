@@ -103,8 +103,21 @@ export function encodeBmp24(canvas: HTMLCanvasElement): Uint8Array {
 export async function exportCanvasScreenshot(
   path: string,
   format: CanvasScreenshotFormat,
+  expectedFrame?: string | null,
 ): Promise<string> {
-  const source = getScreenshotSource();
+  let source = getScreenshotSource();
+  if (expectedFrame !== undefined) {
+    const deadline = performance.now() + 5000;
+    while ((source.paintedCameraFrameId ?? null) !== expectedFrame) {
+      if (performance.now() >= deadline) {
+        throw new Error('Camera frame did not finish drawing or was replaced. Check overlay visibility and capture again.');
+      }
+      // A hidden workspace may throttle requestAnimationFrame. Each read
+      // forces a scene render. Compose immediately on a match, before yielding.
+      await new Promise((resolve) => setTimeout(resolve, 32));
+      source = getScreenshotSource();
+    }
+  }
   const flattenWhite = format === 'jpg' || format === 'bmp';
   const canvas = composeCanvasLayers(source, { flattenWhite });
   const bytes = format === 'bmp'

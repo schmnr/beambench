@@ -23,6 +23,7 @@ pub fn router() -> Router<Arc<ServiceContext>> {
 
 #[derive(Debug, Deserialize)]
 struct ImportSingleBody {
+    width_mm: Option<f64>,
     file_path: String,
     page: Option<u32>,
     layer_id: String,
@@ -74,6 +75,7 @@ async fn import_image(
     let object = imports::import_image_from_path(
         &ctx,
         imports::ImportImageInput {
+            width_mm: body.width_mm,
             file_path: body.file_path,
             layer_id: parse_layer_id(&body.layer_id)?,
         },

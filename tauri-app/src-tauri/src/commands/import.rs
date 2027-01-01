@@ -34,6 +34,7 @@ pub fn import_image_file(
     imports::import_image_from_path(
         &svc,
         imports::ImportImageInput {
+            width_mm: None,
             file_path,
             layer_id: parse_id(&layer_id)?,
         },
@@ -307,6 +308,7 @@ pub async fn trace_image(
         trace_alpha,
         sketch_trace,
         delete_source,
+        None,
         boundary,
     )
     .await

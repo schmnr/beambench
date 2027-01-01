@@ -134,6 +134,10 @@ const DIRECT: [(&str, &str); 6] = [
     ("onboarding_settings", "inspect_onboarding_settings"),
 ];
 
+fn trace_defaults() -> Value {
+    json!({"threshold":128,"cutoff":0,"turdsize":2,"alphamax":1.0,"opttolerance":0.2,"trace_alpha":false,"sketch_trace":false,"delete_source":false,"compound":false})
+}
+
 async fn schema(
     Extension(policy): Extension<crate::permissions::Policy>,
     extension: Option<Extension<Desktop>>,
@@ -158,6 +162,27 @@ async fn schema(
         ops.extend(&aliases);
     }
     ops.sort_unstable_by_key(|op| op.name);
+    let ops: Vec<_> = ops.into_iter().map(|op| {
+        let mut value = json!(op);
+        if op.name == "trace_image" {
+            let defaults = trace_defaults();
+            if let Some(fields) = value["fields"].as_array_mut() {
+                for field in fields {
+                    if let Some(default) = field["name"].as_str().and_then(|name| defaults.get(name)) {
+                        field["required"] = json!(false);
+                        field["default"] = default.clone();
+                    }
+                }
+            }
+            value["example"] = defaults;
+            value["example"]["object_id"] = json!("<raster object UUID>");
+            value["units"] = json!({
+                "threshold":"0–255", "cutoff":"0–255", "turdsize":"pixels",
+                "boundary":"source pixels", "compound":"combine all contours in one vector object"
+            });
+        }
+        value
+    }).collect();
     let mut requirements = json!({
         "clipboard": "Uses the host login's system clipboard.",
         "browser": "Sign-in requires a browser on the host and the account owner's consent.",
@@ -230,6 +255,11 @@ async fn run(
                 }
             ))
         })?;
+    if op.name == "trace_image" {
+        for (k, v) in trace_defaults().as_object().unwrap() {
+            req.input.entry(k.clone()).or_insert_with(|| v.clone());
+        }
+    }
     for key in req.input.keys() {
         if !op.fields.iter().any(|f| f.name == key) {
             return Err(invalid(format!("Unknown input field '{key}'")));
@@ -330,7 +360,24 @@ async fn run(
     };
 
     let keys = policy.requirements(op, &req.input, confirmation);
-    let allowed = keys.iter().all(|key| policy.allows(key));
+    let missing_permissions: Vec<_> = keys
+        .iter()
+        .copied()
+        .filter(|key| !policy.allows(key))
+        .collect();
+    let allowed = missing_permissions.is_empty();
+    let mut effects = json!({"motion":confirmation.contains(&"confirm_motion"),"laser":confirmation.contains(&"confirm_laser_on"),"edits_project":op.edits_project});
+    if op.name == "autofocus_bsl" {
+        effects["pilot_light"] = json!(true);
+        effects["lift_may_move"] = json!(true);
+        effects["standalone_cover_check"] = json!(false);
+        effects["refresh_placement_after_motion"] = json!(true);
+    }
+    let height_status = op.name == "bsl_height_action"
+        && req
+            .input
+            .get("action")
+            .is_some_and(|a| a["kind"] == "status");
     let confirmation: Vec<_> = confirmation
         .iter()
         .copied()
@@ -354,9 +401,7 @@ async fn run(
         })
         .collect();
     if !req.validate_only {
-        for key in &keys {
-            policy.require(key)?;
-        }
+        policy.require_all(&keys)?;
         if matches!(
             op.name,
             "connect_machine_candidate"
@@ -480,8 +525,18 @@ async fn run(
         })?;
         if req.validate_only {
             return Ok(Json(
-                json!({"operation":op.name,"valid":true,"allowed":allowed,"permissions":keys,"confirmation":confirmation,"needs_desktop":false}),
+                json!({"operation":op.name,"valid":true,"allowed":allowed,"permissions":keys,"missing_permissions":missing_permissions,"effects":effects,"confirmation":confirmation,"needs_desktop":false}),
             ));
+        }
+        if result.is_object(){
+            if op.name=="autofocus_bsl" {
+                result["height_converged"]=json!(true);
+                result["operator_review_needed"]=json!(result["pilot_check"]!="together" || result["test_reference"]==true);
+                result["refresh_placement"]=json!(result["moves"].as_u64().unwrap_or(0)>0);
+            } else if height_status || op.name=="bsl_focus_reference" {
+                result["surface_measured"]=json!(false);
+                result["reports"]=json!(if height_status {"local_height_table_availability"} else {"reference_targets"});
+            }
         }
         if advance {beambench_service::ops::project::advance_after_export(&ctx,Some(expected))?;}
         if hold_lease {services.production.retain_lease(permit);}
@@ -628,6 +683,18 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["valid"], false);
         assert!(!body.to_string().contains("secret"));
+    }
+
+    #[tokio::test]
+    async fn trace_defaults_allow_a_minimal_request_and_still_check_explicit_values() {
+        let host = crate::routes::build_router(Arc::new(ServiceContext::new()));
+        let mut req = json!({"operation":"trace_image","validate_only":true,
+            "input":{"object_id":uuid::Uuid::nil(),"compound":true}});
+        let (status, result) = post(host.clone(), req.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{result}");
+        assert_eq!(result["valid"], true);
+        req["input"]["threshold"] = json!(256);
+        assert_eq!(post(host, req).await.0, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

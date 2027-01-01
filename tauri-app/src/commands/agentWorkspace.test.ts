@@ -1,7 +1,7 @@
 import { runWorkspaceTool } from './agentTools';
 import { afterEach, describe, expect, it } from 'vitest';
 import { APP_COMMANDS as C } from './appCommandIds';
-import { applyWorkspaceAction } from './agentWorkspace';
+import { applyWorkspaceAction, trackWorkspaceRefresh } from './agentWorkspace';
 import { useProjectStore } from '../stores/projectStore';
 import { useUndoStore } from '../stores/undoStore';
 import { useUnsavedGuardStore } from '../stores/unsavedGuardStore';
@@ -21,6 +21,24 @@ afterEach(() => {
 });
 
 describe('agent workspace', () => {
+  it('reports refresh separately and acknowledges only the last painted design transaction', async () => {
+    const project = makeProject();
+    useProjectStore.setState({ project });
+    let finish!: () => void;
+    const first = trackWorkspaceRefresh(new Promise<void>(resolve => { finish = resolve; }), 'older');
+    const pending = await applyWorkspaceAction({ kind: 'state' });
+    expect(pending.busy_reason).toBe('refresh');
+    expect(pending.retry_after_ms).toBeGreaterThan(0);
+    await trackWorkspaceRefresh(Promise.resolve(), 'latest');
+    finish();
+    await first;
+    const settled = await applyWorkspaceAction({ kind: 'state' });
+    expect(settled.busy).toBe(false);
+    expect(settled.last_rendered_transaction_id).toBe('latest');
+    useProjectStore.setState({ project: null });
+    expect((await applyWorkspaceAction({ kind: 'state' })).last_rendered_transaction_id).toBeNull();
+  });
+
   it('reads back selection, rejects stale IDs and copies the requested artwork', async () => {
     const project = makeProject({ objects: [makeProjectObject({ id: 'a' }), makeProjectObject({ id: 'b' })] });
     useProjectStore.setState({ project });

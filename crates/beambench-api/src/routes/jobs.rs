@@ -14,7 +14,16 @@ use crate::response::{ApiError, confirmation_required, map_service_error};
 pub fn router() -> Router<Arc<ServiceContext>> {
     Router::new()
         .route("/preflight", post(run_preflight))
-        .route("/start", post(start_job))
+        .route("/review", post(review_layers))
+        .route("/result/{id}", get(job_result))
+        .route(
+            "/start",
+            post(start_job).layer(axum::Extension(ReviewedStart(false))),
+        )
+        .route(
+            "/start-reviewed",
+            post(start_job).layer(axum::Extension(ReviewedStart(true))),
+        )
         .route("/pause", post(pause_job))
         .route("/resume", post(resume_job))
         .route("/cancel", post(cancel_job))
@@ -35,8 +44,15 @@ struct FrameJobBody {
     confirm_laser_on: bool,
 }
 
+#[derive(Clone)]
+struct ReviewedStart(bool);
+
 #[derive(Debug, Default, Deserialize)]
 struct StartJobBody {
+    review_id: Option<uuid::Uuid>,
+    include_disabled: Option<serde_json::Value>,
+    review_only: Option<bool>,
+    review: Option<serde_json::Value>,
     #[serde(flatten)]
     options: SessionJobOptions,
     #[serde(default)]
@@ -50,31 +66,95 @@ struct StartJobBody {
     confirm_recording: bool,
 }
 
+async fn job_result(
+    State(ctx): State<Arc<ServiceContext>>,
+    axum::extract::Path(id): axum::extract::Path<uuid::Uuid>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    machine::run_result(&ctx, id)
+        .map(Json)
+        .map_err(map_service_error)
+}
+
+#[derive(Deserialize)]
+struct ReviewBody {
+    #[serde(flatten)]
+    options: SessionJobOptions,
+    include_disabled: Vec<beambench_core::LayerId>,
+}
+
+async fn review_layers(
+    axum::Extension(services): axum::Extension<Arc<crate::commands::Integrations>>,
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
+    State(ctx): State<Arc<ServiceContext>>,
+    Json(body): Json<ReviewBody>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let options = body.options;
+    if body.include_disabled.is_empty() {
+        return Err(map_service_error(
+            beambench_service::ServiceError::invalid_input("Specify at least one layer to review"),
+        ));
+    }
+    review(ctx, services, policy, options, body.include_disabled).await
+}
+
 async fn run_preflight(
+    axum::Extension(services): axum::Extension<Arc<crate::commands::Integrations>>,
+    axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<SessionJobOptions>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let options = body.map(|Json(value)| value).unwrap_or_default();
-    let report = tokio::task::spawn_blocking(move || {
-        machine::run_preflight_check_with_options(&ctx, &options)
+    review(
+        ctx,
+        services,
+        policy,
+        body.map(|Json(v)| v).unwrap_or_default(),
+        Vec::new(),
+    )
+    .await
+}
+
+async fn review(
+    ctx: Arc<ServiceContext>,
+    services: Arc<crate::commands::Integrations>,
+    policy: crate::permissions::Policy,
+    options: SessionJobOptions,
+    include: Vec<beambench_core::LayerId>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let value = tokio::task::spawn_blocking(move || {
+        let production = crate::commands::production::production_status(&services)
+            .unwrap_or(serde_json::Value::Null);
+        let mut report = machine::review_job(&ctx, &options, &include, &production)?;
+        report["review"]["start_permissions"] = serde_json::json!({
+            "jobs": policy.rule("jobs"), "move": policy.rule("move"),
+            "laser": policy.rule("laser"), "advisories": policy.rule("advisories")
+        });
+        Ok(report)
     })
     .await
-    .map_err(|error| {
-        map_service_error(beambench_service::ServiceError::internal(format!(
-            "Job preflight task failed: {error}"
-        )))
-    })?
+    .map_err(|e| map_service_error(beambench_service::ServiceError::internal(e.to_string())))?
     .map_err(map_service_error)?;
-    Ok(Json(serde_json::to_value(report).unwrap_or_default()))
+    Ok(Json(value))
 }
 
 async fn start_job(
+    axum::Extension(ReviewedStart(required)): axum::Extension<ReviewedStart>,
     axum::Extension(services): axum::Extension<Arc<crate::commands::Integrations>>,
     axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     State(ctx): State<Arc<ServiceContext>>,
     body: Option<Json<StartJobBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let options = body.map(|Json(value)| value).unwrap_or_default();
+    if options.include_disabled.is_some()
+        || options.review_only.is_some()
+        || options.review.is_some()
+        || options.review_id.is_some() != required
+    {
+        return Err(map_service_error(
+            beambench_service::ServiceError::invalid_input(
+                "Review requests cannot start jobs. Supply a live review_id only on jobs/start-reviewed.",
+            ),
+        ));
+    }
     if !options.confirm_motion && !(policy.automatic("move") && policy.automatic("jobs")) {
         return Err(confirmation_required(&["confirm_motion"]));
     }
@@ -90,14 +170,15 @@ async fn start_job(
     let job_ctx = ctx.clone();
     let allow_warnings = policy.advisories(options.confirm_advisories);
     let job_options = options.options.clone();
-    let progress = tokio::task::spawn_blocking(move || {
+    let (progress, run_id, advisory_count) = tokio::task::spawn_blocking(move || {
         let events = options.diagnostic_ms.map(|_| job_ctx.events.subscribe());
         let _diagnostics = crate::commands::feedback::start_job_diagnostics(options.diagnostic_ms);
-        let result = machine::start_job_with_options_confirming_advisories(
-            &job_ctx,
-            &job_options,
-            allow_warnings,
-        );
+        let reviewed = options.review_id.map(|id| {
+            let production = crate::commands::production::production_status(&services)
+                .unwrap_or(serde_json::Value::Null);
+            (id, production)
+        });
+        let result = machine::start_api_job(&job_ctx, &job_options, allow_warnings, reviewed);
         if let (Some(ms), Some(events)) = (options.diagnostic_ms, events) {
             crate::commands::agent::first::observe(&job_ctx, &services, ms, events, result.is_ok());
         }
@@ -112,11 +193,14 @@ async fn start_job(
     .map_err(map_service_error)?;
     ctx.emit_event(
         "job.api.started",
-        serde_json::json!({"options":options.options,"advisories":allow_warnings}),
+        serde_json::json!({
+            "options":options.options, "advisories":advisory_count > 0, "allow_advisories":allow_warnings,
+            "advisory_count":advisory_count,"run_id":run_id,"review_id":options.review_id
+        }),
     );
     machine::spawn_job_tick_loop(ctx.clone());
     Ok(Json(serde_json::json!({
-        "started": true,
+        "started": true,"run_id":run_id,"advisory_count":advisory_count,
         "progress": progress,
     })))
 }

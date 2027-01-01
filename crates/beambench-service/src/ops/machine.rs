@@ -1613,9 +1613,38 @@ fn retain_terminal_job_diagnostic(
         );
     }
 
+    if let Some(id) = ctx
+        .job_resources
+        .lock()
+        .ok()
+        .and_then(|r| r.run.as_ref().map(|run| run.run_id))
+    {
+        let mut receipts = ctx.job_receipts.lock().unwrap_or_else(|e| e.into_inner());
+        let progress = diagnostic.progress.as_ref().map(events::job_summary);
+        receipts.push_front((
+            id,
+            json!({
+                "run_id": id, "recorded_at": diagnostic.captured_at,
+                "reason": reason, "progress": progress, "error": diagnostic.error
+            }),
+        ));
+        receipts.truncate(16);
+    }
     if let Ok(mut guard) = ctx.last_terminal_job.lock() {
         *guard = Some(diagnostic);
     }
+}
+
+/// Never advance the streamer to answer a result lookup. An absent receipt is
+/// inconclusive (still running, evicted or restarted), never permission to retry.
+pub fn run_result(ctx: &ServiceContext, id: uuid::Uuid) -> ServiceResult<serde_json::Value> {
+    let receipts = ctx
+        .job_receipts
+        .lock()
+        .map_err(|e| lock_err("job_receipts", e))?;
+    receipts.iter().find(|(key, _)| *key == id).map(|(_, v)| v.clone()).ok_or_else(|| {
+        ServiceError::not_found("No retained outcome for this run. Check progress and the controller. Do not automatically retry Start.")
+    })
 }
 
 fn emit_job_progress_if_changed(ctx: &ServiceContext, progress: &JobProgress) -> ServiceResult<()> {
@@ -1687,6 +1716,7 @@ pub(crate) fn run_record_for(
         return None;
     }
     Some(RunRecord {
+        run_id: uuid::Uuid::new_v4(),
         repeat_options: None,
         project_id,
         part: project
@@ -7822,6 +7852,9 @@ fn raster_overscan_advisory(
     })
 }
 
+mod review;
+pub use review::review_job;
+
 pub fn run_preflight_check_with_options(
     ctx: &ServiceContext,
     job_options: &planning::SessionJobOptions,
@@ -7886,7 +7919,12 @@ fn run_preflight_check_with_plan(
             }
             Err(e) => return Err(e),
         };
-    run_preflight_for_snapshot(ctx, (plan, project_for_controller, profile), job_options)
+    run_preflight_for_snapshot(
+        ctx,
+        (plan, project_for_controller, profile),
+        job_options,
+        false,
+    )
 }
 
 /// A plan with the project and machine profile it was built from.
@@ -7898,6 +7936,7 @@ fn run_preflight_for_snapshot(
     ctx: &ServiceContext,
     (plan, project_for_controller, profile): JobSnapshot,
     job_options: &planning::SessionJobOptions,
+    review_only: bool,
 ) -> ServiceResult<(PreflightReport, Option<PreflightPlan>)> {
     let tool_layer_check = check_tool_layers(&project_for_controller);
     let mut session_guard = ctx.session.lock().map_err(|e| lock_err("session", e))?;
@@ -7985,7 +8024,11 @@ fn run_preflight_for_snapshot(
             advisories: Vec::new(),
         };
         ctx.emit_event(
-            "job.preflight.completed",
+            if review_only {
+                "job.review.completed"
+            } else {
+                "job.preflight.completed"
+            },
             json!({
                 "outcome": report.outcome,
                 "check_count": report.checks.len(),
@@ -8520,8 +8563,15 @@ fn run_preflight_for_snapshot(
             report.outcome = PreflightOutcome::PassWithWarnings;
         }
     }
+    if plan.segments.is_empty() {
+        review::empty_plan(&project_for_controller, &mut report);
+    }
     ctx.emit_event(
-        "job.preflight.completed",
+        if review_only {
+            "job.review.completed"
+        } else {
+            "job.preflight.completed"
+        },
         json!({
             "outcome": report.outcome,
             "check_count": report.checks.len(),
@@ -8646,6 +8696,45 @@ pub fn start_job_while(
     estop_generation: u64,
     authorized: impl Fn() -> bool,
 ) -> ServiceResult<JobProgress> {
+    start_with_report(
+        ctx,
+        job_options,
+        allow_advisories,
+        estop_generation,
+        authorized,
+        None,
+    )
+    .map(|(progress, _, _)| progress)
+}
+
+pub fn start_api_job(
+    ctx: &ServiceContext,
+    options: &planning::SessionJobOptions,
+    allow_advisories: bool,
+    reviewed: Option<(uuid::Uuid, serde_json::Value)>,
+) -> ServiceResult<(JobProgress, uuid::Uuid, usize)> {
+    start_with_report(
+        ctx,
+        options,
+        allow_advisories,
+        ctx.emergency_stop_generation.load(Ordering::Acquire),
+        || true,
+        reviewed,
+    )
+}
+
+fn start_with_report(
+    ctx: &ServiceContext,
+    job_options: &planning::SessionJobOptions,
+    allow_advisories: bool,
+    estop_generation: u64,
+    authorized: impl Fn() -> bool,
+    reviewed: Option<(uuid::Uuid, serde_json::Value)>,
+) -> ServiceResult<(JobProgress, uuid::Uuid, usize)> {
+    let expected = match reviewed {
+        Some((id, production)) => Some((review::consume(ctx, id)?, production)),
+        None => None,
+    };
     let gate = begin_job_launch(ctx, estop_generation)?;
     if let Ok(profile) = active_profile(ctx) {
         enforce_custom_gcode_dialect_live_policy(&profile)?;
@@ -8685,7 +8774,35 @@ pub fn start_job_while(
             run
         })
     });
-    launch_preflighted_job(
+    let id = run
+        .as_ref()
+        .ok_or_else(|| {
+            ServiceError::conflict("The open project changed during preflight. Review it again.")
+        })?
+        .run_id;
+    if let Some((hash, production)) = expected {
+        let snapshot = preflight_plan
+            .as_ref()
+            .ok_or_else(|| ServiceError::invalid_state("Missing job plan"))?;
+        if hash
+            != review::fingerprint(
+                snapshot,
+                job_options,
+                &preflight,
+                session_epoch,
+                estop_generation,
+                &production,
+            )?
+        {
+            return Err(ServiceError::conflict(
+                "Job, machine, production state or advisories changed. Review again before starting.",
+            ));
+        }
+    }
+    *ctx.job_review
+        .lock()
+        .map_err(|e| lock_err("job_review", e))? = None;
+    let progress = launch_preflighted_job(
         ctx,
         gate,
         session_epoch,
@@ -8695,7 +8812,8 @@ pub fn start_job_while(
         run,
         job_options.pause_between_layers,
         &authorized,
-    )
+    )?;
+    Ok((progress, id, preflight.advisories.len()))
 }
 
 /// Start a job from a plan that was built elsewhere, through the same checks
@@ -8712,8 +8830,12 @@ pub(super) fn start_prepared_job(
     let gate = begin_job_launch(ctx, estop_generation)?;
     let session_epoch = launch.epoch;
     launch.check(ctx)?;
-    let (preflight, preflight_plan) =
-        run_preflight_for_snapshot(ctx, snapshot, &planning::SessionJobOptions::default())?;
+    let (preflight, preflight_plan) = run_preflight_for_snapshot(
+        ctx,
+        snapshot,
+        &planning::SessionJobOptions::default(),
+        false,
+    )?;
     if preflight.outcome == PreflightOutcome::Fail
         || (preflight.outcome == PreflightOutcome::PassWithWarnings
             && AUTOMATION_OUTPUT
@@ -9198,9 +9320,14 @@ fn launch_preflighted_job(
     if let Some(options) = repeat {
         event["repeat_options"] = json!(options);
     }
+    if let Ok(resources) = ctx.job_resources.lock()
+        && let Some(run) = resources.run.as_ref()
+    {
+        event["run_id"] = json!(run.run_id);
+    }
     ctx.emit_event("job.started", event);
-    drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
+    drop(job_lock);
     Ok(progress)
 }
 
@@ -9323,9 +9450,14 @@ pub(crate) fn launch_grbl_job(
     if let Some(options) = repeat {
         event["repeat_options"] = json!(options);
     }
+    if let Ok(resources) = ctx.job_resources.lock()
+        && let Some(run) = resources.run.as_ref()
+    {
+        event["run_id"] = json!(run.run_id);
+    }
     ctx.emit_event("job.started", event);
-    drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
+    drop(job_lock);
     Ok(progress)
 }
 
@@ -28904,6 +29036,62 @@ pub(crate) mod tests {
         ack_and_tick(&ctx, &wire, &second, RECOVERY_RUN);
         cancel_job_for_cleanup(&ctx);
         assert_eq!(serial(&ctx, text), 2);
+    }
+
+    #[test]
+    fn review_on_a_copy_never_enables_output_or_issues_a_live_id() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, _) = homed_grbl_context(false);
+        let id = {
+            let mut project = ctx.project.lock().unwrap();
+            let layer = &mut project.as_mut().unwrap().layers[0];
+            layer.enabled = false;
+            layer.id
+        };
+        let before = planning::current_project(&ctx).unwrap();
+        let report = review_job(&ctx, &Default::default(), &[id], &json!({})).unwrap();
+        assert_eq!(report["review_only"], true);
+        assert!(report["review"]["review_id"].is_null());
+        assert_eq!(
+            report["review"]["live_output"]["entries"][0]["effective_output"],
+            false
+        );
+        assert_eq!(
+            report["review"]["review_output"]["entries"][0]["effective_output"],
+            true
+        );
+        assert_eq!(
+            planning::revision_hash(&before).unwrap(),
+            planning::revision_hash(&planning::current_project(&ctx).unwrap()).unwrap()
+        );
+        assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn live_review_is_single_use_and_short_jobs_leave_a_receipt() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let options = planning::SessionJobOptions::default();
+        let check = || {
+            let report = review_job(&ctx, &options, &[], &json!({})).unwrap();
+            serde_json::from_value::<uuid::Uuid>(report["review"]["review_id"].clone())
+                .unwrap_or_else(|_| panic!("{report}"))
+        };
+        let start = |id| start_api_job(&ctx, &options, true, Some((id, json!({}))));
+        let stale = check();
+        ctx.project.lock().unwrap().as_mut().unwrap().layers[0].entries[0].power_percent = 23.;
+        assert!(start(stale).unwrap_err().message.contains("changed"));
+        assert!(ctx.job.lock().unwrap().is_none());
+        let valid = check();
+        let (progress, id, _) = start(valid).unwrap();
+        assert!(run_result(&ctx, id).is_err());
+        run_job_to_completion(&ctx, &wire, progress);
+        assert_eq!(
+            run_result(&ctx, id).unwrap()["progress"]["state"],
+            "completed"
+        );
+        assert!(start(valid).is_err());
+        assert!(ctx.job.lock().unwrap().is_none());
     }
 
     #[test]

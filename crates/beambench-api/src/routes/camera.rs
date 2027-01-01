@@ -101,6 +101,7 @@ struct OverlayTransformBody {
 
 #[derive(Debug, Deserialize)]
 struct OverlayRenderBody {
+    frame_id: Option<String>,
     width: Option<u32>,
     height: Option<u32>,
     output_path: String,
@@ -274,7 +275,13 @@ async fn render_overlay(
     {
         let size = (body.width.unwrap_or(1280), body.height.unwrap_or(900));
         return crate::commands::agent::canvas::render(
-            ctx, services, path, body.view, body.keep, size,
+            ctx,
+            services,
+            path,
+            body.view,
+            body.keep,
+            size,
+            body.frame_id,
         )
         .await
         .map(Json)
@@ -283,6 +290,7 @@ async fn render_overlay(
     let result = camera::request_overlay_render(
         ctx,
         camera::CameraOverlayRenderRequest {
+            frame_id: body.frame_id,
             output_path: body.output_path,
             view: body.view,
             keep: body.keep,

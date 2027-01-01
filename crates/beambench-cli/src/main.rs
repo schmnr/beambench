@@ -25,6 +25,7 @@ const CAMERA_RENDER_TEMP_PREFIX: &str = "beambench-camera-render-";
 #[derive(Parser)]
 #[command(
     name = "beambench",
+    version,
     about = "Beam Bench laser engraving CLI",
     after_help = "Free software licensed under GPL-3.0-or-later. Source: https://github.com/schmnr/beambench"
 )]
@@ -226,14 +227,21 @@ enum AgentCmd {
         #[arg(long)]
         input: Option<String>,
     },
-    /// Offline index of CLI commands and arguments, optionally filtered by command path
-    Commands { filter: Option<String> },
+    /// Search commands and shared actions offline. Use --live for this host's action catalog.
+    Commands {
+        filter: Option<String>,
+        #[arg(long)]
+        live: bool,
+    },
     /// Discover all native workflow commands, fields, and example request shapes
     Workflows,
     /// Print the agent capability registry
     Capabilities,
     /// Print current app/project/machine/selection state
-    State,
+    State {
+        #[arg(long)]
+        compact: bool,
+    },
     /// Print the agent bootstrap guide
     Guide {
         /// Emit generated markdown instead of JSON
@@ -290,6 +298,9 @@ enum ProjectCmd {
     },
     /// Import an image file into the current project via the local API
     ImportImage {
+        /// Set physical width in millimeters, preserving the original aspect ratio.
+        #[arg(long,value_parser=parse_finite_number)]
+        width_mm: Option<f64>,
         #[arg(long)]
         layer: String,
         file: String,
@@ -350,7 +361,7 @@ enum ExportCmd {
         /// Output machine file path
         output: String,
     },
-    /// Export SVG from current project via local API
+    /// Export SVG on the workspace page. Use design render --selection-only --tight for cropped artwork.
     Svg {
         /// Output SVG file path
         #[arg(long)]
@@ -667,8 +678,9 @@ enum MachineCmd {
     ReadBslBoardStatus,
     /// Sample the controller's raw digital inputs and outputs without changing them
     ReadBslPorts,
-    /// Read the cover input and compare it with this controller's observed cover positions
+    /// Read the connected, idle host's BSL door input without recording a calibration
     ReadBslCover {
+        /// Require this profile ID on the host. The host supplies calibration and alarm polarity.
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
     },
@@ -701,7 +713,7 @@ enum MachineCmd {
     /// Prepare marking paths and parameters entirely offline, without a controller
     PrepareBslJob {
         input: String,
-        /// Check one group's source, calibrated scanner, delay mode and marking list offline
+        /// Check a group (numbered from 1) for calibrated scanner, source, delay and list support offline
         #[arg(long, conflicts_with = "sdk_calls")]
         staging_group: Option<std::num::NonZeroUsize>,
         /// Print the native list instructions for all groups, entirely offline
@@ -826,6 +838,8 @@ enum CameraCmd {
     /// Capture a snapshot frame for the active or specified camera
     Capture {
         #[arg(long)]
+        compact: bool,
+        #[arg(long)]
         camera: Option<String>,
         #[arg(long)]
         output: Option<String>,
@@ -840,7 +854,10 @@ enum CameraCmd {
         frames: Option<u64>,
     },
     /// Inspect the agent-facing camera overlay state
-    State,
+    State {
+        #[arg(long)]
+        compact: bool,
+    },
     /// Control and render the camera overlay
     Overlay {
         #[command(subcommand)]
@@ -887,6 +904,9 @@ enum CameraOverlayCmd {
     Render {
         #[arg(long)]
         output: Option<String>,
+        /// Require this capture handle to be painted. Fail if unavailable, replaced or hidden.
+        #[arg(long)]
+        frame_id: Option<String>,
         /// Width in pixels for a lightweight host (default 1280).
         #[arg(long)]
         width: Option<u32>,
@@ -1059,9 +1079,12 @@ enum DesignCmd {
     Schema,
     /// Render the current canvas to a visual PNG or SVG artifact
     Render {
-        /// Write visual SVG to this path.
-        #[arg(long)]
+        /// Write visual SVG instead of PNG.
+        #[arg(long, conflicts_with = "png")]
         svg: Option<String>,
+        /// Remove the default 1 mm margin on each side of a selection.
+        #[arg(long, requires = "selection_only")]
+        tight: bool,
         /// Write visual PNG to this path. If both --svg and --png are omitted, writes a temporary PNG.
         #[arg(long)]
         png: Option<String>,
@@ -1390,11 +1413,19 @@ enum JobCmd {
     Check {
         #[command(flatten)]
         selection: workflows::SelectionArgs,
+        /// Review disabled parent layer IDs on a copy. Never enables output or starts a job.
+        #[arg(long, value_delimiter = ',')]
+        include_disabled: Vec<uuid::Uuid>,
     },
-    /// Start the open project on the current connection; poll job progress to follow it
+    /// Look up a retained terminal outcome by Start run ID (last 16, this host session)
+    Result { run_id: uuid::Uuid },
+    /// Start the open project on the current connection; use job progress while running and job result RUN_ID for the outcome
     Start {
         #[command(flatten)]
         selection: workflows::SelectionArgs,
+        /// Match the latest live job check once. Changed plans and reused IDs are rejected.
+        #[arg(long)]
+        review_id: Option<uuid::Uuid>,
         /// Record first-use traffic for this job from this Unix timestamp in milliseconds
         #[arg(long)]
         diagnostic_ms: Option<i64>,
@@ -1761,10 +1792,20 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
             operation,
             input,
         } => workflows::validate(&group, &operation, input)?,
-        AgentCmd::Commands { filter } => println!(
-            "{}",
-            serde_json::to_string_pretty(&desktop::command_index(filter))?
-        ),
+        AgentCmd::Commands { filter, live } => {
+            let mut index = desktop::command_index(filter.clone());
+            if live {
+                let catalog = local_api_json_request(Method::GET, "/api/v1/desktop/schema", None)?;
+                desktop::index_actions(
+                    &mut index,
+                    filter.as_deref(),
+                    catalog["operations"].clone(),
+                );
+                index["host_mode"] = catalog["host_mode"].clone();
+                index["host_version"] = catalog["version"].clone();
+            }
+            println!("{}", serde_json::to_string_pretty(&index)?);
+        }
         AgentCmd::Workflows => println!(
             "{}",
             serde_json::to_string_pretty(&beambench_service::ops::workflows::schema())?
@@ -1785,9 +1826,20 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
                 println!("Use --json for the machine-readable registry.");
             }
         }
-        AgentCmd::State => {
-            let response = local_api_json_request(Method::GET, "/api/v1/agent/state", None)?;
-            if json {
+        AgentCmd::State { compact } => {
+            let mut response = local_api_json_request(Method::GET, "/api/v1/agent/state", None)?;
+            response["client"] = client_info(&response);
+            if compact {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "client":response["client"],"host_mode":response["host_mode"],"project":response["project"]["name"],
+                        "project_id":response["project"]["id"], "profile":response["active_profile"]["name"],
+                        "session_state":response["machine"]["session_state"],"job_active":response["machine"]["job_active"],
+                        "camera":camera_summary(&response["camera"]),"warnings":response["warnings"]
+                    }))?
+                );
+            } else if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 let project = response["project"]["name"].as_str().unwrap_or("No project");
@@ -2027,7 +2079,6 @@ fn check_local(
         Commands::Machine {
             command:
                 MachineCmd::ReadBslAxes { .. }
-                | MachineCmd::ReadBslCover { .. }
                 | MachineCmd::ReadBslBoardStatus
                 | MachineCmd::ReadBslPorts
                 | MachineCmd::InspectBslUsb,
@@ -2061,10 +2112,15 @@ fn host_policy(
     if !status.is_success() {
         return Err(local_api_status_error(status, path, result));
     }
-    let policy = serde_json::from_value(result["policy"].clone())?;
-    for key in keys {
-        require_cli(&policy, key)?;
-    }
+    let policy: beambench_api::permissions::Policy =
+        serde_json::from_value(result["policy"].clone())?;
+    policy.require_all(keys).map_err(|(_, v)| {
+        cli_exit_with_body(
+            1,
+            v.0["message"].as_str().unwrap_or_default().to_owned(),
+            v.0,
+        )
+    })?;
     Ok(Some(policy))
 }
 
@@ -2310,11 +2366,15 @@ fn handle_project(
                 );
             }
         }
-        ProjectCmd::ImportImage { layer, file } => {
+        ProjectCmd::ImportImage {
+            layer,
+            file,
+            width_mm,
+        } => {
             let response = local_api_json_request(
                 Method::POST,
                 "/api/v1/projects/import/image",
-                Some(serde_json::json!({
+                Some(serde_json::json!({"width_mm":width_mm,
                     "file_path": api_file_path(&file)?,
                     "layer_id": layer,
                 })),
@@ -3002,13 +3062,24 @@ fn handle_machine(
             }
         }
         MachineCmd::ReadBslCover { galvo_profile } => {
-            let profile = bsl_machine_profile(galvo_profile)?
-                .ok_or("Choose a galvo machine profile to check its cover input.")?;
-            let status = beambench_service::ops::discovery::inspect_cover(&profile, None)?;
+            let mut path = "/api/v1/machine/bsl/cover".to_string();
+            if let Some(file) = galvo_profile {
+                let id = beambench_service::ops::profiles::read_portable_machine_profile(&file)?
+                    .profile
+                    .id;
+                path.push_str(&format!("?profile_id={id}"));
+            }
+            let status = local_api_json_request(Method::GET, &path, None)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&status)?);
             } else {
-                println!("{}", status.message);
+                if status["cover_check_disabled"] == true {
+                    println!("Warning: the host profile has disabled its cover check.");
+                }
+                println!(
+                    "{}",
+                    status["message"].as_str().unwrap_or("No cover reading")
+                );
             }
         }
         MachineCmd::ReadBslPorts => {
@@ -3148,7 +3219,7 @@ fn handle_machine(
                     product: None,
                 })
                 .collect::<Vec<_>>();
-            let response = local_api_json_request(
+            let mut response = local_api_json_request(
                 Method::POST,
                 "/api/v1/machine/discover",
                 Some(serde_json::json!({
@@ -3156,6 +3227,14 @@ fn handle_machine(
                     "usb_targets": usb_targets,
                 })),
             )?;
+            if let Some(candidates) = response["candidates"].as_array_mut() {
+                for c in candidates {
+                    let identity = &c["identity"];
+                    c["connection"] = serde_json::json!({"command":"machine connect-candidate","scan_id":c["id"],"id_scope":"current_scan",
+                        "serial_number":identity["serial_number"],"vendor_id":identity["vendor_id"],"product_id":identity["product_id"],
+                        "endpoint":identity["usb_path"].as_str().or_else(||identity["port_name"].as_str()).or_else(||identity["host"].as_str())});
+                }
+            }
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
@@ -3365,6 +3444,39 @@ fn load_json_file<T: DeserializeOwned>(path: &str) -> Result<T, Box<dyn std::err
         .map_err(|e| format!("Failed to parse JSON file '{path}': {e}").into())
 }
 
+fn client_info(state: &Value) -> Value {
+    let host = state["app_version"]
+        .as_str()
+        .or_else(|| state["app"]["version"].as_str());
+    let version = env!("CARGO_PKG_VERSION");
+    serde_json::json!({"executable":std::env::current_exe().ok(),"version":version,"host_version":host,
+        "versions_match":host.map(|v|v==version)})
+}
+
+fn camera_summary(state: &Value) -> Value {
+    let frame = &state["frame"];
+    let display = &state["display"];
+    let age = frame["captured_at"]
+        .as_str()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map(|t| (chrono::Utc::now() - t.to_utc()).num_milliseconds().max(0));
+    let next = if !frame["handle_id"].is_string() {
+        Some("Capture a frame with camera capture --compact")
+    } else if display["overlay_visible"] != true {
+        Some("Show the overlay with camera overlay show")
+    } else if display["overlay_opacity"].as_f64() == Some(0.) {
+        Some("Choose a nonzero camera overlay opacity")
+    } else if display["effective_transform"].is_null() {
+        Some("Set or calibrate the camera overlay transform")
+    } else {
+        None
+    };
+    serde_json::json!({"camera_id":state["selected_camera_id"],"frame_id":frame["handle_id"],
+        "captured_at":frame["captured_at"],"age_ms":age,"visible":display["overlay_visible"],
+        "overlay_ready":state["overlay_ready"],"path":state["latest_capture"]["path"],
+        "can_render_frame":next.is_none(),"next_step":next})
+}
+
 fn camera_doctor_report() -> Value {
     let settings_file = settings_path().ok();
     let settings_result = load_settings();
@@ -3521,6 +3633,26 @@ fn camera_doctor_report() -> Value {
         );
     }
 
+    let client = client_info(
+        agent_state
+            .as_ref()
+            .ok()
+            .map(|(_, s)| s)
+            .unwrap_or(&Value::Null),
+    );
+    if client["versions_match"] == false {
+        checks.push(camera_doctor_check(
+            "api.version",
+            "warn",
+            "Client and host versions differ.",
+        ));
+        next_steps.push("Use the CLI release matching the running host.".to_string());
+    }
+    let overlay = camera_summary(camera_state.as_ref().unwrap_or(&Value::Null));
+    if api_reachable && let Some(next) = overlay["next_step"].as_str() {
+        checks.push(camera_doctor_check("camera.overlay", "warn", next));
+        next_steps.push(next.to_owned());
+    }
     let ok = checks
         .iter()
         .all(|check| check["status"].as_str() != Some("fail"));
@@ -3528,6 +3660,9 @@ fn camera_doctor_report() -> Value {
     serde_json::json!({
         "schema_version": CAMERA_AGENT_SCHEMA_VERSION,
         "ok": ok,
+        "connection_ok": ok,
+        "placement_ready": ok && overlay["can_render_frame"] == true,
+        "client": client, "placement": overlay,
         "settings": {
             "path": settings_file.map(|path| path.to_string_lossy().to_string()),
             "present": settings.is_some(),
@@ -3572,7 +3707,7 @@ fn camera_doctor_check(
 }
 
 fn print_camera_doctor_summary(report: &Value) {
-    let status = if report["ok"].as_bool().unwrap_or(false) {
+    let status = if report["placement_ready"].as_bool().unwrap_or(false) {
         "ok"
     } else {
         "needs attention"
@@ -3718,7 +3853,11 @@ fn handle_camera(
                 println!("Cleared selected camera");
             }
         }
-        CameraCmd::Capture { camera, output } => {
+        CameraCmd::Capture {
+            camera,
+            output,
+            compact,
+        } => {
             let response = local_api_json_request(
                 Method::POST,
                 "/api/v1/camera/capture",
@@ -3726,7 +3865,12 @@ fn handle_camera(
                     serde_json::json!({ "camera_id": camera, "output_path": output.as_deref().map(api_file_path).transpose()? }),
                 ),
             )?;
-            if json {
+            if compact {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&camera_summary(&response))?
+                );
+            } else if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 let handle = response["frame"]["handle_id"]
@@ -3768,9 +3912,14 @@ fn handle_camera(
                 }
             }
         }
-        CameraCmd::State => {
+        CameraCmd::State { compact } => {
             let response = local_api_json_request(Method::GET, "/api/v1/camera/state", None)?;
-            if json {
+            if compact {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&camera_summary(&response))?
+                );
+            } else if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 print_camera_state_summary(&response);
@@ -3908,6 +4057,7 @@ fn handle_camera_overlay(
     match cmd {
         CameraOverlayCmd::Render {
             output,
+            frame_id,
             view,
             keep,
             width,
@@ -3926,13 +4076,24 @@ fn handle_camera_overlay(
                 "/api/v1/camera/overlay/render",
                 Some(serde_json::json!({
                     "output_path": path,
+                    "frame_id":frame_id,
                     "width":width, "height":height,
                     "view": view.as_api_str(),
                     "keep": keep || !temporary,
                 })),
             )?;
+            if let Some(expected) = frame_id
+                && response["frame_id"] != expected
+            {
+                return Err(cli_exit(
+                    1,
+                    "The host did not verify the requested frame. Do not use this image for placement.",
+                ));
+            }
             let output = serde_json::json!({
                 "schema_version": CAMERA_AGENT_SCHEMA_VERSION,
+                "frame_id":response["frame_id"],"captured_at":response["captured_at"],
+                "camera_drawn":response["frame_id"].is_string(),
                 "format": "png",
                 "path": response["path"].as_str().unwrap_or(""),
                 "view": response["view"].as_str().unwrap_or(view.as_api_str()),
@@ -4351,13 +4512,22 @@ fn handle_design(cmd: DesignCmd, json: bool) -> Result<(), Box<dyn std::error::E
             print_design_schema(&response, json)?;
         }
         DesignCmd::Render {
+            tight,
             svg,
             png,
             selection_only,
             selected_ids,
             pixels_per_mm,
         } => {
-            render_design(svg, png, selection_only, selected_ids, pixels_per_mm, json)?;
+            render_design(
+                svg,
+                png,
+                selection_only,
+                selected_ids,
+                pixels_per_mm,
+                json,
+                tight,
+            )?;
         }
         DesignCmd::CleanupRenders {
             all,
@@ -4390,6 +4560,7 @@ fn render_design(
     selected_ids: Vec<String>,
     pixels_per_mm: f64,
     json: bool,
+    tight: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if svg.is_some() && png.is_some() {
         return Err(cli_exit(3, "Use only one of --svg or --png"));
@@ -4414,13 +4585,19 @@ fn render_design(
         Method::POST,
         "/api/v1/design/render",
         Some(serde_json::json!({
-            "format": format,
+            "format": format,"tight":tight,
             "path": path,
             "selection_only": selection_only,
             "selected_ids": selected_ids,
             "pixels_per_mm": pixels_per_mm,
         })),
     )?;
+    if tight && response["tight"] != true {
+        return Err(cli_exit(
+            1,
+            "The host did not confirm tight bounds. Use a matching host version.",
+        ));
+    }
     let bytes = response
         .get("bytes")
         .and_then(Value::as_u64)
@@ -4431,6 +4608,7 @@ fn render_design(
         "schema_version": DESIGN_RENDER_SCHEMA_VERSION,
         "format": format,
         "path": path,
+        "page_width_mm":response["page_width_mm"],"page_height_mm":response["page_height_mm"],"tight":response["tight"],
         "temporary": temporary,
         "bytes": bytes,
         "cleaned": cleaned,
@@ -5723,16 +5901,19 @@ fn local_api_json_request_with_status(
         Some(Duration::from_secs(30))
     };
     let request = api_request(method, &url, timeout)?;
-    let response = if let Some(body) = body {
-        request
-            .json(&body)
-            .send()
-            .map_err(|e| cli_exit(2, format!("Failed to reach local API at {url}: {e}")))?
+    let request = if let Some(body) = body {
+        request.json(&body)
     } else {
         request
-            .send()
-            .map_err(|e| cli_exit(2, format!("Failed to reach local API at {url}: {e}")))?
     };
+    let response=request.send().map_err(|e|{
+        let hint = if path.starts_with("/api/v1/jobs/start") {
+            " Start outcome unknown. Inspect the controller and job progress before any retry."
+        } else if e.is_connect() && std::env::var_os("BEAMBENCH_API_URL").is_none() {
+            " Check Settings → Local API in the open desktop and run camera doctor --json. A separate host has its own project and connection."
+        } else {""};
+        cli_exit(2,format!("Failed to reach local API at {url}: {e}.{hint}"))
+    })?;
     let status = response.status();
     let text = response.text().map_err(|e| {
         cli_exit(
@@ -5787,20 +5968,41 @@ fn handle_job(
     confirmations: ConfirmFlags,
 ) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
-        JobCmd::Check { selection } => {
+        JobCmd::Result { run_id } => {
+            workflows::request(Method::GET, &format!("/api/v1/jobs/result/{run_id}"), None)?
+        }
+        JobCmd::Check {
+            selection,
+            include_disabled,
+        } => {
+            let mut body = selection.body()?;
+            let path = if include_disabled.is_empty() {
+                "/api/v1/jobs/preflight"
+            } else {
+                body["include_disabled"] = serde_json::json!(include_disabled);
+                "/api/v1/jobs/review"
+            };
+            let result = local_api_json_request(Method::POST, path, Some(body))?;
             let report: beambench_common::machine::PreflightReport =
-                serde_json::from_value(local_api_json_request(
-                    Method::POST,
-                    "/api/v1/jobs/preflight",
-                    Some(selection.body()?),
-                )?)?;
+                serde_json::from_value(result.clone())?;
             if report.outcome == beambench_common::machine::PreflightOutcome::Fail {
-                return Err(preflight_error(&report)?);
+                return Err(cli_exit_with_body(
+                    1,
+                    format!("Preflight did not clear the job: {result}"),
+                    result,
+                ));
             }
-            println!("{}", serde_json::to_string_pretty(&report)?);
+            if !include_disabled.is_empty() && result["review"]["review_only"] != true {
+                return Err(cli_exit(
+                    1,
+                    "The host did not confirm a read-only layer review",
+                ));
+            }
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         JobCmd::Start {
             selection,
+            review_id,
             diagnostic_ms,
         } => {
             if !confirmations.confirm_motion || !confirmations.confirm_laser_on {
@@ -5821,7 +6023,13 @@ fn handle_job(
                 body["diagnostic_ms"] = start.into();
                 body["confirm_recording"] = confirmations.confirm_recording.into();
             }
-            workflows::request(Method::POST, "/api/v1/jobs/start", Some(body))?;
+            let path = if let Some(id) = review_id {
+                body["review_id"] = serde_json::json!(id);
+                "/api/v1/jobs/start-reviewed"
+            } else {
+                "/api/v1/jobs/start"
+            };
+            workflows::request(Method::POST, path, Some(body))?;
         }
         JobCmd::Preflight { input } => {
             api_open_project(&input, confirmations.confirm_destructive)?;
@@ -5958,7 +6166,7 @@ fn handle_job(
             }
 
             // 4. Start job
-            local_api_json_request(
+            let started = local_api_json_request(
                 Method::POST,
                 "/api/v1/jobs/start",
                 Some(serde_json::json!({
@@ -5972,6 +6180,10 @@ fn handle_job(
                 eprintln!("Job started. Streaming G-code...");
             }
 
+            let run_id = started
+                .get("run_id")
+                .and_then(|id| id.as_str())
+                .and_then(|id| uuid::Uuid::parse_str(id).ok());
             // 5. Poll loop
             let mut last_print = std::time::Instant::now();
             let mut last_ack = 0usize;
@@ -6033,6 +6245,31 @@ fn handle_job(
                         ));
                     }
                     beambench_common::machine::JobState::Idle => {
+                        if let Some(id) = run_id {
+                            let receipt = local_api_json_request(
+                                Method::GET,
+                                &format!("/api/v1/jobs/result/{id}"),
+                                None,
+                            )?;
+                            if receipt["run_id"] == id.to_string()
+                                && receipt["progress"]["state"] == "completed"
+                            {
+                                if json {
+                                    println!(
+                                        "{}",
+                                        serde_json::to_string_pretty(&receipt["progress"])?
+                                    );
+                                } else {
+                                    println!("Job completed (run {id})");
+                                }
+                                break;
+                            }
+                            return Err(cli_exit_with_body(
+                                1,
+                                "No confirmed completion for this run. Check the controller before retrying.",
+                                receipt,
+                            ));
+                        }
                         return Err(
                             "Job stopped before completion; it may have been cancelled or interrupted"
                                 .into(),
@@ -6217,7 +6454,28 @@ fn handle_material(cmd: MaterialCmd, json: bool) -> Result<(), Box<dyn std::erro
         }
         MaterialCmd::Export { output } => workflows::export_library("materials", &output)?,
         MaterialCmd::List => {
-            let response = local_api_json_request(Method::GET, "/api/v1/materials", None)?;
+            let mut response = local_api_json_request(Method::GET, "/api/v1/materials", None)?;
+            if let Some(presets) = response["presets"].as_array_mut() {
+                for p in presets {
+                    let name = p["name"].as_str().unwrap_or("").to_lowercase();
+                    let intent = match p["operation"].as_str() {
+                        Some("cut") => "cut",
+                        Some("score") => "score",
+                        Some("fill" | "image" | "offset_fill") => "engrave",
+                        Some("line") if name.contains("engrav") && !name.contains("cut") => {
+                            "engrave"
+                        }
+                        Some("line") if name.contains("cut") && !name.contains("engrav") => "cut",
+                        _ => "unspecified",
+                    };
+                    p["intent_hint"] = serde_json::json!(intent);
+                    p["speed_mm_s"] =
+                        serde_json::json!(p["speed_mm_min"].as_f64().map(|v| v / 60.));
+                }
+            }
+            response["preset_note"] = serde_json::json!(
+                "Intent is inferred from operation and preset name. Thickness is a preset value, not a measurement of the workpiece."
+            );
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
@@ -6230,7 +6488,9 @@ fn handle_material(cmd: MaterialCmd, json: bool) -> Result<(), Box<dyn std::erro
                         let power = preset["power_percent"].as_f64().unwrap_or(0.0);
                         let passes = preset["passes"].as_u64().unwrap_or(0);
                         println!(
-                            "{id} | {name} | {material} | {speed} mm/min | {power}% | {passes} passes"
+                            "{id} | {name} | {material} | {} | {speed} mm/min ({} mm/s) | {power}% | {passes} passes",
+                            preset["intent_hint"].as_str().unwrap_or("unspecified"),
+                            speed / 60.
                         );
                     }
                 }
@@ -7142,7 +7402,7 @@ mod tests {
             Cli::try_parse_from(["beambench", "camera", "capture", "--camera", "cam-a"]).unwrap();
         match cli.command {
             Commands::Camera {
-                command: CameraCmd::Capture { camera, output },
+                command: CameraCmd::Capture { camera, output, .. },
             } => {
                 assert_eq!(camera, Some("cam-a".to_string()));
                 assert_eq!(output, None);
@@ -7157,7 +7417,7 @@ mod tests {
         assert!(matches!(
             cli.command,
             Commands::Camera {
-                command: CameraCmd::State
+                command: CameraCmd::State { .. }
             }
         ));
     }
@@ -7396,6 +7656,7 @@ mod tests {
             Commands::Design {
                 command:
                     DesignCmd::Render {
+                        tight: _,
                         svg,
                         png,
                         selection_only,
@@ -7430,6 +7691,7 @@ mod tests {
             Commands::Design {
                 command:
                     DesignCmd::Render {
+                        tight: _,
                         svg,
                         png,
                         selection_only,
@@ -7463,6 +7725,7 @@ mod tests {
             Commands::Design {
                 command:
                     DesignCmd::Render {
+                        tight: _,
                         svg,
                         png,
                         selection_only,
@@ -7521,7 +7784,7 @@ mod tests {
         assert!(matches!(
             cli.command,
             Commands::Agent {
-                command: AgentCmd::State
+                command: AgentCmd::State { .. }
             }
         ));
 

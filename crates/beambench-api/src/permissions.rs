@@ -151,6 +151,21 @@ impl Policy {
     pub fn automatic(&self, key: &str) -> bool {
         self.rule(key) == Rule::Allow
     }
+    pub fn require_all(&self, keys: &[&str]) -> Result<(), ApiError> {
+        let missing: Vec<_> = keys.iter().copied().filter(|k| !self.allows(k)).collect();
+        if let Some(first) = missing.first() {
+            let (code, Json(mut body)) = self.require(first).unwrap_err();
+            body["missing_permissions"] = json!(missing);
+            if missing.len() > 1 {
+                body["message"] = json!(format!(
+                    "Missing permissions in Settings → Agent access: {}. Confirmation flags cannot override disabled permissions.",
+                    missing.join(", ")
+                ));
+            }
+            return Err((code, Json(body)));
+        }
+        Ok(())
+    }
     pub fn require(&self, key: &str) -> Result<(), ApiError> {
         if self.allows(key) {
             return Ok(());
@@ -216,6 +231,9 @@ pub(crate) async fn guard(
         .unwrap_or_default()
         .trim_end_matches('/');
     let method = request.method();
+    if path == "machine/bsl/cover" {
+        policy.require("connect")?;
+    }
     if matches!(path, "remote/start" | "remote/frame") {
         policy.require("remote")?;
     }
@@ -232,6 +250,7 @@ pub(crate) async fn guard(
             | "preview/generate"
             | "preview/stats"
             | "jobs/preflight"
+            | "jobs/review"
             | "design/transaction/plan" => None,
             "design/render" | "preview/export/gcode" => Some("export"),
             "projects" | "projects/close" | "projects/open" | "projects/save"
@@ -257,10 +276,9 @@ pub(crate) async fn guard(
             "machine/overrides/feed" | "machine/overrides/spindle" | "machine/overrides/reset" => {
                 Some("overrides")
             }
-            "jobs/start" | "jobs/resume" | "remote/start" => {
-                policy.require("laser")?;
-                policy.require("move")?;
-                Some("jobs")
+            "jobs/start" | "jobs/start-reviewed" | "jobs/resume" | "remote/start" => {
+                policy.require_all(&["laser", "move", "jobs"])?;
+                None
             }
             "jobs/cancel" | "jobs/pause" => Some("jobs"),
             "jobs/frame" | "remote/frame" => {
@@ -278,8 +296,8 @@ pub(crate) async fn guard(
             "remote/claim" | "remote/release" | "remote/origin" => Some("remote"),
             "camera/alignment/reset" | "camera/calibration/reset" => Some("camera_reset"),
             "camera/overlay/render" => {
-                policy.require("export")?;
-                Some("camera")
+                policy.require_all(&["export", "camera"])?;
+                None
             }
             _ if path.starts_with("camera/") => Some("camera"),
             _ if path.starts_with("profiles/") && *method == Method::DELETE => {
@@ -727,6 +745,43 @@ mod tests {
             status,
             serde_json::from_slice(&data).unwrap_or_else(|_| json!(String::from_utf8_lossy(&data))),
         )
+    }
+
+    #[tokio::test]
+    async fn camera_reports_both_missing_permissions_and_focus_effects_survive_full_access() {
+        let (status, denied) = post(
+            &server(Policy::default()),
+            "camera/overlay/render",
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(denied["missing_permissions"], json!(["export", "camera"]));
+        let full = server(Policy {
+            level: Full,
+            ..Default::default()
+        });
+        for (path, body) in [
+            ("jobs/start", json!({"include_disabled":[]})),
+            ("jobs/start", json!({"review_only":true})),
+            ("jobs/start-reviewed", json!({})),
+        ] {
+            assert_eq!(post(&full, path, body).await.0, StatusCode::BAD_REQUEST);
+        }
+        let (status, validated) = post(
+            &full,
+            "desktop/run",
+            json!({
+                "operation":"autofocus_bsl", "input":{"source":"diode"}, "validate_only":true
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{validated}");
+        assert_eq!(validated["confirmation"], json!([]));
+        for key in ["motion", "laser", "pilot_light", "lift_may_move"] {
+            assert_eq!(validated["effects"][key], true, "{validated}");
+        }
+        assert_eq!(validated["effects"]["standalone_cover_check"], false);
     }
 
     #[tokio::test]

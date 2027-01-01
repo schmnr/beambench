@@ -44,6 +44,8 @@ struct RenderBody {
     #[serde(default)]
     selection_only: bool,
     #[serde(default)]
+    tight: bool,
+    #[serde(default)]
     selected_ids: Vec<String>,
     #[serde(default)]
     color: bool,
@@ -79,7 +81,7 @@ async fn render(
     } else {
         PrintMode::Black
     };
-    let bytes = {
+    let document = {
         let project_guard = ctx.project.lock().map_err(|e| {
             map_service_error(beambench_service::ServiceError::internal(format!(
                 "Failed to lock project: {e}"
@@ -90,48 +92,39 @@ async fn render(
                 "No project open",
             ))
         })?;
-        match body.format {
-            RenderFormat::Svg => {
-                let document = beambench_core::render_print_document_with_selection(
-                    project,
-                    mode,
-                    body.selection_only,
-                    &selected_ids,
-                )
-                .map_err(|e| {
-                    map_service_error(beambench_service::ServiceError::internal(format!(
-                        "Failed to render visual SVG: {e}"
-                    )))
-                })?;
-                std::fs::write(&output_path, document.svg.as_bytes()).map_err(|e| {
-                    map_service_error(beambench_service::ServiceError::persistence(format!(
-                        "Failed to write render: {e}"
-                    )))
-                })?;
-                document.svg.len()
+        if body.tight {
+            if !body.selection_only {
+                return Err(map_service_error(
+                    beambench_service::ServiceError::invalid_input(
+                        "Tight bounds require selection_only",
+                    ),
+                ));
             }
-            RenderFormat::Png => {
-                let png = beambench_core::render_print_png(
-                    project,
-                    mode,
-                    body.selection_only,
-                    &selected_ids,
-                    body.pixels_per_mm,
-                )
-                .map_err(|e| {
-                    map_service_error(beambench_service::ServiceError::internal(format!(
-                        "Failed to render PNG: {e}"
-                    )))
-                })?;
-                std::fs::write(&output_path, &png).map_err(|e| {
-                    map_service_error(beambench_service::ServiceError::persistence(format!(
-                        "Failed to write render: {e}"
-                    )))
-                })?;
-                png.len()
-            }
+            beambench_core::export_print::render_tight_selection(project, mode, &selected_ids)
+        } else {
+            beambench_core::render_print_document_with_selection(
+                project,
+                mode,
+                body.selection_only,
+                &selected_ids,
+            )
         }
+        .map_err(|e| map_service_error(beambench_service::ServiceError::invalid_input(e)))?
     };
+    let data = match body.format {
+        RenderFormat::Svg => document.svg.into_bytes(),
+        RenderFormat::Png => document.png(body.pixels_per_mm).map_err(|e| {
+            map_service_error(beambench_service::ServiceError::internal(format!(
+                "Failed to render PNG: {e}"
+            )))
+        })?,
+    };
+    std::fs::write(&output_path, &data).map_err(|e| {
+        map_service_error(beambench_service::ServiceError::persistence(format!(
+            "Failed to write render: {e}"
+        )))
+    })?;
+    let bytes = data.len();
 
     Ok(Json(serde_json::json!({
         "schema_version": design::DESIGN_SCHEMA_VERSION,
@@ -140,7 +133,7 @@ async fn render(
             RenderFormat::Png => "png",
         },
         "path": body.path,
-        "bytes": bytes,
+        "bytes": bytes,"page_width_mm":document.width_mm,"page_height_mm":document.height_mm,"tight":body.tight,
     })))
 }
 

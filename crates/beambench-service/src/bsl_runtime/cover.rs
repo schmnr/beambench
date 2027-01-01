@@ -326,6 +326,44 @@ impl CoverInputStatus {
     }
 }
 
+/// Read through the connected board without starting or advancing a calibration trial.
+pub fn session_cover(
+    ctx: &ServiceContext,
+    expected: Option<MachineProfileId>,
+) -> ServiceResult<serde_json::Value> {
+    let profile = crate::ops::machine::active_profile(ctx)?;
+    if expected.is_some_and(|id| id != profile.id) {
+        return Err(ServiceError::invalid_state(
+            "The requested profile does not match the active host profile.",
+        ));
+    }
+    let handle = ctx
+        .session
+        .lock()
+        .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+    let Some(MachineSessionHandle::Bsl(board)) = handle.as_ref() else {
+        return Err(ServiceError::invalid_state(
+            "Connect to the BSL controller on this host before reading its door input.",
+        ));
+    };
+    if board.state().0 != SessionState::Ready {
+        return Err(ServiceError::invalid_state(
+            "The laser must be idle to check its cover input.",
+        ));
+    }
+    let status = inspect_cover(&profile, Some(&board.port_path))?;
+    let mut output = serde_json::json!(status);
+    output["profile_id"] = serde_json::json!(profile.id);
+    output["cover_check_disabled"] = serde_json::json!(
+        profile
+            .galvo
+            .as_ref()
+            .is_some_and(|g| g.cover_check_disabled)
+    );
+    output["input_name"] = serde_json::json!(format!("IN{}", status.input_bit + 1));
+    Ok(output)
+}
+
 pub fn inspect_cover(
     profile: &MachineProfile,
     port: Option<&str>,

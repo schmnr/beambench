@@ -713,6 +713,9 @@ fn camera_doctor_reports_live_api_despite_stale_disabled_setting() {
     let report = json_output(&sandbox.run(&["--json", "camera", "doctor"]), 0);
     assert_eq!(report["ok"], true);
     assert_eq!(report["api"]["reachable"], true);
+    assert_eq!(report["connection_ok"], true);
+    assert_eq!(report["placement_ready"], false);
+    assert!(report["next_steps"].to_string().contains("camera capture"));
     assert_eq!(
         report["api"]["base_url"],
         format!("http://127.0.0.1:{}", settings.api_port)
@@ -962,6 +965,77 @@ fn job_run_does_not_reuse_an_unverified_machine_connection() {
 }
 
 #[test]
+fn live_cover_and_review_commands_only_use_their_dedicated_routes() {
+    let sandbox = Sandbox::new();
+    let id = "00000000-0000-4000-a000-000000000123";
+    let mut report = preflight(PreflightOutcome::Pass);
+    report["review"] = json!({"review_only":true});
+    let server = MockApi::new(
+        &sandbox,
+        vec![
+            reply(200, json!({"door_alarm_active":false})),
+            reply(200, report),
+            reply(200, json!({"started":true,"run_id":id})),
+            reply(200, json!({"run_id":id,"progress":{"state":"completed"}})),
+        ],
+    );
+    let run = |args: &[&str]| json_output(&sandbox.run(args), 0);
+    assert_eq!(
+        run(&["machine", "read-bsl-cover", "--json"])["door_alarm_active"],
+        false
+    );
+    assert_eq!(
+        run(&["job", "check", "--include-disabled", id, "--json"])["review"]["review_only"],
+        true
+    );
+    assert_eq!(
+        run(&[
+            "job",
+            "start",
+            "--review-id",
+            id,
+            "--confirm-motion",
+            "--confirm-laser-on",
+            "--json"
+        ])["run_id"],
+        id
+    );
+    assert_eq!(
+        run(&["job", "result", id, "--json"])["progress"]["state"],
+        "completed"
+    );
+    let requests = server.requests();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(requests[0].method, "GET");
+    assert_eq!(requests[0].path, "/api/v1/machine/bsl/cover");
+    assert_eq!(requests[1].path, "/api/v1/jobs/review");
+    assert_eq!(requests[1].body["include_disabled"], json!([id]));
+    assert_eq!(requests[2].path, "/api/v1/jobs/start-reviewed");
+    assert_eq!(requests[2].body["review_id"], id);
+    assert_eq!(requests[3].path, format!("/api/v1/jobs/result/{id}"));
+}
+
+#[test]
+fn offline_search_includes_shared_actions_and_usb_connection_commands() {
+    let sandbox = Sandbox::new();
+    for name in ["trace_image", "autofocus_bsl"] {
+        let result = json_output(&sandbox.run(&["agent", "commands", name, "--json"]), 0);
+        assert!(
+            result["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|op| op["operation"] == name)
+        );
+    }
+    let result = json_output(
+        &sandbox.run(&["agent", "commands", "connect_bsl", "--json"]),
+        0,
+    );
+    assert!(result["commands"].to_string().contains("connect-candidate"));
+}
+
+#[test]
 fn failed_preflight_has_nonzero_exit_and_one_json_report() {
     let sandbox = Sandbox::new();
     std::fs::write(sandbox.0.path().join("input.lzrproj"), b"mock").unwrap();
@@ -1081,6 +1155,46 @@ fn job_run_preflight_failures_and_warnings_preserve_report() {
         );
         assert_eq!(server.requests().len(), 3, "preflight must block start");
     }
+}
+
+#[test]
+fn job_run_resolves_a_short_job_from_its_own_receipt_without_retrying() {
+    let sandbox = Sandbox::new();
+    let id = "00000000-0000-4000-a000-000000000321";
+    std::fs::write(sandbox.0.path().join("input.lzrproj"), b"mock").unwrap();
+    let server = MockApi::new(
+        &sandbox,
+        vec![
+            reply(200, json!({})),
+            reply(200, json!({})),
+            reply(200, preflight(PreflightOutcome::Pass)),
+            reply(200, json!({"started":true,"run_id":id})),
+            reply(200, json!(JobProgress::default())),
+            reply(
+                200,
+                json!({"run_id":id,"progress":{"state":"completed","total_lines":8}}),
+            ),
+        ],
+    );
+    let report = json_output(
+        &sandbox.run(&[
+            "job",
+            "run",
+            "input.lzrproj",
+            "--port",
+            "mock",
+            "--confirm-motion",
+            "--confirm-laser-on",
+            "--json",
+        ]),
+        0,
+    );
+    assert_eq!(report["total_lines"], 8);
+    assert_eq!(server.requests().len(), 6);
+    assert_eq!(
+        server.requests()[5].path,
+        format!("/api/v1/jobs/result/{id}")
+    );
 }
 
 #[test]

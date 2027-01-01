@@ -190,7 +190,10 @@ pub async fn guard(
                     return Err(conflict("Another desktop controls this host"));
                 }
                 // Remote starts must consume a prepared receipt, including after completion.
-                if path == "/api/v1/jobs/start" {
+                if matches!(
+                    path.as_str(),
+                    "/api/v1/jobs/start" | "/api/v1/jobs/start-reviewed"
+                ) {
                     return Err(conflict("Use the prepared remote job to start"));
                 }
                 state.owner = Some((owner, Instant::now()));

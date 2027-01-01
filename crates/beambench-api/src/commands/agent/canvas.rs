@@ -165,6 +165,7 @@ fn scene(
         None
     };
     if c.display.overlay_visible
+        && c.display.overlay_opacity > 0.
         && c.display.effective_transform.is_some()
         && let Some(frame) = c.frame
     {
@@ -200,6 +201,7 @@ pub async fn render(
     view: CameraOverlayRenderView,
     keep: bool,
     size: (u32, u32),
+    frame_id: Option<String>,
 ) -> ServiceResult<Value> {
     if size.0 == 0
         || size.1 == 0
@@ -216,11 +218,19 @@ pub async fn render(
         .await
         .map_err(|e| ServiceError::internal(e.to_string()))?;
     let svc = ctx.clone();
-    let bytes = tokio::task::spawn_blocking(move || {
+    let (bytes, drawn, captured_at) = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let mut surfaces = graphics::Surfaces::default();
         let scene = scene(&svc, &services, view, &mut surfaces, size)?;
-        graphics::paint(surfaces, scene).map_err(ServiceError::invalid_state)
+        let drawn = scene["camera"]["frame"]["handle_id"].clone();
+        if frame_id.is_some_and(|id| drawn != id) {
+            return Err(ServiceError::invalid_state(
+                "Requested camera frame is hidden, unavailable or has been replaced.",
+            ));
+        }
+        let captured_at = scene["camera"]["frame"]["captured_at"].clone();
+        let bytes = graphics::paint(surfaces, scene).map_err(ServiceError::invalid_state)?;
+        Ok::<_, ServiceError>((bytes, drawn, captured_at))
     })
     .await
     .map_err(|e| ServiceError::internal(e.to_string()))??;
@@ -236,9 +246,12 @@ pub async fn render(
             temporary: !keep,
         },
     )?;
-    Ok(
-        json!({"schema_version":camera::CAMERA_AGENT_SCHEMA_VERSION,"path":path,"bytes":bytes.len(),"temporary":!keep,"view":view,"format":"png","width":size.0,"height":size.1}),
-    )
+    Ok(json!({
+        "schema_version": camera::CAMERA_AGENT_SCHEMA_VERSION,
+        "path": path, "bytes": bytes.len(), "temporary": !keep,
+        "view": view, "format": "png", "width": size.0, "height": size.1,
+        "frame_id": drawn, "captured_at": captured_at
+    }))
 }
 
 #[cfg(test)]

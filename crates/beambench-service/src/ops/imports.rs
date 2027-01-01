@@ -198,6 +198,7 @@ pub struct ImportSvgInput {
 
 #[derive(Debug, Clone)]
 pub struct ImportImageInput {
+    pub width_mm: Option<f64>,
     pub file_path: String,
     pub layer_id: LayerId,
 }
@@ -284,6 +285,7 @@ enum PendingImport {
         bytes: Vec<u8>,
     },
     Image {
+        width_mm: Option<f64>,
         filename: String,
         bytes: Vec<u8>,
         source_path: Option<String>,
@@ -744,6 +746,7 @@ fn prepare_pending_import(
         "svg" => Ok(PendingImport::Svg { bytes }),
         "png" | "jpg" | "jpeg" | "bmp" | "gif" | "tif" | "tiff" | "webp" | "tga" => {
             Ok(PendingImport::Image {
+                width_mm: None,
                 filename: path
                     .file_name()
                     .and_then(|n| n.to_str())
@@ -1492,6 +1495,7 @@ fn import_pending_guarded(
                     );
                 }
                 PendingImport::Image {
+                    width_mm,
                     filename,
                     bytes,
                     source_path,
@@ -1503,6 +1507,9 @@ fn import_pending_guarded(
                             })?;
                     // If target layer has pass-through enabled, resize to native-DPI size
                     super::project::sync_passthrough_single_object(project, obj_id);
+                    if let Some(width) = width_mm {
+                        size_imported_image(project, obj_id, width)?;
+                    }
                     let obj = project
                         .find_object(obj_id)
                         .ok_or_else(|| ServiceError::internal("Failed to find imported object"))?
@@ -2107,6 +2114,35 @@ pub fn import_svg_from_path(
     )
 }
 
+fn size_imported_image(
+    project: &mut beambench_core::Project,
+    id: ObjectId,
+    width: f64,
+) -> ServiceResult<()> {
+    let obj = project
+        .find_object(id)
+        .ok_or_else(|| ServiceError::internal("Missing imported object"))?;
+    if project
+        .find_layer(obj.layer_id)
+        .and_then(|l| l.primary_entry().raster_settings.as_ref())
+        .is_some_and(|r| r.pass_through)
+    {
+        return Err(ServiceError::invalid_input(
+            "Target width is incompatible with pass-through DPI",
+        ));
+    }
+    let height = width * obj.bounds.height() / obj.bounds.width();
+    if !width.is_finite() || width <= 0. || !height.is_finite() || height <= 0. {
+        return Err(ServiceError::invalid_input(
+            "Specify a positive finite width in mm",
+        ));
+    }
+    let obj = project.find_object_mut(id).unwrap();
+    obj.bounds.max.x = obj.bounds.min.x + width;
+    obj.bounds.max.y = obj.bounds.min.y + height;
+    Ok(())
+}
+
 pub fn import_image_from_path(
     ctx: &ServiceContext,
     input: ImportImageInput,
@@ -2120,6 +2156,7 @@ pub fn import_image_from_path(
         ctx,
         input.layer_id,
         vec![PendingImport::Image {
+            width_mm: input.width_mm,
             filename,
             bytes: read_file_bytes(&input.file_path)?,
             source_path: absolute_source_path(&input.file_path),
@@ -2141,6 +2178,7 @@ pub fn import_image_from_bytes(
         ctx,
         layer_id,
         vec![PendingImport::Image {
+            width_mm: None,
             filename,
             bytes,
             source_path: None,
@@ -2257,6 +2295,7 @@ pub fn import_art_library_item(
         ),
         "image/png" | "image/jpeg" | "image/gif" | "image/bmp" | "image/webp" | "image/tiff"
         | "image/x-tga" => PendingImport::Image {
+            width_mm: None,
             filename: source_filename.to_string(),
             bytes,
             source_path: None,
@@ -2370,6 +2409,14 @@ pub fn trace_raster_image(
     ctx: &ServiceContext,
     input: TraceImageInput,
 ) -> ServiceResult<Vec<ProjectObject>> {
+    trace_raster_image_with_options(ctx, input, false)
+}
+
+pub fn trace_raster_image_with_options(
+    ctx: &ServiceContext,
+    input: TraceImageInput,
+    compound: bool,
+) -> ServiceResult<Vec<ProjectObject>> {
     ctx.atomic_edit(|| {
         let source = load_trace_source_snapshot(ctx, input.object_id)?;
         let grayscale = decode_trace_grayscale(
@@ -2397,7 +2444,7 @@ pub fn trace_raster_image(
             .compose(&Transform2D::scale(sx, sy));
         let boundary_offset = Transform2D::translate(boundary_x, boundary_y);
         let transform = pixel_to_world.compose(&boundary_offset);
-        let traced_paths = trace_image(trace_source.as_ref(), &config)
+        let mut traced_paths = trace_image(trace_source.as_ref(), &config)
             .into_iter()
             .map(|path| bake_transform(&path, &transform))
             .collect::<Vec<_>>();
@@ -2409,6 +2456,14 @@ pub fn trace_raster_image(
             return Ok(vec![]);
         }
 
+        if compound && traced_paths.len() > 1 {
+            let mut paths = traced_paths.into_iter();
+            let mut merged = paths.next().unwrap();
+            for mut path in paths {
+                merged.subpaths.append(&mut path.subpaths);
+            }
+            traced_paths = vec![merged];
+        }
         let source_id = source.object_id;
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
         let project = project_guard
@@ -5783,6 +5838,68 @@ mod tests {
         assert_eq!(objects[0].layer_id, layer_id);
         assert!(ctx.undo_state().unwrap().can_undo);
         assert!(ctx.plan_cache.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn size_then_compound_trace_retains_the_raster_and_both_contours() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Trace");
+        let layer_id = project.ensure_default_layer();
+        *ctx.project.lock().unwrap() = Some(project);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("blocks.png");
+        image::GrayImage::from_fn(128, 64, |x, y| {
+            let inside = (16..48).contains(&y) && ((8..40).contains(&x) || (80..112).contains(&x));
+            image::Luma([if inside { 0 } else { 255 }])
+        })
+        .save(&path)
+        .unwrap();
+        let import = |width| {
+            import_image_from_path(
+                &ctx,
+                ImportImageInput {
+                    width_mm: Some(width),
+                    layer_id,
+                    file_path: path.to_string_lossy().into_owned(),
+                },
+            )
+        };
+        assert!(import(-1.).is_err());
+        assert!(
+            ctx.project
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .objects
+                .is_empty()
+        );
+        let obj = import(32.).unwrap();
+        assert_eq!((obj.bounds.width(), obj.bounds.height()), (32., 16.));
+        let traced = trace_raster_image_with_options(
+            &ctx,
+            TraceImageInput {
+                object_id: obj.id,
+                threshold: 128,
+                cutoff: 0,
+                turdsize: 2,
+                alphamax: 1.,
+                opttolerance: 0.2,
+                trace_alpha: false,
+                sketch_trace: false,
+                delete_source: false,
+                preview_request_id: None,
+                boundary: None,
+            },
+            true,
+        )
+        .unwrap();
+        assert_eq!(traced.len(), 1);
+        assert!(traced[0].bounds.width() > 24. && traced[0].bounds.width() < 32.);
+        assert_eq!(
+            ctx.project.lock().unwrap().as_ref().unwrap().objects.len(),
+            2
+        );
     }
 
     #[test]

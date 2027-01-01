@@ -40,6 +40,14 @@ With Standard checks, confirm each effect of the command. Raw instructions and m
 - Recording diagnostics requires `--confirm-recording`. Sending a report requires `--confirm-submit`. Manual hold-to-fire stays on the operator's screen.
 - `SELECTION_STALE` is advisory and does not block commands.
 
+## Supervised jobs
+
+1. Use agent state --compact and desktop validate to check the host and physical effects. Access rules and operator verification are separate.
+2. Use job check --include-disabled LAYER_ID to preview a copy. For live output use job check --json with the intended options. Review the paths, settings, advisories, placement and repeat controls.
+3. Summarize the specific job. Group unresolved operator checks together. Reuse current answers for unchanged conditions. Verify material, surface focus, enclosure, ventilation, supervision and emergency stop access.
+4. For an authorized supervised start, use job start --review-id ID with the same options and required confirmations. A missing or rejected ID means check the state and review again.
+5. Keep the returned run_id. Check job result RUN_ID after the controller returns to idle. Never automatically repeat Start when completion is uncertain.
+
 ## Capabilities
 
 `debug_refs` in the JSON registry are human traceability metadata only. Agents should use the CLI and API fields, not Tauri or menu command names, as invokable interfaces.
@@ -85,6 +93,9 @@ With Standard checks, confirm each effect of the command. Raw instructions and m
 | `machine.raw_gcode` | `supported` | `raw_gcode` | `beambench-cli console send <line> --confirm-raw-gcode --json` | `POST /api/v1/console` | confirm_raw_gcode |
 | `machine.test_air` | `supported` | `machine_config` | `beambench-cli machine test-air --duration-ms 1000 --confirm-air-assist --json` | `POST /api/v1/machine/test-air` | confirm_air_assist |
 | `job.preflight` | `supported` | `job_prepare` | `beambench-cli job check --json; beambench-cli job preflight <project.lzrproj> --json` | `POST /api/v1/jobs/preflight` |  |
+| `job.review` | `supported` | `job_prepare` | `beambench-cli job check --include-disabled <layer-id> --json` | `POST /api/v1/jobs/review` |  |
+| `job.start_reviewed` | `supported` | `hardware_laser` | `beambench-cli job start --review-id <id> --confirm-motion --confirm-laser-on --json` | `POST /api/v1/jobs/start-reviewed` | confirm_motion, confirm_laser_on |
+| `job.result` | `supported` | `job_prepare` | `beambench-cli job result <id> --json` | `GET /api/v1/jobs/result/{run_id}` |  |
 | `job.start` | `supported` | `hardware_laser` | `beambench-cli job start --confirm-motion --confirm-laser-on --json; beambench-cli job run <project.lzrproj> --port <port> --confirm-motion --confirm-laser-on --json` | `POST /api/v1/jobs/start` | confirm_motion, confirm_laser_on |
 | `job.pause_cancel` | `supported` | `job_prepare` | `beambench-cli job pause --json; beambench-cli job cancel --json` | `POST /api/v1/jobs/cancel` |  |
 | `job.resume` | `supported` | `hardware_laser` | `beambench-cli job resume --confirm-motion --confirm-laser-on --json` | `POST /api/v1/jobs/resume` | confirm_motion, confirm_laser_on |

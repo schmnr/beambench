@@ -101,14 +101,17 @@ async fn get_capabilities(
 pub(crate) struct Listener(pub u16, pub bool);
 
 async fn get_state(
+    desktop: Option<axum::Extension<super::desktop::Desktop>>,
     State(ctx): State<Arc<ServiceContext>>,
     listener: Option<axum::Extension<Listener>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let state = agent::agent_state_for_listener(
+    let mut state = agent::agent_state_for_listener(
         &ctx,
         listener.map(|axum::Extension(Listener(port, local))| (port, local)),
     )
     .map_err(map_service_error)?;
+    state["host_mode"] =
+        serde_json::json!(super::desktop::host_mode(desktop.as_ref().map(|d| &d.0)));
     Ok(Json(state))
 }
 

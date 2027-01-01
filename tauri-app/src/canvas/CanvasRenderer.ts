@@ -1329,11 +1329,16 @@ export class CanvasRenderer {
     return dirty ? this.clampScreenRect(dirty, vp) : null;
   }
 
+  // The preview deliberately retains the previous picture during decoding.
+  // Only a completed draw can identify the pixels in an exported screenshot.
+  paintedCameraFrameId: string | null = null;
+
   private drawCameraOverlay(
     ctx: CanvasRenderingContext2D,
     requested: CameraOverlayRenderParams | null | undefined,
     vp: ViewportParams,
   ): void {
+    this.paintedCameraFrameId = null;
     if (!requested) this.lastCameraOverlay = null;
     if (!requested || requested.opacity <= 0) {
       return;
@@ -1365,6 +1370,7 @@ export class CanvasRenderer {
     ctx.rotate(transform.rotationRad);
     ctx.scale(transform.scale, transform.scale);
     ctx.drawImage(drawable, 0, 0, overlay.widthPx, overlay.heightPx);
+    this.paintedCameraFrameId = overlay.frameHandleId;
     ctx.restore();
   }
 
