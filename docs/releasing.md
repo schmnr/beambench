@@ -57,6 +57,24 @@ platform for the same commit. Keep the successful artifacts and evidence
 separate by platform and run ID. Verify the signatures, checksums, installers,
 CLI archives, and source archives before publishing or updating the manifest.
 
+### Linux packaging recovery
+
+If a generated launcher changes after a tag is created, keep the original
+source and other signed builds. With owner approval, dispatch
+`release-linux.yml` from `main` with the original tag as the `tag` input and
+`attach_to_release=false`. This is a packaging-only exception to the matching
+workflow ref rule. Both commits must pass full CI. The workflow compares
+their trees and allows differences only in the Linux workflow, hardening
+script, runtime tests and associated release documentation.
+
+The build and desktop startup tests still use the tagged checkout. The
+hardening script and its tests run from a separate checkout pinned to the
+workflow commit. Verify both commit IDs in the run log and include the
+packaging revision and corresponding scripts with the release. All normal
+signature, startup and publication checks still apply.
+
+### Package validation
+
 For package validation, use a prerelease version and matching tag. The Linux and
 Windows workflows save signed workflow artifacts without attaching them to a
 GitHub Release by default. Enable `attach_to_release` only for an authorized

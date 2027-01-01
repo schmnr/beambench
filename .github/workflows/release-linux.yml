@@ -106,6 +106,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci.py verify-release
 
+      - name: Select verified AppImage packaging tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTACH: ${{ inputs.attach_to_release }}
+          SOURCE_TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          set -euo pipefail
+          tools="$GITHUB_WORKSPACE/scripts"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            # Packaging-only recovery. Leave the tagged checkout untouched.
+            test "$ATTACH" = false
+            git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+            git diff --no-renames --exit-code HEAD "$GITHUB_SHA" -- . \
+              ':(exclude).github/workflows/release-linux.yml' \
+              ':(exclude)scripts/harden-linux-appimage' \
+              ':(exclude)scripts/test-linux-appimage-runtime.py' \
+              ':(exclude)docs/releasing.md' \
+              ':(exclude)docs/testing/linux-packaging-incidents.md'
+            git worktree add --detach "$RUNNER_TEMP/packaging" "$GITHUB_SHA"
+            tools="$RUNNER_TEMP/packaging/scripts"
+            (cd "$RUNNER_TEMP/packaging" && python3 scripts/ci.py verify-release)
+          else
+            test "$GITHUB_REF" = "refs/tags/$SOURCE_TAG"
+            test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          fi
+          echo "Release source $(git rev-parse HEAD)"
+          echo "Packaging tools $(git -C "$tools" rev-parse HEAD)"
+          echo "APPIMAGE_TOOLS=$tools" >> "$GITHUB_ENV"
+
       - name: Validate required secrets
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -154,7 +183,7 @@ jobs:
 
       - name: Test AppImage camera, display and font compatibility policy
         run: |
-          python3 scripts/test-linux-appimage-runtime.py
+          python3 "$APPIMAGE_TOOLS/test-linux-appimage-runtime.py"
           python3 scripts/test-linux-appimage-desktop-probe.py
 
       - name: Install Rust toolchain
@@ -244,14 +273,14 @@ jobs:
             exit 1
           fi
 
-          scripts/harden-linux-appimage "$appimage"
+          "$APPIMAGE_TOOLS/harden-linux-appimage" "$appimage"
           (
             cd tauri-app
             npx tauri signer sign "$GITHUB_WORKSPACE/$appimage"
           )
-          scripts/harden-linux-appimage --check "$appimage"
+          "$APPIMAGE_TOOLS/harden-linux-appimage" --check "$appimage"
           BEAMBENCH_TEST_APPIMAGE="$GITHUB_WORKSPACE/$appimage" \
-            python3 scripts/test-linux-appimage-runtime.py
+            python3 "$APPIMAGE_TOOLS/test-linux-appimage-runtime.py"
 
           if [ ! -f "${appimage}.sig" ]; then
             echo "No updater signature produced for the hardened AppImage." >&2

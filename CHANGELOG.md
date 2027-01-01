@@ -2,9 +2,7 @@
 
 ## Unreleased
 
-## 0.2.72
-
-- Restored Linux AppImage packaging with the new GTK launcher while preserving display, camera and font settings. The 0.2.71 build did not pass packaging checks and was never published.
+## 0.2.71
 
 - In laser setup, select the USB port for an idle Snapmaker Artisan to check its identity, laser wattage, safety code, lock and emergency button. An offline example shows how short moves limit queued motion. This experimental check cannot control the laser or stop a job.
 - Marlin connections now separate unsolicited status replies from command acknowledgements so a status message cannot advance a job or finish identification early.
