@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
 import { DialogButton } from '../shared/DialogPrimitives';
+import { NumberStepper } from '../shared/NumberStepper';
 
 const sourceModel = 'E3 10W';
 const formatMm = (mm: number) => mm + ' mm';
@@ -10,11 +11,12 @@ const hexWord = (word: number) => '0x' + word.toString(16).padStart(4, '0');
 type Reading = Awaited<ReturnType<typeof machineService.readE3Status>>;
 type Timing = Awaited<ReturnType<typeof machineService.previewE3Timing>>;
 type Lens = Awaited<ReturnType<typeof machineService.inspectE3Lens>>;
+type StatusAction = Promise<void>;
 
 export function E3Status({ candidateId, disabled, run }: {
   candidateId: string;
   disabled: boolean;
-  run: (action: () => Promise<void>) => Promise<void>;
+  run: (action: () => StatusAction) => StatusAction;
 }) {
   const { t } = useTranslation();
   const [confirmed, setConfirmed] = useState(false);
@@ -93,7 +95,8 @@ export function E3Preview({ field }: { field: 70 | 150 }) {
   const input = (key: keyof typeof values, label: string, min: number, max: number) => (
     <label key={key} className="min-w-0">
       {label}
-      <input className="block w-full rounded-bb-control border border-bb-border bg-transparent p-1" type="number"
+      <NumberStepper containerClassName="w-full"
+        className="w-full min-w-0 h-bb-control rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text"
         value={values[key]} min={min} max={max} step="any" onChange={e => {
           ++timingRequest.current;
           setValues({ ...values, [key]: e.target.value });

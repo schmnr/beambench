@@ -517,7 +517,7 @@ it('previews 10W E3 pulse timing offline and invalidates it on edit', async () =
   fireEvent.click(preview);
   expect(await screen.findByText(/1200 \/ 240/)).toBeTruthy();
   expect(machineService.previewE3Timing).toHaveBeenCalledWith(40, 5, 0);
-  fireEvent.change(screen.getByLabelText(/Frequency/), { target: { value: '200' } });
+  fireEvent.change(screen.getByRole('spinbutton', { name: /Frequency/ }), { target: { value: '200' } });
   expect(screen.queryByText(/1200 \/ 240/)).toBeNull();
   fireEvent.click(preview);
   expect((await screen.findByRole('alert')).textContent).toContain('90%');
