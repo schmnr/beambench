@@ -9,11 +9,14 @@
 
 ## Models and defaults
 
-| Model | Preset ID, version 1 | Workspace X × Y | Baud | Power |
+| Model | Preset ID and version | Workspace X × Y | Baud | Power |
 | --- | --- | --- | --- | --- |
-| Vision (20 W / 40 W) | `wecreat_vision` | 420 × 290 mm | 500000 | S1000 |
-| Vision Pro (45 W) | `wecreat_vision_pro` | 500 × 320 mm | 500000 | S1000 |
-| Vista (10 W / 20 W) | `wecreat_vista` | 415 × 295 mm | 500000 | S1000 |
+| Vision (20 W / 40 W) | `wecreat_vision`, v1 | 420 × 290 mm | 500000 | S1000 |
+| Vision Pro (45 W) | `wecreat_vision_pro`, v2 | 500 × 320 mm | 500000 | S1000 |
+| Vista (10 W / 20 W) | `wecreat_vista`, v1 | 415 × 295 mm | 500000 | S1000 |
+
+The Vision Pro 45W preset is Experimental. Job setup, pause and stop
+are unconfirmed. Keep the lid closed and stay at the physical controls.
 
 All three use the existing GRBL adapter and a rear-left/top-left origin.
 Homing on connect is off. Jobs are sent one line at a time. The profile speed

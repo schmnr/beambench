@@ -198,12 +198,12 @@ These four groups are documentation-based and await physical testing.
 - [Monport GRBL K40 presets, version 1](machines/monport-usb-presets.md):
   K40 GRBL 2.0 and K40 Pro 40W, 300 x 200 mm with rear-left coordinates.
   Includes an audit of other Monport families. Physical testing is pending.
-- [Creality CR-Laser Falcon USB presets, version 1](machines/creality-cr-laser-falcon.md)
-  for the original 5W, 7.5W and 10W models. Includes the Creality catalog audit.
+- [Creality CR-Laser Falcon USB presets, version 2](machines/creality-cr-laser-falcon.md)
+  cover the original 5W, 7.5W and 10W models. Beta applies to stock CV-30 USB machines only.
 - [Creality Falcon Pro 10W, Falcon A1C 5W/10W and Falcon A1 Pro 20W, preset version 1](machines/creality-falcon-pro-a1c-a1-pro.md):
   documentation-based USB presets with model-specific workspaces, physical testing pending.
-- [Creality Falcon A1 10W, preset version 1](machines/creality-falcon-a1-10w.md):
-  documentation-based USB preset, X 381 x Y 305 mm, physical testing pending.
+- [Creality Falcon A1 10W, preset version 2](machines/creality-falcon-a1-10w.md):
+  Beta for stock USB, X 381 x Y 305 mm. Physical testing pending.
 - [ACMER USB presets, version 1](machines/acmer-usb-presets.md):
   P1 S Pro 6W/10W, P2 10W/20W/33W, S2 Pro 36W/48W and the P3 IR & Diode,
   whose laser is chosen with the switch on its head.
@@ -239,10 +239,16 @@ These four groups are documentation-based and await physical testing.
   Lumos and the Flex select 455 nm blue or 1064 nm infrared per layer, and the
   Lumos also has legacy single-source presets. Jobs are sent one line at a time.
   Records the known departures from standard GRBL. Physical testing pending.
-- [WeCreat Vision, Vision Pro and Vista, preset version 1](machines/wecreat-vision-vista.md):
-  documentation-based USB presets at 500000 baud with the manufacturer's start
-  and end commands. Records owners' reports about the lid switch and the fans.
-  Physical testing pending.
+- [WeCreat Vision, Vision Pro and Vista](machines/wecreat-vision-vista.md)
+  use USB at 500000 baud. The Vision and Vista presets are version 1.
+  Vision Pro 45W is Experimental at version 2. Read the lid and fan warnings
+  before use. Physical testing pending.
+- [FLUX USB presets](controller-compatibility.md#current-compatibility)
+  cover beamo, HEXA, Beambox and Beambox Pro with the bridge cable.
+  Beambox II uses USB-B and its own job commands. All five are Experimental.
+- [Makerbase MKS LS ESP32 PRO V2.2](controller-compatibility.md#current-compatibility)
+  is an Experimental GRBL template for custom machines. Replace the example
+  travel limits with the measured travel before moving.
 - [xTool F1 and F1 Ultra](machines/xtool-f1.md) use the Beta V2 presets
   on port 28900 for current firmware over USB networking or Wi-Fi.
   The four source-specific G-code presets for older firmware on port 8780
