@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "E3 10W cihazının boşta olduğunu onaylıyorum. Durumu bir kez oku.",
+    "raw": "Ham etkinlik / bayrak / arabellek",
+    "offline": "Kaydetmeden çevrimdışı kontrol.",
+    "ticks": "Periyot / Q saat darbesi ve işaretli kaldırma adımları",
+    "lens": "Kalibrasyon uygulamadan mercek dosyasını denetle.",
+    "wrong_field": "Dosyanın alan boyutu farklı.",
+    "invalid": ".cor dosyası doğrulanamadı (en çok 2 MiB).",
+    "axes": "Sıfır arkada solda. X sağa, Y size doğru.",
+    "compare": "Dosyayı karşılaştır",
+    "verify": "Etkin başlangıç noktasını ve iki eksenin yönünü şemayla karşılaştırdım.",
+    "unverified": "LEF01 yönü bu dosyadan doğrulanamıyor.",
+    "mismatch": "Başlangıç noktası farklı. Uygulamadan önce etkin ayarları kontrol edin.",
+    "diagnostics": "Yalnızca USB tanılama. Doğrudan kontrol yok."
+  },
   "transfer": {
     "checking": "Kontrolcü kontrol ediliyor…",
     "control_failed": "İşlem doğrulanamadı. Paneli kontrol edin ve gerekirse fiziksel durdurma düğmesini kullanın.",

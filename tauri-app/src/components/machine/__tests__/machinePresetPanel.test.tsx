@@ -12,6 +12,10 @@ import type { CatalogPreset } from '../../../types/onboarding';
 
 vi.mock('../../../services/machineService', () => ({
   machineService: {
+    pickDeviceFileImportPath: vi.fn(),
+    previewDeviceFileImport: vi.fn(),
+    previewE3Timing: vi.fn(),
+    inspectE3Lens: vi.fn(),
     getMachineProfilePresets: vi.fn(),
     getMachineProfilePresetDiff: vi.fn(),
     applyMachineProfilePreset: vi.fn(),
@@ -457,4 +461,65 @@ it('offers the matching E3 layout instead of the combined legacy preset', () => 
   ];
   render(<MatchList query="E3 10W" presets={presets} galvos={[]} search onChoose={vi.fn()} />);
   expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual([expect.stringContaining('10W, 150')]);
+});
+
+it('requires a separate LEF01 axes check after reviewing the device file and on profile change', async () => {
+  const id = 'loklik_iengrave_10w';
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    { ...preset(id, 'LOKLiK'), origin: 'top_left', bed_width_mm: 300, bed_height_mm: 300 },
+  ]);
+  vi.mocked(machineService.getMachineProfilePresetDiff).mockResolvedValue([]);
+  vi.mocked(machineService.pickDeviceFileImportPath).mockResolvedValue('LEF01.lbdev');
+  vi.mocked(machineService.previewDeviceFileImport).mockResolvedValue({
+    devices: [{ display_name: 'LEF01', source_file: 'LEF01.lbdev', importable: true, explicit_geometry: true,
+      profile: { bed_width_mm: 300, bed_height_mm: 300, firmware_type: 'grbl', origin: 'bottom_left' } }],
+  } as Awaited<ReturnType<typeof machineService.previewDeviceFileImport>>);
+  const panel = (id: string) => <MachinePresetPanel profile={{ ...profile, id }} profileExists dirty={false} onApplied={vi.fn()} />;
+  const view = render(panel('p1'));
+  const check = await screen.findByRole('checkbox', { name: /both axis directions/ });
+  const apply = screen.getByTestId('machine-preset-apply') as HTMLButtonElement;
+  await act(async () => fireEvent.click(screen.getByTestId('machine-preset-preview')));
+  expect(apply.disabled).toBe(true);
+  fireEvent.click(check);
+  expect(apply.disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: /Compare file/ }));
+  expect(await screen.findByText(/Bottom Left.*Different origin/)).toBeTruthy();
+  expect(apply.disabled).toBe(true);
+  expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
+  vi.mocked(machineService.previewDeviceFileImport).mockResolvedValueOnce({
+    devices: [{ display_name: 'iEngrave LEF02', source_file: 'LEF01.lbdev', importable: true, explicit_geometry: true,
+      profile: { bed_width_mm: 300, bed_height_mm: 300, firmware_type: 'grbl', origin: 'top_left' } }],
+  } as Awaited<ReturnType<typeof machineService.previewDeviceFileImport>>);
+  fireEvent.click(screen.getByRole('button', { name: /Compare file/ }));
+  expect(await screen.findByText(/Cannot verify LEF01/)).toBeTruthy();
+  fireEvent.click(check);
+  let cancel!: () => void;
+  vi.mocked(machineService.pickDeviceFileImportPath).mockReturnValueOnce(new Promise(resolve => {
+    cancel = () => resolve(null);
+  }));
+  fireEvent.click(screen.getByRole('button', { name: /Compare file/ }));
+  view.rerender(panel('p2'));
+  await act(async () => cancel());
+  expect((screen.getByRole('checkbox', { name: /both axis directions/ }) as HTMLInputElement).checked).toBe(false);
+  expect(apply.disabled).toBe(true);
+});
+
+it('previews 10W E3 pulse timing offline and invalidates it on edit', async () => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    preset('xlaserlab_e3_10w_70mm', 'E3 10W'),
+  ]);
+  vi.mocked(machineService.previewE3Timing).mockResolvedValueOnce([{ period_ticks: 1200, high_ticks: 240 }, 0])
+    .mockRejectedValueOnce('pulse_too_long');
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  fireEvent.click(await screen.findByText(/Offline checks only/));
+  expect(machineService.previewE3Timing).not.toHaveBeenCalled();
+  const preview = screen.getByRole('button', { name: /Preview · Q/ });
+  fireEvent.click(preview);
+  expect(await screen.findByText(/1200 \/ 240/)).toBeTruthy();
+  expect(machineService.previewE3Timing).toHaveBeenCalledWith(40, 5, 0);
+  fireEvent.change(screen.getByLabelText(/Frequency/), { target: { value: '200' } });
+  expect(screen.queryByText(/1200 \/ 240/)).toBeNull();
+  fireEvent.click(preview);
+  expect((await screen.findByRole('alert')).textContent).toContain('90%');
+  expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });

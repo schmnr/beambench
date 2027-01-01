@@ -2734,11 +2734,13 @@ describe('DeviceSettingsDialog', () => {
     expect(connectCandidate).toHaveBeenCalledExactlyOnceWith('selected-port');
   });
 
-  it('keeps an E3 identification-only beside a supported BSL board', async () => {
+  it('requires fresh consent for each E3 read and keeps the other board separate', async () => {
+    mockInvoke.mockImplementation(async cmd => cmd === 'read_e3_status'
+      ? { activity: 3, flag: 0, buffer_word: 32753 } : null);
     const e3: DiscoveryCandidate = {
       ...bslCandidate('e3', 'test / 3.1'),
       controller_family: 'unknown', controller_model: 'unknown', product_tier: 'unavailable',
-      identity: { display_name: 'BSL-LASER', vendor_id: 0x7580, product_id: 0x0101 },
+      identity: { display_name: 'BSL-LASER', product: 'BSL-LASER', usb_path: 'test / 3.1', vendor_id: 0x7580, product_id: 0x0101 },
       unsupported_reason: 'Identification only',
     };
     useMachineStore.setState({
@@ -2754,7 +2756,16 @@ describe('DeviceSettingsDialog', () => {
     const rows = await screen.findAllByTestId('discovery-candidate');
     const passive = within(rows[0]);
     expect(passive.getByText(/7580:0101/)).toBeTruthy();
-    expect(passive.getByText(/USB identification only/)).toBeTruthy();
+    expect(passive.getByText(/USB diagnostics only/)).toBeTruthy();
+    const read = passive.getByRole('button', { name: 'Read status' }) as HTMLButtonElement;
+    expect(read.disabled).toBe(true);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'read_e3_status')).toHaveLength(0);
+    fireEvent.click(passive.getByRole('checkbox'));
+    fireEvent.click(read);
+    expect(await passive.findByText(/0x7ff1/)).toBeTruthy();
+    expect(read.disabled).toBe(true);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'read_e3_status').map(call => call[1]))
+      .toEqual([{ candidateId: 'e3' }]);
     expect(passive.queryByRole('button', { name: /Set up this laser|Bootstrap Profile/ })).toBeNull();
     expect((passive.getByRole('button', { name: 'Connect' }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(rows[1]).getByRole('button', { name: 'Set up this laser' })).toBeTruthy();

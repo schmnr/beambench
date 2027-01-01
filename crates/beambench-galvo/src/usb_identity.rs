@@ -26,7 +26,7 @@ pub enum GalvoUsbBoardHint {
     JczLmcNeedsFirmware,
     /// BSL board (`04b4:1004`), as in the Gweike G3, whatever name it gives itself.
     Bsl,
-    /// Observed on the XLaserlab E3. Descriptors only, never a transport match.
+    /// Observed on the XLaserlab E3. Diagnostics only, never a job transport.
     BslIdentificationOnly,
     /// Cypress FX2LP chip with no firmware loaded (`04b4:8613`). Several
     /// unrelated products look like this, so it only suggests a galvo board.
@@ -39,7 +39,7 @@ impl GalvoUsbBoardHint {
             Self::JczLmc => "JCZ LMC board",
             Self::JczLmcNeedsFirmware => "JCZ LMC compatible board waiting for firmware",
             Self::Bsl => "BSL board",
-            Self::BslIdentificationOnly => "BSL-family board (identification only)",
+            Self::BslIdentificationOnly => "BSL-family board (diagnostics only)",
             Self::UnprogrammedFx2 => "unprogrammed Cypress FX2LP chip",
         }
     }
@@ -361,6 +361,11 @@ mod tests {
         for name in ["BSL-LASER", "SEA-LASER"] {
             board.product = Some(name.into());
             assert!(!board.is_bsl_board());
+            assert_eq!(
+                crate::bsl::native::e3::matches(&board, "20 / 1.4"),
+                name == "BSL-LASER"
+            );
+            assert!(!crate::bsl::native::e3::matches(&board, "20 / 1.3"));
             assert!(board.summary_line_without_location().contains("7580:0101"));
         }
         assert_eq!(classify_usb_id(0x7580, 0x0102), None);

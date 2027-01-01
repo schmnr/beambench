@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Confirmo que a E3 10W está ociosa. Ler o estado uma vez.",
+    "raw": "Atividade / sinalizador / buffer brutos",
+    "offline": "Verificação offline sem salvar.",
+    "ticks": "Período / Q em ciclos e passos de elevação com sinal",
+    "lens": "Verificar arquivo da lente sem aplicar calibração.",
+    "wrong_field": "O arquivo é para outro tamanho de campo.",
+    "invalid": "Não foi possível verificar o arquivo .cor (máx. 2 MiB).",
+    "axes": "Zero atrás à esquerda. X para a direita, Y em sua direção.",
+    "compare": "Comparar arquivo",
+    "verify": "Verifiquei a origem ativa e o sentido dos dois eixos no diagrama.",
+    "unverified": "Não foi possível verificar a orientação LEF01 neste arquivo.",
+    "mismatch": "Origem diferente. Verifique as configurações ativas antes de aplicar.",
+    "diagnostics": "Somente diagnóstico USB. Controle direto indisponível."
+  },
   "transfer": {
     "checking": "Verificando o controlador…",
     "control_failed": "Ação não confirmada. Verifique o painel e use a parada física se necessário.",

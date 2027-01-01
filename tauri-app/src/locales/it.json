@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Confermo che E3 10W è inattivo. Leggi lo stato una volta.",
+    "raw": "Valori grezzi attività / flag / buffer",
+    "offline": "Controlli offline senza salvataggio.",
+    "ticks": "Periodo / Q in cicli e passi di sollevamento con segno",
+    "lens": "Controlla il file della lente senza applicare la calibrazione.",
+    "wrong_field": "Il file è per un campo di dimensioni diverse.",
+    "invalid": "Impossibile verificare il file .cor (max 2 MiB).",
+    "axes": "Zero in fondo a sinistra. X verso destra, Y verso di te.",
+    "compare": "Confronta file",
+    "verify": "Ho verificato l’origine attiva e il verso dei due assi sul diagramma.",
+    "unverified": "Impossibile verificare l’orientamento LEF01 da questo file.",
+    "mismatch": "Origine diversa. Controlla le impostazioni attive prima di applicare.",
+    "diagnostics": "Solo diagnostica USB. Controllo diretto non disponibile."
+  },
   "transfer": {
     "checking": "Controllo del controller…",
     "control_failed": "Azione non confermata. Controlla il pannello e usa l'arresto fisico se necessario.",

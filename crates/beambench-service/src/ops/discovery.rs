@@ -83,7 +83,7 @@ fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, can_read: bool) -> Option<Dis
     candidate.status_text = status;
     if identification_only {
         candidate.unsupported_reason = Some(
-            "USB identification only. This board needs a verified UV pulse, lens and lift configuration. Live control is unavailable.".into()
+            "Diagnostics only. This board needs a verified UV pulse, lens and lift configuration. Live control is unavailable.".into()
         );
     } else if can_monitor {
         candidate.controller_family = beambench_common::machine::ControllerFamily::Galvo;
@@ -210,7 +210,13 @@ pub fn start_discovery(
             .push_str(&format!(" (USB scan failed: {error})"));
     }
 
+    let mut targets = std::collections::HashMap::new();
     for candidate in &state.candidates {
+        if let Ok(port) = e3_port(candidate)
+            && let Ok(target) = beambench_galvo::bsl::native::identify_e3(port)
+        {
+            targets.insert(candidate.id.clone(), target);
+        }
         ctx.emit_event(
             "machine.discovery.candidate_found",
             json!({
@@ -224,6 +230,9 @@ pub fn start_discovery(
             .discovery_state
             .lock()
             .map_err(|e| lock_err("discovery_state", e))?;
+        *ctx.e3_targets
+            .lock()
+            .map_err(|e| lock_err("e3_targets", e))? = targets;
         *guard = state.clone();
     }
     ctx.emit_event(
@@ -234,6 +243,61 @@ pub fn start_discovery(
         }),
     );
     Ok(state)
+}
+
+pub use beambench_galvo::bsl::{
+    lens_model::{LensInspection, inspect_e3_lens},
+    native::e3,
+};
+
+fn e3_port(candidate: &DiscoveryCandidate) -> Result<&str, String> {
+    let id = &candidate.identity;
+    if candidate.transport_kind == TransportKind::UsbPacket
+        && candidate.controller_model == ControllerModel::Unknown
+        && (id.vendor_id, id.product_id) == (Some(0x7580), Some(0x0101))
+        && id.product.as_deref() == Some("BSL-LASER")
+        && let Some(port) = id.usb_path.as_deref().filter(|p| !p.trim().is_empty())
+    {
+        return Ok(port);
+    }
+    Err("Select the E3 board in a new USB scan.".into())
+}
+
+/// The UI supplies a scan ID, never an arbitrary port or command.
+pub fn read_e3_status(ctx: &ServiceContext, candidate_id: &str) -> Result<e3::Status, String> {
+    let candidate = find_candidate(ctx, candidate_id).map_err(String::from)?;
+    let port = e3_port(&candidate)?;
+    let _gate = ctx
+        .controller_connection_gate
+        .try_lock()
+        .map_err(|_| "Wait for the connection change to finish.")?;
+    let target = ctx
+        .e3_targets
+        .lock()
+        .map_err(|_| "USB discovery is unavailable.")?
+        .get(candidate_id)
+        .cloned()
+        .ok_or("The E3 scan is out of date. Scan again.")?;
+    if ctx
+        .session
+        .try_lock()
+        .map_err(|_| "The laser is busy.")?
+        .is_some()
+    {
+        return Err("Disconnect the active machine before reading E3 status.".into());
+    }
+    let status = beambench_galvo::bsl::native::read_e3_status(port, &target)?;
+    ctx.push_connection_event(
+        "e3_status",
+        None,
+        None,
+        None,
+        Some(format!(
+            "E3 activity {} flag {} buffer 0x{:04x}",
+            status.activity, status.flag, status.buffer_word
+        )),
+    );
+    Ok(status)
 }
 
 pub fn find_candidate(
@@ -580,6 +644,11 @@ mod tests {
         e3.product = Some("BSL-LASER".into());
         e3.hint = GalvoUsbBoardHint::BslIdentificationOnly;
         let passive = bsl_candidate_with_sdk(e3, true).unwrap();
+        assert!(e3_port(&passive).is_ok());
+        assert!(e3_port(&monitor).is_err());
+        let mut wrong = passive.clone();
+        wrong.identity.product = Some("SEA-LASER".into());
+        assert!(e3_port(&wrong).is_err());
         assert!(passive.identity.display_name.contains("7580:0101"));
         assert_eq!(passive.controller_model, ControllerModel::Unknown);
         assert!(passive.unsupported_reason.is_some());
@@ -590,6 +659,11 @@ mod tests {
             .unwrap()
             .candidates
             .push(passive.clone());
+        assert!(
+            read_e3_status(&ctx, &passive.id)
+                .unwrap_err()
+                .contains("out of date")
+        );
         assert!(
             bootstrap_profile(
                 &ctx,

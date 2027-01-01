@@ -3,6 +3,8 @@ import { wrapBackendError } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
 import { isPresetSearchActive, MatchList, useGalvoPresets, type GalvoOption } from './PresetMatches';
+import { E3Preview } from './E3Diagnostics';
+import { LoklikOrientation } from './LoklikOrientation';
 import { TextInput } from '../shared/TextInput';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useMachineStore } from '../../stores/machineStore';
@@ -65,6 +67,8 @@ export function MachinePresetPanel({
   const canShareTest = profileExists && !dirty && activeProfileId === profile.id;
   const [presets, setPresets] = useState<MachineProfilePreset[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState(presetRequest?.id ?? '');
+  const [orientationConfirmed, setOrientationConfirmed] = useState(false);
+  const needsOrientation = selectedPresetId === 'loklik_iengrave_10w';
   const selectionRevision = useRef(0);
   const [diff, setDiff] = useState<ProfileFieldDiff[] | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -164,8 +168,15 @@ export function MachinePresetPanel({
     }
   };
 
+  useLayoutEffect(() => {
+    setOrientationConfirmed(false);
+  }, [profile.id, selectedPresetId, dirty, profileExists, searching]);
+
+  const orientationRequired = needsOrientation && (!orientationConfirmed ||
+    selectedPreset?.origin !== 'top_left' || selectedPreset.bed_width_mm !== 300 || selectedPreset.bed_height_mm !== 300);
+
   const applyPreset = async () => {
-    if (!selectedPresetId || disabledReason || diff === null) return;
+    if (!selectedPresetId || disabledReason || diff === null || orientationRequired) return;
     const revision = selectionRevision.current;
     setApplying(true);
     setError(null);
@@ -231,6 +242,13 @@ export function MachinePresetPanel({
               : t(`panels.machine.preset.catalog.${selectedGalvo.id}.description`)}
           </div>
         </>}
+        {needsOrientation && selectedPreset && (
+          <LoklikOrientation key={JSON.stringify([profile.id, dirty, profileExists])} confirmed={orientationConfirmed}
+            onConfirm={setOrientationConfirmed} disabled={loading || Boolean(disabledReason)} />
+        )}
+        {selectedPreset && (selectedPresetId === 'xlaserlab_e3_10w_70mm' || selectedPresetId === 'xlaserlab_e3_10w_150mm') && (
+          <E3Preview key={selectedPresetId} field={selectedPresetId === 'xlaserlab_e3_10w_70mm' ? 70 : 150} />
+        )}
         {!selectedGalvo && <div className="flex flex-wrap justify-end gap-1.5">
           <DialogButton
             disabled={!selectedPresetId || loading || Boolean(disabledReason)}
@@ -241,7 +259,7 @@ export function MachinePresetPanel({
           </DialogButton>
           <DialogButton
             tone="primary"
-            disabled={!selectedPresetId || loading || Boolean(disabledReason) || diff === null}
+            disabled={!selectedPresetId || loading || Boolean(disabledReason) || diff === null || orientationRequired}
             onClick={() => void applyPreset()}
             data-testid="machine-preset-apply"
           >

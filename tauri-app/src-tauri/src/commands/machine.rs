@@ -544,6 +544,41 @@ pub async fn read_bsl_inputs(
 }
 
 #[tauri::command]
+pub async fn read_e3_status(
+    svc: State<'_, Arc<ServiceContext>>,
+    candidate_id: String,
+) -> Result<discovery::e3::Status, String> {
+    let ctx = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || discovery::read_e3_status(&ctx, &candidate_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn preview_e3_timing(
+    khz: f64,
+    width_us: f64,
+    delta_mm: f64,
+) -> Result<(discovery::e3::Timing, i32), String> {
+    Ok((
+        discovery::e3::timing(khz, width_us)?,
+        discovery::e3::lift_counts(delta_mm)?,
+    ))
+}
+
+#[tauri::command]
+pub async fn inspect_e3_lens(
+    bytes: Vec<u8>,
+    field_mm: u16,
+) -> Result<discovery::LensInspection, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::inspect_e3_lens(&bytes, field_mm).map_err(String::from)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn read_bsl_board_status(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<discovery::BoardStatus, String> {

@@ -63,8 +63,8 @@ pub(crate) fn marking_profile_supported(profile: &beambench_core::MachineProfile
     })
 }
 
-/// An E3 layout can be simulated, but the existing BSL transport uses
-/// different USB endpoints, pulse control and lift conventions.
+/// The E3 shares the control endpoints but its buffer units, laser timing
+/// and lift behavior are not verified for live jobs.
 pub(crate) fn e3_layout_only(profile: &beambench_core::MachineProfile) -> bool {
     profile
         .preset_id

@@ -61,6 +61,7 @@ import { ProfileRotarySection } from '../machine/ProfileRotarySection';
 import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { E3Status } from '../machine/E3Diagnostics';
 import { MachinePresetPanel } from '../machine/MachinePresetPanel';
 import { useOnboardingHost } from './LaserOnboardingDialog';
 import { ControllerChoiceControls } from '../machine/ControllerChoiceControls';
@@ -1526,6 +1527,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
   const connectCandidate = useMachineStore((s) => s.connectCandidate);
   const bootstrapProfileFromCandidate = useMachineStore((s) => s.bootstrapProfileFromCandidate);
   const candidateActionInFlightRef = useRef(false);
+  const remote = useRemoteHostStore(s => s.enabled);
   const candidates = bslProfile
     ? discoveryState.candidates.filter(c => isBslUsbCandidate(c) || isIdentificationOnlyBoard(c))
     : discoveryState.candidates;
@@ -1623,7 +1625,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
             </DialogButton>
             <DialogButton
               tone={DIALOG_TONE.primary}
-              disabled={loading}
+              disabled={loading || pendingCandidateId !== null}
               onClick={() => void startDiscovery()}
             >
               {t('dialog.device_settings.scan')}
@@ -1674,6 +1676,8 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
             // name and the reason follow the app language.
             const isBsl = isBslUsbCandidate(candidate);
             const identificationOnly = isIdentificationOnlyBoard(candidate);
+            const e3Diagnostic = identificationOnly && candidate.identity.product === 'BSL-LASER' &&
+              !!candidate.identity.usb_path?.trim().match(/\/\s*\d/) && !remote;
             const bslStatusConnection = isBsl && candidate.controller_model === 'bsl' && !candidate.unsupported_reason;
             const displayName = identificationOnly
               ? `${t('dialog.device_settings.bsl_usb_device')} (7580:0101)`
@@ -1683,7 +1687,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
                   ? t('dialog.device_settings.bsl_galvo_laser_usb')
                   : `${t('dialog.device_settings.bsl_usb_device')} (04b4:1004)`;
             const unsupportedReason = identificationOnly
-              ? t('dialog.device_settings.bsl_identification_only')
+              ? t(e3Diagnostic ? 'presetChecks.diagnostics' : 'dialog.device_settings.bsl_identification_only')
               : isBsl && candidate.unsupported_reason
                 ? t(bslNoControlLabel)
                 : candidate.unsupported_reason;
@@ -1717,13 +1721,13 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
               <div className="flex flex-wrap gap-1.5">
                 {/* A galvo laser needs more than a bare profile, so it gets its own setup. */}
                 {!bslProfile && isBsl && <DialogButton
-                  disabled={bslSetupOpen}
+                  disabled={bslSetupOpen || pendingCandidateId !== null}
                   onClick={() => setBslSetupFor(boardKey(candidate))}
                 >
                   {t('dialog.device_settings.bsl_setup_this_laser')}
                 </DialogButton>}
                 {!bslProfile && !isBsl && !identificationOnly && <DialogButton
-                  disabled={loading || pendingCandidateId === candidate.id}
+                  disabled={loading || pendingCandidateId !== null}
                   onClick={() =>
                     void runCandidateAction(candidate.id, () =>
                       bootstrapProfileFromCandidate(candidate.id, candidate.identity.display_name),
@@ -1761,6 +1765,10 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
                 >
                   {unsupportedReason}
                 </div>
+              )}
+              {e3Diagnostic && (
+                <E3Status candidateId={candidate.id} run={action => runCandidateAction(candidate.id, action)}
+                  disabled={loading || pendingCandidateId !== null || ACTIVE_CONNECTION_STATES.includes(sessionState)} />
               )}
               {isBsl && bslConnectFailure?.key === boardKey(candidate) && (
                 <DialogNotice tone={DIALOG_TONE.warning} testId="bsl-connect-escalation">

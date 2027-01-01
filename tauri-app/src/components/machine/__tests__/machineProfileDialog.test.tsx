@@ -201,7 +201,11 @@ describe('MachineProfileDialog', () => {
   it('holds a dirty import behind the existing discard confirmation', async () => {
     const profile = makeProfile({ id: 'saved-2', name: 'Current Profile' });
     const importedProfile = makeProfile({ id: 'imported-2', name: 'Imported After Discard' });
-    const loadProfiles = vi.fn().mockResolvedValue(undefined);
+    const loadProfiles = vi.fn(async () => {
+      if (mockInvoke.mock.calls.some(([command]) => command === 'import_machine_profile')) {
+        useMachineStore.setState({ profiles: [profile, importedProfile] });
+      }
+    });
     const setActiveProfile = vi.fn().mockResolvedValue(undefined);
     useMachineStore.setState({
       profiles: [profile],

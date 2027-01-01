@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Ik bevestig dat de E3 10W in rust is. Status eenmaal lezen.",
+    "raw": "Ruwe activiteit / vlag / buffer",
+    "offline": "Offline controle zonder opslaan.",
+    "ticks": "Periode / Q in tikken en getekende hefstappen",
+    "lens": "Lensbestand controleren zonder kalibratie toe te passen.",
+    "wrong_field": "Het bestand heeft een andere veldgrootte.",
+    "invalid": "Kan .cor-bestand niet controleren (max. 2 MiB).",
+    "axes": "Nulpunt linksachter. X naar rechts, Y naar u toe.",
+    "compare": "Bestand vergelijken",
+    "verify": "Ik heb de actieve oorsprong en beide asrichtingen vergeleken met de tekening.",
+    "unverified": "LEF01-richting niet te controleren met dit bestand.",
+    "mismatch": "Andere oorsprong. Controleer de actieve instellingen voor het toepassen.",
+    "diagnostics": "Alleen USB-diagnose. Geen directe bediening."
+  },
   "transfer": {
     "checking": "Controller controleren…",
     "control_failed": "Actie niet bevestigd. Controleer het paneel en gebruik indien nodig de fysieke stopknop.",

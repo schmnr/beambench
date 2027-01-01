@@ -84,6 +84,9 @@ pub struct ImportedDeviceReview {
     pub firmware_type: String,
     pub support_status: ImportedControllerSupport,
     pub importable: bool,
+    /// False when a size or mirror flag was missing or the corner needed a fallback.
+    #[serde(default)]
+    pub explicit_geometry: bool,
     pub found: Vec<String>,
     pub warnings: Vec<String>,
     pub redacted_macro_count: usize,
@@ -683,6 +686,7 @@ fn convert_device_object(
             firmware_type: mapping.firmware_type.to_string(),
             support_status: mapping.support,
             importable: false,
+            explicit_geometry: false,
             found,
             warnings,
             redacted_macro_count,
@@ -1009,6 +1013,11 @@ fn convert_device_object(
         firmware_type: mapping.firmware_type.to_string(),
         support_status: mapping.support,
         importable: true,
+        explicit_geometry: width.is_some()
+            && height.is_some()
+            && bool_value(device, "MirrorX").is_some()
+            && bool_value(device, "MirrorY").is_some()
+            && (!mirror_x || mirror_y),
         found,
         warnings,
         redacted_macro_count,
@@ -1620,6 +1629,28 @@ mod tests {
             dev.warnings
                 .iter()
                 .any(|w| w.contains("start/end timing delays"))
+        );
+    }
+
+    #[test]
+    fn comparing_device_geometry_distinguishes_a_missing_mirror_flag_from_false() {
+        let report = parse_lbdev_json(
+            r#"{"DeviceList":[
+            {"Name":"GRBL","Width":300,"Height":300,"MirrorX":false,"MirrorY":false},
+            {"Name":"GRBL","Width":300,"Height":300,"MirrorX":false},
+            {"Name":"GRBL","Width":300,"Height":300,"MirrorX":false,"MirrorY":true},
+            {"Name":"GRBL","Width":300,"MirrorX":false,"MirrorY":true},
+            {"Name":"GRBL","Width":300,"Height":300,"MirrorX":true,"MirrorY":false}
+        ]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            report
+                .devices
+                .iter()
+                .map(|d| d.explicit_geometry)
+                .collect::<Vec<_>>(),
+            [true, false, true, false, false]
         );
     }
 

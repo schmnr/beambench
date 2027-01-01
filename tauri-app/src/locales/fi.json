@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Vahvistan, että E3 10W on lepotilassa. Lue tila kerran.",
+    "raw": "Raaka-arvot toiminta / lippu / puskuri",
+    "offline": "Offline-tarkistus ilman tallennusta.",
+    "ticks": "Jakso / Q kellojaksoina ja noston etumerkilliset askeleet",
+    "lens": "Tarkista linssitiedosto ilman kalibrointia.",
+    "wrong_field": "Tiedoston kenttäkoko on eri.",
+    "invalid": ".cor-tiedostoa ei voi tarkistaa (enintään 2 MiB).",
+    "axes": "Nolla takana vasemmalla. X oikealle, Y sinua kohti.",
+    "compare": "Vertaa tiedostoa",
+    "verify": "Tarkistin aktiivisen nollapisteen ja kummankin akselin suunnan kuvasta.",
+    "unverified": "LEF01-suuntaa ei voi vahvistaa tiedostosta.",
+    "mismatch": "Eri nollapiste. Tarkista aktiiviset asetukset ennen käyttöä.",
+    "diagnostics": "Vain USB-diagnostiikka. Suora ohjaus ei ole käytettävissä."
+  },
   "transfer": {
     "checking": "Tarkistetaan ohjainta…",
     "control_failed": "Toimintoa ei vahvistettu. Tarkista paneeli ja käytä tarvittaessa fyysistä pysäytystä.",

@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Potvrzuji, že E3 10W je v klidu. Jednou přečíst stav.",
+    "raw": "Surová aktivita / příznak / vyrovnávací paměť",
+    "offline": "Kontrola offline bez uložení.",
+    "ticks": "Perioda / Q v taktech a kroky zdvihu se znaménkem",
+    "lens": "Zkontrolovat soubor čočky bez použití kalibrace.",
+    "wrong_field": "Soubor má jinou velikost pole.",
+    "invalid": "Soubor .cor nelze ověřit (max. 2 MiB).",
+    "axes": "Nula vlevo vzadu. X doprava, Y k vám.",
+    "compare": "Porovnat soubor",
+    "verify": "Ověřil jsem aktivní počátek a směr obou os podle schématu.",
+    "unverified": "Ze souboru nelze ověřit orientaci LEF01.",
+    "mismatch": "Jiný počátek. Před použitím ověřte aktivní nastavení.",
+    "diagnostics": "Pouze diagnostika USB. Přímé ovládání není dostupné."
+  },
   "transfer": {
     "checking": "Kontrola řídicí jednotky…",
     "control_failed": "Akce nebyla potvrzena. Zkontrolujte panel a v případě potřeby použijte fyzické zastavení.",

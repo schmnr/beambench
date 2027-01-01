@@ -3,6 +3,7 @@ import { useRemoteHostStore } from '../stores/remoteHostStore';
 import type { FeedbackSourceContext } from '../types/feedback';
 
 const localMachineCommands = new Set([
+  'read_e3_status',
   'begin_controller_connection',
   'begin_network_controller_connection',
   'begin_usb_controller_connection',

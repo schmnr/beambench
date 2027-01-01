@@ -14,6 +14,7 @@
 //! told that lists may run.
 
 pub mod diagnostics;
+pub mod e3;
 use super::sdk::{BoardStatus, ListState, PortLevels, list_delay_chunks};
 use super::work_light::{self, BslWorkLight};
 use std::{io, time::Duration};
@@ -285,7 +286,7 @@ impl StatusReply {
         Self::parse_checked(frame).ok()
     }
 
-    fn parse_checked(frame: &[u8]) -> Result<Self, &'static str> {
+    fn validate_envelope(frame: &[u8]) -> Result<(), &'static str> {
         if frame.len() != STATUS_REPLY {
             return Err("wrong_length");
         }
@@ -307,6 +308,11 @@ impl StatusReply {
         if frame[18] > 1 {
             return Err("invalid_ready_flag");
         }
+        Ok(())
+    }
+
+    fn parse_checked(frame: &[u8]) -> Result<Self, &'static str> {
+        Self::validate_envelope(frame)?;
         let word = |at: usize| {
             u32::from_be_bytes([frame[at], frame[at + 1], frame[at + 2], frame[at + 3]])
         };
@@ -1171,13 +1177,13 @@ mod windows_driver {
 }
 
 pub use usb::{
-    answers_file_requests, begin_identified_session, begin_session, center_mirrors_session,
-    end_session, fiber_shutdown_pending, jog_lift_session, move_lift_session, poll_session,
-    preview_live_outline_session, preview_outline_session, read_axes, read_board_files,
-    read_focus_files, read_port_levels, read_session_cover, read_session_ports, read_status,
-    run_job_session, run_pause_check_once, run_wait_once, run_wait_session, set_focus_pilot,
-    set_work_light, step_generic_z_session, step_lift_session, stop_session, turn_rotary_session,
-    write_session_output_bit,
+    E3Target, answers_file_requests, begin_identified_session, begin_session,
+    center_mirrors_session, end_session, fiber_shutdown_pending, identify_e3, jog_lift_session,
+    move_lift_session, poll_session, preview_live_outline_session, preview_outline_session,
+    read_axes, read_board_files, read_e3_status, read_focus_files, read_port_levels,
+    read_session_cover, read_session_ports, read_status, run_job_session, run_pause_check_once,
+    run_wait_once, run_wait_session, set_focus_pilot, set_work_light, step_generic_z_session,
+    step_lift_session, stop_session, turn_rotary_session, write_session_output_bit,
 };
 
 mod usb {
@@ -1547,11 +1553,76 @@ mod usb {
         };
         let selected = native_identity(&info, GalvoUsbBoardHint::Bsl).port_path();
         let fingerprint = controller_fingerprint(&selected, info.serial_number(), expected)?;
+        Ok((selected, open_pipe(&info, fingerprint)?))
+    }
+
+    /// Ephemeral identity only. Neither the USB serial nor the fingerprint is
+    /// part of a discovery message, saved machine profile, or diagnostic report.
+    #[derive(Clone)]
+    pub struct E3Target {
+        id: nusb::DeviceId,
+        address: u8,
+        version: u16,
+        fingerprint: String,
+    }
+
+    fn e3_device(port: &str) -> Result<nusb::DeviceInfo, String> {
+        let mut found = nusb::list_devices()
+            .wait()
+            .map_err(|error| format!("USB enumeration failed: {error}"))?
+            .filter(|info| {
+                (info.vendor_id(), info.product_id()) == (0x7580, 0x0101)
+                    && super::e3::matches(
+                        &native_identity(info, GalvoUsbBoardHint::BslIdentificationOnly),
+                        port,
+                    )
+            });
+        let info = found
+            .next()
+            .ok_or("No matching E3 board at the selected USB port. Scan again.")?;
+        if found.next().is_some() {
+            return Err("More than one E3 board matches this port.".into());
+        }
+        Ok(info)
+    }
+
+    pub fn identify_e3(port: &str) -> Result<E3Target, String> {
+        let info = e3_device(port)?;
+        Ok(E3Target {
+            id: info.id(),
+            address: info.device_address(),
+            version: info.device_version(),
+            fingerprint: controller_fingerprint(port, info.serial_number(), None)?,
+        })
+    }
+
+    /// One explicit diagnostic on the selected board. Never register it as a
+    /// session, negotiate another protocol or open the list endpoints.
+    pub fn read_e3_status(port: &str, target: &E3Target) -> Result<super::e3::Status, String> {
+        let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
+        let controller = lock().ok_or(BUSY)?;
+        if controller.is_some() {
+            return Err("Disconnect the galvo controller before reading E3 status.".into());
+        }
+        let info = e3_device(port)?;
+        if target.id != info.id()
+            || target.address != info.device_address()
+            || target.version != info.device_version()
+        {
+            return Err("The E3 USB device changed. Scan again.".into());
+        }
+        let fingerprint =
+            controller_fingerprint(port, info.serial_number(), Some(&target.fingerprint))?;
+        let mut pipe = open_pipe(&info, fingerprint)?;
+        exchange(&mut pipe, super::e3::read_once)
+    }
+
+    fn open_pipe(info: &nusb::DeviceInfo, fingerprint: String) -> Result<UsbPipe, String> {
         // On Windows the board answers through whichever driver Windows bound
         // to it. WinUSB is the system's own; anything else may be the maker's.
         #[cfg(windows)]
         if !super::windows_driver::is_winusb(info.driver()) {
-            return open_cypress(&info, fingerprint).map(|pipe| (selected, pipe));
+            return open_cypress(info, fingerprint);
         }
         let device = info.open().wait().map_err(|error| {
             format!(
@@ -1613,22 +1684,19 @@ mod usb {
         })?;
         let endpoint = |error: nusb::Error| format!("Opening the control pipe failed: {error}");
         let endpoints = describe_interface0_endpoints(&config);
-        Ok((
-            selected,
-            UsbPipe::new(
-                Transport::Usb {
-                    out: interface
-                        .endpoint::<Bulk, Out>(COMMAND_OUT)
-                        .map_err(endpoint)?,
-                    input: interface
-                        .endpoint::<Bulk, In>(STATUS_IN)
-                        .map_err(endpoint)?,
-                    interface,
-                    list: None,
-                },
-                fingerprint,
-                endpoints,
-            ),
+        Ok(UsbPipe::new(
+            Transport::Usb {
+                out: interface
+                    .endpoint::<Bulk, Out>(COMMAND_OUT)
+                    .map_err(endpoint)?,
+                input: interface
+                    .endpoint::<Bulk, In>(STATUS_IN)
+                    .map_err(endpoint)?,
+                interface,
+                list: None,
+            },
+            fingerprint,
+            endpoints,
         ))
     }
 
@@ -2386,6 +2454,39 @@ mod tests {
                 ..Self::default()
             }
         }
+    }
+
+    #[test]
+    fn e3_status_accepts_a_wide_raw_buffer_without_relaxing_job_flow_control() {
+        let mut raw = reply(0, 3);
+        raw[20..22].copy_from_slice(&0x7ff1_u16.to_be_bytes());
+        let mut pipe = FakePipe::answering([raw.clone()]);
+        pipe.stale.push_back(Ok(IDLE.to_vec()));
+        let status = e3::read_once(&mut pipe).unwrap();
+        assert_eq!(
+            (status.activity, status.flag, status.buffer_word),
+            (3, 0, 0x7ff1)
+        );
+        assert_eq!(pipe.sent, [STATUS_REQUEST]);
+        assert!(pipe.frames.is_empty() && pipe.lists.is_empty() && !pipe.reopen);
+        assert_eq!(
+            StatusReply::parse_checked(&raw).unwrap_err(),
+            "invalid_free_blocks"
+        );
+        for index in [0, 3, 4, 5, 6, 7, 18, 39] {
+            let mut bad = raw.clone();
+            bad[index] ^= 2;
+            let mut pipe = FakePipe::answering([bad, raw.clone()]);
+            assert!(e3::read_once(&mut pipe).is_err());
+            assert_eq!(pipe.sent, [STATUS_REQUEST]);
+            assert!(pipe.frames.is_empty() && pipe.lists.is_empty() && !pipe.reopen);
+        }
+        let mut pipe = FakePipe::answering([raw[..22].to_vec()]);
+        assert!(e3::read_once(&mut pipe).is_err());
+        let mut pipe = FakePipe::default();
+        assert!(e3::read_once(&mut pipe).is_err());
+        assert_eq!(pipe.sent, [STATUS_REQUEST]);
+        assert!(pipe.frames.is_empty() && pipe.lists.is_empty() && !pipe.reopen);
     }
 
     #[test]

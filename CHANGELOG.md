@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Added XLaserlab E3 UV layouts for 7W and 10W with the 150 mm field and 10W with the 70 mm field. Existing profiles keep their settings. USB discovery identifies board 7580:0101 for diagnostics only. Live control, framing and autofocus remain unavailable.
-- Added an experimental USB GRBL preset for the LOKLiK iEngrave 10W (LEF01). Check the origin and axis directions against the factory settings before moving the laser.
+- Added XLaserlab E3 UV layouts for 7W and 10W with the 150 mm field and 10W with the 70 mm field. Existing profiles keep their settings. For an idle E3 10W on USB 7580:0101, Discovery offers a single status read after confirmation. Live control, framing and autofocus remain unavailable.
+- In the E3 10W preset, preview Q-pulse timing in microseconds and signed lift counts offline. Check the field size and grids of a local lens correction file without applying it.
+- Added an experimental USB GRBL preset for the LOKLiK iEngrave 10W (LEF01). Setup shows the expected axis directions and asks you to verify them before applying the preset. You can compare your LEF01 device file without importing it.
 - Monport GM Pro searches distinguish standard fiber and MOPA sources and show the lens field size.
 - Camera setup for the OneLaser XRF explains when to connect the separate USB camera cable and rescan.
 - Large job previews load in smaller pieces to avoid blank previews when a single message exceeds the window’s transfer limit.

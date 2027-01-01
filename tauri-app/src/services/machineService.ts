@@ -333,6 +333,20 @@ export const machineService = {
     >('check_bsl_stop');
   },
 
+  async readE3Status(candidateId: string) {
+    return invoke<{ activity: number; flag: number; buffer_word: number }>('read_e3_status', { candidateId });
+  },
+
+  async previewE3Timing(khz: number, widthUs: number, deltaMm: number) {
+    return invoke<[{ period_ticks: number; high_ticks: number }, number]>(
+      'preview_e3_timing', { khz, widthUs, deltaMm },
+    );
+  },
+
+  async inspectE3Lens(bytes: number[], fieldMm: number) {
+    return invoke<{ field_mm: number; grids: number[] }>('inspect_e3_lens', { bytes, fieldMm });
+  },
+
   async readBslBoardStatus() {
     return invoke<{
       connected: boolean;

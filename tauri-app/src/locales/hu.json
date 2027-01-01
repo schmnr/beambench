@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Megerősítem, hogy az E3 10W tétlen. Egyszeri állapotolvasás.",
+    "raw": "Nyers aktivitás / jelző / puffer",
+    "offline": "Offline ellenőrzés mentés nélkül.",
+    "ticks": "Periódus / Q órajelben és előjeles emelési lépések",
+    "lens": "Lencsefájl ellenőrzése kalibrálás alkalmazása nélkül.",
+    "wrong_field": "A fájl más mezőmérethez tartozik.",
+    "invalid": "A .cor fájl nem ellenőrizhető (max. 2 MiB).",
+    "axes": "Nullpont bal hátul. X jobbra, Y Ön felé.",
+    "compare": "Fájl összevetése",
+    "verify": "Ellenőriztem az aktív nullpontot és a két tengely irányát az ábrán.",
+    "unverified": "A fájlból nem igazolható a LEF01 tájolása.",
+    "mismatch": "Eltérő nullpont. Alkalmazás előtt ellenőrizze az aktív beállításokat.",
+    "diagnostics": "Csak USB-diagnosztika. Közvetlen vezérlés nem érhető el."
+  },
   "transfer": {
     "checking": "Vezérlő ellenőrzése…",
     "control_failed": "A művelet nincs megerősítve. Ellenőrizze a kezelőpanelt, és szükség esetén használja a fizikai leállítót.",

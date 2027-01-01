@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Potrjujem, da E3 10W miruje. Enkrat preberi stanje.",
+    "raw": "Surovi podatki dejavnosti / zastavice / medpomnilnika",
+    "offline": "Preverjanje brez povezave in shranjevanja.",
+    "ticks": "Perioda / Q v taktih in koraki dviga s predznakom",
+    "lens": "Preveri datoteko leče brez uporabe umerjanja.",
+    "wrong_field": "Datoteka je za drugo velikost polja.",
+    "invalid": "Datoteke .cor ni mogoče preveriti (največ 2 MiB).",
+    "axes": "Ničla zadaj levo. X desno, Y proti vam.",
+    "compare": "Primerjaj datoteko",
+    "verify": "Preveril sem aktivno izhodišče in smer obeh osi po shemi.",
+    "unverified": "Iz datoteke ni mogoče potrditi usmeritve LEF01.",
+    "mismatch": "Drugo izhodišče. Pred uporabo preverite aktivne nastavitve.",
+    "diagnostics": "Samo diagnostika USB. Neposredno upravljanje ni na voljo."
+  },
   "transfer": {
     "checking": "Preverjanje krmilnika…",
     "control_failed": "Dejanje ni potrjeno. Preverite ploščo in po potrebi uporabite fizični gumb za zaustavitev.",

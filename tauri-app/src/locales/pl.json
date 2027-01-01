@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Potwierdzam, że E3 10W jest w spoczynku. Odczytaj stan raz.",
+    "raw": "Surowe dane aktywności / flagi / bufora",
+    "offline": "Kontrola offline bez zapisu.",
+    "ticks": "Okres / Q w taktach i kroki podnoszenia ze znakiem",
+    "lens": "Sprawdź plik soczewki bez stosowania kalibracji.",
+    "wrong_field": "Plik dotyczy innego rozmiaru pola.",
+    "invalid": "Nie można sprawdzić pliku .cor (maks. 2 MiB).",
+    "axes": "Zero z tyłu po lewej. X w prawo, Y w twoją stronę.",
+    "compare": "Porównaj plik",
+    "verify": "Potwierdzam zgodność aktywnego zera i kierunków obu osi z rysunkiem.",
+    "unverified": "Nie można potwierdzić orientacji LEF01 z tego pliku.",
+    "mismatch": "Inne zero. Przed zastosowaniem sprawdź aktywne ustawienia.",
+    "diagnostics": "Tylko diagnostyka USB. Sterowanie niedostępne."
+  },
   "transfer": {
     "checking": "Sprawdzanie kontrolera…",
     "control_failed": "Działanie niepotwierdzone. Sprawdź panel i w razie potrzeby użyj fizycznego przycisku zatrzymania.",

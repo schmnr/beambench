@@ -47,6 +47,9 @@ import::import_pdf_file existing
 import::import_svg_file existing
 import::pick_and_import_files edit
 machine::apply_machine_profile_preset existing
+machine::inspect_e3_lens interactive
+machine::preview_e3_timing interactive
+machine::read_e3_status interactive
 machine::apply_matching_material interactive
 machine::apply_material_preset existing
 machine::backup_bsl_board run

@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "I confirm this is an idle E3 10W. Read status once.",
+    "raw": "Raw activity / flag / buffer",
+    "offline": "Offline checks only. Nothing is saved.",
+    "ticks": "Period / Q ticks and signed lift counts",
+    "lens": "Check lens file only. No calibration is applied.",
+    "wrong_field": "The file is for a different field size.",
+    "invalid": "Unable to verify this .cor file (max 2 MiB).",
+    "axes": "Rear left zero. X increases to the right, Y toward you.",
+    "compare": "Compare file",
+    "verify": "I checked the active device origin and both axis directions against this diagram.",
+    "unverified": "Cannot verify LEF01 orientation from this file.",
+    "mismatch": "Different origin. Check the active device settings before applying.",
+    "diagnostics": "USB diagnostics only. Live control is unavailable."
+  },
   "transfer": {
     "checking": "Checking controller…",
     "control_failed": "Action unconfirmed. Check the panel and use the physical stop if needed.",

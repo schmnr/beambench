@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Ich bestätige, dass der E3 10W ruht. Status einmal lesen.",
+    "raw": "Rohwerte für Aktivität / Flag / Puffer",
+    "offline": "Offline-Prüfung ohne Speichern.",
+    "ticks": "Periode / Q in Takten und Hubimpulse mit Vorzeichen",
+    "lens": "Nur Linsendatei prüfen. Keine Kalibrierung anwenden.",
+    "wrong_field": "Die Datei hat eine andere Feldgröße.",
+    "invalid": ".cor-Datei nicht prüfbar (max. 2 MiB).",
+    "axes": "Nullpunkt hinten links. X nach rechts, Y zu Ihnen.",
+    "compare": "Datei vergleichen",
+    "verify": "Ich habe den aktiven Geräteursprung und beide Achsrichtungen mit der Skizze abgeglichen.",
+    "unverified": "LEF01-Ausrichtung aus dieser Datei nicht prüfbar.",
+    "mismatch": "Anderer Ursprung. Vor der Übernahme die aktiven Geräteeinstellungen prüfen.",
+    "diagnostics": "Nur USB-Diagnose. Keine direkte Steuerung."
+  },
   "transfer": {
     "checking": "Controller wird geprüft…",
     "control_failed": "Aktion nicht bestätigt. Prüfen Sie das Bedienfeld und verwenden Sie bei Bedarf den physischen Stopp.",

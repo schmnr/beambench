@@ -1,4 +1,19 @@
 {
+  "presetChecks": {
+    "confirm": "Jeg bekrefter at E3 10W er i ro. Les status én gang.",
+    "raw": "Rå aktivitet / flagg / buffer",
+    "offline": "Frakoblet kontroll uten lagring.",
+    "ticks": "Periode / Q i takter og løftetrinn med fortegn",
+    "lens": "Sjekk linsefil uten å bruke kalibrering.",
+    "wrong_field": "Filen har en annen feltstørrelse.",
+    "invalid": "Kan ikke sjekke .cor-filen (maks. 2 MiB).",
+    "axes": "Nullpunkt bak til venstre. X mot høyre, Y mot deg.",
+    "compare": "Sammenlign fil",
+    "verify": "Jeg har sjekket aktivt nullpunkt og begge akseretninger mot tegningen.",
+    "unverified": "Kan ikke bekrefte LEF01-retningen med denne filen.",
+    "mismatch": "Annet nullpunkt. Sjekk aktive innstillinger før bruk.",
+    "diagnostics": "Bare USB-diagnose. Direkte styring er utilgjengelig."
+  },
   "transfer": {
     "checking": "Sjekker kontrolleren…",
     "control_failed": "Handlingen er ikke bekreftet. Sjekk panelet og bruk den fysiske stoppknappen ved behov.",

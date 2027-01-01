@@ -269,6 +269,8 @@ pub struct ServiceContext {
     pub fire_stop_generation: std::sync::atomic::AtomicU64,
     pub active_laser_fire: Mutex<Option<LaserFireState>>,
     pub discovery_state: Mutex<DiscoveryScanState>,
+    pub(crate) e3_targets:
+        Mutex<std::collections::HashMap<String, beambench_galvo::bsl::native::E3Target>>,
     pub camera_devices_override: Mutex<Option<Vec<CameraDeviceInfo>>>,
     pub camera_frames: Mutex<HashMap<MachineProfileId, CameraFrameHandle>>,
     /// The last few pictures replaced by a newer one, oldest first, kept so a
@@ -427,6 +429,7 @@ impl ServiceContext {
             fire_stop_generation: std::sync::atomic::AtomicU64::new(0),
             active_laser_fire: Mutex::new(None),
             discovery_state: Mutex::new(DiscoveryScanState::default()),
+            e3_targets: Mutex::new(Default::default()),
             camera_devices_override: Mutex::new(None),
             camera_frames: Mutex::new(HashMap::new()),
             camera_recent_frames: Mutex::new(Vec::new()),
@@ -516,6 +519,7 @@ impl ServiceContext {
             fire_stop_generation: std::sync::atomic::AtomicU64::new(0),
             active_laser_fire: Mutex::new(None),
             discovery_state: Mutex::new(DiscoveryScanState::default()),
+            e3_targets: Mutex::new(Default::default()),
             camera_devices_override: Mutex::new(None),
             camera_frames: Mutex::new(HashMap::new()),
             camera_recent_frames: Mutex::new(Vec::new()),

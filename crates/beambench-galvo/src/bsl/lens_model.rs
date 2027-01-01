@@ -82,6 +82,59 @@ fn f32_at(bytes: &[u8], offset: usize) -> f32 {
     f32::from_le_bytes(bytes[offset..offset + 4].try_into().expect("4 bytes"))
 }
 
+/// A local check of the owner's table. No mirror settings are inferred or installed.
+#[derive(Debug, Serialize)]
+pub struct LensInspection {
+    pub field_mm: f64,
+    pub grids: Vec<usize>,
+}
+
+pub fn inspect_e3_lens(bytes: &[u8], field_mm: u16) -> Result<LensInspection, &'static str> {
+    if !matches!(field_mm, 70 | 150) || bytes.len() > 2 * 1024 * 1024 {
+        return Err("invalid_lens");
+    }
+    let table = CorrectionTable::parse(bytes).map_err(|_| "invalid_lens")?;
+    let size = f64_at(bytes, 10);
+    let field = f64_at(bytes, 18);
+    if !size.is_finite()
+        || !field.is_finite()
+        || size < field
+        || table.equal_scale
+        || !table.coefficients().into_iter().all(f64::is_finite)
+        || table.lattices.iter().any(|g| g.n < 2 || !g.valid())
+    {
+        return Err("invalid_lens");
+    }
+    if (field - f64::from(field_mm)).abs() > 0.01 {
+        return Err("wrong_field");
+    }
+    // The coarse 3 by 3 grid precedes the optional fine grids.
+    let mut grids = Vec::new();
+    let coarse = Lattice {
+        n: 3,
+        points: (0..9)
+            .map(|k| {
+                let at = 256 + k * 16;
+                [0, 4, 8, 12].map(|o| f32_at(bytes, at + o))
+            })
+            .collect(),
+    };
+    if coarse.points.iter().flatten().any(|v| *v != 0.) {
+        if !coarse.valid() {
+            return Err("invalid_lens");
+        }
+        grids.push(3);
+    }
+    grids.extend(table.lattices.iter().map(|g| g.n));
+    if grids.is_empty() {
+        return Err("invalid_lens");
+    }
+    Ok(LensInspection {
+        field_mm: field,
+        grids,
+    })
+}
+
 impl CorrectionTable {
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         // A table with no measured positions may end after their count.
@@ -589,6 +642,28 @@ mod tests {
             }
         }
         b
+    }
+
+    #[test]
+    fn e3_inspection_checks_the_owners_field_and_grid_before_reporting_it() {
+        let mut bytes = made_up([0; 3], b'4', true);
+        bytes[18..26].copy_from_slice(&150_f64.to_le_bytes());
+        assert_eq!(inspect_e3_lens(&bytes, 150).unwrap().grids, [9]);
+        assert_eq!(inspect_e3_lens(&bytes, 70).unwrap_err(), "wrong_field");
+        assert!(inspect_e3_lens(&bytes[..300], 150).is_err());
+        bytes[TABLES + 8..TABLES + 12].copy_from_slice(&f32::NAN.to_le_bytes());
+        assert!(inspect_e3_lens(&bytes, 150).is_err());
+        bytes[TABLE_COUNT..TABLE_COUNT + 4].fill(0);
+        assert!(inspect_e3_lens(&bytes, 150).is_err());
+        for i in 0..9 {
+            let x = (i % 3) as f32 - 1.;
+            let y = 1. - (i / 3) as f32;
+            for (j, v) in [x, y, x, y].into_iter().enumerate() {
+                let offset = 256 + i * 16 + j * 4;
+                bytes[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
+            }
+        }
+        assert_eq!(inspect_e3_lens(&bytes, 150).unwrap().grids, [3]);
     }
 
     pub(crate) fn settings() -> GalvoSettings {

@@ -1385,6 +1385,7 @@ export interface DeviceFileVendorMetadata {
 }
 
 export interface ImportedDeviceReview {
+  explicit_geometry?: boolean;
   source_file: string;
   display_name: string;
   source_controller: string;
