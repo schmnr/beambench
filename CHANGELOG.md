@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The art library folder picker and 3D sheet preview sliders now use the same controls and styling as the rest of the app.
+
 - CLI design transactions now apply the requested operation and settings when adding a pass, reject unsupported settings and report resolved output, power, speed and pass counts.
 - Agent search includes shared and live desktop operations. Compact state, camera diagnostics, device identity and permission errors make it easier to find the right host, frame and connection.
 - Camera overlay renders can require the exact captured frame. Workspace state reports refresh progress and the last rendered design transaction.

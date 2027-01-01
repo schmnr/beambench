@@ -12,6 +12,7 @@ import { ContextMenu } from '../shared/ContextMenu';
 import type { ContextMenuEntry } from '../shared/ContextMenu';
 import { IconButton } from '../shared/IconButton';
 import { EmptyState } from '../shared/EmptyState';
+import { Select } from '../shared/Select';
 import { TextInput } from '../shared/TextInput';
 import { Tooltip } from '../shared/Tooltip';
 import { DialogButton, DialogFooter, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
@@ -389,13 +390,21 @@ export function ArtLibraryPanel() {
                       count: batch.imported.length, skipped: batch.skipped, failed: batch.failed.length,
                     })}</p>
                   {batch.imported.length > 0 && (
-                    <select className={fieldClass + ' w-full'} aria-label={t('panels.art_library.open_import')}
-                      value="" onChange={e => { if (e.target.value) void loadLibrary(e.target.value); }}>
-                      <option value="">{t('panels.art_library.open_import')}</option>
-                      {batch.imported.map(path => (
-                        <option key={path} value={path} title={path}>{path.split(/[\\/]/).slice(-2).join('/')}</option>
-                      ))}
-                    </select>
+                    <Select
+                      hideLabel
+                      selectClassName="w-full"
+                      label={t('panels.art_library.open_import')}
+                      value=""
+                      options={[
+                        { value: '', label: t('panels.art_library.open_import'), disabled: true },
+                        ...batch.imported.map(path => ({
+                          value: path,
+                          label: path.split(/[\\/]/).slice(-2).join('/'),
+                          secondary: path,
+                        })),
+                      ]}
+                      onChange={path => { if (path) void loadLibrary(path); }}
+                    />
                   )}
                   {batch.failed.map(path => <p className="break-all" key={path}>{path}</p>)}
                 </div>

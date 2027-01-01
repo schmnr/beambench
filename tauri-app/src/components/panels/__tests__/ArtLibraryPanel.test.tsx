@@ -252,7 +252,8 @@ describe('ArtLibraryPanel', () => {
     const list = await screen.findByLabelText('Open an imported library');
     expect(artLibraryService.importFolder).toHaveBeenCalledOnce();
     expect(loadLibrary).not.toHaveBeenCalled();
-    fireEvent.change(list, { target: { value: '/out/sub/b.bbart' } });
+    fireEvent.click(list);
+    fireEvent.click(screen.getByRole('option', { name: /sub\/b\.bbart/ }));
     expect(loadLibrary).toHaveBeenCalledWith('/out/sub/b.bbart');
   });
 

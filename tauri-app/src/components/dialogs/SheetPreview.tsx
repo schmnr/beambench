@@ -4,6 +4,7 @@ import { projectSheets, type SheetMode } from '../../canvas/sheetPreview';
 import { displayLineInterval, lengthUnitLabel, type DisplayUnit } from '../../utils/lengthUnits';
 import type { PreviewData } from '../../types/preview';
 import { Button } from '../shared/Button';
+import { rangeTrackBackground } from '../shared/RangeInput';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 
 export function SheetPreview({
@@ -96,8 +97,9 @@ export function SheetPreview({
                     {id === 'gap' ? displayLineInterval(value, displayUnit) : value}
                     {unit}
                   </span>
-                  <input
-                    type="range"
+                  <input type="range"
+                    className="bb-range w-full"
+                    style={{ background: rangeTrackBackground(value, min, max) }}
                     min={min}
                     max={max}
                     value={value}
