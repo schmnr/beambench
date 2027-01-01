@@ -9,7 +9,7 @@ import type { Action, CaptureMode, Evidence, FollowupFeature, Mode, Trace } from
 import { useShallow } from 'zustand/react/shallow';
 import { create } from 'zustand';
 import { usbDeviceItemKey, cameraDeviceItemKey } from '../types/onboarding';
-import { onboardingService } from '../services/onboardingService';
+import { onboardingService, type ArtisanStatus } from '../services/onboardingService';
 import type {
   HardwareDiff,
   LaserFingerprint,
@@ -79,6 +79,8 @@ interface OnboardingStoreState {
   delivering: boolean;
   busy: boolean;
   probing: boolean;
+  artisan: { port: string; result: ArtisanStatus | null } | null;
+  readArtisan: (port: string) => Promise<void>;
   probedPort: string | null;
   error: string | null;
   sentWithBundle: boolean;
@@ -196,6 +198,7 @@ function initialScan() {
     networkOnly: false,
     draftInput: null,
     probing: false,
+    artisan: null,
     probedPort: null,
   };
 }
@@ -318,7 +321,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         };
         return {
           evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { ...kept, unknown: true } : kept,
-          rawDiff, triage, probedPort: null, excludedItemKeys, networkOnly: false, scanOutcome: undefined, step: 'found',
+          rawDiff, triage, artisan: null, probedPort: null, excludedItemKeys, networkOnly: false, scanOutcome: undefined, step: 'found',
         };
       }, {}, { scanOutcome: 'scan_failed' });
     },
@@ -348,12 +351,17 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
             triage, probedPort: triage.probe_transcript.length ? get().probedPort : null,
           };
         },
-        { excludedItemKeys: next }, { excludedItemKeys: current },
+        { excludedItemKeys: next, artisan: null }, { excludedItemKeys: current },
       );
     },
 
+    readArtisan: async (port) => {
+      await run(async () => ({ artisan: { port, result: await onboardingService.artisanStatus(port) } }),
+        { probing: true, artisan: null });
+    },
+
     runSafeProbe: async (portName) => {
-      await run(async () => ({ triage: await onboardingService.runSafeProbe(portName), probedPort: portName }), { probing: true });
+      await run(async () => ({ triage: await onboardingService.runSafeProbe(portName), probedPort: portName }), { probing: true, artisan: null });
     },
 
     manualReport: () => {

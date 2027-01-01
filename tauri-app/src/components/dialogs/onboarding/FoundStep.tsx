@@ -1,3 +1,4 @@
+import { simulateArtisanLine } from '../../../services/artisanSimulation';
 import { OnboardingPresetSearch } from './ScanStep';
 import type { SetupHandler } from '../../machine/PresetMatches';
 import { canProbeSerial, matchesLaserPort, type ResumeMatch } from '../../../services/onboardingNews';
@@ -101,6 +102,8 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
 
   const probedPort = useOnboardingStore((s) => s.probedPort);
   const [selectedPort, setSelectedPort] = useState(probedPort ?? '');
+  const [artisanPort, setArtisanPort] = useState('');
+  const readArtisan = useOnboardingStore(s => s.readArtisan);
   const probeHint = useId();
   if (!triage) return null;
 
@@ -115,6 +118,8 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
   const suggestedPort = discoveredSerialPortName(ports);
   const portName = ports.find(port => port.port_name === selectedPort)?.port_name
     ?? suggestedPort;
+  const usb = ports.find(p => p.port_name === portName && p.vid != null && p.pid != null);
+  const artisanSelected = !!usb && artisanPort === portName;
   const unavailable = triage.summary_code === 'onboarding.triage.serial_unavailable';
   const refusedByLinux = triage.probe_transcript.some((step) =>
     step.outcome === 'open_failed' && step.reply_printable.includes(USB_ACCESS_REFUSED));
@@ -139,6 +144,7 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
                     checked={checked}
                     disabled={probing || busy}
                     onChange={() => {
+                      setArtisanPort('');
                       setSelectedPort('');
                       void toggleItemIncluded(item.key);
                     }}
@@ -261,8 +267,19 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
               {t('errors.usb_access_allow')}
             </Button>
           )}
+          {usb && (
+            <label className="flex items-center gap-2 text-label">
+              <input type="checkbox" disabled={busy} checked={artisanSelected}
+                onChange={event => {
+                  setArtisanPort(event.target.checked ? usb.port_name : '');
+                  useOnboardingStore.setState({ artisan: null });
+                }} />
+              {t('dialog.onboarding.artisan_only')} ({usb.port_name})
+            </label>
+          )}
+          {artisanSelected && <ArtisanReading port={artisanPort} />}
           <p id={probeHint} className="text-label text-bb-text">
-            {t(portName ? 'dialog.onboarding.found_serial_probe_prompt' : 'dialog.onboarding.choose_laser_port')}
+            {t(artisanSelected ? 'dialog.onboarding.artisan_limit' : portName ? 'dialog.onboarding.found_serial_probe_prompt' : 'dialog.onboarding.choose_laser_port')}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {(ports.length > 1 || !suggestedPort) && (
@@ -273,7 +290,7 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
                 hideLabel
                 disabled={busy}
                 value={portName ?? ''}
-                onChange={setSelectedPort}
+                onChange={value => { setArtisanPort(''); setSelectedPort(value); useOnboardingStore.setState({ artisan: null }); }}
                 options={[
                   { value: '', label: t('dialog.device_settings.select_port'), disabled: true },
                   ...ports.map(({ port_name }) => ({ value: port_name, label: port_name })),
@@ -285,10 +302,10 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
               disabled={busy || !portName}
               busy={probing}
               aria-describedby={probeHint}
-              onClick={() => portName && void runSafeProbe(portName)}
+              onClick={() => portName && void (artisanSelected ? readArtisan(portName) : runSafeProbe(portName))}
               data-testid="onboarding-ask-laser-btn"
             >
-              {t('dialog.onboarding.ask_laser_button')}
+              {t(artisanSelected ? 'dialog.onboarding.artisan_probe' : 'dialog.onboarding.ask_laser_button')}
             </Button>
             {!resumeLaser && (
               <Button
@@ -340,5 +357,25 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
         </div>
       )}
     </div>
+  );
+}
+
+function ArtisanReading({ port }: { port: string }) {
+  const { t } = useTranslation();
+  const reading = useOnboardingStore(s => s.artisan);
+  if (reading?.port !== port) return null;
+  const report = reading.result;
+  if (!report) return <p role="alert" className="text-label">{t('dialog.onboarding.artisan_failed')}</p>;
+  const simulation = simulateArtisanLine(100, 20);
+  return (
+    <DialogNotice role="status" tone={DIALOG_TONE.warning}>
+      <strong>{t('dialog.onboarding.artisan_result', { watts: report.watts })}</strong>
+      <p>{t('dialog.onboarding.artisan_state', {
+        code: report.safety_state ?? '?',
+        lock: report.locked == null ? '?' : report.locked ? 'LOCK' : 'UNLOCK',
+        button: report.emergency_triggered == null ? '?' : report.emergency_triggered ? 'Triggered' : 'Open',
+      })}</p>
+      <p>{t('dialog.onboarding.artisan_sim', { count: simulation.segments.length, ms: simulation.peakMs })}</p>
+    </DialogNotice>
   );
 }

@@ -587,31 +587,32 @@ fn stage_galvo_record(
     Ok(())
 }
 
-/// Run the read-only serial probe on a port that appeared in the hardware diff.
-/// Never toggles DTR and never sends motion, laser-on, or settings-write bytes.
-pub fn run_safe_probe(
-    ctx: &ServiceContext,
-    port_name: &str,
-) -> ServiceResult<OnboardingTriageResult> {
-    run_safe_probe_with(
-        ctx,
-        port_name,
-        &RealSerialProbeOpener,
-        DEFAULT_STEP_TIMEOUT,
-        TOTAL_PROBE_BUDGET,
-    )
+struct ProbeSelection {
+    triage: OnboardingTriageResult,
+    revision: Uuid,
+    port: ObservedSerialPort,
+    instances: HashSet<UsbInstance>,
 }
 
-fn run_safe_probe_with(
-    ctx: &ServiceContext,
-    port_name: &str,
-    opener: &dyn SerialProbeOpener,
-    step_timeout: Duration,
-    total_budget: Duration,
-) -> ServiceResult<OnboardingTriageResult> {
+impl ProbeSelection {
+    fn verify(&self, ctx: &ServiceContext, opener: &dyn SerialProbeOpener) -> ServiceResult<()> {
+        opener.verify(&self.port, &self.instances)?;
+        ensure_no_active_job(ctx)?;
+        let guard = ctx
+            .onboarding_session
+            .lock()
+            .map_err(|e| lock_err("onboarding_session", e))?;
+        if guard.as_ref().is_none_or(|s| s.revision != self.revision) {
+            return Err(stale_scan());
+        }
+        Ok(())
+    }
+}
+
+fn select_probe(ctx: &ServiceContext, port_name: &str) -> ServiceResult<ProbeSelection> {
     ensure_no_active_job(ctx)?;
 
-    let (mut triage, revision, port, instances) = {
+    let selection = {
         let mut guard = ctx
             .onboarding_session
             .lock()
@@ -654,21 +655,75 @@ fn run_safe_probe_with(
             .filter(|dev| dev.could_back(&port))
             .cloned()
             .collect();
-        (triage, session.revision, port, instances)
+        ProbeSelection {
+            triage,
+            revision: session.revision,
+            port,
+            instances,
+        }
     };
 
-    let check_selection = || -> ServiceResult<()> {
-        opener.verify(&port, &instances)?;
-        ensure_no_active_job(ctx)?;
-        let guard = ctx
-            .onboarding_session
-            .lock()
-            .map_err(|e| lock_err("onboarding_session", e))?;
-        if guard.as_ref().is_none_or(|s| s.revision != revision) {
-            return Err(stale_scan());
-        }
-        Ok(())
-    };
+    Ok(selection)
+}
+
+pub use beambench_marlin::artisan::ArtisanStatus;
+
+/// A dedicated diagnostic, never a fingerprint or a route to a live profile.
+pub fn artisan_status(ctx: &ServiceContext, port_name: &str) -> Option<ArtisanStatus> {
+    artisan_status_with(ctx, port_name, &RealSerialProbeOpener)
+}
+
+fn artisan_status_with(
+    ctx: &ServiceContext,
+    port_name: &str,
+    opener: &dyn SerialProbeOpener,
+) -> Option<ArtisanStatus> {
+    let _gate = ctx.controller_connection_gate.try_lock().ok()?;
+    if ctx.session.try_lock().ok()?.is_some()
+        || ctx.pending_controller_connection.try_lock().ok()?.is_some()
+    {
+        return None;
+    }
+    let selected = select_probe(ctx, port_name).ok()?;
+    selected.port.vid?;
+    selected.port.pid?;
+    selected.verify(ctx, opener).ok()?;
+    let mut serial = opener.open(port_name, 115_200).ok()?;
+    let report = beambench_marlin::artisan::read_status(serial.as_mut(), || {
+        selected.verify(ctx, opener).is_ok()
+    });
+    serial.close().ok()?;
+    selected.verify(ctx, opener).ok()?;
+    report
+}
+
+/// Run the read-only serial probe on a port that appeared in the hardware diff.
+/// Never toggles DTR and never sends motion, laser-on, or settings-write bytes.
+pub fn run_safe_probe(
+    ctx: &ServiceContext,
+    port_name: &str,
+) -> ServiceResult<OnboardingTriageResult> {
+    run_safe_probe_with(
+        ctx,
+        port_name,
+        &RealSerialProbeOpener,
+        DEFAULT_STEP_TIMEOUT,
+        TOTAL_PROBE_BUDGET,
+    )
+}
+
+fn run_safe_probe_with(
+    ctx: &ServiceContext,
+    port_name: &str,
+    opener: &dyn SerialProbeOpener,
+    step_timeout: Duration,
+    total_budget: Duration,
+) -> ServiceResult<OnboardingTriageResult> {
+    let selected = select_probe(ctx, port_name)?;
+    let mut triage = selected.triage.clone();
+    let revision = selected.revision;
+    let port = &selected.port;
+    let check_selection = || selected.verify(ctx, opener);
 
     let started = Instant::now();
     let mut settings_lines = Vec::new();
@@ -801,7 +856,7 @@ fn run_safe_probe_with(
     }
 
     check_selection()?;
-    triage.fingerprint = probed_fingerprint(&triage.diff, &port);
+    triage.fingerprint = probed_fingerprint(&triage.diff, port);
     triage.probe_transcript = transcript;
     triage.parsed_grbl_settings = parsed_grbl_settings;
     if let Some(model) = matched_adapter {
@@ -3176,6 +3231,91 @@ mod tests {
         ]);
         capture_baseline_with(ctx, &en).unwrap();
         capture_attached_and_triage_with(ctx, &en).unwrap()
+    }
+
+    const ARTISAN_M115: &str = concat!(
+        "FIRMWARE_NAME:Marlin V2.2.32-1117 PROTOCOL_VERSION:1.0 ",
+        "MACHINE_TYPE:STM32F407VGT6 EXTRUDER_COUNT:2 AXIS_COUNT:5 UUID:private\n",
+        "sys_staus: 0\nok\nCap:EMERGENCY_PARSER:0\nok\n"
+    );
+
+    #[test]
+    fn artisan_probe_rejects_busy_or_ambiguous_replies_before_module_requests() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        mock_scan(
+            &ctx,
+            vec![sample_serial("COM5", Some(0x1a86), Some(0x7523))],
+        );
+        for response in [
+            ARTISAN_M115.replace("sys_staus: 0", "sys_status: 2"),
+            ARTISAN_M115.replace("AXIS_COUNT:5", "AXIS_COUNT:3"),
+            ARTISAN_M115.replace("ok\nCap:", "Error: rejected\nCap:"),
+            format!("{ARTISAN_M115}ok\n"),
+            "x".repeat(16385),
+        ] {
+            let opener = MockProbeOpener {
+                dtr_calls: Default::default(),
+                sent: Default::default(),
+                responder: Arc::new(move |_, line| {
+                    assert_eq!(line, b"M115\n");
+                    response.as_bytes().to_vec()
+                }),
+            };
+            assert!(artisan_status_with(&ctx, "COM5", &opener).is_none());
+            assert_eq!(opener.sent.lock().unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn artisan_probe_is_private_and_cannot_create_a_live_session() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        mock_scan(
+            &ctx,
+            vec![sample_serial("COM5", Some(0x1a86), Some(0x7523))],
+        );
+        let opener =
+            MockProbeOpener {
+                dtr_calls: Default::default(),
+                sent: Default::default(),
+                responder: Arc::new(|baud, line| {
+                    assert_eq!(baud, 115200);
+                    match line {
+                    b"M115\n" => ARTISAN_M115.as_bytes().to_vec(),
+                    b"M1005\n" => concat!(
+                        "product SN: private\nModule ID: 0x14, SN: private, sta: 2\n",
+                        "Machine Size: A400\nok\n"
+                    ).as_bytes().to_vec(),
+                    b"M1006\n" => concat!(
+                        "Tool Head: LASER\nsafety state: 1\nsafety_lock: LOCK\n",
+                        "BT MAC: private\nsys_status: 0\nok\nEmergency Stop button: Triggered\nok\n"
+                    ).as_bytes().to_vec(),
+                    _ => panic!("unexpected probe"),
+                }
+                }),
+            };
+        assert!(artisan_status_with(&ctx, "COM6", &opener).is_none());
+        let gate = ctx.controller_connection_gate.lock().unwrap();
+        assert!(artisan_status_with(&ctx, "COM5", &opener).is_none());
+        drop(gate);
+        assert!(opener.sent.lock().unwrap().is_empty());
+        let report = artisan_status_with(&ctx, "COM5", &opener).unwrap();
+        assert_eq!(
+            report,
+            ArtisanStatus {
+                watts: 40,
+                safety_state: Some(1),
+                locked: Some(true),
+                emergency_triggered: Some(true)
+            }
+        );
+        assert!(!serde_json::to_string(&report).unwrap().contains("private"));
+        assert_eq!(opener.sent.lock().unwrap().len(), 3);
+        assert!(opener.dtr_calls.lock().unwrap().is_empty());
+        assert!(ctx.session.lock().unwrap().is_none());
+        let guard = ctx.onboarding_session.lock().unwrap();
+        let scan = guard.as_ref().unwrap();
+        assert!(scan.verified_signature.is_none());
+        assert!(scan.triage.as_ref().unwrap().probe_transcript.is_empty());
     }
 
     fn probe_fixture(

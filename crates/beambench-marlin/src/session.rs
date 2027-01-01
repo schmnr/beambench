@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use beambench_gcode::{
     AckFlowConfig, AckFlowError, AckFlowProgress, AcknowledgedLineFlow, FiniteMotionError,
-    LineProtocolEvent, M114Position, classify_marlin_response, format_absolute_move_g0,
-    format_relative_jog_g0, parse_m114_position,
+    LineProtocolEvent, M114Position, format_absolute_move_g0, format_relative_jog_g0,
+    parse_m114_position,
 };
 use beambench_serial::{SerialError, SerialTransport};
 use serde::{Deserialize, Serialize};
@@ -304,6 +304,7 @@ pub struct MarlinSerialSession {
     transport: Box<dyn SerialTransport>,
     config: MarlinSerialSessionConfig,
     state: MarlinSessionState,
+    replies: crate::probe::Replies,
     identity_detector: MarlinIdentityDetector,
     last_identity_probe: Option<MarlinIdentityProbeResult>,
     last_position: Option<M114Position>,
@@ -328,6 +329,7 @@ impl MarlinSerialSession {
             transport,
             config,
             state: MarlinSessionState::Disconnected,
+            replies: Default::default(),
             identity_detector: MarlinIdentityDetector::default(),
             last_identity_probe: None,
             last_position: None,
@@ -387,6 +389,7 @@ impl MarlinSerialSession {
             self.state = MarlinSessionState::Error;
             return Err(error.into());
         }
+        self.replies = Default::default();
         self.identity_detector = MarlinIdentityDetector::default();
         self.last_identity_probe = None;
         self.last_position = None;
@@ -427,8 +430,14 @@ impl MarlinSerialSession {
             let mut received_line = false;
             while let Some(line) = self.transport.read_line()? {
                 received_line = true;
+                if started.elapsed() >= self.config.identity_timeout {
+                    sequence.timeout();
+                    break;
+                }
                 self.identity_detector.observe_line(&line);
-                sequence.observe(&classify_marlin_response(&line));
+                if let Some(event) = self.replies.classify(&line) {
+                    sequence.observe(&event);
+                }
                 if sequence.is_complete() {
                     break;
                 }
@@ -711,8 +720,8 @@ impl MarlinSerialSession {
                 break;
             };
             if matches!(
-                classify_marlin_response(&line),
-                LineProtocolEvent::Acknowledged { .. }
+                self.replies.classify(&line),
+                Some(LineProtocolEvent::Acknowledged { .. })
             ) {
                 self.fire_replies_due = self.fire_replies_due.saturating_sub(1);
             }
@@ -819,6 +828,7 @@ impl MarlinSerialSession {
     fn tick_inner(&mut self, now: Instant) -> Result<Vec<LineProtocolEvent>, MarlinSessionError> {
         let mut events = Vec::new();
         let mut sent = 0;
+        let mut received = 0;
 
         loop {
             let mut progressed = false;
@@ -829,8 +839,14 @@ impl MarlinSerialSession {
                         .as_mut()
                         .expect("running Marlin session must own a job flow");
                     flow.check_timeout(now)?;
-                    while let Some(line) = self.transport.read_line()? {
-                        let event = classify_marlin_response(&line);
+                    while received < 256 {
+                        let Some(line) = self.transport.read_line()? else {
+                            break;
+                        };
+                        received += 1;
+                        let Some(event) = self.replies.classify(&line) else {
+                            continue;
+                        };
                         flow.observe(&event, now)?;
                         events.push(event);
                         progressed = true;
@@ -886,8 +902,14 @@ impl MarlinSerialSession {
                         sent += 1;
                         progressed = true;
                     }
-                    while let Some(line) = self.transport.read_line()? {
-                        let event = classify_marlin_response(&line);
+                    while received < 256 {
+                        let Some(line) = self.transport.read_line()? else {
+                            break;
+                        };
+                        received += 1;
+                        let Some(event) = self.replies.classify(&line) else {
+                            continue;
+                        };
                         flow.observe(&event, now)?;
                         events.push(event);
                         progressed = true;
@@ -900,7 +922,7 @@ impl MarlinSerialSession {
                 }
             }
 
-            if !progressed || sent >= MAX_LINES_PER_TICK {
+            if !progressed || sent >= MAX_LINES_PER_TICK || received >= 256 {
                 break;
             }
         }
@@ -939,8 +961,13 @@ impl MarlinSerialSession {
             progressed = true;
         }
 
-        while let Some(line) = self.transport.read_line()? {
-            let event = classify_marlin_response(&line);
+        for _ in 0..256 {
+            let Some(line) = self.transport.read_line()? else {
+                break;
+            };
+            let Some(event) = self.replies.classify(&line) else {
+                continue;
+            };
             progressed = true;
             match &event {
                 LineProtocolEvent::Acknowledged { .. } => {
@@ -1020,8 +1047,15 @@ impl MarlinSerialSession {
             let mut received_line = false;
             while let Some(line) = self.transport.read_line()? {
                 received_line = true;
+                let Some(event) = self.replies.classify(&line) else {
+                    if cancelled() || last_activity.elapsed() >= timeout {
+                        return Err(MarlinSessionError::CommandTimedOut {
+                            command: command.to_owned(),
+                        });
+                    }
+                    continue;
+                };
                 last_line = Some(Instant::now());
-                let event = classify_marlin_response(&line);
                 let earlier_reply = self.manual_fire_active && self.fire_replies_due > 1;
                 if self.manual_fire_active {
                     // Marlin can follow a rejection or resend request with an
@@ -1410,6 +1444,87 @@ mod tests {
             MarlinSerialSession::new(Box::new(transport), config),
             handle,
         )
+    }
+
+    #[test]
+    fn unsolicited_status_cannot_complete_identity() {
+        for key in ["sys_staus: 0", "echo:SYS_STATUS: 0"] {
+            let mut lines = standard_identity(true);
+            lines.splice(1..1, [key.into(), "ok".into()]);
+            let (mut serial, _) = session(&lines, false);
+            connect_and_activate(&mut serial);
+            lines.pop();
+            let (mut serial, _) = session(&lines, false);
+            serial.connect().unwrap();
+            assert_eq!(
+                serial.probe_identity().unwrap().outcome,
+                MarlinIdentityProbeOutcome::TimedOut
+            );
+            assert!(serial.activate().is_err());
+        }
+    }
+
+    #[test]
+    fn status_acknowledgements_over_multiple_ticks_do_not_feed_the_job() {
+        let (mut serial, handle) = session(&standard_identity(true), false);
+        connect_and_activate(&mut serial);
+        serial.start_job(vec!["M5".into(), "M400".into()]).unwrap();
+        for reply in ["sys_staus: 0", "echo:SYS_STATUS: 0", "ok", "ok"] {
+            handle.state.lock().unwrap().rx.push_back(reply.into());
+            serial.tick(Instant::now()).unwrap();
+            assert_eq!(handle.sent_lines(), ["M115", "M5"]);
+        }
+        handle.state.lock().unwrap().rx.push_back("ok".into());
+        serial.tick(Instant::now()).unwrap();
+        assert_eq!(handle.sent_lines(), ["M115", "M5", "M400"]);
+    }
+
+    #[test]
+    fn unsolicited_traffic_does_not_keep_an_unanswered_command_alive() {
+        let (mut serial, handle) = session(&standard_identity(true), false);
+        connect_and_activate(&mut serial);
+        let mut state = handle.state.lock().unwrap();
+        state.rx.extend(
+            ["sys_status: 0", "ok"]
+                .into_iter()
+                .cycle()
+                .take(10000)
+                .map(str::to_owned),
+        );
+        drop(state);
+        assert!(matches!(
+            serial.send_acknowledged_command("M400", Duration::from_micros(50)),
+            Err(MarlinSessionError::CommandTimedOut { .. })
+        ));
+        assert!(!handle.state.lock().unwrap().rx.is_empty());
+    }
+
+    #[test]
+    fn possible_artisan_never_activates_either_live_driver() {
+        for version in ["V2.2.32-1117", "SM2-4.7.2"] {
+            let (mut serial, handle) = session(
+                &[
+                    format!(
+                        "FIRMWARE_NAME:Marlin {version} PROTOCOL_VERSION:1.0 MACHINE_TYPE:STM32F407VGT6 EXTRUDER_COUNT:2 AXIS_COUNT:5"
+                    ),
+                    "Cap:EMERGENCY_PARSER:1".into(),
+                    "ok".into(),
+                ],
+                false,
+            );
+            serial.connect().unwrap();
+            assert!(
+                serial
+                    .probe_identity()
+                    .unwrap()
+                    .identity
+                    .positive_identity()
+                    .is_none()
+            );
+            assert!(serial.activate().is_err());
+            assert!(serial.activate_snapmaker().is_err());
+            assert_eq!(handle.sent_lines(), ["M115"]);
+        }
     }
 
     fn connect_and_activate(session: &mut MarlinSerialSession) {

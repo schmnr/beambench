@@ -80,6 +80,44 @@ impl MarlinIdentityProbeSequence {
     }
 }
 
+/// Some controllers append a separate acknowledgement to each unsolicited
+/// status report. Keep the debt across reads, even when a report is split
+/// across ticks. A missing reply must cause a timeout, never advance a job.
+#[derive(Default)]
+pub(crate) struct Replies {
+    pending_status: usize,
+}
+
+pub(crate) fn status_value(line: &str) -> Option<&str> {
+    let line = line.trim();
+    let line = if line
+        .get(..5)
+        .is_some_and(|s| s.eq_ignore_ascii_case("echo:"))
+    {
+        line[5..].trim_start()
+    } else {
+        line
+    };
+    let key = line.split([':', '=', ' ', '\t']).next()?;
+    (key.eq_ignore_ascii_case("sys_status") || key.eq_ignore_ascii_case("sys_staus"))
+        .then(|| line[key.len()..].trim_start_matches([':', '=', ' ', '\t']))
+}
+
+impl Replies {
+    pub(crate) fn classify(&mut self, line: &str) -> Option<LineProtocolEvent> {
+        if status_value(line).is_some() {
+            self.pending_status = self.pending_status.saturating_add(1);
+            return None;
+        }
+        let event = beambench_gcode::classify_marlin_response(line);
+        if self.pending_status > 0 && matches!(event, LineProtocolEvent::Acknowledged { .. }) {
+            self.pending_status -= 1;
+            return None;
+        }
+        Some(event)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use beambench_gcode::classify_marlin_response;

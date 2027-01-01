@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod adapter;
+pub mod artisan;
 mod gcode;
 mod identity;
 mod laser;

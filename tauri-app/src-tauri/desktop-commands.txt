@@ -98,6 +98,7 @@ machine::set_feed_override existing
 machine::set_spindle_override existing
 machine::start_job existing
 machine::suggest_machine_profile_preset existing
+onboarding::onboarding_artisan_status interactive
 onboarding::onboarding_passive_usb run recording
 payload::onboarding_payload run recording
 payload::onboarding_save_payload run

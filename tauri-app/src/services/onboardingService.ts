@@ -11,7 +11,17 @@ import type {
   RememberedLaser,
 } from '../types/onboarding';
 
+export interface ArtisanStatus {
+  watts: 2 | 10 | 20 | 40;
+  safety_state: number | null;
+  locked: boolean | null;
+  emergency_triggered: boolean | null;
+}
+
 export const onboardingService = {
+  artisanStatus: (portName: string) =>
+    invoke<ArtisanStatus | null>('onboarding_artisan_status', { portName, confirmedIdle: true }),
+
   captureBaseline: () => invoke<number>('onboarding_capture_baseline'),
 
   captureAttached: (blind = false) => blind

@@ -110,6 +110,7 @@ pub struct MarlinIdentityDetector {
     saw_marlin: bool,
     saw_other_firmware: bool,
     saw_snapmaker_signature: bool,
+    possible_artisan: bool,
     firmware_versions: StringCandidates,
     source_code_urls: StringCandidates,
     protocol_versions: StringCandidates,
@@ -136,6 +137,7 @@ impl MarlinIdentityDetector {
             match info.firmware {
                 FirmwareKind::Marlin { version } => {
                     self.saw_marlin = true;
+                    self.possible_artisan |= crate::artisan::candidate(line);
                     self.saw_snapmaker_signature |=
                         is_snapmaker_signature(version.as_deref(), info.source_code_url.as_deref());
                     self.firmware_versions.observe(version);
@@ -163,7 +165,7 @@ impl MarlinIdentityDetector {
         };
         let identified = status == MarlinIdentityStatus::Identified;
 
-        let dialect = if identified {
+        let dialect = if identified && !self.possible_artisan {
             if self.saw_snapmaker_signature {
                 MarlinDialect::Snapmaker
             } else {

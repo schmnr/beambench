@@ -316,3 +316,19 @@ pub async fn onboarding_observe(
     )
     .await
 }
+
+/// Local desktop only. Do not expose a serial probe to network clients.
+#[tauri::command]
+pub async fn onboarding_artisan_status(
+    svc: State<'_, Arc<ServiceContext>>,
+    port_name: String,
+    confirmed_idle: bool,
+) -> Result<Option<onboarding::ArtisanStatus>, String> {
+    if !confirmed_idle {
+        return Ok(None);
+    }
+    let ctx = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || onboarding::artisan_status(&ctx, &port_name))
+        .await
+        .map_err(|_| "Artisan status unavailable".to_owned())
+}

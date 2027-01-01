@@ -104,6 +104,7 @@ const localMachineCommands = new Set([
   'onboarding_discovery_details',
   'onboarding_capture_baseline',
   'onboarding_capture_attached',
+  'onboarding_artisan_status',
   'onboarding_run_safe_probe',
   'onboarding_create_draft_profile',
   'onboarding_news',

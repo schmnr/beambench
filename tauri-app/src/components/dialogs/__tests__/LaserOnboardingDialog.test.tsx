@@ -28,6 +28,7 @@ vi.mock('../../../services/onboardingService', () => ({
     stageGalvoReview: vi.fn(),
     stageJczReview: vi.fn(),
     galvoSetup: vi.fn(),
+    artisanStatus: vi.fn(),
     runSafeProbe: vi.fn(),
     rememberLaser: vi.fn(),
     dismissNotice: vi.fn(),
@@ -438,6 +439,27 @@ describe('LaserOnboardingDialog', () => {
       kind: 'preset', name: 'Sculpfun S9 (5.5W)', id: 'sculpfun_s9', galvo: false,
     });
     expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it('reads an idle Artisan only on request and never offers a live setup from that reading', async () => {
+    vi.mocked(onboardingService.captureAttached).mockResolvedValue(serialDiffTriage);
+    vi.mocked(onboardingService.artisanStatus).mockResolvedValueOnce({
+      watts: 40, locked: true, emergency_triggered: true, safety_state: 1,
+    }).mockResolvedValueOnce(null);
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));
+    fireEvent.click(await screen.findByTestId('onboarding-scan-after-btn'));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /idle Snapmaker Artisan/ }));
+    expect(onboardingService.artisanStatus).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
+    expect(await screen.findByText(/Emergency button Triggered/)).toBeTruthy();
+    expect(screen.getByText(/40 W/)).toBeTruthy();
+    expect(onboardingService.artisanStatus).toHaveBeenCalledWith('COM5');
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('onboarding-setup-known-btn')).toBeNull();
+    fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
+    expect(await screen.findByText(/Could not confirm an Artisan/)).toBeTruthy();
+    expect(screen.queryByText(/Emergency button Triggered/)).toBeNull();
   });
 
   it('walks the full flow for a known serial controller', async () => {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.71
+
+- In laser setup, select the USB port for an idle Snapmaker Artisan to check its identity, laser wattage, safety code, lock and emergency button. An offline example shows how short moves limit queued motion. This experimental check cannot control the laser or stop a job.
+- Marlin connections now separate unsolicited status replies from command acknowledgements so a status message cannot advance a job or finish identification early.
+
 - Fixed E3 10W connectivity reports that marked a successful status read as an error. Reports now distinguish USB failures from a busy controller or an outdated scan.
 - The offline E3 lens preview maps deviations across each grid and shows the peak error, its location and the root mean square error. No settings are written to the laser.
 - LOKLiK LEF01 device-file comparisons now show the recorded baud rate, power scale and automatic homing alongside the preset. Missing settings are marked as unchecked.

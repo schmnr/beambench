@@ -134,6 +134,7 @@ describe('remote mode', () => {
     for (const command of [
       'onboarding_capture_baseline',
       'onboarding_capture_attached',
+      'onboarding_artisan_status',
       'onboarding_run_safe_probe',
       'onboarding_create_draft_profile',
       'onboarding_news',
