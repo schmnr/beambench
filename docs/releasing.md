@@ -71,7 +71,9 @@ The build and desktop startup tests still use the tagged checkout. The
 hardening script and its tests run from a separate checkout pinned to the
 workflow commit. Verify both commit IDs in the run log and include the
 packaging revision and corresponding scripts with the release. All normal
-signature, startup and publication checks still apply.
+signature, startup and publication checks still apply. The optional
+connected-library account test accepts only builds run from the tag. If
+that test is required, use a new tag and the normal release process.
 
 ### Package validation
 
