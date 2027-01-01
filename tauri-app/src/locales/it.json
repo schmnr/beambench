@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Valore misurato meno nominale in coordinate file (mm). Le celle più opache indicano errori maggiori in ciascuna griglia. L'orientamento della macchina non è verificato.",
+    "review": "Controlla il posizionamento del lavoro USB senza inviarlo",
+    "testHelp": "Segnala solo ciò che hai osservato. Le impostazioni salvate del profilo e i dettagli disponibili del firmware sono inclusi. Progetti e log sono esclusi.",
+    "lensTitle": "Ispezione griglia lente",
+    "statusTitle": "Lettura singola dello stato USB",
+    "axesTitle": "Origine e direzioni degli assi",
+    "panelTitle": "Posizionamento del lavoro sul pannello della macchina",
+    "panelHint": "Confronta nome, dimensioni e posizionamento del file preparato con l'anteprima. Una scrittura USB da sola non conferma l'accettazione.",
     "confirm": "Confermo che E3 10W è inattivo. Leggi lo stato una volta.",
     "raw": "Valori grezzi attività / flag / buffer",
     "offline": "Controlli offline senza salvataggio.",
@@ -15,6 +23,8 @@
     "diagnostics": "Solo diagnostica USB. Controllo diretto non disponibile."
   },
   "transfer": {
+    "snapshot_button": "Leggi area e posizione della testa",
+    "mismatch": "Controlla il profilo, la corsa e la posizione della testa prima di inviare.",
     "checking": "Controllo del controller…",
     "control_failed": "Azione non confermata. Controlla il pannello e usa l'arresto fisico se necessario.",
     "stop_warning": "Usa l'arresto fisico in caso di emergenza. L'arresto USB potrebbe essere ritardato fino al termine del movimento corrente o potrebbe non riuscire.",

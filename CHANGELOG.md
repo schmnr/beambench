@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed E3 10W connectivity reports that marked a successful status read as an error. Reports now distinguish USB failures from a busy controller or an outdated scan.
+- The offline E3 lens preview maps deviations across each grid and shows the peak error, its location and the root mean square error. No settings are written to the laser.
+- LOKLiK LEF01 device-file comparisons now show the recorded baud rate, power scale and automatic homing alongside the preset. Missing settings are marked as unchecked.
+- Monport Reno45 and Reno65 Pro and Pro Vision users can compare a job outline with two USB readings of the work area and head position without transferring the file. Start jobs at the machine panel.
+- Machine test reports now ask about the checks available on the E3 10W, LEF01 and TopWisdom Reno Pro models.
 - Added XLaserlab E3 UV layouts for 7W and 10W with the 150 mm field and 10W with the 70 mm field. Existing profiles keep their settings. For an idle E3 10W on USB 7580:0101, Discovery offers a single status read after confirmation. Live control, framing and autofocus remain unavailable.
 - In the E3 10W preset, preview Q-pulse timing in microseconds and signed lift counts offline. Check the field size and grids of a local lens correction file without applying it.
 - Added an experimental USB GRBL preset for the LOKLiK iEngrave 10W (LEF01). Setup shows the expected axis directions and asks you to verify them before applying the preset. You can compare your LEF01 device file without importing it.

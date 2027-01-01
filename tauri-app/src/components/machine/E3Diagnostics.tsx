@@ -5,7 +5,7 @@ import { DialogButton } from '../shared/DialogPrimitives';
 import { NumberStepper } from '../shared/NumberStepper';
 
 const sourceModel = 'E3 10W';
-const formatMm = (mm: number) => mm + ' mm';
+const formatMm = (mm: number | string) => mm + ' mm';
 const hexWord = (word: number) => '0x' + word.toString(16).padStart(4, '0');
 
 type Reading = Awaited<ReturnType<typeof machineService.readE3Status>>;
@@ -50,6 +50,35 @@ export function E3Status({ candidateId, disabled, run }: {
       {t('presetChecks.raw')} · {reading.activity} / {reading.flag} / {hexWord(reading.buffer_word)}
     </output>}
     {error && <div role="alert" className="text-bb-warning-fg">{error}</div>}
+  </div>;
+}
+
+const fixed = (mm: number) => mm.toFixed(4);
+const rmsLabel = 'RMS';
+const peakLabel = 'max';
+const pairLabel = (prefix: string, values: number[]) => prefix + ' (' + values.map(fixed).join(', ') + ') mm';
+const measure = (value: number) => formatMm(fixed(value));
+
+function LensMap({ lens }: { lens: Lens }) {
+  const { t } = useTranslation();
+  return <div className="space-y-2">
+    <p>{formatMm(lens.field_mm)} · {t('presetChecks.deviation')}</p>
+    {lens.deviations.map((grid, i) => {
+      const side = Math.sqrt(grid.tiles_mm.length);
+      const size = lens.grids[i];
+      return <div key={i} dir="ltr" className="flex flex-wrap items-center gap-2 tabular-nums">
+        <svg aria-hidden="true" width="86" height="86" viewBox={['0 0', side, side].join(' ')}>
+          {grid.tiles_mm.map((mm, j) => <rect key={j} x={j % side} y={Math.floor(j / side)}
+            width={0.94} height={0.94} fill="currentColor"
+            opacity={grid.peak_mm ? 0.08 + 0.92 * mm / grid.peak_mm : 0.08} />)}
+        </svg>
+        <div className="min-w-0 break-words">
+          <div>{size} × {size} · {rmsLabel} {measure(grid.rms_mm)}</div>
+          <div>{peakLabel} {measure(grid.peak_mm)} {pairLabel('@', grid.peak_xy_mm)}</div>
+          <div>{pairLabel('Δ', grid.peak_delta_mm)}</div>
+        </div>
+      </div>;
+    })}
   </div>;
 }
 
@@ -127,7 +156,7 @@ export function E3Preview({ field }: { field: 70 | 150 }) {
       {t('presetChecks.lens')} · {formatMm(field)}
       <input className="block w-full py-1" type="file" accept=".cor" onChange={e => void inspect(e.target.files?.[0])} />
     </label>
-    {lens && <output>{formatMm(lens.field_mm)} · {lens.grids.map(n => n + ' × ' + n).join(' · ')}</output>}
+    {lens && <LensMap lens={lens} />}
     {lensError && <div role="alert" className="text-bb-warning-fg">{lensError}</div>}
   </details>;
 }

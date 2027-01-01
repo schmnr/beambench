@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ask } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
@@ -201,4 +201,49 @@ it('requests stop directly and does not offer unverified motion on a Reno65', as
   expect(ask).not.toHaveBeenCalled();
   expect(invoke).toHaveBeenCalledWith('topwisdom_panel_control', expect.objectContaining({action: 'stop'}));
   expect((await screen.findByRole('status')).textContent).toContain('Verify');
+});
+
+it('checks rear-right USB placement against the head without staging or moving', async () => {
+  vi.mocked(invoke).mockResolvedValueOnce({ bytes: 160, revision: 'draft', bounds_mm: [80, 10, 110, 25] })
+    .mockResolvedValueOnce({ width_mm: 400, height_mm: 300, x_mm: 95, y_mm: 15 });
+  renderTransfer('monport_reno45_pro');
+  fireEvent.click(screen.getByText('Check USB job placement without sending'));
+  expect((await screen.findByRole('status')).textContent).toContain('X 80.000 – 110.000');
+  expect(screen.getByText(/● X 95/)).toBeTruthy();
+  expect(document.querySelector('svg rect:nth-of-type(2)')?.getAttribute('x')).toBe('290');
+  expect(document.querySelector('svg circle')?.getAttribute('cx')).toBe('305');
+  expect(invoke).toHaveBeenCalledWith('send_device_file', { request: expect.objectContaining({ reviewed: null }) });
+  expect(invoke).toHaveBeenCalledWith('read_topwisdom_usb');
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('does not draw a USB preview for the wrong controller travel', async () => {
+  vi.mocked(invoke).mockResolvedValueOnce({ bytes: 160, revision: 'draft', bounds_mm: [80, 10, 110, 25] })
+    .mockResolvedValueOnce({ width_mm: 600, height_mm: 400, x_mm: 95, y_mm: 15 });
+  renderTransfer('monport_reno45_pro');
+  fireEvent.click(screen.getByText('Check USB job placement without sending'));
+  expect((await screen.findByRole('status')).textContent).toContain('Check the selected profile');
+  expect(screen.queryByText(/● X/)).toBeNull();
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it('discards an unfinished placement check when the project is edited', async () => {
+  let finish!: () => void;
+  vi.mocked(invoke).mockResolvedValueOnce({ bytes: 160, revision: 'draft', bounds_mm: [80, 10, 110, 25] })
+    .mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({ width_mm: 400, height_mm: 300, x_mm: 95, y_mm: 15 });
+    }));
+  const profile = makeMachineProfile({ preset_id: 'monport_reno45_pro', bed_width_mm: 400, bed_height_mm: 300 });
+  const panel = (stamp: string) => <DeviceFileTransfer profile={profile} projectId="test" projectModifiedAt={stamp}
+    options={{ cut_selected_graphics: false, use_selection_origin: false, selected_object_ids: [] }} />;
+  const view = render(panel('a'));
+  fireEvent.click(screen.getByText(/TopWisdom USB/));
+  fireEvent.click(screen.getByText('Check USB job placement without sending'));
+  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  view.rerender(panel('b'));
+  await act(async () => finish());
+  expect(screen.queryByText(/● X/)).toBeNull();
+  expect(ask).not.toHaveBeenCalled();
 });

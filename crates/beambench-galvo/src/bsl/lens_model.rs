@@ -87,6 +87,56 @@ fn f32_at(bytes: &[u8], offset: usize) -> f32 {
 pub struct LensInspection {
     pub field_mm: f64,
     pub grids: Vec<usize>,
+    pub deviations: Vec<GridDeviation>,
+}
+
+/// In table coordinates only. The coarse and fine grids are independent
+/// observations, not corrections to add together or send to the mirrors.
+#[derive(Debug, Serialize)]
+pub struct GridDeviation {
+    pub rms_mm: f64,
+    pub peak_mm: f64,
+    pub peak_xy_mm: [f64; 2],
+    pub peak_delta_mm: [f64; 2],
+    /// Maximum measured displacement in each tile, row-major. Bound the
+    /// preview size without discarding outliers between sample points.
+    pub tiles_mm: Vec<f64>,
+}
+
+impl Lattice {
+    fn deviation(&self) -> GridDeviation {
+        let side = self.n.min(9);
+        let mut tiles = vec![0_f64; side * side];
+        let mut peak = -1.;
+        let mut peak_xy = [0.; 2];
+        let mut peak_delta = [0.; 2];
+        let mut sum = 0.;
+        for (index, point) in self.points.iter().enumerate() {
+            let [x, y, measured_x, measured_y] = point.map(f64::from);
+            let delta = [measured_x - x, measured_y - y];
+            let distance = delta[0].hypot(delta[1]);
+            // Bin by each node's centre in the ordered grid, keeping opposite
+            // edges symmetric. valid() enforces X increasing and Y decreasing.
+            let tile_index = |i: usize| (2 * i + 1) * side / (2 * self.n);
+            let row = tile_index(index / self.n);
+            let col = tile_index(index % self.n);
+            let tile = &mut tiles[row * side + col];
+            *tile = tile.max(distance);
+            sum += distance * distance;
+            if distance > peak {
+                peak = distance;
+                peak_xy = [x, y];
+                peak_delta = delta;
+            }
+        }
+        GridDeviation {
+            rms_mm: (sum / self.points.len() as f64).sqrt(),
+            peak_mm: peak,
+            peak_xy_mm: peak_xy,
+            peak_delta_mm: peak_delta,
+            tiles_mm: tiles,
+        }
+    }
 }
 
 pub fn inspect_e3_lens(bytes: &[u8], field_mm: u16) -> Result<LensInspection, &'static str> {
@@ -109,7 +159,7 @@ pub fn inspect_e3_lens(bytes: &[u8], field_mm: u16) -> Result<LensInspection, &'
         return Err("wrong_field");
     }
     // The coarse 3 by 3 grid precedes the optional fine grids.
-    let mut grids = Vec::new();
+    let mut measurements = Vec::new();
     let coarse = Lattice {
         n: 3,
         points: (0..9)
@@ -123,15 +173,16 @@ pub fn inspect_e3_lens(bytes: &[u8], field_mm: u16) -> Result<LensInspection, &'
         if !coarse.valid() {
             return Err("invalid_lens");
         }
-        grids.push(3);
+        measurements.push(&coarse);
     }
-    grids.extend(table.lattices.iter().map(|g| g.n));
-    if grids.is_empty() {
+    measurements.extend(&table.lattices);
+    if measurements.is_empty() {
         return Err("invalid_lens");
     }
     Ok(LensInspection {
         field_mm: field,
-        grids,
+        grids: measurements.iter().map(|g| g.n).collect(),
+        deviations: measurements.iter().map(|g| g.deviation()).collect(),
     })
 }
 
@@ -645,6 +696,19 @@ mod tests {
     }
 
     #[test]
+    fn e3_offline_map_includes_outliers_between_grid_samples() {
+        let mut points = vec![[0.; 4]; 13 * 13];
+        points[13 + 5] = [2., 3., -1., 7.];
+        let d = Lattice { n: 13, points }.deviation();
+        assert_eq!(d.tiles_mm.len(), 81);
+        assert_eq!(d.tiles_mm[12], 5.);
+        assert_eq!(d.peak_mm, 5.);
+        assert_eq!(d.peak_xy_mm, [2., 3.]);
+        assert_eq!(d.peak_delta_mm, [-3., 4.]);
+        assert!((d.rms_mm - 5. / 13.).abs() < 1e-10);
+    }
+
+    #[test]
     fn e3_inspection_checks_the_owners_field_and_grid_before_reporting_it() {
         let mut bytes = made_up([0; 3], b'4', true);
         bytes[18..26].copy_from_slice(&150_f64.to_le_bytes());
@@ -663,7 +727,18 @@ mod tests {
                 bytes[offset..offset + 4].copy_from_slice(&v.to_le_bytes());
             }
         }
-        assert_eq!(inspect_e3_lens(&bytes, 150).unwrap().grids, [3]);
+        let lens = inspect_e3_lens(&bytes, 150).unwrap();
+        assert_eq!(lens.grids, [3]);
+        assert_eq!(lens.deviations[0].tiles_mm, [0.; 9]);
+        assert_eq!(lens.deviations[0].rms_mm, 0.);
+        let at = 256 + 8 * 16 + 8;
+        bytes[at..at + 4].copy_from_slice(&1.5f32.to_le_bytes());
+        bytes[TABLE_COUNT..TABLE_COUNT + 4].copy_from_slice(&1i32.to_le_bytes());
+        bytes[TABLES + 8..TABLES + 12].copy_from_slice(&(-85f32).to_le_bytes());
+        let both = inspect_e3_lens(&bytes, 150).unwrap();
+        assert_eq!(both.grids, [3, 9]);
+        assert_eq!(both.deviations[0].peak_mm, 0.5);
+        assert!(both.deviations[1].peak_mm > 0.);
     }
 
     pub(crate) fn settings() -> GalvoSettings {

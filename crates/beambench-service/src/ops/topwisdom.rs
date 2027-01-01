@@ -295,22 +295,16 @@ fn exchange_with_board(request: Request<'_>) -> Result<Option<TopWisdomSnapshot>
         return Ok(None);
     }
     let first = read(&mut output)?;
+    std::thread::sleep(Duration::from_millis(350));
+    let second = read(&mut output)?;
+    verify_stable(&first, &second)?;
     match request {
         Request::Stop => unreachable!(),
         Request::Zero(current) => {
-            std::thread::sleep(Duration::from_millis(350));
-            let second = read(&mut output)?;
             send_zero(&first, &second, current, |data| command(&mut output, data))?;
         }
         Request::Inspect => {}
         Request::Stage(bytes, bed) => {
-            std::thread::sleep(Duration::from_millis(350));
-            let second = read(&mut output)?;
-            if first != second {
-                return Err(
-                    "TopWisdom position or travel changed. Wait for the machine to stop.".into(),
-                );
-            }
             stage_blocks(bytes, bed, &second, |block| {
                 let result = output.transfer_blocking(Buffer::from(block), Duration::from_secs(10));
                 result.status.map_err(|e| e.to_string())?;
@@ -326,6 +320,15 @@ fn exchange_with_board(request: Request<'_>) -> Result<Option<TopWisdomSnapshot>
         }
     }
     Ok(Some(first))
+}
+
+// Shared by explicit inspection, panel return and file transfer. An unchanged
+// coordinate is a snapshot, never proof of idle, homing or job acceptance.
+fn verify_stable(first: &TopWisdomSnapshot, second: &TopWisdomSnapshot) -> Result<(), String> {
+    if first != second {
+        return Err("TopWisdom position or travel changed. Check the machine panel.".into());
+    }
+    Ok(())
 }
 
 fn verify_readback(
@@ -424,6 +427,33 @@ mod tests {
         let other = super::super::profiles::profile_from_preset_for_test("monport_reno65_pro");
         assert!(panel_bed(&other, true).is_err());
         assert_eq!(panel_bed(&other, false).unwrap(), [600., 400.]);
+    }
+
+    #[test]
+    fn inspection_checks_both_axes_and_travel_on_both_reno_beds() {
+        for (width_mm, height_mm) in [(400., 300.), (600., 400.)] {
+            let a = TopWisdomSnapshot {
+                width_mm,
+                height_mm,
+                x_mm: 0.,
+                y_mm: 0.,
+            };
+            assert!(verify_stable(&a, &a).is_ok());
+            for changed in [
+                TopWisdomSnapshot { x_mm: 0.001, ..a },
+                TopWisdomSnapshot { y_mm: 0.001, ..a },
+                TopWisdomSnapshot {
+                    width_mm: 399.,
+                    ..a
+                },
+                TopWisdomSnapshot {
+                    height_mm: 299.,
+                    ..a
+                },
+            ] {
+                assert!(verify_stable(&a, &changed).is_err());
+            }
+        }
     }
 
     #[test]

@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Medido menos nominal nas coordenadas do arquivo (mm). Células mais opacas mostram erros maiores dentro de cada grade. A orientação da máquina não foi verificada.",
+    "review": "Verificar posicionamento do trabalho USB sem enviar",
+    "testHelp": "Relate apenas o que você observou. Configurações salvas do perfil e detalhes disponíveis do firmware são incluídos. Projetos e logs são excluídos.",
+    "lensTitle": "Inspeção da grade da lente",
+    "statusTitle": "Leitura única de status USB",
+    "axesTitle": "Origem e direções dos eixos",
+    "panelTitle": "Posicionamento do trabalho no painel da máquina",
+    "panelHint": "Compare o nome, o tamanho e o posicionamento do arquivo preparado com a pré-visualização. Apenas gravar via USB não confirma a aceitação.",
     "confirm": "Confirmo que a E3 10W está ociosa. Ler o estado uma vez.",
     "raw": "Atividade / sinalizador / buffer brutos",
     "offline": "Verificação offline sem salvar.",
@@ -15,6 +23,8 @@
     "diagnostics": "Somente diagnóstico USB. Controle direto indisponível."
   },
   "transfer": {
+    "snapshot_button": "Ler área e posição do cabeçote",
+    "mismatch": "Verifique o perfil, o curso e a posição do cabeçote antes de enviar.",
     "checking": "Verificando o controlador…",
     "control_failed": "Ação não confirmada. Verifique o painel e use a parada física se necessário.",
     "stop_warning": "Use a parada física em caso de emergência. A parada via USB pode atrasar até o fim do movimento atual ou falhar.",

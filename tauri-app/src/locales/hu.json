@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Mért mínusz névleges érték fájlkoordinátákban (mm). A kevésbé átlátszó mezők nagyobb hibát jeleznek az egyes rácsokon belül. A gép tájolása nincs ellenőrizve.",
+    "review": "USB-feladat elhelyezésének ellenőrzése küldés nélkül",
+    "testHelp": "Csak azt jelentse, amit megfigyelt. A mentett profilbeállítások és az elérhető firmware-adatok bekerülnek. A projektek és naplók kimaradnak.",
+    "lensTitle": "Lencserács ellenőrzése",
+    "statusTitle": "Egyszeri USB-állapotolvasás",
+    "axesTitle": "Origó és tengelyirányok",
+    "panelTitle": "Feladat elhelyezése a gép kezelőpaneljén",
+    "panelHint": "Hasonlítsa össze az előkészített fájl nevét, méretét és elhelyezését az előnézettel. Egy USB-írás önmagában nem igazolja az elfogadást.",
     "confirm": "Megerősítem, hogy az E3 10W tétlen. Egyszeri állapotolvasás.",
     "raw": "Nyers aktivitás / jelző / puffer",
     "offline": "Offline ellenőrzés mentés nélkül.",
@@ -15,6 +23,8 @@
     "diagnostics": "Csak USB-diagnosztika. Közvetlen vezérlés nem érhető el."
   },
   "transfer": {
+    "snapshot_button": "Munkaterület és fejhelyzet lekérése",
+    "mismatch": "Küldés előtt ellenőrizze a profilt, a mozgástartományt és a fej helyzetét.",
     "checking": "Vezérlő ellenőrzése…",
     "control_failed": "A művelet nincs megerősítve. Ellenőrizze a kezelőpanelt, és szükség esetén használja a fizikai leállítót.",
     "stop_warning": "Vészhelyzetben használja a fizikai leállítót. Az USB-leállítás az aktuális mozgás végéig késhet, vagy sikertelen lehet.",

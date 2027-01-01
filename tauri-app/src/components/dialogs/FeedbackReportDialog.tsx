@@ -22,7 +22,7 @@ import {
   type SubmitFeedbackResponse,
 } from '../../types/feedback';
 import { useNotificationStore } from '../../stores/notificationStore';
-import { ALIENCELL_WIFI_CHECKS } from './hardwareVerificationFormat';
+import { ALIENCELL_WIFI_CHECKS, E3_CHECKS, LEF01_CHECKS, TOPWISDOM_CHECKS } from './hardwareVerificationFormat';
 import type { FeedbackReportOpenDetail } from '../../feedbackEvents';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
@@ -96,7 +96,11 @@ export function FeedbackReportDialog({
   const isJobCompatibility = presentation === 'job_compatibility';
   const isMachineTest = presentation === 'machine_test';
   const aliencellWifi = isMachineTest && machineTestController === 'aliencell_wifi';
-  const checks = aliencellWifi ? ALIENCELL_WIFI_CHECKS : VERIFICATION_CHECKS;
+  const checks = aliencellWifi ? ALIENCELL_WIFI_CHECKS
+    : machineTestController === 'e3_10w' ? E3_CHECKS
+    : machineTestController === 'lef01' ? LEF01_CHECKS
+    : machineTestController === 'topwisdom' ? TOPWISDOM_CHECKS
+    : VERIFICATION_CHECKS;
   const isMachineReport = presentation === 'machine_request' || isMachineTest;
 
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -105,8 +109,8 @@ export function FeedbackReportDialog({
   const busy = busyAction !== null;
   const projectTooLarge = projectSize !== null && projectSize > MAX_PROJECT_ATTACHMENT_RAW_BYTES;
   const hasChecklistInput = useMemo(
-    () => isMachineTest && hasVerificationChecklistInput(checklist),
-    [checklist, isMachineTest],
+    () => isMachineTest && hasVerificationChecklistInput(checklist, checks),
+    [checklist, checks, isMachineTest],
   );
   const composedNotes = useMemo(
     () => (isMachineTest ? formatVerificationChecklistReport(checklist, notes, checks) : notes),
@@ -359,7 +363,7 @@ export function FeedbackReportDialog({
               ? 'dialog.feedback.aliencell_test_help'
               : presentation === 'machine_request'
                 ? 'dialog.feedback.machine_request_help'
-                : 'dialog.feedback.machine_test_help')}
+                : machineTestController ? 'presetChecks.testHelp' : 'dialog.feedback.machine_test_help')}
           </DialogNotice>
         )}
         {isJobCompatibility && (

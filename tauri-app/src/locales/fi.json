@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Mitattu miinus nimellisarvo tiedostokoordinaateissa (mm). Peittävämmät ruudut näyttävät suuremmat virheet kussakin ruudukossa. Koneen suuntausta ei ole varmistettu.",
+    "review": "Tarkista USB-työn sijainti lähettämättä",
+    "testHelp": "Raportoi vain se, minkä havaitsit. Tallennetut profiiliasetukset ja saatavilla olevat laiteohjelmistotiedot sisällytetään. Projektit ja lokit jätetään pois.",
+    "lensTitle": "Linssiruudukon tarkastus",
+    "statusTitle": "Yksittäinen USB-tilan luku",
+    "axesTitle": "Origo ja akselien suunnat",
+    "panelTitle": "Työn sijainti koneen paneelissa",
+    "panelHint": "Vertaa valmistellun tiedoston nimeä, kokoa ja sijaintia esikatseluun. Pelkkä USB-kirjoitus ei vahvista hyväksyntää.",
     "confirm": "Vahvistan, että E3 10W on lepotilassa. Lue tila kerran.",
     "raw": "Raaka-arvot toiminta / lippu / puskuri",
     "offline": "Offline-tarkistus ilman tallennusta.",
@@ -15,6 +23,8 @@
     "diagnostics": "Vain USB-diagnostiikka. Suora ohjaus ei ole käytettävissä."
   },
   "transfer": {
+    "snapshot_button": "Lue työalue ja pään sijainti",
+    "mismatch": "Tarkista profiili, liikealue ja pään sijainti ennen lähetystä.",
     "checking": "Tarkistetaan ohjainta…",
     "control_failed": "Toimintoa ei vahvistettu. Tarkista paneeli ja käytä tarvittaessa fyysistä pysäytystä.",
     "stop_warning": "Käytä fyysistä pysäytystä hätätilanteessa. USB-pysäytys voi viivästyä nykyisen liikkeen loppuun asti tai epäonnistua.",

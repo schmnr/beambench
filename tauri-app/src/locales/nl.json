@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Gemeten min nominaal in bestandscoördinaten (mm). Ondoorzichtigere tegels tonen grotere afwijkingen binnen elk raster. De machineoriëntatie is niet geverifieerd.",
+    "review": "USB-taakplaatsing controleren zonder verzenden",
+    "testHelp": "Meld alleen wat je hebt waargenomen. Opgeslagen profielinstellingen en beschikbare firmwaregegevens worden meegestuurd. Projecten en logs worden uitgesloten.",
+    "lensTitle": "Lensrasterinspectie",
+    "statusTitle": "Eenmalige USB-statusuitlezing",
+    "axesTitle": "Oorsprong en asrichtingen",
+    "panelTitle": "Taakplaatsing op het machinepaneel",
+    "panelHint": "Vergelijk de klaargezette bestandsnaam, grootte en plaatsing met het voorbeeld. Alleen naar USB schrijven bevestigt nog geen acceptatie.",
     "confirm": "Ik bevestig dat de E3 10W in rust is. Status eenmaal lezen.",
     "raw": "Ruwe activiteit / vlag / buffer",
     "offline": "Offline controle zonder opslaan.",
@@ -15,6 +23,8 @@
     "diagnostics": "Alleen USB-diagnose. Geen directe bediening."
   },
   "transfer": {
+    "snapshot_button": "Werkgebied en koppositie uitlezen",
+    "mismatch": "Controleer profiel, bewegingsbereik en koppositie vóór verzending.",
     "checking": "Controller controleren…",
     "control_failed": "Actie niet bevestigd. Controleer het paneel en gebruik indien nodig de fysieke stopknop.",
     "stop_warning": "Gebruik in een noodgeval de fysieke stopknop. Een USB-stop kan vertraagd zijn tot de huidige beweging is voltooid of kan mislukken.",

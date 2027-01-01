@@ -87,6 +87,14 @@ pub struct ImportedDeviceReview {
     /// False when a size or mirror flag was missing or the corner needed a fallback.
     #[serde(default)]
     pub explicit_geometry: bool,
+    /// Values present in the source. A safe import default must never be
+    /// mistaken for evidence about a device's actual settings.
+    #[serde(default)]
+    pub source_baud: Option<u32>,
+    #[serde(default)]
+    pub source_s_scale: Option<u32>,
+    #[serde(default)]
+    pub source_auto_home: Option<bool>,
     pub found: Vec<String>,
     pub warnings: Vec<String>,
     pub redacted_macro_count: usize,
@@ -687,6 +695,9 @@ fn convert_device_object(
             support_status: mapping.support,
             importable: false,
             explicit_geometry: false,
+            source_baud: None,
+            source_s_scale: None,
+            source_auto_home: None,
             found,
             warnings,
             redacted_macro_count,
@@ -1013,6 +1024,9 @@ fn convert_device_object(
         firmware_type: mapping.firmware_type.to_string(),
         support_status: mapping.support,
         importable: true,
+        source_baud: settings.and_then(|s| u32_value(s, "BaudRate")),
+        source_s_scale: settings.and_then(|s| u32_value(s, "S_Scale")),
+        source_auto_home: bool_value(device, "HomeOnStartup"),
         explicit_geometry: width.is_some()
             && height.is_some()
             && bool_value(device, "MirrorX").is_some()
@@ -1630,6 +1644,32 @@ mod tests {
                 .iter()
                 .any(|w| w.contains("start/end timing delays"))
         );
+    }
+
+    #[test]
+    fn device_review_keeps_explicit_settings_separate_from_import_defaults() {
+        let report = parse_lbdev_json(
+            r#"{"DeviceList":[
+            {"Name":"GRBL","Settings":{"BaudRate":"921600","S_Scale":1000},"HomeOnStartup":false},
+            {"Name":"GRBL"},
+            {"Name":"GRBL","Settings":{"BaudRate":0,"S_Scale":0},"HomeOnStartup":true}
+        ]}"#,
+        )
+        .unwrap();
+        let observed = report
+            .devices
+            .iter()
+            .map(|d| (d.source_baud, d.source_s_scale, d.source_auto_home))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            observed,
+            [
+                (Some(921600), Some(1000), Some(false)),
+                (None, None, None),
+                (Some(0), Some(0), Some(true))
+            ]
+        );
+        assert!(!report.devices[2].profile.as_ref().unwrap().home_on_connect);
     }
 
     #[test]

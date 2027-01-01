@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Measured minus nominal in file coordinates (mm). More opaque tiles show larger errors within each grid. Machine orientation is unverified.",
+    "review": "Check USB job placement without sending",
+    "testHelp": "Report only what you observed. Saved profile settings and available firmware details are included. Projects and logs are excluded.",
+    "lensTitle": "Lens grid inspection",
+    "statusTitle": "Single USB status read",
+    "axesTitle": "Origin and axis directions",
+    "panelTitle": "Job placement at the machine panel",
+    "panelHint": "Compare the staged file name, size and placement with the preview. A USB write alone does not confirm acceptance.",
     "confirm": "I confirm this is an idle E3 10W. Read status once.",
     "raw": "Raw activity / flag / buffer",
     "offline": "Offline checks only. Nothing is saved.",
@@ -15,6 +23,8 @@
     "diagnostics": "USB diagnostics only. Live control is unavailable."
   },
   "transfer": {
+    "snapshot_button": "Read bed and head position",
+    "mismatch": "Check the selected profile, travel, and head position before sending.",
     "checking": "Checking controller…",
     "control_failed": "Action unconfirmed. Check the panel and use the physical stop if needed.",
     "stop_warning": "Use the physical stop in an emergency. USB stop may be delayed until the current move ends or may fail.",

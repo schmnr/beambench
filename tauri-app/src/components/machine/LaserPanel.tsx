@@ -1564,7 +1564,7 @@ function LocalLaserPanel() {
           {/* Save machine file: matches the active controller (G-code, Ruida .rd, or experimental offline DSP/HPGL) */}
           {project && activeProfile && !isConnected && !isJobActive && (
             <DeviceFileTransfer
-              key={[activeProfile.id, activeProfile.preset_id, project.metadata.project_id].join("/")}
+              projectModifiedAt={project.metadata.modified_at}
               profile={activeProfile}
               projectId={project.metadata.project_id}
               options={sessionJobOptions(jobOptions, selectedObjectIds)}

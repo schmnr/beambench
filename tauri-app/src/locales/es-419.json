@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Medido menos nominal en coordenadas del archivo (mm). Los mosaicos más opacos muestran errores más grandes en cada cuadrícula. La orientación de la máquina no está verificada.",
+    "review": "Revisar la ubicación del trabajo USB sin enviarlo",
+    "testHelp": "Reporta solo lo que observaste. Se incluyen la configuración guardada del perfil y los detalles disponibles del firmware. Los proyectos y registros se excluyen.",
+    "lensTitle": "Inspección de la cuadrícula del lente",
+    "statusTitle": "Lectura única de estado por USB",
+    "axesTitle": "Origen y direcciones de los ejes",
+    "panelTitle": "Ubicación del trabajo en el panel de la máquina",
+    "panelHint": "Compara el nombre, tamaño y ubicación del archivo preparado con la vista previa. Escribir por USB por sí solo no confirma la aceptación.",
     "confirm": "Confirmo que la E3 10W está en reposo. Leer estado una vez.",
     "raw": "Actividad / indicador / búfer sin procesar",
     "offline": "Comprobación sin conexión. No se guarda nada.",
@@ -15,6 +23,8 @@
     "diagnostics": "Solo diagnóstico USB. Control directo no disponible."
   },
   "transfer": {
+    "snapshot_button": "Leer área y posición del cabezal",
+    "mismatch": "Comprueba el perfil, el recorrido y la posición del cabezal antes de enviar.",
     "checking": "Verificando el controlador…",
     "control_failed": "Acción no confirmada. Revisa el panel y usa el paro físico si es necesario.",
     "stop_warning": "Usa el paro físico en caso de emergencia. La detención por USB puede retrasarse hasta que termine el movimiento actual o puede fallar.",

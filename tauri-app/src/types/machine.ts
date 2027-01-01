@@ -1386,6 +1386,9 @@ export interface DeviceFileVendorMetadata {
 
 export interface ImportedDeviceReview {
   explicit_geometry?: boolean;
+  source_baud?: number | null;
+  source_s_scale?: number | null;
+  source_auto_home?: boolean | null;
   source_file: string;
   display_name: string;
   source_controller: string;

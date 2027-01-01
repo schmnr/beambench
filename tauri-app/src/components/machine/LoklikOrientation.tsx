@@ -6,6 +6,7 @@ import { DialogButton } from '../shared/DialogPrimitives';
 const model = 'LEF01';
 const deviceFile = model + '.lbdev';
 const bed = model + ' · 300 × 300 mm';
+const indicator = (ok: boolean) => ok ? '✓ ' : '⚠ ';
 const axes = ['+X', '+Y'];
 
 function identifiesLEF01(name: string, path: string) {
@@ -25,6 +26,9 @@ export function LoklikOrientation({ confirmed, onConfirm, disabled }: Props) {
   const [reading, setReading] = useState(false);
   const [result, setResult] = useState('');
   const [matched, setMatched] = useState(false);
+  const [comparison, setComparison] = useState<Array<[string, string, string]>>([]);
+  const show = (value?: number | boolean | null) => value == null ? t('dialog.onboarding.evidence.unknown')
+    : typeof value === 'boolean' ? t(value ? 'common.on' : 'common.off') : String(value);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -40,6 +44,7 @@ export function LoklikOrientation({ confirmed, onConfirm, disabled }: Props) {
         onConfirm(confirmed);
         return;
       }
+      setComparison([]);
       setResult('');
       setMatched(false);
       const { devices } = await machineService.previewDeviceFileImport(path);
@@ -55,9 +60,19 @@ export function LoklikOrientation({ confirmed, onConfirm, disabled }: Props) {
       const origin = profile.origin === 'top_left'
         ? t('dialog.device_settings.origin_top_left')
         : t('dialog.device_settings.origin_bottom_left');
-      setMatched(profile.origin === 'top_left');
-      setResult(device.display_name + ' · ' + origin + (profile.origin === 'top_left' ? '' : ' · ' + t('presetChecks.mismatch')));
+      const rows: Array<[string, string, string]> = [
+        [t('dialog.device_settings.baud_rate'), show(device.source_baud), show(921600)],
+        [t('dialog.device_settings.s_value_max'), show(device.source_s_scale), show(1000)],
+        [t('dialog.device_settings.home_on_connect'), show(device.source_auto_home), show(false)],
+      ];
+      setComparison(rows);
+      const differences = rows.filter(([, actual, expected]) => actual !== expected)
+        .map(([name, value]) => name + ' ' + value);
+      if (profile.origin !== 'top_left') differences.unshift(t('presetChecks.mismatch'));
+      setMatched(differences.length === 0);
+      setResult([device.display_name, origin, ...differences].join(' · '));
     } catch {
+      setComparison([]);
       setMatched(false);
       setResult(t('presetChecks.unverified'));
     } finally {
@@ -78,6 +93,14 @@ export function LoklikOrientation({ confirmed, onConfirm, disabled }: Props) {
       {t('presetChecks.compare')} · {deviceFile}
     </DialogButton>
     {result && <div role="status" className={matched ? 'text-bb-text' : 'text-bb-warning-fg'}>{result}</div>}
+    {comparison.length > 0 && <table className="w-full text-left tabular-nums">
+      <thead><tr><th /><th>{t('menus.file.label')}</th><th>{model}</th></tr></thead>
+      <tbody>{comparison.map(([name, actual, expected]) => <tr key={name}>
+        <th scope="row" className="font-normal">{name}</th>
+        <td className={actual === expected ? '' : 'text-bb-warning-fg'}>{indicator(actual === expected)}{actual}</td>
+        <td>{expected}</td>
+      </tr>)}</tbody>
+    </table>}
     <label className="flex items-start gap-2">
       <input type="checkbox" checked={confirmed} disabled={reading || disabled}
         onChange={event => onConfirm(event.target.checked)} />

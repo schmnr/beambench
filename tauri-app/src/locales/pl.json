@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Wartość zmierzona minus nominalna we współrzędnych pliku (mm). Bardziej nieprzezroczyste kafelki oznaczają większe błędy w obrębie każdej siatki. Orientacja maszyny nie została zweryfikowana.",
+    "review": "Sprawdź rozmieszczenie zadania USB bez wysyłania",
+    "testHelp": "Zgłoś tylko własne obserwacje. Dołączone są zapisane ustawienia profilu i dostępne dane oprogramowania układowego. Projekty i logi są wykluczone.",
+    "lensTitle": "Inspekcja siatki soczewki",
+    "statusTitle": "Pojedynczy odczyt stanu USB",
+    "axesTitle": "Punkt zerowy i kierunki osi",
+    "panelTitle": "Położenie zadania na panelu maszyny",
+    "panelHint": "Porównaj nazwę, rozmiar i położenie przygotowanego pliku z podglądem. Sam zapis przez USB nie potwierdza przyjęcia zadania.",
     "confirm": "Potwierdzam, że E3 10W jest w spoczynku. Odczytaj stan raz.",
     "raw": "Surowe dane aktywności / flagi / bufora",
     "offline": "Kontrola offline bez zapisu.",
@@ -15,6 +23,8 @@
     "diagnostics": "Tylko diagnostyka USB. Sterowanie niedostępne."
   },
   "transfer": {
+    "snapshot_button": "Odczytaj obszar i położenie głowicy",
+    "mismatch": "Przed wysłaniem sprawdź profil, zakres ruchu i położenie głowicy.",
     "checking": "Sprawdzanie kontrolera…",
     "control_failed": "Działanie niepotwierdzone. Sprawdź panel i w razie potrzeby użyj fizycznego przycisku zatrzymania.",
     "stop_warning": "W nagłym wypadku użyj fizycznego przycisku zatrzymania. Zatrzymanie przez USB może być opóźnione do zakończenia bieżącego ruchu lub może się nie powieść.",

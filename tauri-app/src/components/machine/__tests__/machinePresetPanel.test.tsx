@@ -472,6 +472,7 @@ it('requires a separate LEF01 axes check after reviewing the device file and on 
   vi.mocked(machineService.pickDeviceFileImportPath).mockResolvedValue('LEF01.lbdev');
   vi.mocked(machineService.previewDeviceFileImport).mockResolvedValue({
     devices: [{ display_name: 'LEF01', source_file: 'LEF01.lbdev', importable: true, explicit_geometry: true,
+      source_baud: 115200, source_auto_home: true,
       profile: { bed_width_mm: 300, bed_height_mm: 300, firmware_type: 'grbl', origin: 'bottom_left' } }],
   } as Awaited<ReturnType<typeof machineService.previewDeviceFileImport>>);
   const panel = (id: string) => <MachinePresetPanel profile={{ ...profile, id }} profileExists dirty={false} onApplied={vi.fn()} />;
@@ -484,6 +485,10 @@ it('requires a separate LEF01 axes check after reviewing the device file and on 
   expect(apply.disabled).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: /Compare file/ }));
   expect(await screen.findByText(/Bottom Left.*Different origin/)).toBeTruthy();
+  expect(screen.getByText('⚠ 115200')).toBeTruthy();
+  expect(screen.getByText('⚠ Not checked')).toBeTruthy();
+  expect(screen.getByText('⚠ On')).toBeTruthy();
+  expect(screen.getByText('921600')).toBeTruthy();
   expect(apply.disabled).toBe(true);
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
   vi.mocked(machineService.previewDeviceFileImport).mockResolvedValueOnce({
@@ -521,5 +526,30 @@ it('previews 10W E3 pulse timing offline and invalidates it on edit', async () =
   expect(screen.queryByText(/1200 \/ 240/)).toBeNull();
   fireEvent.click(preview);
   expect((await screen.findByRole('alert')).textContent).toContain('90%');
+  expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
+});
+
+it('shows the peak and RMS deviations for each E3 lens grid and clears them on a bad file', async () => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    preset('xlaserlab_e3_10w_150mm', 'E3 10W'),
+  ]);
+  vi.mocked(machineService.inspectE3Lens).mockResolvedValueOnce({
+    field_mm: 150, grids: [3], deviations: [{
+      peak_mm: 0.75, rms_mm: 0.25, peak_xy_mm: [-70, 70], peak_delta_mm: [0, -0.75],
+      tiles_mm: [0.75, 0, 0, 0, 0, 0, 0, 0, 0],
+    }],
+  });
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  fireEvent.click(await screen.findByText(/Offline checks only/));
+  const field = screen.getByLabelText(/Check lens file only/);
+  const file = { name: 'lens.cor', size: 2, arrayBuffer: async () => Uint8Array.of(1, 2).buffer };
+  fireEvent.change(field, { target: { files: [file] } });
+  expect(await screen.findByText(/RMS 0.2500/)).toBeTruthy();
+  expect(screen.getByText(/max 0.7500/)).toBeTruthy();
+  expect(screen.getByText(/Δ .*−?0.7500/)).toBeTruthy();
+  expect(machineService.inspectE3Lens).toHaveBeenCalledWith([1, 2], 150);
+  fireEvent.change(field, { target: { files: [{ ...file, name: 'lens.txt' }] } });
+  expect(screen.queryByText(/RMS 0.2500/)).toBeNull();
+  expect(machineService.inspectE3Lens).toHaveBeenCalledTimes(1);
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });

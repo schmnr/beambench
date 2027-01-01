@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Målt minus nominel i filkoordinater (mm). Mere uigennemsigtige felter viser større fejl i hvert gitter. Maskinens orientering er ikke bekræftet.",
+    "review": "Tjek placering af USB-job uden at sende",
+    "testHelp": "Rapporter kun det, du har observeret. Gemte profilindstillinger og tilgængelige firmwareoplysninger er inkluderet. Projekter og logfiler er udeladt.",
+    "lensTitle": "Inspektion af linsegitter",
+    "statusTitle": "Én USB-statuslæsning",
+    "axesTitle": "Nulpunkt og akseretninger",
+    "panelTitle": "Jobplacering på maskinpanelet",
+    "panelHint": "Sammenlign filnavn, størrelse og placering for den klargjorte fil med forhåndsvisningen. En USB-skrivning alene bekræfter ikke godkendelse.",
     "confirm": "Jeg bekræfter at E3 10W er i ro. Læs status én gang.",
     "raw": "Rå aktivitet / flag / buffer",
     "offline": "Offlinekontrol uden lagring.",
@@ -15,6 +23,8 @@
     "diagnostics": "Kun USB-diagnose. Direkte styring er ikke mulig."
   },
   "transfer": {
+    "snapshot_button": "Læs arbejdsområde og hovedposition",
+    "mismatch": "Kontrollér profil, vandring og hovedposition før afsendelse.",
     "checking": "Kontrollerer controller…",
     "control_failed": "Handling ikke bekræftet. Kontroller panelet, og brug det fysiske stop om nødvendigt.",
     "stop_warning": "Brug det fysiske stop i en nødsituation. USB-stop kan blive forsinket, indtil den aktuelle bevægelse er afsluttet, eller mislykkes.",

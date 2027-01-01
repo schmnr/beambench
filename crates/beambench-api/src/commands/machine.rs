@@ -846,6 +846,15 @@ pub async fn read_topwisdom_usb(
                 "Disconnect the current controller before reading TopWisdom USB.".to_string(),
             );
         }
+        if svc
+            .pending_controller_connection
+            .try_lock()
+            .map_err(|_| "Controller busy.")?
+            .is_some()
+            || svc.job.try_lock().map_err(|_| "Job busy.")?.is_some()
+        {
+            return Err("Wait for the active job or connection to finish.".into());
+        }
         beambench_service::ops::topwisdom::read_topwisdom_usb()
     })
     .await

@@ -1,4 +1,8 @@
 export type VerificationCheckId =
+  | 'e3_status'
+  | 'lens_grid'
+  | 'axis_orientation'
+  | 'panel_placement'
   | 'connect_identity'
   | 'zero_power_frame'
   | 'low_power_test_mark'
@@ -98,6 +102,24 @@ export const ALIENCELL_WIFI_CHECKS: readonly VerificationCheckDefinition[] = [
   },
 ];
 
+// Report observations separately. An offline check is never a successful burn.
+export const E3_CHECKS: readonly VerificationCheckDefinition[] = [
+  { id: 'e3_status', reportLabel: 'E3 single USB status read', titleKey: 'presetChecks.statusTitle', hintKey: 'presetChecks.diagnostics' },
+  { id: 'lens_grid', reportLabel: 'Offline lens grid inspection', titleKey: 'presetChecks.lensTitle', hintKey: 'presetChecks.lens' },
+];
+
+export const LEF01_CHECKS: readonly VerificationCheckDefinition[] = [
+  VERIFICATION_CHECKS[0],
+  { id: 'axis_orientation', reportLabel: 'LEF01 rear-left origin, X right and Y forward', titleKey: 'presetChecks.axesTitle', hintKey: 'presetChecks.axes' },
+  ...VERIFICATION_CHECKS.slice(1),
+];
+
+export const TOPWISDOM_CHECKS: readonly VerificationCheckDefinition[] = [
+  { id: 'connect_identity', reportLabel: 'TopWisdom USB travel and position readback', titleKey: 'transfer.snapshot_button', hintKey: 'transfer.mismatch' },
+  { id: 'panel_placement', reportLabel: 'Staged job placement verified at panel', titleKey: 'presetChecks.panelTitle', hintKey: 'presetChecks.panelHint' },
+  { id: 'hardware_stop', reportLabel: 'USB Stop verified at panel', titleKey: 'transfer.stop', hintKey: 'transfer.stop_warning' },
+];
+
 const REPORT_STATUS_TOKEN: Record<VerificationCheckStatus, string> = {
   pass: 'PASS',
   fail: 'FAIL',
@@ -109,6 +131,10 @@ export function createInitialVerificationChecklistState(): HardwareVerificationC
   return {
     firmwareAndMods: '',
     checks: {
+      e3_status: { status: 'not_run', note: '' },
+      lens_grid: { status: 'not_run', note: '' },
+      axis_orientation: { status: 'not_run', note: '' },
+      panel_placement: { status: 'not_run', note: '' },
       connect_identity: { status: 'not_run', note: '' },
       zero_power_frame: { status: 'not_run', note: '' },
       low_power_test_mark: { status: 'not_run', note: '' },
@@ -120,8 +146,9 @@ export function createInitialVerificationChecklistState(): HardwareVerificationC
 
 export function countRecordedVerificationChecks(
   state: HardwareVerificationChecklistState,
+  checks: readonly VerificationCheckDefinition[] = VERIFICATION_CHECKS,
 ): number {
-  return VERIFICATION_CHECKS.reduce(
+  return checks.reduce(
     (count, check) => (state.checks[check.id].status !== 'not_run' ? count + 1 : count),
     0,
   );
@@ -129,9 +156,10 @@ export function countRecordedVerificationChecks(
 
 export function hasVerificationChecklistInput(
   state: HardwareVerificationChecklistState,
+  checks: readonly VerificationCheckDefinition[] = VERIFICATION_CHECKS,
 ): boolean {
   if (state.firmwareAndMods.trim().length > 0) return true;
-  return VERIFICATION_CHECKS.some((check) => {
+  return checks.some((check) => {
     const entry = state.checks[check.id];
     return entry.status !== 'not_run' || entry.note.trim().length > 0;
   });
@@ -154,7 +182,7 @@ export function formatVerificationChecklistReport(
   freeformNotes = '',
   checks: readonly VerificationCheckDefinition[] = VERIFICATION_CHECKS,
 ): string {
-  if (!hasVerificationChecklistInput(state)) {
+  if (!hasVerificationChecklistInput(state, checks)) {
     return freeformNotes;
   }
 

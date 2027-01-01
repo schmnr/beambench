@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Naměřená minus jmenovitá hodnota v souřadnicích souboru (mm). Méně průhledné dlaždice ukazují větší chyby v každé mřížce. Orientace stroje není ověřena.",
+    "review": "Zkontrolovat umístění USB úlohy bez odeslání",
+    "testHelp": "Uveďte jen to, co jste pozorovali. Uložená nastavení profilu a dostupné údaje o firmwaru jsou zahrnuty. Projekty a protokoly zahrnuty nejsou.",
+    "lensTitle": "Kontrola mřížky čočky",
+    "statusTitle": "Jednorázové načtení stavu přes USB",
+    "axesTitle": "Počátek a směry os",
+    "panelTitle": "Umístění úlohy na panelu stroje",
+    "panelHint": "Porovnejte název, velikost a umístění připraveného souboru s náhledem. Samotný zápis přes USB nepotvrzuje přijetí.",
     "confirm": "Potvrzuji, že E3 10W je v klidu. Jednou přečíst stav.",
     "raw": "Surová aktivita / příznak / vyrovnávací paměť",
     "offline": "Kontrola offline bez uložení.",
@@ -15,6 +23,8 @@
     "diagnostics": "Pouze diagnostika USB. Přímé ovládání není dostupné."
   },
   "transfer": {
+    "snapshot_button": "Načíst plochu a polohu hlavy",
+    "mismatch": "Před odesláním ověřte profil, rozsah pohybu a polohu hlavy.",
     "checking": "Kontrola řídicí jednotky…",
     "control_failed": "Akce nebyla potvrzena. Zkontrolujte panel a v případě potřeby použijte fyzické zastavení.",
     "stop_warning": "V nouzové situaci použijte fyzické zastavení. Zastavení přes USB může být zpožděno až do dokončení aktuálního pohybu nebo může selhat.",

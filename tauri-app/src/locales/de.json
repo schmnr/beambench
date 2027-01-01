@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Gemessen minus Soll in Dateikoordinaten (mm). Deckendere Kacheln zeigen größere Fehler im jeweiligen Raster. Die Maschinenausrichtung ist nicht geprüft.",
+    "review": "USB-Jobplatzierung prüfen, ohne zu senden",
+    "testHelp": "Melden Sie nur, was Sie beobachtet haben. Gespeicherte Profileinstellungen und verfügbare Firmware-Details sind enthalten. Projekte und Protokolle sind ausgeschlossen.",
+    "lensTitle": "Linsenraster-Prüfung",
+    "statusTitle": "Einzelne USB-Statusabfrage",
+    "axesTitle": "Ursprung und Achsrichtungen",
+    "panelTitle": "Jobplatzierung am Maschinenpanel",
+    "panelHint": "Vergleichen Sie Name, Größe und Platzierung der bereitgestellten Datei mit der Vorschau. Ein USB-Schreibvorgang allein bestätigt die Annahme nicht.",
     "confirm": "Ich bestätige, dass der E3 10W ruht. Status einmal lesen.",
     "raw": "Rohwerte für Aktivität / Flag / Puffer",
     "offline": "Offline-Prüfung ohne Speichern.",
@@ -15,6 +23,8 @@
     "diagnostics": "Nur USB-Diagnose. Keine direkte Steuerung."
   },
   "transfer": {
+    "snapshot_button": "Arbeitsbereich und Kopfposition auslesen",
+    "mismatch": "Vor dem Senden Profil, Verfahrweg und Kopfposition prüfen.",
     "checking": "Controller wird geprüft…",
     "control_failed": "Aktion nicht bestätigt. Prüfen Sie das Bedienfeld und verwenden Sie bei Bedarf den physischen Stopp.",
     "stop_warning": "Verwenden Sie im Notfall den physischen Stopp. Ein USB-Stopp kann sich bis zum Ende der aktuellen Bewegung verzögern oder fehlschlagen.",

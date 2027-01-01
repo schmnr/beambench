@@ -316,7 +316,11 @@ export function MachinePresetPanel({
                 openFeedbackReport({
                   kind: 'connectivity',
                   presentation: 'machine_test',
-                  machineTestController: profile.firmware_type === 'aliencell_wifi' ? 'aliencell_wifi' : undefined,
+                  machineTestController: profile.firmware_type === 'aliencell_wifi' ? 'aliencell_wifi'
+                    : profile.preset_id === 'loklik_iengrave_10w' ? 'lef01'
+                    : profile.preset_id === 'xlaserlab_e3_10w_70mm' || profile.preset_id === 'xlaserlab_e3_10w_150mm' ? 'e3_10w'
+                    : profile.preset_id === 'monport_reno45_pro' || profile.preset_id === 'monport_reno65_pro' ? 'topwisdom'
+                    : undefined,
                   title: profile.name,
                   sourceContext: { source: 'machine_preset_panel', feature: 'machine_test_report' },
                 });

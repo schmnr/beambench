@@ -75,7 +75,7 @@ export function HardwareVerificationChecklist({
   const { t } = useTranslation();
   const [expandedNotes, setExpandedNotes] = useState<Partial<Record<VerificationCheckId, boolean>>>({});
 
-  const recordedCount = countRecordedVerificationChecks(value);
+  const recordedCount = countRecordedVerificationChecks(value, checks);
   const totalCount = checks.length;
 
   const updateFirmwareAndMods = (firmwareAndMods: string) => {

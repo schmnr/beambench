@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Izmerjeno minus nazivno v koordinatah datoteke (mm). Bolj neprozorne ploščice kažejo večja odstopanja znotraj posamezne mreže. Usmerjenost stroja ni preverjena.",
+    "review": "Preveri postavitev opravila USB brez pošiljanja",
+    "testHelp": "Poročajte samo o tem, kar ste opazili. Vključene so shranjene nastavitve profila in razpoložljivi podatki o vdelani programski opremi. Projekti in dnevniki so izključeni.",
+    "lensTitle": "Pregled mreže leče",
+    "statusTitle": "Enkratno branje stanja USB",
+    "axesTitle": "Izhodišče in smeri osi",
+    "panelTitle": "Postavitev opravila na plošči stroja",
+    "panelHint": "Primerjajte ime, velikost in postavitev pripravljene datoteke s predogledom. Samo zapis prek USB ne potrjuje sprejema.",
     "confirm": "Potrjujem, da E3 10W miruje. Enkrat preberi stanje.",
     "raw": "Surovi podatki dejavnosti / zastavice / medpomnilnika",
     "offline": "Preverjanje brez povezave in shranjevanja.",
@@ -15,6 +23,8 @@
     "diagnostics": "Samo diagnostika USB. Neposredno upravljanje ni na voljo."
   },
   "transfer": {
+    "snapshot_button": "Preberi delovno površino in položaj glave",
+    "mismatch": "Pred pošiljanjem preverite profil, hod in položaj glave.",
     "checking": "Preverjanje krmilnika…",
     "control_failed": "Dejanje ni potrjeno. Preverite ploščo in po potrebi uporabite fizični gumb za zaustavitev.",
     "stop_warning": "V nujnem primeru uporabite fizični gumb za zaustavitev. Zaustavitev prek USB lahko zamuja do konca trenutnega premika ali pa ne uspe.",

@@ -344,7 +344,9 @@ export const machineService = {
   },
 
   async inspectE3Lens(bytes: number[], fieldMm: number) {
-    return invoke<{ field_mm: number; grids: number[] }>('inspect_e3_lens', { bytes, fieldMm });
+    return invoke<{ field_mm: number; grids: number[]; deviations: Array<{
+      rms_mm: number; peak_mm: number; peak_xy_mm: number[]; peak_delta_mm: number[]; tiles_mm: number[];
+    }> }>('inspect_e3_lens', { bytes, fieldMm });
   },
 
   async readBslBoardStatus() {

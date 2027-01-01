@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Mesuré moins nominal en coordonnées fichier (mm). Les cases plus opaques indiquent des erreurs plus grandes dans chaque grille. L'orientation de la machine n'est pas vérifiée.",
+    "review": "Vérifier le placement de la tâche USB sans l'envoyer",
+    "testHelp": "Signalez uniquement ce que vous avez observé. Les réglages de profil enregistrés et les détails disponibles du firmware sont inclus. Les projets et journaux sont exclus.",
+    "lensTitle": "Inspection de la grille de lentille",
+    "statusTitle": "Lecture unique de l'état USB",
+    "axesTitle": "Origine et directions des axes",
+    "panelTitle": "Placement de la tâche sur le panneau de la machine",
+    "panelHint": "Comparez le nom, la taille et le placement du fichier préparé avec l'aperçu. Une écriture USB seule ne confirme pas l'acceptation.",
     "confirm": "Je confirme que l’E3 10W est au repos. Lire son état une fois.",
     "raw": "Valeurs brutes activité / indicateur / tampon",
     "offline": "Vérification hors ligne sans enregistrement.",
@@ -15,6 +23,8 @@
     "diagnostics": "Diagnostic USB uniquement. Commande directe indisponible."
   },
   "transfer": {
+    "snapshot_button": "Lire la zone de travail et la position de la tête",
+    "mismatch": "Vérifiez le profil, la course et la position de la tête avant l’envoi.",
     "checking": "Vérification du contrôleur…",
     "control_failed": "Action non confirmée. Vérifiez le panneau et utilisez l'arrêt physique si nécessaire.",
     "stop_warning": "Utilisez l'arrêt physique en cas d'urgence. L'arrêt USB peut être retardé jusqu'à la fin du mouvement en cours ou échouer.",

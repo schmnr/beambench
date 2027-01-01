@@ -356,6 +356,25 @@ describe('FeedbackReportDialog', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
+  it.each([
+    ['e3_10w', 'e3_status', 'E3 single USB status read'],
+    ['e3_10w', 'lens_grid', 'Offline lens grid inspection'],
+    ['lef01', 'axis_orientation', 'LEF01 rear-left origin'],
+    ['topwisdom', 'panel_placement', 'Staged job placement verified at panel'],
+  ] as const)('records %s observations separately for %s', async (controller, id, expected) => {
+    render(<FeedbackReportDialog kind="connectivity" presentation="machine_test"
+      machineTestController={controller} title={controller}
+      sourceContext={{ source: 'machine_preset_panel', feature: 'machine_test_report' }}
+      onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('checklist-' + id + '-fail'));
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Beam Bench' }));
+    await waitFor(() => expect(feedbackService.submitReport).toHaveBeenCalledOnce());
+    const report = vi.mocked(feedbackService.submitReport).mock.calls[0][0];
+    expect(report.notes).toContain('[FAIL] ' + expected);
+    expect(report.include_project_file).toBe(false);
+    if (controller !== 'lef01') expect(report.notes).not.toMatch(/test mark|jog|pause_resume/);
+  });
+
   it('reports an E1 Wi-Fi frame separately from job and physical control tests', async () => {
     render(<FeedbackReportDialog kind="connectivity" presentation="machine_test"
       machineTestController="aliencell_wifi" title="Aliencell E1"

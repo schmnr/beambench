@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Uppmätt minus nominellt i filkoordinater (mm). Mer ogenomskinliga rutor visar större fel inom varje rutnät. Maskinens orientering är inte verifierad.",
+    "review": "Kontrollera USB-jobbplacering utan att skicka",
+    "testHelp": "Rapportera bara det du observerade. Sparade profilinställningar och tillgängliga uppgifter om fast programvara ingår. Projekt och loggar utelämnas.",
+    "lensTitle": "Inspektion av linsrutnät",
+    "statusTitle": "Enskild USB-statusavläsning",
+    "axesTitle": "Origo och axelriktningar",
+    "panelTitle": "Jobbplacering på maskinpanelen",
+    "panelHint": "Jämför det förberedda filnamnet, storleken och placeringen med förhandsgranskningen. Enbart en USB-skrivning bekräftar inte mottagande.",
     "confirm": "Jag bekräftar att E3 10W är i vila. Läs status en gång.",
     "raw": "Rå aktivitet / flagga / buffert",
     "offline": "Offlinekontroll utan att spara.",
@@ -15,6 +23,8 @@
     "diagnostics": "Endast USB-diagnostik. Direktstyrning saknas."
   },
   "transfer": {
+    "snapshot_button": "Läs av arbetsyta och huvudposition",
+    "mismatch": "Kontrollera profil, rörelseområde och huvudets position före sändning.",
     "checking": "Kontrollerar styrenheten…",
     "control_failed": "Åtgärden har inte bekräftats. Kontrollera panelen och använd det fysiska stoppet vid behov.",
     "stop_warning": "Använd det fysiska stoppet i en nödsituation. USB-stopp kan fördröjas tills den aktuella rörelsen är klar eller misslyckas.",

@@ -265,39 +265,98 @@ fn e3_port(candidate: &DiscoveryCandidate) -> Result<&str, String> {
 
 /// The UI supplies a scan ID, never an arbitrary port or command.
 pub fn read_e3_status(ctx: &ServiceContext, candidate_id: &str) -> Result<e3::Status, String> {
+    // A missing or unrelated candidate supplies no evidence about an E3.
     let candidate = find_candidate(ctx, candidate_id).map_err(String::from)?;
     let port = e3_port(&candidate)?;
+    let result = poll_e3(ctx, candidate_id, port);
+    record_e3_status(ctx, &result);
+    result.map_err(|(_, detail)| detail)
+}
+
+fn poll_e3(ctx: &ServiceContext, candidate_id: &str, port: &str) -> e3::StatusResult {
+    use e3::Failure;
+    let busy = || {
+        (
+            Failure::Busy,
+            "Disconnect the active machine and wait for connection changes to finish.".into(),
+        )
+    };
+    let rescan = || {
+        (
+            Failure::Rescan,
+            "The E3 scan is out of date. Scan again.".into(),
+        )
+    };
     let _gate = ctx
         .controller_connection_gate
         .try_lock()
-        .map_err(|_| "Wait for the connection change to finish.")?;
+        .map_err(|_| busy())?;
     let target = ctx
         .e3_targets
         .lock()
-        .map_err(|_| "USB discovery is unavailable.")?
+        .map_err(|_| rescan())?
         .get(candidate_id)
         .cloned()
-        .ok_or("The E3 scan is out of date. Scan again.")?;
-    if ctx
-        .session
-        .try_lock()
-        .map_err(|_| "The laser is busy.")?
-        .is_some()
+        .ok_or_else(rescan)?;
+    if ctx.session.try_lock().map_err(|_| busy())?.is_some()
+        || ctx
+            .pending_controller_connection
+            .try_lock()
+            .map_err(|_| busy())?
+            .is_some()
+        || ctx.job.try_lock().map_err(|_| busy())?.is_some()
     {
-        return Err("Disconnect the active machine before reading E3 status.".into());
+        return Err(busy());
     }
-    let status = beambench_galvo::bsl::native::read_e3_status(port, &target)?;
-    ctx.push_connection_event(
-        "e3_status",
-        None,
-        None,
-        None,
-        Some(format!(
-            "E3 activity {} flag {} buffer 0x{:04x}",
-            status.activity, status.flag, status.buffer_word
-        )),
-    );
-    Ok(status)
+    beambench_galvo::bsl::native::read_e3_status(port, &target)
+}
+
+fn record_e3_status(ctx: &ServiceContext, result: &e3::StatusResult) {
+    use e3::Failure;
+    let (stage, message, failure) = match result {
+        Ok(status) => (
+            "e3_status",
+            Some(format!(
+                "E3 activity={} flag={} buffer=0x{:04x}",
+                status.activity, status.flag, status.buffer_word
+            )),
+            None,
+        ),
+        Err((Failure::Rescan, _)) => (
+            "e3_rescan",
+            Some("Scan again before reading E3 status.".into()),
+            None,
+        ),
+        Err((Failure::Busy, _)) => (
+            "e3_busy",
+            Some("E3 status read blocked by controller activity.".into()),
+            None,
+        ),
+        Err((kind, _)) => {
+            let category = match kind {
+                Failure::Open => ("e3_open_failed", "E3 USB open failed."),
+                Failure::Drain => ("e3_drain_failed", "E3 USB input did not settle."),
+                Failure::Write => ("e3_write_failed", "E3 status request failed."),
+                Failure::Read => ("e3_read_failed", "E3 status read failed."),
+                Failure::Reply => ("e3_invalid_reply", "Unexpected E3 status reply."),
+                Failure::Busy | Failure::Rescan => unreachable!(),
+            };
+            ("e3_status_failed", None, Some(category))
+        }
+    };
+    ctx.push_connection_event_entry(beambench_common::feedback::DiagnosticConnectionEvent {
+        ts: chrono::Utc::now().to_rfc3339(),
+        stage: stage.into(),
+        port_name: None,
+        baud_rate: None,
+        transport_kind: Some("usb".into()),
+        vendor_id: Some("0x7580".into()),
+        product_id: Some("0x0101".into()),
+        usb_driver: None,
+        message,
+        error_code: failure.map(|(code, _)| code.into()),
+        error: failure.map(|(_, text)| text.into()),
+    });
 }
 
 pub fn find_candidate(
@@ -583,6 +642,33 @@ mod tests {
     use beambench_common::machine::{ControllerFamily, MachineConnectionTarget, PortInfo};
 
     #[test]
+    fn e3_diagnostics_preserve_raw_values_and_redact_usb_failures() {
+        let ctx = ServiceContext::new();
+        record_e3_status(
+            &ctx,
+            &Ok(e3::Status {
+                activity: 3,
+                flag: 0,
+                buffer_word: 0x7ff1,
+            }),
+        );
+        record_e3_status(&ctx, &Err((e3::Failure::Read, "private-device-id".into())));
+        let events = ctx.recent_connection_events();
+        assert!(events[0].error.is_none() && events[0].error_code.is_none());
+        assert_eq!(
+            events[0].message.as_deref(),
+            Some("E3 activity=3 flag=0 buffer=0x7ff1")
+        );
+        assert_eq!(events[1].error_code.as_deref(), Some("e3_read_failed"));
+        assert!(events[1].error.is_some() && events[1].port_name.is_none());
+        assert!(
+            !serde_json::to_string(&events)
+                .unwrap()
+                .contains("private-device-id")
+        );
+    }
+
+    #[test]
     fn observed_bsl_usb_is_visible_without_enabling_machine_actions() {
         let mut board = GalvoUsbIdentity {
             vendor_id: 0x04b4,
@@ -664,6 +750,11 @@ mod tests {
                 .unwrap_err()
                 .contains("out of date")
         );
+        let events = ctx.recent_connection_events();
+        assert_eq!(events.last().unwrap().stage, "e3_rescan");
+        assert!(events.last().unwrap().error.is_none());
+        assert!(read_e3_status(&ctx, "not-a-device").is_err());
+        assert_eq!(ctx.recent_connection_events(), events);
         assert!(
             bootstrap_profile(
                 &ctx,

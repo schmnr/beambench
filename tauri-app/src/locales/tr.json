@@ -1,5 +1,13 @@
 {
   "presetChecks": {
+    "deviation": "Dosya koordinatlarında ölçülen eksi nominal değer (mm). Daha opak kareler her ızgaradaki daha büyük hataları gösterir. Makine yönü doğrulanmamıştır.",
+    "review": "Göndermeden USB iş yerleşimini kontrol et",
+    "testHelp": "Yalnızca gözlemlediklerinizi bildirin. Kayıtlı profil ayarları ve mevcut donanım yazılımı bilgileri dahil edilir. Projeler ve günlükler hariç tutulur.",
+    "lensTitle": "Lens ızgarası incelemesi",
+    "statusTitle": "Tekli USB durum okuması",
+    "axesTitle": "Başlangıç noktası ve eksen yönleri",
+    "panelTitle": "Makine panelinde iş yerleşimi",
+    "panelHint": "Hazırlanan dosya adını, boyutunu ve yerleşimini önizleme ile karşılaştırın. Yalnızca USB yazma işlemi kabul edildiğini doğrulamaz.",
     "confirm": "E3 10W cihazının boşta olduğunu onaylıyorum. Durumu bir kez oku.",
     "raw": "Ham etkinlik / bayrak / arabellek",
     "offline": "Kaydetmeden çevrimdışı kontrol.",
@@ -15,6 +23,8 @@
     "diagnostics": "Yalnızca USB tanılama. Doğrudan kontrol yok."
   },
   "transfer": {
+    "snapshot_button": "Çalışma alanını ve kafa konumunu oku",
+    "mismatch": "Göndermeden önce profili, hareket aralığını ve kafa konumunu kontrol edin.",
     "checking": "Kontrolcü kontrol ediliyor…",
     "control_failed": "İşlem doğrulanamadı. Paneli kontrol edin ve gerekirse fiziksel durdurma düğmesini kullanın.",
     "stop_warning": "Acil durumda fiziksel durdurma düğmesini kullanın. USB durdurma, mevcut hareket bitene kadar gecikebilir veya başarısız olabilir.",

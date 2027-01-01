@@ -20,15 +20,34 @@ pub(crate) fn matches(board: &GalvoUsbIdentity, port: &str) -> bool {
         && board.port_path() == port
 }
 
+/// The category is safe to share. The USB driver's detail stays local.
+#[derive(Debug, Clone, Copy)]
+pub enum Failure {
+    Busy,
+    Rescan,
+    Open,
+    Drain,
+    Write,
+    Read,
+    Reply,
+}
+
+pub type StatusResult = Result<Status, (Failure, String)>;
+
 /// Do not send setup, fallback or recovery commands, even on a timeout.
-pub(super) fn read_once(pipe: &mut impl ControlPipe) -> Result<Status, String> {
-    discard_old_replies(pipe)?;
+pub(super) fn read_once(pipe: &mut impl ControlPipe) -> StatusResult {
+    discard_old_replies(pipe).map_err(|e| (Failure::Drain, e))?;
     pipe.send(&STATUS_REQUEST)
-        .map_err(|e| format!("E3 status request failed: {e}"))?;
+        .map_err(|e| (Failure::Write, format!("E3 status request failed: {e}")))?;
     let frame = pipe
         .receive()
-        .map_err(|e| format!("E3 status read failed: {e}"))?;
-    decode(&frame).map_err(|reason| format!("Unexpected E3 status reply: {reason}"))
+        .map_err(|e| (Failure::Read, format!("E3 status read failed: {e}")))?;
+    decode(&frame).map_err(|reason| {
+        (
+            Failure::Reply,
+            format!("Unexpected E3 status reply: {reason}"),
+        )
+    })
 }
 
 pub fn decode(frame: &[u8]) -> Result<Status, &'static str> {

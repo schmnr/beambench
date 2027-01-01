@@ -1598,23 +1598,31 @@ mod usb {
 
     /// One explicit diagnostic on the selected board. Never register it as a
     /// session, negotiate another protocol or open the list endpoints.
-    pub fn read_e3_status(port: &str, target: &E3Target) -> Result<super::e3::Status, String> {
-        let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
-        let controller = lock().ok_or(BUSY)?;
+    pub fn read_e3_status(port: &str, target: &E3Target) -> super::e3::StatusResult {
+        use super::e3::Failure;
+        let _setup = SETUP.try_lock().map_err(|_| (Failure::Busy, BUSY.into()))?;
+        let controller = lock().ok_or_else(|| (Failure::Busy, BUSY.into()))?;
         if controller.is_some() {
-            return Err("Disconnect the galvo controller before reading E3 status.".into());
+            return Err((
+                Failure::Busy,
+                "Disconnect the galvo controller before reading E3 status.".into(),
+            ));
         }
-        let info = e3_device(port)?;
+        let info = e3_device(port).map_err(|e| (Failure::Rescan, e))?;
         if target.id != info.id()
             || target.address != info.device_address()
             || target.version != info.device_version()
         {
-            return Err("The E3 USB device changed. Scan again.".into());
+            return Err((
+                Failure::Rescan,
+                "The E3 USB device changed. Scan again.".into(),
+            ));
         }
         let fingerprint =
-            controller_fingerprint(port, info.serial_number(), Some(&target.fingerprint))?;
-        let mut pipe = open_pipe(&info, fingerprint)?;
-        exchange(&mut pipe, super::e3::read_once)
+            controller_fingerprint(port, info.serial_number(), Some(&target.fingerprint))
+                .map_err(|e| (Failure::Rescan, e))?;
+        let mut pipe = open_pipe(&info, fingerprint).map_err(|e| (Failure::Open, e))?;
+        super::e3::read_once(&mut pipe).map_err(|(kind, e)| (kind, pipe.with_endpoints(e)))
     }
 
     fn open_pipe(info: &nusb::DeviceInfo, fingerprint: String) -> Result<UsbPipe, String> {
