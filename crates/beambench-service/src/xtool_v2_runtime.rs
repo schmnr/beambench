@@ -461,6 +461,78 @@ pub fn compile_v2_job_for_profile(
     Ok((compiled, is_engraving))
 }
 
+pub(crate) enum PreparedV2Upload {
+    Memory(XToolV2CompiledJob),
+    Galvo {
+        model: XToolV2Model,
+        file: std::fs::File,
+        seconds: f64,
+        len: usize,
+    },
+}
+
+impl PreparedV2Upload {
+    pub(crate) fn estimated_secs(&self) -> f64 {
+        match self {
+            Self::Memory(job) => job.estimated_secs,
+            Self::Galvo { seconds, .. } => *seconds,
+        }
+    }
+}
+
+pub(crate) fn prepare_v2_upload(
+    plan: &ExecutionPlan,
+    profile: &MachineProfile,
+    model: XToolV2Model,
+    material_thickness_mm: f64,
+    layers: Option<&[Layer]>,
+    cancelled: impl Fn() -> bool,
+) -> Result<(PreparedV2Upload, bool), String> {
+    if cancelled() {
+        return Err("Job cancelled".into());
+    }
+    if !model.is_galvo() {
+        let (job, engraving) =
+            compile_v2_job_for_profile(plan, profile, model, material_thickness_mm, layers)?;
+        if cancelled() {
+            return Err("Job cancelled".into());
+        }
+        return Ok((PreparedV2Upload::Memory(job), engraving));
+    }
+    if let Some(layers) = layers {
+        crate::ops::output::require_planar_output(plan, layers, "xTool V2")?;
+    }
+    let config = build_v2_compile_config(profile, model, material_thickness_mm, layers)?;
+    let io_error = |e| format!("Cannot stage xTool job in temporary storage: {e}");
+    // Anonymous scratch storage is released on drop, including process termination.
+    // Prefer local cache storage on Linux, where /tmp is often a RAM disk.
+    let mut file = dirs::cache_dir()
+        .filter(|p| p.is_dir())
+        .map_or_else(tempfile::tempfile, tempfile::tempfile_in)
+        .map_err(io_error)?;
+    let seconds =
+        beambench_xtool::v2_galvo_xf::stage_galvo_xf(plan, &config, &mut file, &cancelled)
+            .map_err(|error| format!("xTool V2 job compile failed: {error}"))?;
+    let len = usize::try_from(file.metadata().map_err(io_error)?.len())
+        .map_err(|_| "XF job too large")?;
+    if cancelled() {
+        return Err("Job cancelled".into());
+    }
+    let engraving = plan
+        .segments
+        .iter()
+        .any(|s| matches!(s, PlanSegment::Raster { .. }));
+    Ok((
+        PreparedV2Upload::Galvo {
+            model,
+            file,
+            seconds,
+            len,
+        },
+        engraving,
+    ))
+}
+
 /// Error message returned when framing is requested on xTool P2 / P2S.
 ///
 /// Framing protocol exchanges were recorded on xTool P3 only; P2 / P2S use plain job upload
@@ -883,6 +955,19 @@ impl XToolV2RuntimeSession {
         compiled: &XToolV2CompiledJob,
         is_engraving: bool,
     ) -> Result<V2DeviceState, String> {
+        self.upload_reader(
+            &mut std::io::Cursor::new(compiled.bytes.as_slice()),
+            compiled.estimated_secs,
+            is_engraving,
+        )
+    }
+
+    fn upload_reader(
+        &mut self,
+        input: &mut (impl std::io::Read + std::io::Seek),
+        estimated_secs: f64,
+        is_engraving: bool,
+    ) -> Result<V2DeviceState, String> {
         self.require_known_mode()?;
         let task_id = generate_task_id(self.model.default_watts());
         let target = match self.model {
@@ -894,7 +979,7 @@ impl XToolV2RuntimeSession {
             },
             XToolV2Model::P3 => V2UploadTarget::P3Bgcode {
                 task_id,
-                estimated_secs: compiled.estimated_secs.ceil().max(1.0) as u64,
+                estimated_secs: estimated_secs.ceil().max(1.0) as u64,
             },
             XToolV2Model::P2 | XToolV2Model::P2S => V2UploadTarget::P2sBgcode {
                 task_id,
@@ -907,7 +992,7 @@ impl XToolV2RuntimeSession {
         };
         let state = self
             .client
-            .upload_and_prepare_job(&target, &compiled.bytes)
+            .upload_and_prepare_job_from_reader(&target, input)
             .map_err(|error| self.upload_failed(error))?;
         self.state = state.clone();
         self.active_output = true;
@@ -958,9 +1043,17 @@ impl XToolV2RuntimeSession {
         material_thickness_mm: f64,
         layers: Option<&[Layer]>,
     ) -> Result<XToolV2RuntimeJob, String> {
-        let (compiled, is_engraving) =
-            compile_v2_job_for_profile(plan, profile, self.model, material_thickness_mm, layers)?;
-        XToolV2RuntimeJob::start(&compiled, is_engraving, self, Some(compiled.estimated_secs))
+        let (compiled, is_engraving) = prepare_v2_upload(
+            plan,
+            profile,
+            self.model,
+            material_thickness_mm,
+            layers,
+            || false,
+        )?;
+        let seconds = compiled.estimated_secs();
+        let mut compiled = compiled;
+        XToolV2RuntimeJob::start_prepared(&mut compiled, is_engraving, self, Some(seconds))
     }
 
     /// Compile and upload a frame trace directly from a plan and machine profile.
@@ -1311,20 +1404,53 @@ impl XToolV2RuntimeJob {
         planned_duration_secs: Option<f64>,
     ) -> Result<Self, String> {
         let state = session.upload_job(compiled, is_engraving)?;
+        Ok(Self::started(
+            state,
+            compiled.bytes.len(),
+            planned_duration_secs,
+        ))
+    }
+
+    pub(crate) fn start_prepared(
+        compiled: &mut PreparedV2Upload,
+        is_engraving: bool,
+        session: &mut XToolV2RuntimeSession,
+        planned_duration_secs: Option<f64>,
+    ) -> Result<Self, String> {
+        match compiled {
+            PreparedV2Upload::Memory(job) => {
+                Self::start(job, is_engraving, session, planned_duration_secs)
+            }
+            PreparedV2Upload::Galvo {
+                model,
+                file,
+                seconds,
+                len,
+            } => {
+                if *model != session.model {
+                    return Err("Laser model changed. Prepare the job again.".into());
+                }
+                let state = session.upload_reader(file, *seconds, is_engraving)?;
+                Ok(Self::started(state, *len, planned_duration_secs))
+            }
+        }
+    }
+
+    fn started(state: V2DeviceState, len: usize, planned_duration_secs: Option<f64>) -> Self {
         let initial_job_state = match state.mode {
             V2WorkMode::WorkPlay => JobState::Running,
             V2WorkMode::WorkPause => JobState::Paused,
             _ => JobState::ReadyToRun,
         };
-        Ok(Self {
-            total_units: compiled.bytes.len().max(1),
+        Self {
+            total_units: len.max(1),
             started_at: Instant::now(),
             state: initial_job_state,
             error_message: None,
             planned_duration_secs: planned_duration_secs.filter(|value| *value > 0.0),
             last_status_poll: Instant::now(),
             polls_failing_since: None,
-        })
+        }
     }
 
     pub fn start_frame(

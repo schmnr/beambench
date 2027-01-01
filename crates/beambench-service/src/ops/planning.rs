@@ -109,17 +109,9 @@ pub fn is_cached_plan_valid(ctx: &ServiceContext, project: &Project) -> bool {
         .is_some_and(|p| p.project_id == current_project_id && p.revision_hash == current_hash)
 }
 
-/// Whether a profile targets a Ruida controller (by explicit driver selection
-/// or firmware type, excluding galvo profiles).
-pub(crate) fn is_ruida_profile(profile: &MachineProfile) -> bool {
+fn profile_selection(profile: &MachineProfile) -> Option<&ControllerSelection> {
     use beambench_core::MachineConnectionPreference::{Network, Serial};
-    if profile.uses_ruida_rotary() {
-        return true;
-    }
-    if profile.galvo.is_some() {
-        return false;
-    }
-    let selection = profile
+    profile
         .connection_preference
         .as_ref()
         .map(|pref| match pref {
@@ -131,8 +123,19 @@ pub(crate) fn is_ruida_profile(profile: &MachineProfile) -> bool {
                 controller_selection,
                 ..
             } => controller_selection,
-        });
-    match selection {
+        })
+}
+
+/// Whether a profile targets a Ruida controller (by explicit driver selection
+/// or firmware type, excluding galvo profiles).
+pub(crate) fn is_ruida_profile(profile: &MachineProfile) -> bool {
+    if profile.uses_ruida_rotary() {
+        return true;
+    }
+    if profile.galvo.is_some() {
+        return false;
+    }
+    match profile_selection(profile) {
         Some(ControllerSelection::KnownDriver { driver }) => *driver == ControllerDriverId::Ruida,
         Some(ControllerSelection::GenericGrblCompatible) => false,
         _ => profile.firmware_type.trim().eq_ignore_ascii_case("ruida"),
@@ -150,6 +153,34 @@ fn is_ruida_active(ctx: &ServiceContext, profile: &MachineProfile) -> ServiceRes
     })
 }
 
+fn require_guide_support(ctx: &ServiceContext, profile: &MachineProfile) -> ServiceResult<()> {
+    let live_supported = match ctx
+        .session
+        .lock()
+        .map_err(|e| lock_err("session", e))?
+        .as_ref()
+    {
+        Some(MachineSessionHandle::Grbl(grbl)) => grbl_depth_driver(grbl.driver()),
+        None => true,
+        _ => false,
+    };
+    if !live_supported
+        || profile.rotary_enabled
+        || profile.uses_snapmaker_2_preset()
+        || !uses_grbl_driver(profile)
+        || crate::ops::print_and_cut::active_alignment(ctx)?.is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "The User Origin guide requires a flat GRBL job. Clear the guide for this setup.",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn require_active_guide_support(ctx: &ServiceContext) -> ServiceResult<()> {
+    require_guide_support(ctx, &active_profile(ctx)?)
+}
+
 /// A copy of the open project as jobs, frames, previews and exports use it on
 /// the active machine.
 pub fn current_project(ctx: &ServiceContext) -> ServiceResult<Project> {
@@ -161,6 +192,13 @@ pub fn current_project(ctx: &ServiceContext) -> ServiceResult<Project> {
     };
     project::refresh_project_text_caches(&mut project);
     let profile = active_profile(ctx)?;
+    if project
+        .origin_guide_bounds()
+        .map_err(ServiceError::invalid_input)?
+        .is_some()
+    {
+        require_guide_support(ctx, &profile)?;
+    }
     project.start_from = output::machine_start_from(project.start_from, &profile);
     if crate::ops::print_and_cut::active_alignment(ctx)?.is_some() {
         // Print & Cut registers design targets directly onto physical bed
@@ -242,8 +280,11 @@ pub(super) fn apply_session_job_options(
     mut project: Project,
     options: &SessionJobOptions,
 ) -> ServiceResult<(Project, Option<Bounds>)> {
+    let guide = project
+        .origin_guide_bounds()
+        .map_err(ServiceError::invalid_input)?;
     if !options.affects_plan() {
-        return Ok((project, None));
+        return Ok((project, guide));
     }
 
     if options.use_selection_origin && !options.cut_selected_graphics {
@@ -267,6 +308,11 @@ pub(super) fn apply_session_job_options(
         ));
     }
 
+    if guide.is_some() && options.use_selection_origin {
+        return Err(ServiceError::invalid_input(
+            "Choose either a User Origin guide or the selection origin.",
+        ));
+    }
     let selection_bounds = if options.use_selection_origin {
         Some(bounds_of_objects(&selected_objects).ok_or_else(|| {
             ServiceError::invalid_input("Selected graphics do not have usable bounds")
@@ -279,11 +325,12 @@ pub(super) fn apply_session_job_options(
         // Keep dependency geometry available to masks, text guides and clones.
         // Visibility controls output; resolution does not require visibility.
         for object in &mut project.objects {
-            object.visible &= selected_ids.contains(&object.id);
+            object.visible &= selected_ids.contains(&object.id)
+                || (guide.is_some() && Some(object.id) == project.origin_guide);
         }
     }
 
-    Ok((project, selection_bounds))
+    Ok((project, guide.or(selection_bounds)))
 }
 
 /// The serial texts a job with these options engraves: set to advance after
@@ -350,12 +397,18 @@ pub(super) fn is_laserpecker_lx_preset(preset: &str) -> bool {
 /// Match the saved driver used by the layer editor, including profiles
 /// with an explicit serial or network controller override.
 pub(super) fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
-    use beambench_core::MachineConnectionPreference::{Network, Serial};
     if profile.galvo.is_some() {
-        return DepthMapOutput::Galvo;
+        DepthMapOutput::Galvo
+    } else if uses_grbl_driver(profile) {
+        DepthMapOutput::Grbl
+    } else {
+        DepthMapOutput::Unsupported
     }
-    if profile.uses_ruida_rotary() {
-        return DepthMapOutput::Unsupported;
+}
+
+fn uses_grbl_driver(profile: &MachineProfile) -> bool {
+    if profile.galvo.is_some() || profile.uses_ruida_rotary() {
+        return false;
     }
     let firmware = profile.firmware_type.trim().to_ascii_lowercase();
     let preset = profile.preset_id.as_deref().unwrap_or_default();
@@ -363,22 +416,9 @@ pub(super) fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
     // over a stale GRBL choice. LX uses it only as the default.
     if matches!(firmware.as_str(), "grbl" | "laser_pecker") && preset.starts_with("laserpecker_lp")
     {
-        return DepthMapOutput::Unsupported;
+        return false;
     }
-    let selection = profile
-        .connection_preference
-        .as_ref()
-        .map(|pref| match pref {
-            Serial {
-                controller_selection,
-                ..
-            }
-            | Network {
-                controller_selection,
-                ..
-            } => controller_selection,
-        });
-    let grbl = match selection {
+    match profile_selection(profile) {
         Some(ControllerSelection::GenericGrblCompatible) => true,
         Some(ControllerSelection::KnownDriver { driver }) => grbl_depth_driver(*driver),
         _ if firmware == "grbl" && is_laserpecker_lx_preset(preset) => false,
@@ -386,11 +426,6 @@ pub(super) fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
             firmware.as_str(),
             "grbl" | "fluid_nc" | "fluidnc" | "fluid-nc" | "grbl_hal" | "grblhal" | "grbl-hal"
         ),
-    };
-    if grbl {
-        DepthMapOutput::Grbl
-    } else {
-        DepthMapOutput::Unsupported
     }
 }
 
@@ -1782,6 +1817,30 @@ mod tests {
             current_project(&ctx).unwrap().start_from,
             StartFromMode::UserOrigin
         );
+    }
+
+    #[test]
+    fn guide_requires_flat_grbl_even_with_a_saved_driver_override() {
+        let ctx = create_test_ctx_with_project();
+        let mut profile = MachineProfile {
+            firmware_type: "grbl".into(),
+            ..Default::default()
+        };
+        require_guide_support(&ctx, &profile).unwrap();
+        profile.rotary_enabled = true;
+        assert!(require_guide_support(&ctx, &profile).is_err());
+        profile.rotary_enabled = false;
+        profile.preset_id = Some("laserpecker_lp5".into());
+        assert!(require_guide_support(&ctx, &profile).is_err());
+        profile.preset_id = None;
+        profile.connection_preference = Some(beambench_core::MachineConnectionPreference::Serial {
+            port_name: "test".into(),
+            baud_rate: 115200,
+            controller_selection: ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::Marlin,
+            },
+        });
+        assert!(require_guide_support(&ctx, &profile).is_err());
     }
 
     #[test]

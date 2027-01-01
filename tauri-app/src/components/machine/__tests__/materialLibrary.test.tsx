@@ -543,12 +543,18 @@ describe('matching material settings', () => {
     useMachineStore.setState({profiles:[profile],activeProfileId:profile.id});
     seedStores({project:makeProject(),presets:[samplePresets[0]]});
     vi.mocked(invoke).mockResolvedValueOnce({revision:'review', skipped:1, changes:[
-      {layer:'Interior', number:2, preset:'Test', previous:{speed:1000,minimum:0,power:50,passes:1},next:{speed:600,power:40,minimum:0,passes:2}},
+      {customized:true,layer:'Interior', number:2, preset:'Test', previous:{speed:1000,minimum:0,power:50,passes:1},next:{speed:600,power:40,minimum:0,passes:2}},
     ]});
     render(<MaterialLibrary/>);
     fireEvent.click(screen.getByRole('button',{name:'Apply to matching layers'}));
     const review = await screen.findByTestId('material-match-review');
     expect(review.textContent).toContain('Interior #2');
+    const checkbox = within(review).getByRole('checkbox', {name:/Interior/}) as HTMLInputElement;
+    const confirm = within(review).getByRole('button',{name:'Apply'}) as HTMLButtonElement;
+    expect(checkbox.checked).toBe(false);
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(checkbox);
+    expect(confirm.disabled).toBe(false);
     fireEvent.click(within(review).getByRole('button',{name:'Cancel'}));
     expect(invoke).toHaveBeenCalledOnce();
     expect(invoke).toHaveBeenCalledWith('apply_matching_material',expect.objectContaining({ids:['p1'],reviewed:null}));

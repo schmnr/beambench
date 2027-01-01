@@ -27,7 +27,7 @@ interface Values {
 interface Review {
   revision: string;
   skipped: number;
-  changes: { layer: string; number: number; preset: string; previous: Values; next: Values }[];
+  changes: { customized: boolean; layer: string; number: number; preset: string; previous: Values; next: Values }[];
 }
 
 function describeValues(values: Values, compare: Values, inherited: string) {
@@ -45,6 +45,7 @@ export function MatchingMaterialButton({ group, projectId, profile, thickness }:
   thickness: string;
 }) {
   const { t } = useTranslation();
+  const [checked, setChecked] = useState<boolean[]>([]);
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<(Review & {generation: number}) | null>(null);
   const remote = useRemoteHostStore(s => s.enabled);
@@ -58,7 +59,9 @@ export function MatchingMaterialButton({ group, projectId, profile, thickness }:
     if (!current()) { setReview(null); return; }
     const request = { ids: group.map(p => p.id), projectId, profileId: profile.id };
     function run(reviewed: string | null) {
-      return invoke<Review>('apply_matching_material', { ...request, reviewed });
+      return invoke<Review>('apply_matching_material', { ...request, reviewed,
+        selected: reviewed ? checked.flatMap((include, index) => include ? [index] : []) : null,
+      });
     }
     const notify = useNotificationStore.getState().push;
     setBusy(true);
@@ -67,7 +70,10 @@ export function MatchingMaterialButton({ group, projectId, profile, thickness }:
         const preview = await run(null);
         if (!current()) return;
         if (!preview.changes.length) notify(t('panels.machine.material_library.no_matches'), 'info');
-        else setReview({...preview, generation});
+        else {
+          setChecked(preview.changes.map((change) => change.customized === false));
+          setReview({...preview, generation});
+        }
         return;
       }
       await run(review.revision);
@@ -97,15 +103,22 @@ export function MatchingMaterialButton({ group, projectId, profile, thickness }:
         onRequestClose={busy ? undefined : close}
         footer={<DialogFooter>
           <DialogButton disabled={busy} onClick={close}>{t('common.cancel')}</DialogButton>
-          <DialogButton tone={DIALOG_TONE.primary} disabled={busy} onClick={() => void apply()}>{t('common.apply')}</DialogButton>
+          <DialogButton tone={DIALOG_TONE.primary} disabled={busy || !checked.some(Boolean)} onClick={() => void apply()}>{t('common.apply')}</DialogButton>
         </DialogFooter>}>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 text-label text-bb-text">
           <p>{[profile.name, group[0].material, thickness].filter(Boolean).join(' · ')}</p>
-          <DialogNotice tone={DIALOG_TONE.warning}>{t('panels.machine.material_library.review_matching')}</DialogNotice>
+          <DialogNotice tone={DIALOG_TONE.warning}>{t('panels.machine.material_library.check_changes')}</DialogNotice>
           <p>{t('panels.machine.material_library.skipped_entries')} · {review.skipped}</p>
           {review.changes.map(({layer, number, preset, previous, next}, index) =>
             <div className="space-y-1 break-words border-b border-bb-border pb-2" key={index}>
-              <strong>{layer} #{number} · {preset}</strong>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={checked[index]} disabled={busy}
+                  onChange={(event) => {
+                    const nextChecked = event.currentTarget.checked;
+                    setChecked((values) => values.map((value, i) => i === index ? nextChecked : value));
+                  }} />
+                <strong>{layer} #{number} · {preset}</strong>
+              </label>
               <p className="text-bb-text-muted">{describeValues(previous, next, inherited)}</p>
               <p>→ {describeValues(next, previous, inherited)}</p>
             </div>)}

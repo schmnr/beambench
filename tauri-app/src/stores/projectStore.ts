@@ -647,6 +647,7 @@ interface ProjectStoreState {
   // Project-level setters
   setStartFrom: (mode: StartFromMode) => Promise<void>;
   setJobOrigin: (anchor: AnchorPoint) => Promise<void>;
+  setOriginGuide: (guideId: string | null) => Promise<void>;
   setUserOrigin: (x: number, y: number) => Promise<void>;
   setOptimization: (patch: ProjectOptimizationPatch) => Promise<void>;
   setMaterialHeight: (value: number | null) => Promise<void>;
@@ -3300,6 +3301,21 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       if (current) {
         set({ project: { ...current, start_from: mode, dirty: true } });
       }
+      invalidatePreview();
+      await refreshUndo();
+    } catch (e) {
+      notifyError(String(e));
+    }
+  },
+
+  setOriginGuide: async (guideId) => {
+    const generation = documentGeneration;
+    try {
+      const project = get().project;
+      if (!project) return;
+      requireCurrentDocument(generation, await projectService.setOriginGuide(project.metadata.project_id, guideId));
+      const current = get().project;
+      if (current) set({ project: { ...current, origin_guide: guideId, dirty: true } });
       invalidatePreview();
       await refreshUndo();
     } catch (e) {

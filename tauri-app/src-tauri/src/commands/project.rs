@@ -604,6 +604,14 @@ pub fn set_start_from(
     beambench_service::ops::workflows::project::set_start_from(&svc, mode)
 }
 #[tauri::command]
+pub fn set_origin_guide(
+    svc: State<'_, Arc<ServiceContext>>,
+    project_id: String,
+    guide_id: Option<String>,
+) -> Result<(), String> {
+    beambench_service::ops::workflows::project::set_origin_guide(&svc, project_id, guide_id)
+}
+#[tauri::command]
 pub fn set_job_origin(
     svc: State<'_, Arc<ServiceContext>>,
     anchor: AnchorPoint,

@@ -71,6 +71,7 @@ mod tests {
             job_origin: Default::default(),
             transform_locks: Default::default(),
             user_origin: None,
+            origin_guide: None,
             optimization: Default::default(),
             material_height_mm: None,
             production: None,

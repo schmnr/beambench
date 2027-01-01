@@ -539,6 +539,10 @@ export const projectService = {
     await invoke('set_start_from', { mode });
   },
 
+  async setOriginGuide(projectId: string, guideId: string | null): Promise<void> {
+    await invoke('set_origin_guide', { projectId, guideId });
+  },
+
   async setJobOrigin(anchor: AnchorPoint): Promise<void> {
     await invoke('set_job_origin', { anchor });
   },

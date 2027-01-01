@@ -1410,8 +1410,11 @@ pub fn apply_matching_material(
     profile_id: String,
     ids: Vec<Uuid>,
     reviewed: Option<String>,
+    selected: Option<Vec<usize>>,
 ) -> Result<beambench_service::ops::material_batch::Review, String> {
-    beambench_service::ops::material_batch::apply(&svc, project_id, profile_id, ids, reviewed)
+    beambench_service::ops::material_batch::apply(
+        &svc, project_id, profile_id, ids, reviewed, selected,
+    )
 }
 
 #[tauri::command]

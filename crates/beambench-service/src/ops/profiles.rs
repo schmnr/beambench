@@ -455,6 +455,14 @@ fn validate_profile(profile: &MachineProfile) -> ServiceResult<()> {
     }
 
     if profile
+        .grbl_acceleration_xy
+        .is_some_and(|axes| axes.iter().any(|a| !a.is_finite() || *a <= 0.))
+    {
+        return Err(ServiceError::invalid_input(
+            "Both axis accelerations must be positive and finite.",
+        ));
+    }
+    if profile
         .junction_deviation_mm
         .is_some_and(|d| !d.is_finite() || d < 0.)
     {
@@ -5882,6 +5890,7 @@ fn diff_for_profile(
 }
 
 pub(super) fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePreset) {
+    profile.grbl_acceleration_xy = None;
     if let Some(galvo) = catalog_galvo(preset)
         && profile.galvo.is_none()
     {
@@ -6410,6 +6419,7 @@ pub fn save_profile(
         acceleration_mm_s2: input.acceleration_mm_s2,
         grbl_use_controller_bed: input.grbl_use_controller_bed,
         exhaust_direction: input.exhaust_direction,
+        grbl_acceleration_xy: None,
         junction_deviation_mm: input.junction_deviation_mm,
         max_power_percent: input.max_power_percent,
         s_value_max: input.s_value_max,
@@ -6534,6 +6544,14 @@ pub fn save_profile(
         .iter_mut()
         .find(|p| p.id == profile.id)
     {
+        if existing.firmware_type == profile.firmware_type
+            && existing.preset_id == profile.preset_id
+            && existing.acceleration_mm_s2 == profile.acceleration_mm_s2
+        {
+            profile.grbl_acceleration_xy = existing.grbl_acceleration_xy.filter(|axes| {
+                axes.iter().all(|a| a.is_finite() && *a > 0.) && profile.acceleration_mm_s2 > 0.
+            });
+        }
         bsl_identity_changed = editing_active
             && (existing.firmware_type.eq_ignore_ascii_case("bsl")
                 || profile.firmware_type.eq_ignore_ascii_case("bsl"))

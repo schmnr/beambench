@@ -13,7 +13,9 @@
 //! Coordinates are top-left field mm (`0..bed_w`, `0..bed_h`), `S` is power in tenths of a
 //! percent (`0..=1000`), and `F` is feed rate in mm/min.
 
+use md5::{Digest, Md5};
 use std::fmt::Write as _;
+use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 
 use crate::v2_bgcode::{encode_bgcode, format_gcode_num as num};
 use crate::v2_compiler::{
@@ -177,11 +179,32 @@ fn relative_step(g: &mut String, delta: f64) {
     );
 }
 
+// Flush only after a complete line. A decimal run or a comment cannot be
+// split across two independent calls to the binary encoder.
+fn flush_motion(
+    g: &mut String,
+    output: &mut impl Write,
+    digest: &mut Md5,
+    cancelled: &impl Fn() -> bool,
+) -> Result<(), XToolV2CompileError> {
+    if cancelled() {
+        return Err(archive_error("Job cancelled"));
+    }
+    let packed = encode_bgcode(g);
+    output.write_all(&packed).map_err(archive_error)?;
+    digest.update(&packed);
+    g.clear();
+    Ok(())
+}
+
 fn galvo_motion_gcode(
     job: &LoweredJob,
     config: &XToolV2CompileConfig,
     relative: bool,
-) -> Result<String, XToolV2CompileError> {
+    output: &mut impl Write,
+    cancelled: &impl Fn() -> bool,
+) -> Result<[u8; 16], XToolV2CompileError> {
+    let mut digest = Md5::new();
     let focus_z = validate_galvo_z(job, config)?;
     let mark = config.model.galvo_marker();
     let is_uv = config.model.is_uv();
@@ -285,6 +308,9 @@ fn galvo_motion_gcode(
         );
 
         for mv in &s.moves {
+            if g.len() >= 32 * 1024 {
+                flush_motion(&mut g, output, &mut digest, cancelled)?;
+            }
             let (x, y) = (mv.x, mv.y);
             if mv.rapid || mv.power <= 0.0 {
                 let _ = writeln!(g, "G0X{}Y{}", num(x), num(y));
@@ -314,7 +340,8 @@ fn galvo_motion_gcode(
         g,
         "# END\n# {mark} TAIL\nG90\nG0 S0\nG1 F180000\nM536 U0\nM6 P1\n"
     );
-    Ok(g)
+    flush_motion(&mut g, output, &mut digest, cancelled)?;
+    Ok(digest.finalize().into())
 }
 
 /// Build plain-text `tmpFrame.gcode` / `border.gcode` tracing `path` (top-left field mm).
@@ -429,25 +456,65 @@ fn galvo_description_json(job: &LoweredJob, config: &XToolV2CompileConfig) -> St
     )
 }
 
-fn append_tar_entry(
-    builder: &mut tar::Builder<Vec<u8>>,
-    name: &str,
-    data: &[u8],
-) -> Result<(), XToolV2CompileError> {
+fn archive_error(e: impl ToString) -> XToolV2CompileError {
+    XToolV2CompileError::ArchiveError(e.to_string())
+}
+
+fn header() -> tar::Header {
     let mut header = tar::Header::new_ustar();
-    header
-        .set_path(name)
-        .map_err(|e| XToolV2CompileError::ArchiveError(e.to_string()))?;
-    header.set_size(data.len() as u64);
     header.set_mode(0o644);
     header.set_uid(0o765);
     header.set_gid(0o24);
     header.set_mtime(0);
     header.set_entry_type(tar::EntryType::Regular);
-    header.set_cksum();
+    header
+}
+
+fn append_tar_entry(
+    builder: &mut tar::Builder<impl Write>,
+    name: &str,
+    data: &[u8],
+) -> Result<(), XToolV2CompileError> {
+    let mut header = header();
+    header.set_size(data.len() as u64);
     builder
-        .append(&header, data)
-        .map_err(|e| XToolV2CompileError::ArchiveError(e.to_string()))
+        .append_data(&mut header, name, data)
+        .map_err(archive_error)
+}
+
+type EntryChecksums = [[u8; 16]; 4];
+
+fn write_xf(
+    job: &LoweredJob,
+    config: &XToolV2CompileConfig,
+    relative: bool,
+    output: &mut (impl Write + Seek),
+    cancelled: &impl Fn() -> bool,
+) -> Result<(String, EntryChecksums), XToolV2CompileError> {
+    let outline = job.bounding_outline();
+    if outline.is_empty() {
+        return Err(XToolV2CompileError::EmptyPlan);
+    }
+    let border = galvo_frame_gcode(&outline, config);
+    let mut builder = tar::Builder::new(output);
+    append_tar_entry(&mut builder, "preview.jpg", MINIMAL_PREVIEW_JPG)?;
+    append_tar_entry(&mut builder, "border.gcode", border.as_bytes())?;
+    let mut motion = header();
+    let mut writer = builder
+        .append_writer(&mut motion, "motion.bgcode")
+        .map_err(archive_error)?;
+    let digest = galvo_motion_gcode(job, config, relative, &mut writer, cancelled)?;
+    writer.finish().map_err(archive_error)?;
+    let description = galvo_description_json(job, config);
+    append_tar_entry(&mut builder, "description.json", description.as_bytes())?;
+    builder.finish().map_err(archive_error)?;
+    let checksums = [
+        Md5::digest(MINIMAL_PREVIEW_JPG).into(),
+        Md5::digest(border.as_bytes()).into(),
+        digest,
+        Md5::digest(description.as_bytes()).into(),
+    ];
+    Ok((border, checksums))
 }
 
 pub(crate) fn compile_galvo_xf(
@@ -456,33 +523,105 @@ pub(crate) fn compile_galvo_xf(
     bounds_mm: (f64, f64, f64, f64),
     relative: bool,
 ) -> Result<XToolV2CompiledJob, XToolV2CompileError> {
-    let outline = job.bounding_outline();
-    if outline.is_empty() {
-        return Err(XToolV2CompileError::EmptyPlan);
-    }
-
-    let motion_text = galvo_motion_gcode(job, config, relative)?;
-    let motion_bgcode = encode_bgcode(&motion_text);
-    let border_gcode = galvo_frame_gcode(&outline, config);
-    let desc_json = galvo_description_json(job, config);
-
-    let mut builder = tar::Builder::new(Vec::new());
-    append_tar_entry(&mut builder, "preview.jpg", MINIMAL_PREVIEW_JPG)?;
-    append_tar_entry(&mut builder, "border.gcode", border_gcode.as_bytes())?;
-    append_tar_entry(&mut builder, "motion.bgcode", &motion_bgcode)?;
-    append_tar_entry(&mut builder, "description.json", desc_json.as_bytes())?;
-    let bytes = builder
-        .into_inner()
-        .map_err(|e| XToolV2CompileError::ArchiveError(e.to_string()))?;
-
+    let mut bytes = Cursor::new(Vec::new());
+    let (border, _) = write_xf(job, config, relative, &mut bytes, &|| false)?;
     Ok(XToolV2CompiledJob {
         format: XToolV2JobFormat::XfTar,
         filename: config.model.job_filename().to_string(),
-        bytes,
-        frame_gcode: border_gcode,
+        bytes: bytes.into_inner(),
+        frame_gcode: border,
         estimated_secs: job.estimate_motion_secs(),
         bounds_mm,
     })
+}
+
+// Check the complete staged file before any request can arm the machine.
+// Compare every payload with the bytes the encoder wrote.
+fn verify_staged(
+    file: &mut (impl Read + Seek),
+    expected: EntryChecksums,
+    cancelled: &impl Fn() -> bool,
+) -> io::Result<()> {
+    let bad = || io::Error::new(io::ErrorKind::InvalidData, "Incomplete XF archive");
+    let size = file.seek(SeekFrom::End(0))?;
+    if size < 1024 || !size.is_multiple_of(512) {
+        return Err(bad());
+    }
+    file.seek(SeekFrom::End(-1024))?;
+    let mut end = [0; 1024];
+    file.read_exact(&mut end)?;
+    if end != [0; 1024] {
+        return Err(bad());
+    }
+    file.rewind()?;
+    let mut archive = tar::Archive::new(&mut *file);
+    let mut entries = archive.entries()?;
+    let mut buf = [0u8; 32768];
+    for (name, checksum) in [
+        "preview.jpg",
+        "border.gcode",
+        "motion.bgcode",
+        "description.json",
+    ]
+    .into_iter()
+    .zip(expected)
+    {
+        let mut entry = entries.next().ok_or_else(bad)??;
+        if entry.path_bytes().as_ref() != name.as_bytes() || !entry.header().entry_type().is_file()
+        {
+            return Err(bad());
+        }
+        let mut digest = Md5::new();
+        let mut read = 0;
+        loop {
+            if cancelled() {
+                return Err(io::Error::other("Job cancelled"));
+            }
+            let n = entry.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            read += n as u64;
+            digest.update(&buf[..n]);
+        }
+        if read != entry.size()
+            || (read == 0 && name != "border.gcode")
+            || <[u8; 16]>::from(digest.finalize()) != checksum
+        {
+            return Err(bad());
+        }
+        if name == "description.json"
+            && entry.raw_file_position() + read.next_multiple_of(512) + 1024 != size
+        {
+            return Err(bad());
+        }
+    }
+    file.rewind()
+}
+
+/// Prepare an F-series job in an empty, caller-owned scratch stream.
+/// Callers must discard the stream on error. Success rewinds it for upload.
+pub fn stage_galvo_xf(
+    plan: &beambench_planner::ExecutionPlan,
+    config: &XToolV2CompileConfig,
+    output: &mut (impl Read + Write + Seek),
+    cancelled: impl Fn() -> bool,
+) -> Result<f64, XToolV2CompileError> {
+    if !config.model.is_galvo() || output.seek(SeekFrom::End(0)).map_err(archive_error)? != 0 {
+        return Err(archive_error("Expected an empty stream for a galvo job"));
+    }
+    crate::v2_compiler::validate_common_config(config)?;
+    if cancelled() {
+        return Err(archive_error("Job cancelled"));
+    }
+    let job = crate::v2_compiler::lower_cancellable(plan, config, None, &cancelled)?;
+    job.bounds_mm.ok_or(XToolV2CompileError::EmptyPlan)?;
+    let (_, digest) = write_xf(&job, config, false, output, &cancelled)?;
+    output.flush().map_err(archive_error)?;
+    let seconds = job.estimate_motion_secs();
+    drop(job);
+    verify_staged(output, digest, &cancelled).map_err(archive_error)?;
+    Ok(seconds)
 }
 
 #[cfg(test)]
@@ -551,6 +690,96 @@ mod tests {
             out.insert(path, data);
         }
         out
+    }
+
+    fn dense_plan() -> ExecutionPlan {
+        let pts: Vec<_> = (0..10000)
+            .map(|i| {
+                (
+                    40.0 + f64::from(i % 2000) * 0.03,
+                    40.0 + f64::from(i / 2000) * 0.1,
+                )
+            })
+            .collect();
+        make_plan(vec![vector_seg("line", "cut", &pts, 50., 3000.)])
+    }
+
+    #[test]
+    fn staged_multi_block_xf_matches_export_and_rejects_damage() {
+        use super::{Digest, Md5, stage_galvo_xf, verify_staged};
+        let plan = dense_plan();
+        let cfg = XToolV2CompileConfig::for_model(XToolV2Model::F2Ultra);
+        let export = compile_v2_job(&plan, &cfg).unwrap();
+        let mut stream = Cursor::new(Vec::new());
+        let secs = stage_galvo_xf(&plan, &cfg, &mut stream, || false).unwrap();
+        assert_eq!(stream.position(), 0);
+        assert_eq!(secs, export.estimated_secs);
+        assert_eq!(stream.get_ref(), &export.bytes);
+        let mut checksums = [[0; 16]; 4];
+        let mut starts = [0; 4];
+        {
+            let mut archive = tar::Archive::new(&mut stream);
+            for (i, item) in archive.entries().unwrap().enumerate() {
+                let mut entry = item.unwrap();
+                starts[i] = entry.raw_file_position() as usize;
+                let mut bytes = Vec::new();
+                entry.read_to_end(&mut bytes).unwrap();
+                if i == 2 {
+                    assert!(bytes.len() > 65536);
+                }
+                checksums[i] = Md5::digest(bytes).into();
+            }
+        }
+        for start in starts {
+            stream.get_mut()[start] ^= 1;
+            assert!(verify_staged(&mut stream, checksums, &|| false).is_err());
+            stream.get_mut()[start] ^= 1;
+        }
+        stream.get_mut().pop();
+        assert!(verify_staged(&mut stream, checksums, &|| false).is_err());
+        assert!(stage_galvo_xf(&plan, &cfg, &mut stream, || false).is_err());
+    }
+
+    #[test]
+    fn staged_xf_stops_on_cancellation_and_short_writes() {
+        let plan = dense_plan();
+        let cfg = XToolV2CompileConfig::for_model(XToolV2Model::F1);
+        let polls = std::cell::Cell::new(0);
+        let mut stream = Cursor::new(Vec::new());
+        let err = super::stage_galvo_xf(&plan, &cfg, &mut stream, || {
+            polls.set(polls.get() + 1);
+            polls.get() >= 4
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("cancelled"));
+        assert_eq!(stream.position(), 0);
+
+        struct Limited(Cursor<Vec<u8>>);
+        impl std::io::Seek for Limited {
+            fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+                self.0.seek(pos)
+            }
+        }
+        impl Read for Limited {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                self.0.read(buf)
+            }
+        }
+        impl std::io::Write for Limited {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                if self.0.position() >= 32768 {
+                    return Err(std::io::Error::other("storage full"));
+                }
+                self.0.write(&buf[..buf.len().min(1024)])
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let err =
+            super::stage_galvo_xf(&plan, &cfg, &mut Limited(Cursor::new(Vec::new())), || false)
+                .unwrap_err();
+        assert!(err.to_string().contains("storage full"));
     }
 
     #[test]

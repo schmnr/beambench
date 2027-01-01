@@ -465,6 +465,10 @@ pub fn build_planner_calibration(profile: &MachineProfile) -> PlannerCalibration
             Some((ox, oy)) => (ox, oy, true),
             None => (0.0, 0.0, false),
         };
+    let grbl = matches!(
+        profile.firmware_type.to_ascii_lowercase().as_str(),
+        "grbl" | "grbl_hal" | "fluid_nc" | "grblhal" | "fluidnc" | "grbl-hal" | "fluid-nc"
+    );
     PlannerCalibration {
         exhaust_direction: if profile.galvo.is_some() || profile.rotary_enabled {
             None
@@ -475,12 +479,13 @@ pub fn build_planner_calibration(profile: &MachineProfile) -> PlannerCalibration
         enable_dot_width: profile.enable_dot_width,
         max_speed_mm_min: profile.max_speed_mm_min,
         acceleration_mm_s2: profile.acceleration_mm_s2,
+        acceleration_xy: if grbl && !profile.rotary_enabled && profile.galvo.is_none() {
+            profile.grbl_acceleration_xy
+        } else {
+            None
+        },
         // Older profiles know the acceleration but predate the $11 sync.
-        junction_deviation_mm: matches!(
-            profile.firmware_type.to_ascii_lowercase().as_str(),
-            "grbl" | "grbl_hal" | "fluid_nc" | "grblhal" | "fluidnc" | "grbl-hal" | "fluid-nc"
-        )
-        .then_some(
+        junction_deviation_mm: grbl.then_some(
             profile
                 .junction_deviation_mm
                 .filter(|v| v.is_finite() && *v >= 0.)

@@ -1224,6 +1224,39 @@ fn set_start_from_inner(svc: &ServiceContext, mode: StartFromMode) -> Result<(),
     })
 }
 
+pub fn set_origin_guide(
+    svc: &ServiceContext,
+    project_id: String,
+    guide_id: Option<String>,
+) -> Result<(), String> {
+    let guide = guide_id.as_deref().map(parse_id).transpose()?;
+    if guide.is_some() {
+        crate::ops::planning::require_active_guide_support(svc).map_err(|e| e.message)?;
+    }
+    svc.atomic_edit(|| {
+        let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
+        let project = guard.as_mut().ok_or("No project open")?;
+        if project.metadata.project_id.to_string() != project_id {
+            return Err("Project changed. Select the guide again.".into());
+        }
+        if let Some(id) = guide {
+            if project.start_from != StartFromMode::UserOrigin {
+                return Err("Choose User Origin first.".into());
+            }
+            project.guide_bounds(id)?;
+        }
+        if project.origin_guide == guide {
+            return Ok(());
+        }
+        svc.push_project_undo_snapshot(project)?;
+        project.origin_guide = guide;
+        project.dirty = true;
+        drop(guard);
+        crate::ops::planning::invalidate_plan_cache(svc).map_err(|e| e.message)?;
+        Ok(())
+    })
+}
+
 pub fn set_job_origin(svc: &Arc<ServiceContext>, anchor: AnchorPoint) -> Result<(), String> {
     set_job_origin_inner(svc, anchor)
 }
@@ -1964,6 +1997,7 @@ update_object_bounds_batch { entries : Vec < BoundsEntry > } => update_object_bo
 scale_and_rotate_objects { entries : Vec < BoundsEntry > , object_ids : Vec < String > , degrees : f64 , pivot_x : Option < f64 > , pivot_y : Option < f64 > } => scale_and_rotate_objects (svc , entries , object_ids , degrees , pivot_x , pivot_y);
 move_objects_to { object_ids : Vec < String > , x : f64 , y : f64 } => move_objects_to (svc , object_ids , x , y);
 set_start_from { mode : StartFromMode } => set_start_from (svc , mode);
+set_origin_guide { project_id : String , guide_id : Option<String> } => set_origin_guide (svc , project_id , guide_id);
 set_job_origin { anchor : AnchorPoint } => set_job_origin (svc , anchor);
 set_user_origin { x : f64 , y : f64 } => set_user_origin (svc , x , y);
 set_optimization { patch : ProjectOptimizationPatch } => set_optimization (svc , patch);

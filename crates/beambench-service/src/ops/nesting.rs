@@ -299,7 +299,10 @@ fn infer_nest_error_code(error: &ServiceError) -> &'static str {
     let message = error.message.to_ascii_lowercase();
     if message.contains("cancel") {
         "cancelled"
-    } else if message.contains("timeout") || message.contains("time limit") {
+    } else if message.contains("timeout")
+        || message.contains("timed out")
+        || message.contains("time limit")
+    {
         "timeout"
     } else if message.contains("up to")
         || message.contains("point nesting limit")
@@ -695,6 +698,56 @@ fn merge_inner_parts(parts: Vec<NestPart>) -> Vec<NestPart> {
     merged
 }
 
+/// A sheet of repeated parts often fits without a polygon search. Use
+/// conservative cells, then validate the actual transformed contours just
+/// like a solver result. If any cell fails, try the full search instead.
+fn regular_layout(bounds: Bounds, parts: &[NestPart], padding: f64) -> Option<LayoutResult> {
+    if parts.len() < 3 {
+        return None;
+    }
+    let width = parts.iter().map(|p| p.bounds.width()).fold(0., f64::max);
+    let height = parts.iter().map(|p| p.bounds.height()).fold(0., f64::max);
+    if width <= EPS
+        || height <= EPS
+        || parts
+            .iter()
+            .any(|p| width - p.bounds.width() > EPS || height - p.bounds.height() > EPS)
+    {
+        return None;
+    }
+    let fits = |count: usize, size: f64, span: f64| {
+        count as f64 * (size + padding) + padding <= span + EPS
+    };
+    let columns = (1..=parts.len())
+        .rev()
+        .find(|&n| fits(n, width, bounds.width()))?;
+    if !fits(parts.len().div_ceil(columns), height, bounds.height()) {
+        return None;
+    }
+    let placements = parts
+        .iter()
+        .enumerate()
+        .map(|(i, part)| Placement {
+            root_ids: part.root_ids.clone(),
+            member_ids: part.member_ids.clone(),
+            pivot: part.pivot,
+            rotation_deg: 0.,
+            mirrored: false,
+            offset: Point2D::new(
+                bounds.min.x + padding + (i % columns) as f64 * (width + padding)
+                    - part.bounds.min.x,
+                bounds.min.y + padding + (i / columns) as f64 * (height + padding)
+                    - part.bounds.min.y,
+            ),
+        })
+        .collect();
+    Some(LayoutResult {
+        placements,
+        unplaced: vec![],
+        placed_area: parts.iter().map(|p| p.area).sum(),
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compute_valid_layout(
     project: &Project,
@@ -707,6 +760,14 @@ fn compute_valid_layout(
     rotation_step_deg: f64,
     deadline: Option<Instant>,
 ) -> ServiceResult<(LayoutResult, Project)> {
+    check_deadline(deadline)?;
+    if let Some(layout) = regular_layout(container.bounds, parts, padding)
+        && let Ok(validated) =
+            validate_layout_candidate(project, container, part_roots, layout, padding, deadline)
+    {
+        return Ok(validated);
+    }
+    check_deadline(deadline)?;
     if let Some(layout) = compute_layout_with_u_nesting(
         container,
         parts,
@@ -716,7 +777,7 @@ fn compute_valid_layout(
         rotation_step_deg,
         deadline,
     )? {
-        match validate_layout_candidate(project, container, part_roots, layout, padding) {
+        match validate_layout_candidate(project, container, part_roots, layout, padding, None) {
             Ok(validated) => return Ok(validated),
             Err(err) => {
                 tracing::warn!(
@@ -736,7 +797,7 @@ fn compute_valid_layout(
         rotation_step_deg,
         deadline,
     )?;
-    validate_layout_candidate(project, container, part_roots, layout, padding)
+    validate_layout_candidate(project, container, part_roots, layout, padding, None)
 }
 
 fn validate_layout_candidate(
@@ -745,6 +806,7 @@ fn validate_layout_candidate(
     part_roots: &[ObjectId],
     layout: LayoutResult,
     padding: f64,
+    deadline: Option<Instant>,
 ) -> ServiceResult<(LayoutResult, Project)> {
     validate_layout_accounts_for_roots(part_roots, &layout)?;
     if layout.placements.is_empty() {
@@ -777,7 +839,14 @@ fn validate_layout_candidate(
 
     let mut next_project = project.clone();
     apply_placements(&mut next_project, &layout.placements)?;
-    validate_applied_layout(&next_project, container, &layout.placements, padding)?;
+    validate_applied_layout(
+        &next_project,
+        container,
+        &layout.placements,
+        padding,
+        deadline,
+    )?;
+    check_deadline(deadline)?;
     Ok((layout, next_project))
 }
 
@@ -1400,9 +1469,11 @@ fn validate_applied_layout(
     container: &ContainerRegion,
     placements: &[Placement],
     padding: f64,
+    deadline: Option<Instant>,
 ) -> ServiceResult<()> {
     let mut placed = Vec::<(ObjectId, Vec<Ring>, Bounds)>::new();
     for placement in placements {
+        check_deadline(deadline)?;
         let rings = member_rings(project, &placement.member_ids)?;
         let bounds = rings_bounds(&rings)
             .ok_or_else(|| ServiceError::internal("Nested part lost its bounds"))?;
@@ -1417,6 +1488,16 @@ fn validate_applied_layout(
             ));
         }
         for (other_id, other_rings, other_bounds) in &placed {
+            check_deadline(deadline)?;
+            // Disjoint enclosing boxes already prove clearance, including
+            // adjacent cells whose gap equals the requested padding.
+            if bounds.min.x >= other_bounds.max.x + padding
+                || bounds.min.y >= other_bounds.max.y + padding
+                || other_bounds.min.x >= bounds.max.x + padding
+                || other_bounds.min.y >= bounds.max.y + padding
+            {
+                continue;
+            }
             if rings_collide(&rings, bounds, other_rings, *other_bounds, padding) {
                 return Err(ServiceError::invalid_input(format!(
                     "Nesting result would overlap objects {root_id} and {other_id}; no changes were applied"
@@ -1969,6 +2050,59 @@ mod tests {
             area: width * height,
             point_count: 4,
         }
+    }
+
+    #[test]
+    fn regular_cells_keep_clearance_and_require_a_complete_fit() {
+        let stock = Bounds::new(Point2D::new(100., 50.), Point2D::new(123., 73.));
+        let mut parts: Vec<_> = (0..4)
+            .map(|i| test_part(i as f64 * 21., 0., 10., 10.))
+            .collect();
+        let layout = regular_layout(stock, &parts, 1.).unwrap();
+        for (i, (part, placement)) in parts.iter().zip(layout.placements).enumerate() {
+            assert_eq!(placement.root_ids, part.root_ids);
+            assert_eq!(
+                part.bounds.min.x + placement.offset.x,
+                101. + 11. * (i % 2) as f64
+            );
+            assert_eq!(
+                part.bounds.min.y + placement.offset.y,
+                51. + 11. * (i / 2) as f64
+            );
+        }
+        assert!(regular_layout(stock, &parts, 1.01).is_none());
+        parts[0] = test_part(0., 0., 8., 8.);
+        assert!(regular_layout(stock, &parts, 1.).is_none());
+    }
+
+    #[test]
+    fn repeated_curves_validate_before_commit_and_undo_together() {
+        let mut project = Project::new("Repeated outlines");
+        let mut ids = vec![rect_obj(&mut project, "stock", 10., 10., 80., 60.)];
+        for _ in 0..24 {
+            ids.push(world_vector_path_obj(
+                &mut project,
+                "part",
+                "M0 5 C0 -1 10 -1 10 5 C10 11 0 11 0 5 Z".into(),
+            ));
+        }
+        let before = project.objects.clone();
+        let ctx = sample_context_with_project(project);
+        let result = nest_selected(
+            &ctx,
+            ids,
+            NestOptions {
+                padding_mm: 1.,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(result.placed_object_ids.len(), 24);
+        assert!(result.unplaced_object_ids.is_empty());
+        assert_eq!(
+            super::super::project::undo_project(&ctx).unwrap().objects,
+            before
+        );
     }
 
     #[test]
@@ -3316,7 +3450,7 @@ mod tests {
                 &format!("part-{i}"),
                 600.0 + i as f64 * 20.0,
                 0.0,
-                10.0,
+                10.0 + f64::from(i),
                 10.0,
             ));
         }

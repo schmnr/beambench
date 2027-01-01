@@ -20,3 +20,24 @@ it('mirrors the actual job anchor and excludes disabled layers from the estimate
   project.workspace.origin = 'top_right';
   expect(relativeFrameRange(project, null)?.x).toBeCloseTo(-64.471);
 });
+
+it('places an off-center job from its guide and never includes the guide in the frame', () => {
+  const project = makeProject({
+    start_from: 'user_origin', origin_guide: 'plate', job_origin: 'center',
+    workspace: {origin:'top_left',bed_width_mm:300,bed_height_mm:300},
+    layers: [makeLayer({id:'cut'}),makeLayer({id:'fixture',is_tool_layer:true,visible:true})],
+    objects: [
+      makeProjectObject({id:'mark',layer_id:'cut',bounds:{min:{x:0,y:0},max:{x:10,y:10}}}),
+      makeProjectObject({id:'plate',layer_id:'fixture',bounds:{min:{x:0,y:0},max:{x:60,y:40}},
+        data:{type:'shape',kind:'rectangle',width:60,height:40,corner_radius:0}}),
+    ],
+  });
+  expect(relativeFrameRange(project,null)).toEqual({x:-30,y:-20,width:10,height:10});
+  expect(relativeFrameRange(project,['plate'])).toBeNull();
+  project.workspace.origin = 'top_right';
+  expect(relativeFrameRange(project,['plate','mark'])?.x).toBe(20);
+  project.workspace.origin = 'bottom_left';
+  expect(relativeFrameRange(project,null)?.y).toBe(10);
+  project.objects[1].visible = false;
+  expect(relativeFrameRange(project,null)).toBeNull();
+});

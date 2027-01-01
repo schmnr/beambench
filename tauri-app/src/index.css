@@ -332,6 +332,55 @@ input[type='number'] {
   margin-top: 0;
 }
 
+.bb-side-stack {
+  container: layer-stack / inline-size;
+}
+
+@container layer-stack (max-width: 22rem) {
+  .bb-entry-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scroll-padding-inline: 0.25rem;
+  }
+
+  .bb-entry-tabs [role='tab'] {
+    flex: none;
+    padding-inline: 0.375rem;
+  }
+
+  .bb-entry-tabs [role='tab']:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  .bb-entry-actions, .bb-entry-fields:where(.border-t) {
+    padding: 0.375rem 0.5rem;
+  }
+
+  .bb-entry-actions > div:last-child {
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+  }
+
+  .bb-entry-fields { gap: 0.5rem; }
+
+  .bb-entry-fields > :is([data-cut-control='speed'], [data-cut-control='power'], [data-cut-control='passes']) label {
+    gap: 0.375rem;
+  }
+
+  .bb-entry-fields > :is([data-cut-control='speed'], [data-cut-control='power'], [data-cut-control='passes']) label > span {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .bb-entry-fields > :is([data-cut-control='speed'], [data-cut-control='power'], [data-cut-control='passes']) label > div > input {
+    width: min(7.375rem, 46cqi);
+    min-width: 0;
+  }
+}
+
 .bb-bottom-cut-settings {
   display: grid !important;
   height: 100%;

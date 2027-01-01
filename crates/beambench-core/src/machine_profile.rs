@@ -335,6 +335,9 @@ pub struct MachineProfile {
     /// Zero means unknown. GRBL profiles are synchronized from $120/$121.
     #[serde(default)]
     pub acceleration_mm_s2: f64,
+    /// Paired GRBL $120/$121 readings for duration estimates only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grbl_acceleration_xy: Option<[f64; 2]>,
     /// GRBL $11, read for preview timing only. Never written to the controller.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub junction_deviation_mm: Option<f64>,
@@ -569,6 +572,7 @@ impl Default for MachineProfile {
             max_speed_mm_min: 3000.0,
             speed_time_unit: None,
             acceleration_mm_s2: 0.0,
+            grbl_acceleration_xy: None,
             junction_deviation_mm: None,
             max_power_percent: 100.0,
             s_value_max: 1000,

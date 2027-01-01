@@ -47,7 +47,7 @@ use crate::runtime::{
 };
 use crate::xtool_runtime::XToolM1RuntimeJob;
 use crate::xtool_v2_runtime::{
-    XToolV2RuntimeJob, compile_v2_job_for_profile, prepare_v2_frame_for_profile,
+    XToolV2RuntimeJob, prepare_v2_frame_for_profile, prepare_v2_upload,
     resolve_v2_material_thickness_mm,
 };
 
@@ -2506,18 +2506,19 @@ fn stream_job(
                     },
                 )?)
             } else {
-                let (compiled, is_engraving) = compile_v2_job_for_profile(
+                let (mut compiled, is_engraving) = prepare_v2_upload(
                     &plan,
                     profile,
                     session.model(),
                     material_thickness_mm,
                     Some(&project.layers),
+                    || launch.check(ctx).is_err(),
                 )
                 .map_err(ServiceError::machine)?;
                 launch.check(ctx)?;
                 ActiveJobHandle::XToolV2(
-                    XToolV2RuntimeJob::start(
-                        &compiled,
+                    XToolV2RuntimeJob::start_prepared(
+                        &mut compiled,
                         is_engraving,
                         session,
                         Some(plan.estimated_duration_secs),

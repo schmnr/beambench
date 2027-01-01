@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SubLayerStack } from '../SubLayerStack';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -100,6 +100,20 @@ describe('G-code laser source selector in SubLayerStack', () => {
     renderLayer({ entries: [entry('e1', { gcode_source_id: 'removed_source' })] });
     const warning = screen.getByTestId('gcode-source-unknown-warning');
     expect(warning.textContent).toContain('removed_source');
+  });
+
+  it('keeps the active tab and keyboard focus together across a long stack', () => {
+    setActiveProfile(DUAL_SOURCES);
+    renderLayer({entries: Array.from({length: 8}, (_, i) =>
+      entry('entry-' + i, {gcode_source_id: 'diode_450nm'}))});
+    const tabs = screen.getAllByRole('tab');
+    tabs[0].focus();
+    for (const [key, index] of [['ArrowLeft', 7], ['Home', 0], ['End', 7], ['ArrowRight', 0]] as const) {
+      fireEvent.keyDown(document.activeElement!, {key});
+      expect(document.activeElement).toBe(tabs[index]);
+      expect(tabs[index].getAttribute('aria-selected')).toBe('true');
+      expect(tabs.filter(tab => tab.tabIndex === 0)).toEqual([tabs[index]]);
+    }
   });
 
   it('labels multi-sub-layer tabs with each sub-layer source name', () => {

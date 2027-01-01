@@ -18,9 +18,12 @@ pub struct Review {
 
 #[derive(Serialize)]
 struct Change {
+    #[serde(skip)]
+    layer_index: usize,
     layer: String,
     number: usize,
     preset: String,
+    customized: bool,
     previous: Values,
     next: Values,
 }
@@ -198,7 +201,7 @@ fn plan(
         .filter(|o| o.locked)
         .map(|o| o.layer_id)
         .collect();
-    for layer in &mut layers {
+    for (layer_index, layer) in layers.iter_mut().enumerate() {
         if layer.is_tool_layer || !layer.visible || !layer.enabled || locked.contains(&layer.id) {
             skipped += layer.entries.len();
             continue;
@@ -209,9 +212,17 @@ fn plan(
                 continue;
             };
             changes.push(Change {
+                layer_index,
                 layer: layer.name.clone(),
                 number: i + 1,
                 preset: name.to_owned(),
+                // No edit provenance is stored. Treat every departure from
+                // operation defaults as intentional, including source overrides.
+                customized: {
+                    let mut defaults = CutEntry::defaults_for(entry.operation);
+                    defaults.id = entry.id;
+                    defaults != *entry
+                },
                 previous: Values::from(&*entry),
                 next: Values::from(&next),
             });
@@ -249,6 +260,7 @@ pub fn apply(
     profile_id: String,
     ids: Vec<Uuid>,
     reviewed: Option<String>,
+    selected: Option<Vec<usize>>,
 ) -> Result<Review, String> {
     let settings = ctx.settings.lock().map_err(|e| e.to_string())?;
     let profile = settings
@@ -296,7 +308,7 @@ pub fn apply(
                 .is_none_or(|h| (h - p.thickness_mm).abs() < 0.0005)
         })
         .collect::<Vec<_>>();
-    let (review, layers) = plan(project, profile, &compatible)?;
+    let (mut review, mut layers) = plan(project, profile, &compatible)?;
     let Some(expected) = reviewed else {
         return Ok(review);
     };
@@ -306,6 +318,30 @@ pub fn apply(
     if review.changes.is_empty() {
         return Ok(review);
     }
+    // Indices address the ordered diff covered by the revision above. Require
+    // explicit inclusion even for old clients that omit the selection.
+    let selected = selected.ok_or("Select the sub-layers to update.")?;
+    if selected.is_empty()
+        || selected.windows(2).any(|pair| pair[0] >= pair[1])
+        || selected.last().is_some_and(|&i| i >= review.changes.len())
+    {
+        return Err("Check the selected sub-layers again.".into());
+    }
+    review.skipped += review.changes.len() - selected.len();
+    review.changes = review
+        .changes
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, change)| {
+            if selected.binary_search(&i).is_ok() {
+                return Some(change);
+            }
+            let row = change.layer_index;
+            let entry = change.number - 1;
+            layers[row].entries[entry].clone_from(&project.layers[row].entries[entry]);
+            None
+        })
+        .collect();
     drop(library);
     drop(settings);
     let mut cache = ctx
@@ -349,27 +385,45 @@ mod tests {
             passes: 2,
             ..Default::default()
         };
+        project.layers[0].entries[1].speed_mm_min = 741.;
         let original = project.layers.clone();
         let project_id = project.metadata.project_id.to_string();
         *ctx.project.lock().unwrap() = Some(project);
         ctx.material_presets.lock().unwrap().push(preset.clone());
-        let run = |review| {
+        let run = |review, selected| {
             apply(
                 &ctx,
                 project_id.clone(),
                 profile.id.to_string(),
                 vec![preset.id],
                 review,
+                selected,
             )
         };
-        let preview = run(None).unwrap();
+        let preview = run(None, None).unwrap();
         assert_eq!(preview.changes.len(), 2);
         assert_eq!(preview.skipped, 2);
+        assert!(!preview.changes[0].customized);
+        assert!(preview.changes[1].customized);
         assert!(!ctx.undo_state().unwrap().can_undo);
         ctx.material_presets.lock().unwrap()[0].power_percent = 24.;
-        assert!(run(Some(preview.revision)).is_err());
+        assert!(run(Some(preview.revision), Some(vec![0])).is_err());
         assert!(!ctx.undo_state().unwrap().can_undo);
-        run(Some(run(None).unwrap().revision)).unwrap();
+        let revision = run(None, None).unwrap().revision;
+        for invalid in [None, Some(vec![]), Some(vec![2]), Some(vec![1, 1])] {
+            assert!(run(Some(revision.clone()), invalid).is_err());
+            assert!(!ctx.undo_state().unwrap().can_undo);
+        }
+        let partial = run(Some(revision), Some(vec![0])).unwrap();
+        assert_eq!(partial.changes.len(), 1);
+        let partial_layers = ctx.project.lock().unwrap().as_ref().unwrap().layers.clone();
+        assert_eq!(partial_layers[0].entries[1], original[0].entries[1]);
+        assert_eq!(partial_layers[0].entries[0].power_percent, 24.);
+        assert_eq!(
+            super::super::project::undo_project(&ctx).unwrap().layers,
+            original
+        );
+        run(Some(run(None, None).unwrap().revision), Some(vec![0, 1])).unwrap();
         let after = ctx.project.lock().unwrap().as_ref().unwrap().layers.clone();
         for (before, entry) in original[0].entries.iter().zip(&after[0].entries).take(2) {
             assert_eq!(entry.id, before.id);

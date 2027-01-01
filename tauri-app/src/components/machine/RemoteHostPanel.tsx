@@ -1,3 +1,4 @@
+import { OriginGuide } from './FramePlacement';
 import { localizeBackendMessage } from '../../i18n/errors';
 import { jobCanResume } from '../../utils/machineCapabilities';
 import { GrblPauseNotice } from './ControllerStatus';
@@ -57,6 +58,7 @@ export function RemoteHostPanel() {
   const state = useRemoteHostStore();
   const { snapshot, review, busy, online } = state;
   const project = useProjectStore((s) => s.project);
+  const setOriginGuide = useProjectStore((s) => s.setOriginGuide);
   const setStartFrom = useProjectStore((s) => s.setStartFrom);
   const setJobOrigin = useProjectStore((s) => s.setJobOrigin);
   const setUserOrigin = useProjectStore((s) => s.setUserOrigin);
@@ -396,7 +398,10 @@ export function RemoteHostPanel() {
                 label={t('panels.machine.laser.start_from_label')}
                 value={project.start_from}
                 disabled={busy}
-                onChange={(value) => void setStartFrom(value as StartFromMode)}
+                onChange={(value) => {
+                  useRemoteHostStore.setState({ review: null });
+                  void setStartFrom(value as StartFromMode);
+                }}
                 options={START_FROM_MODES.map((mode) => ({
                   value: mode,
                   label: t(`panels.machine.laser.start_from.${mode}`),
@@ -406,13 +411,23 @@ export function RemoteHostPanel() {
                 label={t('panels.machine.laser.job_origin')}
                 value={project.job_origin}
                 disabled={busy || project.start_from === 'absolute_coords'}
-                onChange={(value) => void setJobOrigin(value as AnchorPoint)}
+                onChange={(value) => {
+                  useRemoteHostStore.setState({ review: null });
+                  void setJobOrigin(value as AnchorPoint);
+                }}
                 options={JOB_ANCHORS.map((anchor) => ({
                   value: anchor,
                   label: t(`panels.machine.laser.anchor.${anchor}`),
                 }))}
               />
             </div>
+          )}
+          {project?.origin_guide && (
+            <OriginGuide project={project} selection={[]} disabled={busy || active}
+              onChange={(id) => {
+                  useRemoteHostStore.setState({ review: null });
+                  void setOriginGuide(id);
+                }} />
           )}
           {project?.start_from === 'user_origin' && (
             <div className="flex flex-wrap items-center gap-2">

@@ -97,6 +97,24 @@ pub fn segment_duration(segment: &PlanSegment) -> f64 {
     segment_duration_with_calibration(segment, &PlannerCalibration::default())
 }
 
+// For unit direction u, each motor sees a component a * |u|.
+// At a corner use the direction of the velocity change.
+fn directional_acceleration(
+    cal: &PlannerCalibration,
+    dx: f64,
+    dy: f64,
+    distance: f64,
+) -> Option<f64> {
+    let fallback = Some(positive(cal.acceleration_mm_s2)?);
+    let Some([x, y]) = cal.acceleration_xy else {
+        return fallback;
+    };
+    if positive(x).is_none() || positive(y).is_none() || distance <= 0. {
+        return fallback;
+    }
+    positive((x / (dx.abs() / distance)).min(y / (dy.abs() / distance))).or(fallback)
+}
+
 pub fn segment_duration_with_calibration(
     segment: &PlanSegment,
     calibration: &PlannerCalibration,
@@ -114,7 +132,11 @@ pub fn segment_duration_with_calibration(
             ),
             PlanSegment::Travel { start, end } => {
                 let dist = start.distance_to(end);
-                move_duration_secs(dist, rapid_speed, acceleration)
+                move_duration_secs(
+                    dist,
+                    rapid_speed,
+                    directional_acceleration(calibration, end.x - start.x, end.y - start.y, dist),
+                )
             }
             PlanSegment::Vector {
                 polyline,
@@ -129,7 +151,19 @@ pub fn segment_duration_with_calibration(
             } => {
                 let travel_secs: f64 = points
                     .windows(2)
-                    .map(|w| move_duration_secs(w[0].distance_to(&w[1]), rapid_speed, acceleration))
+                    .map(|w| {
+                        let d = w[0].distance_to(&w[1]);
+                        move_duration_secs(
+                            d,
+                            rapid_speed,
+                            directional_acceleration(
+                                calibration,
+                                w[1].x - w[0].x,
+                                w[1].y - w[0].y,
+                                d,
+                            ),
+                        )
+                    })
                     .sum();
                 let dwell_secs = (points.len() as f64) * (*dot_time_ms / 1000.0);
                 travel_secs + dwell_secs
@@ -138,17 +172,20 @@ pub fn segment_duration_with_calibration(
                 path, speed_mm_min, ..
             } => path_duration_secs(path, false, *speed_mm_min, calibration),
             PlanSegment::Raster {
+                scan_axis,
+                scan_angle_deg,
                 scanlines,
                 overscan_mm,
                 speed_mm_min,
                 ..
             } => raster_duration_secs(
                 scanlines,
+                *scan_axis,
+                *scan_angle_deg,
                 *overscan_mm,
                 effective_speed(*speed_mm_min, calibration),
                 rapid_speed,
-                acceleration,
-                calibration.slow_overscan_approach,
+                calibration,
             ),
             PlanSegment::OffsetFill { .. } => 0.0,
         }
@@ -179,7 +216,7 @@ fn path_duration_secs(
     if !limit_sq.is_finite() || limit_sq <= 0. {
         return 0.;
     }
-    let mut edges: Vec<(f64, f64)> = Vec::with_capacity(points.len());
+    let mut edges: Vec<(f64, f64, f64)> = Vec::with_capacity(points.len());
     let mut previous = None;
     let mut start = &points[0];
     for end in points[1..].iter().chain(closed.then_some(&points[0])) {
@@ -199,25 +236,35 @@ fn path_duration_secs(
                 return limit_sq;
             }
             let half = ((1. + dot) * 0.5).sqrt();
-            limit_sq.min(a * deviation * half / (1. - half))
+            let dx = direction.0 - x;
+            let dy = direction.1 - y;
+            let corner = if calibration.acceleration_xy.is_some() {
+                directional_acceleration(calibration, dx, dy, (dx * dx + dy * dy).sqrt())
+                    .unwrap_or(a)
+            } else {
+                a
+            };
+            limit_sq.min(corner * deviation * half / (1. - half))
         });
-        edges.push((length, entry_sq));
+        let along =
+            directional_acceleration(calibration, direction.0, direction.1, 1.).unwrap_or(a);
+        edges.push((length, entry_sq, along));
         previous = Some(direction);
         start = end;
     }
     // Propagate the distance needed to brake backwards, then the speed
     // reachable from the previous corner forwards, using v² = u² + 2as.
     let mut exit_sq = 0.;
-    for (length, entry_sq) in edges.iter_mut().rev() {
-        *entry_sq = entry_sq.min(exit_sq + 2. * a * *length);
+    for (length, entry_sq, a) in edges.iter_mut().rev() {
+        *entry_sq = entry_sq.min(exit_sq + 2. * *a * *length);
         exit_sq = *entry_sq;
     }
     let mut total = 0.;
     let mut entry_sq = 0.;
-    for (i, &(length, _)) in edges.iter().enumerate() {
+    for (i, &(length, _, a)) in edges.iter().enumerate() {
         let exit_sq = edges
             .get(i + 1)
-            .map_or(0., |&(_, next)| next.min(entry_sq + 2. * a * length));
+            .map_or(0., |&(_, next, _)| next.min(entry_sq + 2. * a * length));
         let mean_sq = (entry_sq + exit_sq) * 0.5;
         let peak_sq = limit_sq.min(mean_sq + a * length);
         let peak = peak_sq.sqrt();
@@ -266,12 +313,26 @@ fn move_duration_secs(distance_mm: f64, speed_mm_min: f64, acceleration: Option<
 
 fn raster_duration_secs(
     scanlines: &[crate::plan::Scanline],
+    scan_axis: crate::plan::ScanAxis,
+    scan_angle_deg: f64,
     overscan_mm: f64,
     feed_speed_mm_min: f64,
     rapid_speed_mm_min: f64,
-    acceleration: Option<f64>,
-    slow_overscan_approach: bool,
+    calibration: &PlannerCalibration,
 ) -> f64 {
+    // Use the planner's scan basis for sweeps and inter-row moves.
+    use beambench_common::geometry::Point2D;
+    let basis = |x, y| {
+        crate::plan::raster_local_to_world(
+            Point2D::new(x, y),
+            scan_axis,
+            scan_angle_deg,
+            Point2D::zero(),
+        )
+    };
+    let along = basis(1., 0.);
+    let across = basis(0., 1.);
+    let sweep = directional_acceleration(calibration, along.x, along.y, 1.);
     let mut duration = 0.0;
     let mut previous_end: Option<(f64, f64)> = None;
     for scanline in scanlines {
@@ -288,17 +349,26 @@ fn raster_duration_secs(
             let dx = overscan_start - previous_x;
             let dy = scanline.y_mm - previous_y;
             let transition_distance = (dx * dx + dy * dy).sqrt();
-            let transition_speed = if slow_overscan_approach && overscan_mm > 0.0 {
+            let transition_speed = if calibration.slow_overscan_approach && overscan_mm > 0.0 {
                 feed_speed_mm_min
             } else {
                 rapid_speed_mm_min
             };
-            duration += move_duration_secs(transition_distance, transition_speed, acceleration);
+            duration += move_duration_secs(
+                transition_distance,
+                transition_speed,
+                directional_acceleration(
+                    calibration,
+                    along.x * dx + across.x * dy,
+                    along.y * dx + across.y * dy,
+                    transition_distance,
+                ),
+            );
         }
         duration += move_duration_secs(
             row_max - row_min + 2.0 * overscan_mm,
             feed_speed_mm_min,
-            acceleration,
+            sweep,
         );
         previous_end = Some((overscan_end, scanline.y_mm));
     }
@@ -520,6 +590,32 @@ mod tests {
         // Total ≈ 6.0006s
         let expected = (200.0 / 2000.0) * 60.0 + (0.1 / RAPID_SPEED_MM_MIN) * 60.0;
         assert!((duration - expected).abs() < 1e-10);
+    }
+
+    #[test]
+    fn raster_timing_follows_the_world_scan_axis() {
+        let lines = [Scanline {
+            y_mm: 0.,
+            runs: vec![ScanRun {
+                start_x_mm: 0.,
+                end_x_mm: 10.,
+                power_values: vec![],
+            }]
+            .into(),
+            direction: ScanDirection::LeftToRight,
+        }];
+        let cal = PlannerCalibration {
+            acceleration_mm_s2: 100.,
+            acceleration_xy: Some([400., 100.]),
+            ..Default::default()
+        };
+        let time =
+            |axis, degrees| raster_duration_secs(&lines, axis, degrees, 0., 6000., 6000., &cal);
+        let horizontal = time(ScanAxis::Horizontal, 0.);
+        let vertical = time(ScanAxis::Vertical, 90.);
+        let angled = time(ScanAxis::Horizontal, 45.);
+        assert!((vertical - 2. * horizontal).abs() < 1e-10);
+        assert!(horizontal < angled && angled < vertical);
     }
 
     #[test]
@@ -921,6 +1017,48 @@ mod tests {
         };
 
         assert!((calculate_duration_with_calibration(&segments, &calibration) - 1.2).abs() < 1e-10);
+    }
+
+    #[test]
+    fn axis_timing_uses_edge_and_corner_directions() {
+        let cal = PlannerCalibration {
+            acceleration_mm_s2: 100.,
+            acceleration_xy: Some([400., 100.]),
+            junction_deviation_mm: Some(0.01),
+            ..Default::default()
+        };
+        let time = |p: &[_]| path_duration_secs(p, false, 6000., &cal);
+        let a = Point2D::new(0., 0.);
+        let b = Point2D::new(10., 0.);
+        let c = Point2D::new(10., 10.);
+        assert!((time(&[a, b]) - 2. * (10_f64 / 400.).sqrt()).abs() < 1e-10);
+        assert!((time(&[b, c]) - 2. * (10_f64 / 100.).sqrt()).abs() < 1e-10);
+        assert!((time(&[a, c]) - time(&[b, c])).abs() < 1e-10);
+        let corner_sq = 2_f64.sqrt() * (1. + 2_f64.sqrt());
+        let edge = |acc: f64| (2. * (10. * acc + corner_sq / 2.).sqrt() - corner_sq.sqrt()) / acc;
+        assert!((time(&[a, b, c]) - edge(400.) - edge(100.)).abs() < 1e-10);
+        let circle = (0..=128)
+            .map(|i| {
+                let angle = f64::from(i) * std::f64::consts::TAU / 128.;
+                Point2D::new(angle.cos() * 10., angle.sin() * 10.)
+            })
+            .collect::<Vec<_>>();
+        let mut reverse = circle.clone();
+        reverse.reverse();
+        assert!((time(&circle) - time(&reverse)).abs() < 1e-9);
+        let fallback = |axes| {
+            path_duration_secs(
+                &circle,
+                false,
+                6000.,
+                &PlannerCalibration {
+                    acceleration_xy: axes,
+                    ..cal.clone()
+                },
+            )
+        };
+        assert!(time(&circle) < fallback(None));
+        assert_eq!(fallback(Some([400., 0.])), fallback(None));
     }
 
     #[test]

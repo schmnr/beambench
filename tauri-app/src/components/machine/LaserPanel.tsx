@@ -1,4 +1,4 @@
-import { FramePlacement } from './FramePlacement';
+import { FramePlacement, OriginGuide } from './FramePlacement';
 import { hasUvSource } from '../../utils/galvoSource';
 import { draftControls, optionsControls } from '../../commands/dialogControl';
 import { laserDialogs, productionPanel } from '../../commands/workspaceControls';
@@ -249,6 +249,8 @@ function LocalLaserPanel() {
   const project = useProjectStore((s) => s.project);
   const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
   const setStartFrom = useProjectStore((s) => s.setStartFrom);
+  const setOriginGuide = useProjectStore((s) => s.setOriginGuide);
+  const remotePlacement = useRemoteHostStore((s) => s.enabled);
   const setJobOrigin = useProjectStore((s) => s.setJobOrigin);
   const updateCutEntry = useProjectStore((s) => s.updateCutEntry);
   const sessionState = useMachineStore((s) => s.sessionState);
@@ -1191,7 +1193,8 @@ function LocalLaserPanel() {
               testId="use-selection-origin-checkbox"
               label={t('agentAccess.selection_origin')}
               checked={jobOptions.use_selection_origin}
-              disabled={placementLocked || !!autoStartPart}
+              disabled={placementLocked || !!autoStartPart ||
+                (startFrom === 'user_origin' && !!project?.origin_guide && !jobOptions.use_selection_origin)}
               onChange={(use_selection_origin) => updateJobOptions({ use_selection_origin })}
             />
           </>
@@ -1456,7 +1459,8 @@ function LocalLaserPanel() {
 
         {showFrameControls && (
           <>
-            {activeFeatures.grbl && activeProfile && project && !activeProfile.rotary_enabled && !isAbsoluteStart && (
+            {activeFeatures.grbl && activeProfile && project && !activeProfile.rotary_enabled && !isAbsoluteStart &&
+              !(startFrom === 'user_origin' && project.origin_guide && jobOptions.use_selection_origin) && (
               <FramePlacement project={project} selection={frameSelectedOnly ? selectedObjectIds : null}
                 status={machineStatus} scale={inchReports ? 25.4 : 1} profile={activeProfile} powered={laserOnFramingArmed} />
             )}
@@ -2043,6 +2047,12 @@ function LocalLaserPanel() {
           </Button>
         </div>
         </>}
+          {project && (project.origin_guide || (startFrom === 'user_origin' && activeFeatures.grbl &&
+            activeFeatures.driver !== 'laser_pecker' && !activeProfile?.rotary_enabled && !remotePlacement)) && (
+            <OriginGuide project={project} selection={selectedObjectIds}
+              disabled={placementLocked || remotePlacement || (!project.origin_guide && jobOptions.use_selection_origin)}
+              onChange={(id) => void setOriginGuide(id)} />
+          )}
         </SectionCard>
       </section>
   );

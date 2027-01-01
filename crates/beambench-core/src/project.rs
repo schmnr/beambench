@@ -28,6 +28,9 @@ pub struct ProjectMetadata {
 /// Project file format this build writes. Bump the major number when an
 /// older build could no longer open or safely re-save the file.
 pub const PROJECT_FORMAT_VERSION: &str = "1.0";
+// Older readers would position the job from the artwork, ignoring the guide.
+// Keep ordinary projects readable by those versions.
+const GUIDE_FORMAT_VERSION: &str = "2.0";
 
 /// Compare dotted numeric versions such as `1.0` or `0.2.25`. Pre-release and
 /// build suffixes are ignored. Returns `None` when either is not numeric.
@@ -48,7 +51,7 @@ impl ProjectMetadata {
     /// The file needs a newer format than this build understands.
     pub fn format_is_newer_than_supported(&self) -> bool {
         let major = |version: &str| version.trim().split('.').next()?.parse::<u64>().ok();
-        match (major(&self.format_version), major(PROJECT_FORMAT_VERSION)) {
+        match (major(&self.format_version), major(GUIDE_FORMAT_VERSION)) {
             (Some(file), Some(supported)) => file > supported,
             // An unreadable version string is treated as unknown, not newer.
             _ => false,
@@ -145,6 +148,9 @@ pub struct Project {
     pub transform_locks: TransformLocks,
     #[serde(default)]
     pub user_origin: Option<(f64, f64)>,
+    /// Optional Tool layer outline used solely for User Origin placement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_guide: Option<ObjectId>,
     #[serde(default)]
     pub optimization: ProjectOptimization,
     /// Material thickness used as the absolute-Z reference for Focus Test.
@@ -184,8 +190,24 @@ impl Project {
         Ok(())
     }
 
+    pub fn archive_metadata(&self) -> ProjectMetadata {
+        let mut metadata = self.metadata.clone();
+        if self.origin_guide.is_some()
+            && compare_versions(&metadata.format_version, GUIDE_FORMAT_VERSION)
+                != Some(std::cmp::Ordering::Greater)
+        {
+            metadata.format_version = GUIDE_FORMAT_VERSION.into();
+        } else if self.origin_guide.is_none() && metadata.format_version == GUIDE_FORMAT_VERSION {
+            metadata.format_version = PROJECT_FORMAT_VERSION.into();
+        }
+        metadata
+    }
+
     pub fn document_value(&self) -> Result<serde_json::Value, serde_json::Error> {
         let mut value = serde_json::to_value(self)?;
+        if self.origin_guide.is_some() || self.metadata.format_version == GUIDE_FORMAT_VERSION {
+            value["metadata"]["format_version"] = self.archive_metadata().format_version.into();
+        }
         if let Some(fields) = value.as_object_mut() {
             fields.remove("dirty");
         }
@@ -206,6 +228,7 @@ impl Project {
             job_origin: AnchorPoint::default(),
             transform_locks: TransformLocks::default(),
             user_origin: None,
+            origin_guide: None,
             optimization: ProjectOptimization::default(),
             material_height_mm: None,
             production: None,
@@ -415,6 +438,43 @@ impl Project {
     }
 
     // --- Object CRUD ---
+
+    /// Never silently re-anchor a job if its reference is no longer usable.
+    pub fn origin_guide_bounds(&self) -> Result<Option<beambench_common::Bounds>, String> {
+        let Some(id) = self
+            .origin_guide
+            .filter(|_| self.start_from == StartFromMode::UserOrigin)
+        else {
+            return Ok(None);
+        };
+        self.guide_bounds(id).map(Some)
+    }
+
+    pub fn guide_bounds(&self, id: ObjectId) -> Result<beambench_common::Bounds, String> {
+        self.find_object(id)
+            .filter(|o| {
+                o.visible
+                    && self
+                        .find_layer(o.layer_id)
+                        .is_some_and(|l| l.visible && l.is_tool_layer)
+                    && matches!(
+                        o.data,
+                        ObjectData::Shape { .. }
+                            | ObjectData::VectorPath {
+                                closed: true,
+                                ruler_guide_axis: None,
+                                ..
+                            }
+                    )
+            })
+            .map(ProjectObject::world_bounds)
+            .filter(|b| {
+                b.width().is_finite() && b.height().is_finite() && b.width() > 0. && b.height() > 0.
+            })
+            .ok_or_else(|| {
+                "Choose a visible, closed Tool layer outline or clear the User Origin guide.".into()
+            })
+    }
 
     pub fn find_object(&self, id: ObjectId) -> Option<&ProjectObject> {
         self.objects.iter().find(|o| o.id == id)
@@ -699,7 +759,7 @@ mod tests {
         let mut meta = ProjectMetadata::new("x");
         meta.app_version = "999.0.0".into();
         assert!(meta.saved_by_newer_app());
-        meta.format_version = "2.0".into();
+        meta.format_version = "3.0".into();
         assert!(meta.format_is_newer_than_supported());
         meta.stamp_for_save();
         assert!(!meta.saved_by_newer_app());

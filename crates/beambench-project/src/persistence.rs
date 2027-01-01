@@ -101,7 +101,7 @@ fn write_project_archive<W: Write + Seek>(
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
     // Write manifest.json (lightweight metadata)
-    let manifest = serde_json::to_string_pretty(&project.metadata)?;
+    let manifest = serde_json::to_string_pretty(&project.archive_metadata())?;
     zip.start_file("manifest.json", options)?;
     zip.write_all(manifest.as_bytes())?;
 
@@ -569,11 +569,31 @@ mod tests {
     }
 
     #[test]
+    fn guide_requires_a_placement_aware_reader_only_while_present() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("fixture.lzrproj");
+        let mut project = Project::new("Fixture");
+        project.origin_guide = Some(beambench_core::ObjectId::new());
+        save_project(&project, &path).unwrap();
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_reader(archive.by_name("manifest.json").unwrap()).unwrap();
+        assert_eq!(manifest["format_version"], "2.0");
+        drop(archive);
+        let mut restored = load_project(&path).unwrap();
+        assert_eq!(restored.origin_guide, project.origin_guide);
+        assert_eq!(restored.metadata.format_version, "2.0");
+        restored.origin_guide = None;
+        save_project(&restored, &path).unwrap();
+        assert_eq!(load_project(&path).unwrap().metadata.format_version, "1.0");
+    }
+
+    #[test]
     fn newer_format_is_refused_with_a_clear_error() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("future.lzrproj");
         let mut project = Project::new("Future");
-        project.metadata.format_version = "2.0".into();
+        project.metadata.format_version = "3.0".into();
         project.metadata.app_version = "9.0.0".into();
         save_project(&project, &path).unwrap();
 

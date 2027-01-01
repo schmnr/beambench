@@ -476,7 +476,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
     .map((entry) => depthFocusTravelMm(entry.raster_settings)));
   const focusLength = (mm: number) => `${displayLineInterval(mm, displayUnit)} ${lengthUnitLabel(displayUnit)}`;
   return (
-    <div className="flex flex-col gap-2">
+    <div className={orientation === 'wide' ? 'flex flex-col gap-2' : 'bb-side-stack flex min-w-0 flex-col gap-2'}>
       {entries.length > 1 && (
         <div className="text-hint text-bb-text-muted">{t('panels.sub_layer_stack.order_hint')}</div>
       )}
@@ -532,7 +532,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
       <div
         role="tablist"
         aria-label={t('panels.sub_layer_stack.title')}
-        className="flex flex-wrap gap-0.5 rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
+        className="bb-entry-tabs flex flex-wrap gap-0.5 rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
         data-testid="sub-layer-tabs"
       >
         {entries.map((entry, index) => {
@@ -609,7 +609,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
             data-testid={`sub-layer-card-${index}`}
           >
             {entries.length > 1 && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+            <div className="bb-entry-actions flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
               <div className="min-w-[6rem] flex-1">
                 <div className="truncate text-label font-semibold text-bb-text">
                   {index + 1} · {modeLabel(entry.operation, t)}
@@ -676,7 +676,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
             {expanded && (
               <div className={orientation === 'wide'
                 ? `bb-bottom-cut-settings ${entries.length > 1 ? 'border-t border-bb-border px-3 py-3' : ''}`
-                : entries.length > 1 ? 'flex flex-col gap-3 border-t border-bb-border px-3 py-3' : 'flex flex-col gap-3'}>
+                : entries.length > 1 ? 'bb-entry-fields flex flex-col gap-3 border-t border-bb-border px-3 py-3' : 'bb-entry-fields flex flex-col gap-3'}>
                 {entries.length === 1 && (
                   <div className="flex items-center justify-end gap-2" data-cut-control="entry-output">
                     <label className="flex items-center gap-1.5 text-hint text-bb-text-muted">

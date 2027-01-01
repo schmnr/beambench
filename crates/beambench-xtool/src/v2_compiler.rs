@@ -574,18 +574,23 @@ fn update_bounds(bounds: &mut Option<(f64, f64, f64, f64)>, x: f64, y: f64) {
 #[allow(clippy::too_many_arguments)]
 fn push_vector_moves(
     moves: &mut Vec<V2Move>,
-    points: &[(f64, f64)],
+    points: impl Iterator<Item = (f64, f64)>,
     power: f64,
     feed: f64,
     rapid_feed: f64,
     perforation: Option<(f64, f64)>,
     config: &XToolV2CompileConfig,
     bounds: &mut Option<(f64, f64, f64, f64)>,
+    cancelled: &impl Fn() -> bool,
 ) -> Result<(), XToolV2CompileError> {
-    if points.len() < 2 || power <= 0.0 {
+    let mut points = points.peekable();
+    let Some(first) = points.next() else {
+        return Ok(());
+    };
+    if points.peek().is_none() || power <= 0. {
         return Ok(());
     }
-    let (x0, y0) = check_point(points[0].0, points[0].1, config)?;
+    let (x0, y0) = check_point(first.0, first.1, config)?;
     moves.push(V2Move {
         x: x0,
         y: y0,
@@ -601,9 +606,14 @@ fn push_vector_moves(
         if on_dist > 1e-6 && off_dist > 1e-6 {
             let mut in_on_phase = true;
             let mut remaining = on_dist;
-            for pair in points.windows(2) {
-                let (ax, ay) = check_point(pair[0].0, pair[0].1, config)?;
-                let (bx, by) = check_point(pair[1].0, pair[1].1, config)?;
+            let mut previous = (x0, y0);
+            for (i, (px, py)) in points.enumerate() {
+                if i.is_multiple_of(1024) {
+                    check_cancelled(cancelled)?;
+                }
+                let (ax, ay) = previous;
+                let (bx, by) = check_point(px, py, config)?;
+                previous = (bx, by);
                 let seg_len = (bx - ax).hypot(by - ay);
                 if seg_len < 1e-9 {
                     continue;
@@ -612,6 +622,9 @@ fn push_vector_moves(
                 let uy = (by - ay) / seg_len;
                 let mut traveled = 0.0;
                 while traveled < seg_len - 1e-9 {
+                    if moves.len().is_multiple_of(1024) {
+                        check_cancelled(cancelled)?;
+                    }
                     let step = remaining.min(seg_len - traveled);
                     traveled += step;
                     let nx = ax + ux * traveled;
@@ -645,7 +658,10 @@ fn push_vector_moves(
         }
     }
 
-    for &(px, py) in &points[1..] {
+    for (i, (px, py)) in points.enumerate() {
+        if i.is_multiple_of(1024) {
+            check_cancelled(cancelled)?;
+        }
         let (x, y) = check_point(px, py, config)?;
         moves.push(V2Move {
             x,
@@ -716,6 +732,7 @@ fn lower_raster_segment(
     rapid_feed: f64,
     config: &XToolV2CompileConfig,
     bounds: &mut Option<(f64, f64, f64, f64)>,
+    cancelled: &impl Fn() -> bool,
 ) -> Result<Option<V2Section>, XToolV2CompileError> {
     if !speed_mm_min.is_finite() || speed_mm_min <= 0.0 {
         return Err(XToolV2CompileError::UnsupportedFeature(
@@ -791,6 +808,7 @@ fn lower_raster_segment(
     };
 
     for scanline in scanlines {
+        check_cancelled(cancelled)?;
         if scanline.runs.is_empty() {
             continue;
         }
@@ -835,7 +853,10 @@ fn lower_raster_segment(
         }
 
         let mut current_pos = row_start;
-        for run in runs {
+        for (index, run) in runs.into_iter().enumerate() {
+            if index.is_multiple_of(1024) {
+                check_cancelled(cancelled)?;
+            }
             let (run_start, run_end) = directed_bounds(&run);
             if (run_start - current_pos).abs() > 1e-9 {
                 let (gx, gy) = to_world(run_start, scanline.y_mm)?;
@@ -895,6 +916,9 @@ fn lower_raster_segment(
                     let pixel_width = (run_end - run_start) / powers.len() as f64;
                     let mut group_power = powers[0];
                     for index in 1..=powers.len() {
+                        if index.is_multiple_of(4096) {
+                            check_cancelled(cancelled)?;
+                        }
                         if index == powers.len() || powers[index] != group_power {
                             let end_pos = run_start + index as f64 * pixel_width;
                             let p = pixel_power_fraction(
@@ -965,6 +989,23 @@ pub(crate) fn lower_with_steps(
     config: &XToolV2CompileConfig,
     focus_steps: Option<&BTreeMap<String, f64>>,
 ) -> Result<LoweredJob, XToolV2CompileError> {
+    lower_cancellable(plan, config, focus_steps, &|| false)
+}
+
+fn check_cancelled(cancelled: &impl Fn() -> bool) -> Result<(), XToolV2CompileError> {
+    if cancelled() {
+        Err(XToolV2CompileError::ArchiveError("Job cancelled".into()))
+    } else {
+        Ok(())
+    }
+}
+
+pub(crate) fn lower_cancellable(
+    plan: &ExecutionPlan,
+    config: &XToolV2CompileConfig,
+    focus_steps: Option<&BTreeMap<String, f64>>,
+    cancelled: &impl Fn() -> bool,
+) -> Result<LoweredJob, XToolV2CompileError> {
     if !plan.failed_entries.is_empty() {
         return Err(XToolV2CompileError::UnsupportedFeature(
             "one or more operations failed planning".into(),
@@ -1029,6 +1070,7 @@ pub(crate) fn lower_with_steps(
             Ok(settings)
         };
     for segment in &plan.segments {
+        check_cancelled(cancelled)?;
         match segment {
             PlanSegment::Travel { .. } | PlanSegment::Frame { .. } => {}
             PlanSegment::OffsetFill { .. } => {
@@ -1057,10 +1099,10 @@ pub(crate) fn lower_with_steps(
                 if polyline.len() < 2 || power <= 0.0 {
                     continue;
                 }
-                let mut pts: Vec<(f64, f64)> = polyline.iter().map(|p| (p.x, p.y)).collect();
-                if *closed && !same_point(pts[0], *pts.last().unwrap()) {
-                    pts.push(pts[0]);
-                }
+                let first = (polyline[0].x, polyline[0].y);
+                let last = polyline.last().unwrap();
+                let closing = (*closed && !same_point(first, (last.x, last.y))).then_some(first);
+                let pts = polyline.iter().map(|p| (p.x, p.y)).chain(closing);
                 let settings = resolve(cut_entry_id, layer_id, segment.wait().pass)?;
                 let can_merge = sections.last().is_some_and(|last| {
                     !last.is_fill
@@ -1088,13 +1130,14 @@ pub(crate) fn lower_with_steps(
                 let section = sections.last_mut().unwrap();
                 push_vector_moves(
                     &mut section.moves,
-                    &pts,
+                    pts,
                     power,
                     *speed_mm_min,
                     rapid_feed,
                     perf,
                     config,
                     &mut bounds,
+                    cancelled,
                 )?;
             }
             PlanSegment::Dot { .. } => {
@@ -1119,7 +1162,7 @@ pub(crate) fn lower_with_steps(
                 if path.count() < 2 || power <= 0.0 {
                     continue;
                 }
-                let pts: Vec<(f64, f64)> = path.points().map(|p| (p.x, p.y)).collect();
+                let pts = path.points().map(|p| (p.x, p.y));
                 let settings = resolve(cut_entry_id, layer_id, segment.wait().pass)?;
                 let can_merge = sections.last().is_some_and(|last| {
                     !last.is_fill
@@ -1144,13 +1187,14 @@ pub(crate) fn lower_with_steps(
                 let section = sections.last_mut().unwrap();
                 push_vector_moves(
                     &mut section.moves,
-                    &pts,
+                    pts,
                     power,
                     *speed_mm_min,
                     rapid_feed,
                     None,
                     config,
                     &mut bounds,
+                    cancelled,
                 )?;
             }
             PlanSegment::Raster {
@@ -1190,6 +1234,7 @@ pub(crate) fn lower_with_steps(
                     rapid_feed,
                     config,
                     &mut bounds,
+                    cancelled,
                 )? {
                     sections.push(section);
                 }

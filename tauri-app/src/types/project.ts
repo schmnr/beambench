@@ -702,6 +702,7 @@ export interface Project {
   start_from: StartFromMode;
   job_origin: AnchorPoint;
   user_origin: [number, number] | null;
+  origin_guide?: string | null;
   transform_locks: TransformLocks;
   /// Persisted optimization settings. Mirrors the Rust
   /// `Project.optimization` field.

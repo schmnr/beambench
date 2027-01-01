@@ -403,6 +403,7 @@ fn save_project_to_path_impl(
         project.metadata.project_name = name;
     }
     project.metadata.stamp_for_save();
+    project.metadata = project.archive_metadata();
     if let Err(error) = save_project(project, &save_path) {
         project.metadata = previous_metadata;
         return Err(ServiceError::persistence(format!("Save failed: {error}")));

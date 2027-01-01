@@ -557,6 +557,8 @@ pub struct PlannerCalibration {
     /// Effective XY acceleration in mm/s². Zero means unknown and disables
     /// acceleration modeling rather than inventing a machine value.
     pub acceleration_mm_s2: f64,
+    /// Per-axis acceleration in mm/s², used only by duration estimates.
+    pub acceleration_xy: Option<[f64; 2]>,
     /// GRBL cornering tolerance ($11). None keeps the existing motion model.
     pub junction_deviation_mm: Option<f64>,
     pub exhaust_direction: Option<beambench_core::machine_profile::ExhaustDirection>,

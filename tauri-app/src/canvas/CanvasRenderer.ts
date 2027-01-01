@@ -465,7 +465,12 @@ type BaseSceneObjectSnapshot = {
 };
 
 const HEAVY_VECTOR_COMMAND_THRESHOLD = 5000;
-const VECTOR_PROXY_CACHE_LIMIT = 8;
+const VECTOR_PROXY_CACHE_LIMIT = 128;
+const VECTOR_PROXY_PIXEL_BYTES = 32 * 1024 * 1024;
+
+function bitmapBytes({ bitmap }: VectorProxyEntry): number {
+  return bitmap.width * bitmap.height * 4;
+}
 const VECTOR_PROXY_MIN_TIER = 512;
 const VECTOR_PROXY_MAX_TIER = 2048;
 const VIEWPORT_CULL_MARGIN_PX = 48;
@@ -484,6 +489,14 @@ export class CanvasRenderer {
   /** The request each cached barcode answered. */
   private barcodeRequests: Map<string, string> = new Map();
   private barcodeLoading: Set<string> = new Set();
+  private vectorProxyBytes = 0;
+  private frameProxyBytes = 0;
+  private readonly frameProxies = new Set<string>();
+
+  private beginProxyFrame(): void {
+    this.frameProxyBytes = 0;
+    this.frameProxies.clear();
+  }
   private vectorProxyCache: Map<string, VectorProxyEntry> = new Map();
   private cameraOverlayImageCache: Map<string, HTMLImageElement> = new Map();
   private cameraOverlayImageErrorCache: Map<string, string> = new Map();
@@ -558,7 +571,10 @@ export class CanvasRenderer {
     this.barcodeErrorCache.clear();
     this.barcodeRequests.clear();
     this.barcodeLoading.clear();
+    for (const { bitmap } of this.vectorProxyCache.values()) bitmap.width = 0;
     this.vectorProxyCache.clear();
+    this.beginProxyFrame();
+    this.vectorProxyBytes = 0;
     this.clearCameraOverlayImageCache();
     this.lastBaseSceneSignature = null;
     this.lastBaseObjectSnapshots.clear();
@@ -700,13 +716,18 @@ export class CanvasRenderer {
     return getVectorPathCommandCountForObject(obj) >= HEAVY_VECTOR_COMMAND_THRESHOLD;
   }
 
-  private getProxyTierForObject(obj: ProjectObject, vp: ViewportParams): number {
+  // Keep the cache key stable during zoom gestures within each size tier.
+  private projectedLength(obj: ProjectObject, vp: ViewportParams): number {
     const scale = pxPerMm(vp.zoom);
-    const projected = Math.max(
+    return Math.max(
       Math.abs(obj.bounds.max.x - obj.bounds.min.x) * scale,
       Math.abs(obj.bounds.max.y - obj.bounds.min.y) * scale,
       1,
     );
+  }
+
+  private getProxyTierForObject(obj: ProjectObject, vp: ViewportParams): number {
+    const projected = this.projectedLength(obj, vp);
     const desired = Math.max(
       VECTOR_PROXY_MIN_TIER,
       Math.min(VECTOR_PROXY_MAX_TIER, projected * 2),
@@ -717,14 +738,21 @@ export class CanvasRenderer {
   }
 
   private touchVectorProxyCache(key: string, entry: VectorProxyEntry): VectorProxyEntry {
-    if (this.vectorProxyCache.has(key)) {
-      this.vectorProxyCache.delete(key);
+    // Cache hits move to the most recent end without changing the pixel budget.
+    const cache = this.vectorProxyCache;
+    const replaced = cache.get(key);
+    if (replaced) {
+      cache.delete(key);
+      this.vectorProxyBytes -= bitmapBytes(replaced);
     }
-    this.vectorProxyCache.set(key, entry);
-    while (this.vectorProxyCache.size > VECTOR_PROXY_CACHE_LIMIT) {
-      const oldest = this.vectorProxyCache.keys().next().value;
-      if (oldest === undefined) break;
-      this.vectorProxyCache.delete(oldest);
+    this.vectorProxyBytes += bitmapBytes(entry);
+    cache.set(key, entry);
+    while (cache.size > VECTOR_PROXY_CACHE_LIMIT || this.vectorProxyBytes > VECTOR_PROXY_PIXEL_BYTES) {
+      const oldest = cache.entries().next().value;
+      if (!oldest) break;
+      this.vectorProxyBytes -= bitmapBytes(oldest[1]);
+      cache.delete(oldest[0]);
+      oldest[1].bitmap.width = 0;
     }
     return entry;
   }
@@ -758,17 +786,15 @@ export class CanvasRenderer {
     const hasClosedSubpath = subpaths.some((subpath) => subpath.closed);
     const canUseWholePathFill = !filled || !hasClosedSubpath || subpaths.every((subpath) => subpath.closed);
 
-    const vpScale = pxPerMm(vp.zoom);
-    const projectedMax = Math.max(
-      Math.abs(obj.bounds.max.x - obj.bounds.min.x) * vpScale,
-      Math.abs(obj.bounds.max.y - obj.bounds.min.y) * vpScale,
-      1,
-    );
-    const oversample = tier / projectedMax;
+    const oversample = tier / this.projectedLength(obj, vp);
     const scale = tier / longestLocal;
+    const width = Math.max(1, Math.round(Math.max(bbox.width, 1e-6) * scale));
+    const height = Math.max(1, Math.round(Math.max(bbox.height, 1e-6) * scale));
+    const cost = width * height * 4;
+    if (!Number.isFinite(cost) || this.frameProxyBytes + cost > VECTOR_PROXY_PIXEL_BYTES) return null;
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(Math.max(bbox.width, 1e-6) * scale));
-    canvas.height = Math.max(1, Math.round(Math.max(bbox.height, 1e-6) * scale));
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
@@ -868,13 +894,21 @@ export class CanvasRenderer {
     if (!key) return null;
 
     const cached = this.vectorProxyCache.get(key);
-    if (cached) {
-      return this.touchVectorProxyCache(key, cached);
+    if (cached && this.frameProxies.has(key)) return cached;
+    // Keep the working set stable even when more than a cacheful is visible.
+    // Draw overflow directly instead of rebuilding every bitmap on every pan.
+    if (this.frameProxies.size >= VECTOR_PROXY_CACHE_LIMIT) return null;
+    let entry = cached;
+    if (!entry) {
+      const bitmap = this.createVectorProxyBitmap(obj, color, filled, tier, vp);
+      if (!bitmap) return null;
+      entry = { bitmap, tier };
     }
-
-    const bitmap = this.createVectorProxyBitmap(obj, color, filled, tier, vp);
-    if (!bitmap) return null;
-    return this.touchVectorProxyCache(key, { bitmap, tier });
+    const bytes = bitmapBytes(entry);
+    if (this.frameProxyBytes + bytes > VECTOR_PROXY_PIXEL_BYTES) return null;
+    this.frameProxies.add(key);
+    this.frameProxyBytes += bytes;
+    return this.touchVectorProxyCache(key, entry);
   }
 
   private drawVectorProxy(
@@ -1913,6 +1947,7 @@ export class CanvasRenderer {
   }
 
   render(params: RenderParams): void {
+    this.beginProxyFrame();
     const { ctx } = this;
     const {
       workspace,
@@ -2383,6 +2418,7 @@ export class CanvasRenderer {
   }
 
   renderBaseScene(params: RenderParams): void {
+    this.beginProxyFrame();
     measureCanvasPerf('base-render', () => {
       const { ctx } = this;
       const {

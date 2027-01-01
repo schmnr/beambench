@@ -68,6 +68,19 @@ describe('remote host controls', () => {
     useRemoteHostStore.setState({ enabled: false });
     useProjectStore.setState(initialProjectState, true);
   });
+  it('retires the remote review when the local guide is cleared', () => {
+    const setOriginGuide = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({
+      project: makeProject({start_from: 'user_origin', origin_guide: 'missing-guide'}),
+      setOriginGuide,
+    });
+    useRemoteHostStore.setState({review});
+    render(<RemoteHostPanel />);
+    fireEvent.click(screen.getByRole('checkbox', {name: 'Use selected guide as the origin reference'}));
+    expect(setOriginGuide).toHaveBeenCalledWith(null);
+    expect(useRemoteHostStore.getState().review).toBeNull();
+  });
+
   it('edits laptop placement and captures user origin from the host before transfer', async () => {
     const setStartFrom = vi.fn().mockResolvedValue(undefined);
     const setJobOrigin = vi.fn().mockResolvedValue(undefined);

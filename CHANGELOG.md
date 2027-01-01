@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Panning complex vector artwork now reuses more rendered paths within a fixed cache budget.
+- Large xTool F-series uploads use temporary storage and check the complete job before transfer. Allow free space for the job file.
+- Apply to matching layers now lets you choose individual sub-layers. Customized entries start unchecked, and one Undo restores all changes.
+- Nest Selected tries evenly spaced rows for repeated parts before searching for a more complex layout.
+- GRBL time estimates use separate X and Y acceleration readings for moves, turns and raster sweeps when both are available.
+- Narrow side panels now keep sub-layer tabs in one scrollable row and give numeric controls more space for long labels.
+- For flat GRBL work, select a closed Tool layer outline in User Origin mode to use it as a placement reference. The job and frame follow the output artwork. Files with a guide require an updated app. Clear the reference and save again for older versions.
+
 - Fixed infrared job preparation on the original xTool F1 with current firmware. A rejected upload no longer shows Ready when a delayed preparation message arrives.
 - Older 12-byte BSL controllers, including a reported Monport GA60 variant, now have a clearer diagnostic. Framing and jobs remain disabled on these boards.
 - Added Experimental USB presets for FLUX beamo, HEXA, Beambox Pro and Beambox II, and a custom GRBL template for the Makerbase MKS LS ESP32 PRO V2.2. Check travel, origin and controller settings before use.

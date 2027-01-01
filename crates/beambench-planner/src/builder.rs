@@ -3398,6 +3398,9 @@ fn build_plan_inner(
             "Print and Cut requires Absolute Coordinates.".into(),
         ));
     }
+    let guide_bounds = project
+        .origin_guide_bounds()
+        .map_err(PlannerError::InvalidSettings)?;
     let effective = effective_optimization(input);
     let optimization = &effective;
     let calibration = &input.calibration;
@@ -5140,8 +5143,8 @@ fn build_plan_inner(
         // Frame and output must use the same object bounds for placement.
         // Emitted raster runs may omit white or transparent margins, so their
         // bounds are not a stable definition of the selected job origin.
-        let content_bounds = input
-            .job_origin_bounds_override
+        let content_bounds = guide_bounds
+            .or(input.job_origin_bounds_override)
             .or_else(|| calculate_job_origin_bounds(project))
             .map(|canvas_bounds| {
                 transform_bounds_for_origin(
@@ -5783,6 +5786,7 @@ mod tests {
             job_origin: Default::default(),
             transform_locks: Default::default(),
             user_origin: None,
+            origin_guide: None,
             optimization: Default::default(),
             material_height_mm: None,
             production: None,

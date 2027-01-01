@@ -546,6 +546,7 @@ fn main() {
             commands::project::update_object_bounds_batch,
             commands::project::move_objects_to,
             commands::project::set_start_from,
+            commands::project::set_origin_guide,
             commands::project::set_job_origin,
             commands::project::set_user_origin,
             commands::project::set_optimization,

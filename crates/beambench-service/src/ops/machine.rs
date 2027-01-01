@@ -95,7 +95,7 @@ use crate::xtool_d1_runtime::{XToolD1RuntimeJob, XToolD1RuntimeSession};
 use crate::xtool_runtime::{XToolM1RuntimeJob, XToolM1RuntimeSession};
 use crate::xtool_v2_runtime::{
     XTOOL_V2_PAIRING_TIMEOUT, XToolV2PreparedFrame, XToolV2RuntimeJob, XToolV2RuntimeSession,
-    compile_v2_job_for_profile, prepare_v2_frame_for_profile, resolve_v2_material_thickness_mm,
+    prepare_v2_frame_for_profile, prepare_v2_upload, resolve_v2_material_thickness_mm,
     to_stored_credentials, to_transport_credentials, v2_model_key,
 };
 use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
@@ -1280,6 +1280,10 @@ fn apply_grbl_settings_to_profile(
     if let Some(value) = max_speed_mm_min {
         profile.max_speed_mm_min = value;
     }
+    // Don't combine a partial settings response with a previous reading.
+    profile.grbl_acceleration_xy = positive_finite(grbl_settings.acceleration_x())
+        .zip(positive_finite(grbl_settings.acceleration_y()))
+        .map(|(x, y)| [x, y]);
     if let Some(value) = acceleration_mm_s2 {
         profile.acceleration_mm_s2 = value;
     }
@@ -1383,6 +1387,7 @@ fn profile_changed_by_sync(before: &MachineProfile, after: &MachineProfile) -> b
     !nearly_equal(before.bed_width_mm, after.bed_width_mm)
         || !nearly_equal(before.bed_height_mm, after.bed_height_mm)
         || !nearly_equal(before.max_speed_mm_min, after.max_speed_mm_min)
+        || before.grbl_acceleration_xy != after.grbl_acceleration_xy
         || !nearly_equal(before.acceleration_mm_s2, after.acceleration_mm_s2)
         || match (before.junction_deviation_mm, after.junction_deviation_mm) {
             (Some(a), Some(b)) => !nearly_equal(a, b),
@@ -8557,7 +8562,7 @@ enum BuiltJob {
     Bsl(Box<crate::bsl_runtime::PreparedBslJob>),
     XToolM1(M1CompiledJob),
     XToolD1(D1CompiledJob),
-    XToolV2(Box<beambench_xtool::XToolV2CompiledJob>, bool),
+    XToolV2(Box<crate::xtool_v2_runtime::PreparedV2Upload>, bool),
     AliencellWifi(AliencellCompiledJob),
     Dsp,
     Galvo,
@@ -8996,12 +9001,16 @@ fn launch_preflighted_job(
             let material_thickness_mm =
                 resolve_v2_material_thickness_mm(model, project_for_gcode.material_height_mm)
                     .map_err(ServiceError::invalid_state)?;
-            let (compiled, is_engraving) = compile_v2_job_for_profile(
+            let (compiled, is_engraving) = prepare_v2_upload(
                 &output_plan,
                 &profile,
                 model,
                 material_thickness_mm,
                 Some(&project_for_gcode.layers),
+                || {
+                    ctx.emergency_stop_generation.load(Ordering::Acquire) != estop_generation
+                        || test.is_some_and(|t| t.check(ctx).is_err())
+                },
             )
             .map_err(ServiceError::machine)?;
             BuiltJob::XToolV2(Box::new(compiled), is_engraving)
@@ -9143,12 +9152,13 @@ fn launch_preflighted_job(
                     ServiceError::machine(format!("xTool M1 job upload failed: {error}"))
                 })
         }
-        (MachineSessionHandle::XToolV2(session), BuiltJob::XToolV2(compiled, is_engraving)) => {
-            XToolV2RuntimeJob::start(
-                &compiled,
+        (MachineSessionHandle::XToolV2(session), BuiltJob::XToolV2(mut compiled, is_engraving)) => {
+            let seconds = compiled.estimated_secs();
+            XToolV2RuntimeJob::start_prepared(
+                &mut compiled,
                 is_engraving,
                 session,
-                Some(compiled.estimated_secs.max(plan.estimated_duration_secs)),
+                Some(seconds.max(plan.estimated_duration_secs)),
             )
             .map(ActiveJobHandle::XToolV2)
             .map_err(|error| xtool_v2_upload_error("job", error))
@@ -10513,7 +10523,14 @@ fn frame_objects(
             .collect();
         (frameable.clone(), frameable)
     } else {
-        let selected = planning::selected_objects_with_children(project, selected_object_ids);
+        let mut selected = planning::selected_objects_with_children(project, selected_object_ids);
+        if project
+            .origin_guide_bounds()
+            .map_err(ServiceError::invalid_input)?
+            .is_some()
+        {
+            selected.retain(|object| object_contributes_to_job(project, object));
+        }
         let physical = selected
             .iter()
             .filter(|object| !matches!(object.data, ObjectData::Group { .. }))
@@ -11134,7 +11151,12 @@ pub(crate) fn frame_subject(
     selected_object_ids: &[String],
 ) -> ServiceResult<FrameSubject> {
     let (bounds_objects, physical_objects) = frame_objects(project, selected_object_ids)?;
-    let raw_bounds = if selected_object_ids.is_empty() {
+    let raw_bounds = if let Some(reference) = project
+        .origin_guide_bounds()
+        .map_err(ServiceError::invalid_input)?
+    {
+        reference
+    } else if selected_object_ids.is_empty() {
         calculate_job_origin_bounds(project).unwrap_or_else(|| bounds_of(&physical_objects))
     } else {
         bounds_of(&bounds_objects)
@@ -12115,11 +12137,15 @@ pub fn move_laser_to_project_point(
     };
 
     if project.start_from != StartFromMode::AbsoluteCoords {
-        let canvas_bounds = calculate_job_origin_bounds(&project).ok_or_else(|| {
-            ServiceError::invalid_state(
-                "[no_enabled_output_to_position] The project has no enabled output to position",
-            )
-        })?;
+        let canvas_bounds = project
+            .origin_guide_bounds()
+            .map_err(ServiceError::invalid_input)?
+            .or_else(|| calculate_job_origin_bounds(&project))
+            .ok_or_else(|| {
+                ServiceError::invalid_state(
+                    "[no_enabled_output_to_position] The project has no enabled output to position",
+                )
+            })?;
         let machine_bounds = transform_bounds_for_origin(
             &canvas_bounds,
             project.workspace.origin,
@@ -26240,6 +26266,16 @@ pub(crate) mod tests {
         assert_eq!(profile.acceleration_mm_s2, 400.0);
         assert_eq!(profile.junction_deviation_mm, Some(0.025));
         assert_eq!(
+            super::super::output::build_planner_calibration(&profile).acceleration_xy,
+            Some([450., 400.])
+        );
+        let mut partial = profile.clone();
+        let mut settings = GrblSettings::new();
+        settings.set(120, 550.);
+        apply_grbl_settings_to_profile(&mut partial, &settings, None);
+        assert_eq!(partial.grbl_acceleration_xy, None);
+        assert_eq!(partial.acceleration_mm_s2, 550.);
+        assert_eq!(
             super::super::output::build_planner_calibration(&profile).junction_deviation_mm,
             Some(0.025)
         );
@@ -27683,6 +27719,70 @@ pub(crate) mod tests {
                 .any(|c| c.description == "Tool layers present"),
             "tool layers should not be warned on as suspicious"
         );
+    }
+
+    #[test]
+    fn user_origin_guide_places_frame_and_job_without_tracing_the_guide() {
+        let ctx = ServiceContext::new();
+        let mut p = frame_project();
+        p.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
+        p.start_from = StartFromMode::UserOrigin;
+        p.job_origin = beambench_common::AnchorPoint::Center;
+        p.user_origin = Some((100., 100.));
+        let mut tool = beambench_core::Layer::new("Fixture", beambench_core::OperationType::Tool);
+        tool.is_tool_layer = true;
+        tool.canonicalize_tool_layer();
+        let mut guide = ProjectObject::new(
+            "Plate",
+            tool.id,
+            Bounds::new(Point2D::new(0., 0.), Point2D::new(60., 40.)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 60.,
+                height: 40.,
+                corner_radius: 0.,
+            },
+        );
+        p.add_layer(tool);
+        let id = guide.id;
+        p.origin_guide = Some(id);
+        guide.visible = true;
+        p.add_object(guide);
+        let subject = frame_subject(&p, &[]).unwrap();
+        assert_eq!(subject.raw_bounds.width(), 60.);
+        assert_eq!(subject.physical_bounds.width(), 10.);
+        assert!(frame_subject(&p, &[id.to_string()]).is_err());
+        let (frame, _) = plan_frame_motion(
+            &ctx,
+            &p,
+            &MachineProfile::default(),
+            "rectangle",
+            &subject,
+            0.,
+            600.,
+        )
+        .unwrap();
+        let job = beambench_planner::build_plan(&p).unwrap();
+        let bounds = calculate_work_bounds(&job.segments);
+        assert_eq!(bounds.min, Point2D::new(70., 80.));
+        assert_eq!(bounds.max, Point2D::new(80., 90.));
+        assert_eq!(calculate_work_bounds(&frame.segments), bounds);
+        let (only, anchor) = planning::apply_session_job_options(
+            p.clone(),
+            &planning::SessionJobOptions {
+                cut_selected_graphics: true,
+                selected_object_ids: vec![p.objects[0].id.to_string()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(anchor, Some(subject.raw_bounds));
+        assert_eq!(only.origin_guide_bounds().unwrap(), anchor);
+        p.find_object_mut(id).unwrap().visible = false;
+        assert!(frame_subject(&p, &[]).is_err());
+        assert!(beambench_planner::build_plan(&p).is_err());
+        p.start_from = StartFromMode::AbsoluteCoords;
+        assert!(p.origin_guide_bounds().unwrap().is_none());
     }
 
     #[test]

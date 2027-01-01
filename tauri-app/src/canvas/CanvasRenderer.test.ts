@@ -825,6 +825,52 @@ describe('CanvasRenderer', () => {
     expect(proxyCtx.stroke).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps distinct dense paths during pans and refreshes their color and zoom', () => {
+    const outline = Array.from({ length: 5100 }, (_, i) => `L ${i % 100} ${i % 97}`).join(' ');
+    const objects = Array.from({ length: 24 }, (_, i) => makeProjectObject({
+      id: 'path-' + i,
+      layer_id: 'layer1',
+      bounds: { min: { x: 10, y: 10 }, max: { x: 34, y: 34 } },
+      data: { type: 'vector_path', path_data: `M 0 ${i} ${outline}`, closed: false },
+    }));
+    const proxy = createMockCtx();
+    mockGetContext.mockImplementation(() => proxy);
+    const frame = (x: number, zoom = 100, color = '#ff0000') => renderer.renderBaseScene({
+      ...baseParams, objects, layers: [makeLayer({ id: 'layer1', color_tag: color })],
+      vp: { ...baseParams.vp, zoom, offset: { x, y: 22 } },
+    });
+    frame(22);
+    frame(23);
+    expect(proxy.stroke).toHaveBeenCalledTimes(24);
+    frame(23, 110);
+    expect(proxy.stroke).toHaveBeenCalledTimes(24);
+    frame(23, 110, '#00ff00');
+    expect(proxy.stroke).toHaveBeenCalledTimes(48);
+    frame(23, 1200);
+    const painted = vi.mocked(proxy.stroke).mock.calls.length;
+    expect(painted).toBeGreaterThan(48);
+    frame(22, 1200);
+    expect(proxy.stroke).toHaveBeenCalledTimes(painted);
+  });
+
+  it('evicts least recent bitmaps by pixel cost and clears the budget on disposal', () => {
+    const touch = (key: string, size: number) => {
+      const bitmap = document.createElement('canvas');
+      bitmap.width = bitmap.height = size;
+      renderer['touchVectorProxyCache'](key, { bitmap, tier: size });
+    };
+    touch('a', 2048);
+    touch('b', 2048);
+    touch('a', 2048);
+    touch('c', 512);
+    expect([...renderer['vectorProxyCache'].keys()]).toEqual(['a', 'c']);
+    expect(renderer['vectorProxyBytes']).toBe(17 * 1024 * 1024);
+    for (let i = 0; i < 140; i++) touch(String(i), 8);
+    expect(renderer['vectorProxyCache'].size).toBe(128);
+    renderer.dispose();
+    expect(renderer['vectorProxyBytes']).toBe(0);
+  });
+
   it('uses bitmap proxies for all visible heavy vectors during object drag, not just the drag target', () => {
     const heavyPathA = `M 0 0 ${Array.from({ length: 6000 }, (_, index) => `L ${index + 1} ${index % 13}`).join(' ')}`;
     const heavyPathB = `M 0 0 ${Array.from({ length: 6000 }, (_, index) => `L ${index + 1} ${(index * 3) % 17}`).join(' ')}`;
