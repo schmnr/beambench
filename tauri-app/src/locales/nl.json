@@ -5746,6 +5746,7 @@
     "xtool_v2_pairing_required": "Druk op de fysieke knop op uw xTool V2-machine om te koppelen met Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi ondersteunt geen softwarematige stop terwijl een opdracht draait. Stop de laser rechtstreeks met de fysieke knop of netschakelaar.",
     "aliencell_wifi_unsupported": "Aliencell Wi-Fi ondersteunt softwarematig pauzeren, hervatten en verplaatsen niet. Gebruik in plaats daarvan de fysieke knop op de laser.",
+    "short_bsl_refusal": "De printplaat heeft een verzoek afgewezen met een antwoord van 12 bytes. De controllerversie is onbekend. Kadreren en opdrachten zijn uitgeschakeld. Stuur de gegevens van de printplaat ter beoordeling.",
     "short_bsl": "Deze oudere 12-byte BSL-controller ondersteunt alleen diagnose. Kaderen en opdrachten zijn uitgeschakeld. Stuur de kaartgegevens op ter beoordeling."
   },
   "import": {

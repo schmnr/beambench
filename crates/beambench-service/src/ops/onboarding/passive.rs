@@ -374,6 +374,7 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
     let mut previous: Option<&[u8]> = None;
     let mut states = std::collections::BTreeMap::new();
     let mut observed_shapes = std::collections::BTreeMap::new();
+    let mut classic = beambench_galvo::bsl::classic::Replay::default();
     let mut count = 0;
     let mut total = 0;
     let mut inbound = 0;
@@ -434,6 +435,9 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
         }
         if full {
             use std::fmt::Write;
+            if !unknown {
+                classic.observe(stamp, ep, &p[h..]);
+            }
             if !unknown
                 && ep == 0x88
                 && let Some(request) = previous.take()
@@ -495,6 +499,17 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
                 .map(|(_, count)| *count)
                 .sum();
             result["offlineCheck"] = json!({"reader":"bsl","accepted":accepted,"states":states,"version":beambench_buildinfo::APP_VERSION});
+        }
+        let report = classic.finish();
+        if observed_shapes.contains_key("classic_12b_status_0101")
+            || report.observations.contains_key("stop_unpaired_reply")
+            || report.observations.contains_key("framed_request_refused")
+            || report.stop == beambench_galvo::bsl::classic::StopState::Unconfirmed
+        {
+            observed_shapes.extend(report.observations);
+            if let Some(&count) = observed_shapes.get("stop_requests") {
+                observed_shapes.insert("stop_unconfirmed", count);
+            }
         }
         if !observed_shapes.is_empty() {
             // Traffic shapes observed on the wire; never implies verified hardware support.
@@ -761,9 +776,26 @@ mod tests {
                 &[1, 1, flags, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             );
         }
+        let stop = [1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        push_pkt(&mut pcap, 13, 6, &stop);
+        push_pkt(&mut pcap, 13, 0x88, &stop);
+        assert!(
+            parse_usb(&pcap, 4, 7, true, true)
+                .unwrap()
+                .get("observedShapes")
+                .is_none()
+        );
+        assert!(
+            decode(&pcap, 4, 7, false)
+                .unwrap()
+                .get("observedShapes")
+                .is_none()
+        );
         let result = decode(&pcap, 4, 7, true).unwrap();
         assert!(result.get("offlineCheck").is_none());
         assert_eq!(result["observedShapes"]["classic_12b_status_0101"], 4);
+        assert_eq!(result["observedShapes"]["stop_exact_echo"], 1);
+        assert_eq!(result["observedShapes"]["stop_unconfirmed"], 1);
         for flags in ["4e", "66", "6e"] {
             assert_eq!(
                 result["observedShapes"][format!("short_12b_m4_pattern_{flags}")],

@@ -5746,6 +5746,7 @@
     "xtool_v2_pairing_required": "Beam Bench ile eşleştirmek için xTool V2 makinenizdeki fiziksel düğmeye basın.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi, bir iş çalışırken yazılımla durdurmayı desteklemez. Lazeri doğrudan fiziksel düğmesinden veya güç anahtarından durdurun.",
     "aliencell_wifi_unsupported": "Aliencell Wi-Fi yazılımla duraklatma, devam ettirme veya manuel hareketi desteklemez. Bunun yerine lazer üzerindeki fiziksel düğmeyi kullanın.",
+    "short_bsl_refusal": "Kart, bir isteği 12 baytlık bir yanıtla reddetti. Denetleyici sürümü bilinmiyor. Çerçeveleme ve işler devre dışı bırakıldı. İnceleme için kart ayrıntılarını gönderin.",
     "short_bsl": "Bu eski 12 baytlık BSL denetleyici yalnızca tanılamayı destekler. Çerçeveleme ve işler devre dışıdır. Kart bilgilerini inceleme için gönderin."
   },
   "import": {

@@ -645,9 +645,15 @@ describe('a finished run of serial numbers', () => {
 });
 
 describe('BSL handshake diagnostic codes', () => {
-  it.each(['idle', 'running'])('explains older boards with a %s pattern without hiding a stop warning', state => {
-    const message = '[bsl_unexpected_reply] [bsl_short_12b_' + state + '_pattern]';
+  it.each(['idle_pattern', 'running_pattern', 'm4_pattern_4e', 'm4_pattern_66', 'm4_pattern_6e'])('explains older boards with a %s pattern without hiding a stop warning', state => {
+    const message = '[bsl_unexpected_reply] [bsl_short_12b_' + state + ']';
     expect(wrapBackendError(message)).toBe(i18n.t('errors.short_bsl'));
+    expect(wrapBackendError('Stop unconfirmed: ' + message)).toContain('Stop unconfirmed');
+  });
+
+  it('keeps a rejection distinct from a recognized status or safety warning', () => {
+    const message = '[bsl_unexpected_reply] [bsl_short_12b_refusal]';
+    expect(wrapBackendError(message)).toBe(i18n.t('errors.short_bsl_refusal'));
     expect(wrapBackendError('Stop unconfirmed: ' + message)).toContain('Stop unconfirmed');
   });
 

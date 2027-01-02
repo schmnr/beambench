@@ -5746,6 +5746,7 @@
     "xtool_v2_pairing_required": "Pressione o botão físico na sua máquina xTool V2 para parear com o Beam Bench.",
     "aliencell_physical_stop_required": "O Aliencell Wi-Fi não oferece suporte à parada via software enquanto um trabalho está em execução. Pare o laser diretamente usando o botão físico ou a chave de energia.",
     "aliencell_wifi_unsupported": "O Aliencell Wi-Fi não oferece suporte a pausar, retomar ou mover manualmente via software. Use o botão físico do laser em vez disso.",
+    "short_bsl_refusal": "A placa rejeitou uma solicitação com uma resposta de 12 bytes. A versão do controlador é desconhecida. O enquadramento e os trabalhos estão desativados. Envie os detalhes da placa para análise.",
     "short_bsl": "Este controlador BSL antigo de 12 bytes suporta apenas diagnóstico. Enquadramento e trabalhos estão desativados. Envie os dados da placa para análise."
   },
   "import": {

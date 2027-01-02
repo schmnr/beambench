@@ -240,31 +240,24 @@ pub fn recorded_status(request: &[u8], reply: &[u8]) -> Option<&'static str> {
     })
 }
 
-/// Status signatures observed on 12-byte GA and M4 controllers. These are evidence
-/// for setup diagnostics only. They cannot confirm that output is off.
-pub fn short_status_shape(reply: &[u8]) -> Option<&'static str> {
-    match reply {
-        [1, 1, 0x26 | 0x2e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_idle_pattern"),
-        [1, 1, 0x0e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_running_pattern"),
-        // Keep the M4 observations separate. No stop acknowledgement was recorded.
-        [1, 1, 0x4e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_m4_pattern_4e"),
-        [1, 1, 0x66, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_m4_pattern_66"),
-        [1, 1, 0x6e, 0, ..] if reply.len() == OLDER_FRAME => Some("short_12b_m4_pattern_6e"),
-        _ => None,
-    }
-}
+pub use super::classic::short_status_shape;
 
 /// Offline classification of observed BSL control-pipe traffic shapes in
 /// passive recordings. This only labels observed packet shapes and never
 /// establishes device identity or hardware compatibility.
 pub fn observed_control_shape(request: Option<&[u8]>, reply: &[u8]) -> Option<&'static str> {
     if let Some(req) = request {
+        if super::classic::refusal(req, reply) {
+            return Some("classic_12b_framed_refusal");
+        }
         if let Some(status) = recorded_status(req, reply) {
             return Some(status);
         }
         if req.len() == 12 && reply.len() == 12 {
             return match (req[0], req[1], reply[0], reply[1]) {
-                (0x01, 0x01, 0x01, 0x01) => Some("classic_12b_status_0101"),
+                (0x01, 0x01, 0x01, 0x01) if req == OLDER_QUESTIONS[0].1 => {
+                    Some("classic_12b_status_0101")
+                }
                 (0x01, 0x10, 0x01, 0x10) => Some("classic_12b_version_0110"),
                 (0x01, 0x02, 0x01, 0x02) => Some("classic_12b_encrypt_0102"),
                 (0x01, 0x40, 0x01, 0x40) => Some("classic_12b_mode_0140"),
@@ -504,15 +497,15 @@ fn exchange_file(pipe: &mut impl ControlPipe, request: &[u8]) -> Result<Vec<u8>,
 /// The one reply that tells an older board: it does not know the command and
 /// repeats two words of it.
 fn refused_by_older_board(reply: &[u8], request: &[u8]) -> bool {
-    reply.len() == OLDER_FRAME
-        && reply[..4] == [0, 0, 0xff, 0xff]
-        && request.get(4..8) == Some(&reply[4..8])
+    super::classic::refusal(request, reply)
 }
 
 /// Ask an older board what it is, for the report. It cannot run jobs yet.
 fn older_board_note(pipe: &mut impl ControlPipe) -> String {
     let [status, version] = &OLDER_QUESTIONS;
     let mut pattern = None;
+    let mut family = None;
+    let mut conflicting = false;
     let mut answers = Vec::new();
     // This board can hold each reply until the next request, so a version
     // that did not come is asked for once more.
@@ -524,8 +517,13 @@ fn older_board_note(pipe: &mut impl ControlPipe) -> String {
             match pipe.receive() {
                 Ok(reply) => {
                     answered = reply.len() == OLDER_FRAME && reply.starts_with(&question[..2]);
-                    if let Some(shape) = short_status_shape(&reply) {
-                        pattern = Some(shape);
+                    if let Some(status) = super::classic::Status::decode(&reply) {
+                        let hint = status.family();
+                        conflicting |= pattern.is_some() && family != hint;
+                        pattern = Some(status.shape());
+                        family = hint;
+                    } else if reply.starts_with(&[1, 1]) {
+                        conflicting = true;
                     }
                     received.push(first_bytes_shown(&reply, OLDER_FRAME));
                 }
@@ -542,8 +540,13 @@ fn older_board_note(pipe: &mut impl ControlPipe) -> String {
             break;
         }
     }
-    let detail = pattern.map_or_else(String::new, |shape|
-        format!(" [bsl_{shape}] This 12-byte controller supports diagnostics only. Framing and jobs are disabled."));
+    let detail = match pattern.filter(|_| !conflicting) {
+        Some(shape) => {
+            let hint = family.map_or("", |f| f.note());
+            format!(" [bsl_{shape}]{hint} This 12-byte controller supports diagnostics only. Framing and jobs are disabled.")
+        }
+        None => " [bsl_short_12b_refusal] The board rejected the framed request with a 12-byte reply. Controller variant unknown. Framing and jobs are disabled.".into(),
+    };
     format!(" [older board {}]{detail}", answers.join("; "))
 }
 
@@ -2834,10 +2837,55 @@ mod tests {
         let mut pipe = FakePipe::answering([refused.to_vec()]);
         let error = exchange_file(&mut pipe, &request).unwrap_err();
         assert!(error.starts_with("[bsl_unexpected_reply]"), "{error}");
+        assert!(error.contains("[bsl_short_12b_refusal]"), "{error}");
         assert!(error.contains("0101: no answer (timed out)"), "{error}");
         assert!(error.contains("0110: no answer (timed out)"), "{error}");
         assert_eq!(pipe.frames.len(), 3);
         assert_eq!(pipe.frames[0], request);
+    }
+
+    #[test]
+    fn refusal_alone_or_mixed_replies_never_identify_a_controller() {
+        let mut silent = older_answers(&[Some(&OLDER_REFUSED_STATUS), None, None, None]);
+        let error = status_with(&mut silent).unwrap_err();
+        assert!(error.contains("[bsl_short_12b_refusal]") && error.contains("variant unknown"));
+        assert_eq!(
+            observed_control_shape(Some(&STATUS_REQUEST), &OLDER_REFUSED_STATUS),
+            Some("classic_12b_framed_refusal")
+        );
+        let ga = [1, 1, 0x26, 0, 0, 2, 0, 0, 12, 0, 0, 0];
+        let m4 = [1, 1, 0x66, 0, 0, 2, 0, 0, 3, 0, 0, 0];
+        let unknown = [1, 1, 0x66, 0, 0, 2, 0, 0, 12, 0, 0, 0];
+        let undecoded = [1, 1, 0x20, 0, 0, 2, 0, 0, 3, 0, 0, 0];
+        for (first, second, name) in [
+            (ga, ga, Some("GA60")),
+            (m4, m4, Some("M4")),
+            (ga, m4, None),
+            (unknown, m4, None),
+            (m4, unknown, None),
+            (m4, undecoded, None),
+            (undecoded, ga, None),
+        ] {
+            let mut pipe = older_answers(&[
+                Some(&OLDER_REFUSED_STATUS),
+                None,
+                Some(&first),
+                Some(&second),
+                None,
+            ]);
+            let error = status_with(&mut pipe).unwrap_err();
+            assert_eq!(error.contains("resembles"), name.is_some(), "{error}");
+            if let Some(model) = name {
+                assert!(error.contains(model), "{error}");
+            } else {
+                assert!(error.contains("[bsl_short_12b_refusal]"), "{error}");
+            }
+            assert!(
+                pipe.frames
+                    .iter()
+                    .all(|f| OLDER_QUESTIONS.iter().any(|(_, q)| q == f.as_slice()))
+            );
+        }
     }
 
     #[test]

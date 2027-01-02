@@ -2,6 +2,7 @@
 //! probing, remembered lasers, and compact onboarding report entries.
 
 pub mod actions;
+pub mod classic;
 pub mod configuration;
 pub mod passive;
 pub mod software;

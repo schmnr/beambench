@@ -5746,6 +5746,7 @@
     "xtool_v2_pairing_required": "Pritisnite fizični gumb na napravi xTool V2 za seznanitev z Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi ne podpira programske zaustavitve med izvajanjem opravila. Laser ustavite neposredno s fizičnim gumbom ali stikalom za napajanje.",
     "aliencell_wifi_unsupported": "Aliencell Wi-Fi ne podpira programskega premora, nadaljevanja ali ročnega pomika. Namesto tega uporabite fizični gumb na laserju.",
+    "short_bsl_refusal": "Plošča je zavrnila zahtevo z 12-bajtnim odgovorom. Različica njenega krmilnika ni znana. Uokvirjanje in opravila so onemogočena. Pošljite podatke o plošči v pregled.",
     "short_bsl": "Ta starejši 12-bajtni krmilnik BSL podpira samo diagnostiko. Uokvirjanje in opravila so onemogočeni. Pošljite podatke o plošči v pregled."
   },
   "import": {

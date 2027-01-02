@@ -10,6 +10,7 @@ use std::fmt;
 
 pub mod board_files;
 pub mod calibration;
+pub mod classic;
 pub mod cover;
 #[cfg(windows)]
 mod cypress;

@@ -5815,6 +5815,7 @@
     "xtool_v2_pairing_required": "Press the physical button on your xTool V2 machine to pair with Beam Bench.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi does not support software Stop while a job is running. Stop the laser directly using its physical button or power switch.",
     "aliencell_wifi_unsupported": "Aliencell Wi-Fi does not support software Pause, Resume, or Jog. Use the physical button on the laser instead.",
+    "short_bsl_refusal": "The board rejected a request with a 12-byte reply. Its controller version is unknown. Framing and jobs are disabled. Send the board details for review.",
     "short_bsl": "This older 12-byte BSL controller supports diagnostics only. Framing and jobs are disabled. Send the board details for review."
   },
   "import": {

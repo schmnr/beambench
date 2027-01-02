@@ -260,6 +260,34 @@ beambench-cli job dry-run "jobs/medal.lzrproj" --galvo-profile "profiles/marker.
 
 When you check a flat job in Absolute Coordinates, an exported `.bbprofile` supplies the field dimensions and laser sources to the virtual galvo board, and the command counts simulated marking segments per source (a 0% entry contributes no marks). Running the check leaves your app settings alone and never opens a hardware connection.
 
+### Older BSL controller diagnostics
+
+```sh
+beambench-cli machine simulate-bsl-stop --json
+beambench-cli machine replay-bsl recording.jsonl --json
+```
+
+Both commands work offline. The simulation interrupts a three-mark list
+after the first mark. Compare the cases where the controller discards
+the queue, retains motion or leaves the source enabled. Several cases
+produce the same USB replies.
+
+For replay, use one uninterrupted recording from one device. Supply one
+USB payload per line in capture order. Each line uses the recording's
+`us` timestamp in microseconds, decimal endpoint, direction and hex bytes.
+For example, a status exchange looks like this.
+
+```jsonl
+{"us":0,"endpoint":6,"direction":"out","hex":"010100000000000000000000"}
+{"us":150,"endpoint":136,"direction":"in","hex":"010166000002000003000000"}
+```
+
+Replay counts an exact stop echo only for an adjacent reply within 10 ms.
+That window is a recording filter. It says nothing about physical stopping
+time. After an ambiguous reply, subsequent echoes in the same recording
+cannot be attributed reliably. **Stop Unconfirmed** means the recording
+cannot establish that queued motion was cancelled and the source shut down.
+
 ## Jobs and confirmations
 
 With Standard checks, commands that move the machine, enable the laser, send raw G-code, or enable air assist require the corresponding global confirmation flags. Inspect a command's help and the [agent work surface](./AI_AGENT_WORK_SURFACE.md) for its requirements.

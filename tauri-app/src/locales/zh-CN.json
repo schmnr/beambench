@@ -5746,6 +5746,7 @@
     "xtool_v2_pairing_required": "请按下 xTool V2 机身物理按钮以与 Beam Bench 配对。",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi 在作业运行时不支持软件停止。请直接使用激光机上的物理按钮或电源开关停止设备。",
     "aliencell_wifi_unsupported": "Aliencell Wi-Fi 不支持软件暂停、继续或点动移动。请改用激光机上的物理按钮。",
+    "short_bsl_refusal": "控制板以 12 字节回复拒绝了请求。控制器版本未知。边框预览和加工任务已禁用。请发送控制板详细信息以供审核。",
     "short_bsl": "这款较旧的 12 字节 BSL 控制器仅支持诊断。边框预览和加工任务已禁用。请发送主板信息以供核查。"
   },
   "import": {

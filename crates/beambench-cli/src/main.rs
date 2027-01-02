@@ -674,6 +674,13 @@ enum MachineCmd {
     ReadTopwisdomUsb,
     /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
     InspectBslUsb,
+    /// Compare hypothetical older BSL stop failures offline. No device connection.
+    SimulateBslStop,
+    /// Replay older BSL USB traffic offline. No device connection or output.
+    ReplayBsl {
+        /// Single-device JSON lines, each with us, endpoint (decimal), direction (in/out) and hex.
+        recording: PathBuf,
+    },
     /// Read the physical BSL galvo board's status directly over USB
     ReadBslBoardStatus,
     /// Sample the controller's raw digital inputs and outputs without changing them
@@ -3093,6 +3100,26 @@ fn handle_machine(
                 println!("Inputs  0x{:08x}", ports.input_mask);
                 println!("Outputs 0x{:08x}", ports.output_mask);
             }
+        }
+        MachineCmd::SimulateBslStop => {
+            let cases = beambench_service::ops::onboarding::classic::simulate();
+            let result = serde_json::json!({
+                "mode":"offline_simulation",
+                "warning":"Synthetic M4 patterns only. These hypothetical outcomes cannot verify a physical stop.",
+                "cases":cases
+            });
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        MachineCmd::ReplayBsl { recording } => {
+            let reader = std::io::BufReader::new(std::fs::File::open(recording)?);
+            let report = beambench_service::ops::onboarding::classic::replay(reader)?;
+            let result = serde_json::json!({
+                "mode":"offline_replay",
+                "warning":"No USB reply proves source shutdown or queue cancellation.",
+                "stop":report.stop,
+                "observations":report.observations
+            });
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         MachineCmd::ReadBslBoardStatus => {
             let state = beambench_service::ops::discovery::read_bsl_board_status()?;

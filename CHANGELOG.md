@@ -38,6 +38,8 @@
 - Import a folder of `.lbart` libraries, including subfolders, into separate `.bbart` files. Existing files are skipped and each new library opens on demand. The CLI offers `art-library import-folder` with `source` and destination `path` in the input JSON.
 - The job preview can show vector layers as stacked, upright or bent sheets with adjustable spacing and rotation.
 
+- Older BSL diagnostics distinguish 12-byte request rejections from AtomStack M4 and Monport GA60 status patterns. Framing and jobs stay disabled. The CLI can replay recorded USB traffic with `machine replay-bsl` and compare possible cancellation outcomes with `machine simulate-bsl-stop`. Both run offline and leave stops unconfirmed.
+
 ## 0.2.71
 
 - In laser setup, select the USB port for an idle Snapmaker Artisan to check its identity, laser wattage, safety code, lock and emergency button. An offline example shows how short moves limit queued motion. This experimental check cannot control the laser or stop a job.

@@ -5746,6 +5746,7 @@
     "xtool_v2_pairing_required": "Paina xTool V2 -laitteen fyysistä painiketta yhdistääksesi sen Beam Benchiin.",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi ei tue ohjelmistopysäytystä työn ollessa käynnissä. Pysäytä laser suoraan sen fyysisestä painikkeesta tai virtakytkimestä.",
     "aliencell_wifi_unsupported": "Aliencell Wi-Fi ei tue ohjelmistotaukoa, jatkamista tai käsiohjausta. Käytä sen sijaan laserin fyysistä painiketta.",
+    "short_bsl_refusal": "Kortti hylkäsi pyynnön 12 tavun vastauksella. Sen ohjainversio on tuntematon. Kehystys ja työt on poistettu käytöstä. Lähetä kortin tiedot tarkistettavaksi.",
     "short_bsl": "Tämä vanhempi 12-tavuinen BSL-ohjain tukee vain diagnostiikkaa. Kehystys ja työt on poistettu käytöstä. Lähetä piirilevyn tiedot tarkistettavaksi."
   },
   "import": {

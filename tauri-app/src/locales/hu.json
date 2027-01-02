@@ -5746,6 +5746,7 @@
     "xtool_v2_pairing_required": "Nyomja meg a fizikai gombot az xTool V2 gépen a Beam Bench programmal való párosításhoz.",
     "aliencell_physical_stop_required": "Az Aliencell Wi-Fi nem támogatja a szoftveres leállítást futó feladat közben. Állítsa le a lézert közvetlenül a fizikai gombjával vagy a főkapcsolóval.",
     "aliencell_wifi_unsupported": "Az Aliencell Wi-Fi nem támogatja a szoftveres szüneteltetést, folytatást és kézi mozgatást. Használja helyette a lézer fizikai gombját.",
+    "short_bsl_refusal": "A vezérlőkártya egy 12 bájtos válasszal elutasított egy kérést. A vezérlő verziója ismeretlen. A keretezés és a munkák le vannak tiltva. Küldje el a kártya adatait felülvizsgálatra.",
     "short_bsl": "Ez a régebbi, 12 bájtos BSL vezérlő csak diagnosztikát támogat. A keretezés és a feladatok le vannak tiltva. Küldje el a vezérlőkártya adatait ellenőrzésre."
   },
   "import": {

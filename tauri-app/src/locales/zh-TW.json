@@ -5746,6 +5746,7 @@
     "xtool_v2_pairing_required": "請按下 xTool V2 機身實體按鈕以與 Beam Bench 配對。",
     "aliencell_physical_stop_required": "Aliencell Wi-Fi 在作業執行期間不支援軟體停止。請直接使用雷射機上的實體按鈕或電源開關停止設備。",
     "aliencell_wifi_unsupported": "Aliencell Wi-Fi 不支援軟體暫停、繼續或手動移動。請改用雷射機上的實體按鈕。",
+    "short_bsl_refusal": "控制板以 12 位元組回覆拒絕了請求。控制器版本未知。邊框預覽與工作已停用。請傳送控制板詳細資訊以供檢視。",
     "short_bsl": "這款較舊的 12 位元組 BSL 控制器僅支援診斷。邊框預覽與加工任務已停用。請傳送主機板資訊以供檢視。"
   },
   "import": {
