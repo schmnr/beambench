@@ -2,57 +2,65 @@
 
 ## Unreleased
 
-- Offline AtomStack M4 replay now compares framing submissions with elapsed time and shows how pacing changes before a stop. Cancellation simulations cover partially submitted jobs and missing or inconsistent receipts. Physical output remains disabled for these 12-byte controllers.
+## 0.2.72
 
-- Offline GA60 replay recognizes pause and resume requests and compares requested framing travel time with elapsed time. Stop simulation now covers cancellation while paused, retained marks and unexpected motion after release. Physical output remains disabled.
+### CLI and automation
 
+- Find guided workflows with `agent tasks`. Search by goal, check live host support, and inspect input templates, nested types and confirmation flags in the CLI.
 - Agents can search the CLI and live desktop schema by task, including PrintCutCarve (PCC), Craftgineer, vectorizing and image prep. The agent guide, command index and examples explain how to search libraries and preview image changes.
 - Connected library validation now explains missing or unsupported pack IDs and directs Craftgineer filename searches to the correct operation before contacting a service.
-
-- Older BSL diagnostics compare GA60 and M4 firmware and status patterns. Offline replay separates submitted batches, USB receipts and busy samples. Stop simulation now covers failed shutdown, latched source signals, reconnects and unexpected restarts. Physical output remains disabled for these controllers.
-
+- Image imports accept a physical width. Native tracing provides defaults and can combine contours into one object. Selection renders can omit the margin.
+- CLI design transactions now apply the requested operation and settings when adding a pass, reject unsupported settings and report resolved output, power, speed and pass counts.
+- Automation rejects unrecognized nested settings and reports changed cut entry fields. Workspace validation describes conditional edits and supports concurrent checks. Group isolation, circular array examples and rendering the current selection now work from the CLI. Workspace state reports modifier panels and waits briefly for pending refreshes. Calculations show their input format.
+- Replace a complete project document, review material matches across layers, and inspect E3 timing and lens data. Local clients can check Artisan and E3 status, review device transfers, use the Lumos monitor and TopWisdom panel, and request GRBL output off.
+- Agent search includes shared and live desktop operations. Compact state, camera diagnostics, device identity and permission errors make it easier to find the right host, frame and connection.
 - The CLI compares Git revisions and reports which job and camera features the running host supports, including when both builds have the same release number.
 - Unsupported API routes and unclassified operations have distinct errors. The CLI no longer blames an owner permission for an older host's unclassified response.
 - Empty HTTP errors in CLI JSON include the status, endpoint and a recovery hint.
-- Camera renders report unknown visibility when the host omits evidence. A separate field confirms whether a requested frame matched.
 
-- Live job checks list required Start flags together. Agent guidance recognizes one explicit start instruction for an unchanged, supervised job and carries forward the operator’s current verification.
+### Camera and supervised jobs
 
-- The art library folder picker and 3D sheet preview sliders now use the same controls and styling as the rest of the app.
-
-- CLI design transactions now apply the requested operation and settings when adding a pass, reject unsupported settings and report resolved output, power, speed and pass counts.
-- Agent search includes shared and live desktop operations. Compact state, camera diagnostics, device identity and permission errors make it easier to find the right host, frame and connection.
 - Camera overlay renders can require the exact captured frame. Workspace state reports refresh progress and the last rendered design transaction.
-- Image imports accept a physical width. Native tracing provides defaults and can combine contours into one object. Selection renders can omit the margin.
+- Camera renders report unknown visibility when the host omits evidence. A separate field confirms whether a requested frame matched.
 - Connected BSL cover reads use the idle host session. Autofocus validation shows pilot and lift effects at every access level. Presets show inferred intent and both speed units.
 - Job checks explain empty output and can review disabled layers on a copy. Optional single-use review IDs guard against starting a changed job. Starts report actual advisory counts and a run ID for looking up short jobs after completion.
+- Live job checks list required Start flags together. Agent guidance recognizes one explicit start instruction for an unchanged, supervised job and carries forward the operator’s current verification.
 
-- Panning complex vector artwork now reuses more rendered paths within a fixed cache budget.
-- Large xTool F-series uploads use temporary storage and check the complete job before transfer. Allow free space for the job file.
+### Design, materials and previews
+
+- Import a folder of `.lbart` libraries, including subfolders, into separate `.bbart` files. Existing files are skipped and each new library opens on demand. The CLI offers `art-library import-folder` with `source` and destination `path` in the input JSON.
+- Import supported `.lbart` artwork into a new `.bbart` library. Material imports now skip identical presets while keeping edited versions.
+- The job preview can show vector layers as stacked, upright or bent sheets with adjustable spacing and rotation.
+- Added a closed outline option for open paths and an optional setting to cut exact shared edges once on plain closed contours.
 - Apply to matching layers now lets you choose individual sub-layers. Customized entries start unchecked, and one Undo restores all changes.
 - Nest Selected tries evenly spaced rows for repeated parts before searching for a more complex layout.
-- GRBL time estimates use separate X and Y acceleration readings for moves, turns and raster sweeps when both are available.
+- Panning complex vector artwork now reuses more rendered paths within a fixed cache budget.
 - Narrow side panels now keep sub-layer tabs in one scrollable row and give numeric controls more space for long labels.
-- For flat GRBL work, select a closed Tool layer outline in User Origin mode to use it as a placement reference. The job and frame follow the output artwork. Files with a guide require an updated app. Clear the reference and save again for older versions.
+- The art library folder picker and 3D sheet preview sliders now use the same controls and styling as the rest of the app.
+
+### Machine setup and output
 
 - Fixed infrared job preparation on the original xTool F1 with current firmware. A rejected upload no longer shows Ready when a delayed preparation message arrives.
-- Older 12-byte BSL controllers, including a reported Monport GA60 variant, now have a clearer diagnostic. Framing and jobs remain disabled on these boards.
+- Large xTool F-series uploads use temporary storage and check the complete job before transfer. Allow free space for the job file.
+- For flat GRBL work, select a closed Tool layer outline in User Origin mode to use it as a placement reference. The job and frame follow the output artwork. Files with a guide require an updated app. Clear the reference and save again for older versions.
+- GRBL time estimates use separate X and Y acceleration readings for moves, turns and raster sweeps when both are available.
+- Clarified the camera alignment pattern button and added limit switch, homing direction and pull-off checks to the GRBL alarm 9 message.
+- Galvo field calibration can preview and export manual scale, bulge, skew and trapezoid corrections for square fields. Enter measured adjustments in percent. Factory settings can use different units.
+- The Sculpfun V5 150 mm setup now highlights full-field distortion checks.
 - Added Experimental USB presets for FLUX beamo, HEXA, Beambox Pro and Beambox II, and a custom GRBL template for the Makerbase MKS LS ESP32 PRO V2.2. Check travel, origin and controller settings before use.
 - Stock Creality CR-Laser Falcon 5W, 7.5W and 10W USB profiles are Beta. WeCreat Vision Pro 45W is Experimental because job setup and stop behavior remain unconfirmed.
+- Creality Falcon2 Pro 60W is Beta for stock USB GRBL. The 400 × 400 mm workspace and connection defaults are unchanged.
 - LOKLiK iEngrave LEF01 10W USB is Beta with an orientation check. Monport Reno45 Pro and Pro Vision USB stop and return-to-zero requests are Beta. Verify the response at the machine.
 - Mecpow X1 setup now previews absolute material height offline and blocks relative Z movements. Offline checks now show pulse duty for XLaserlab E3 10W and queued motion after a simulated cancellation on the Snapmaker Artisan.
-- Added a closed outline option for open paths and an optional setting to cut exact shared edges once on plain closed contours.
-- Import supported `.lbart` artwork into a new `.bbart` library. Material imports now skip identical presets while keeping edited versions.
-- Clarified the camera alignment pattern button and added limit switch, homing direction and pull-off checks to the GRBL alarm 9 message.
 
-- AtomStack M4 diagnostics recognize three additional older BSL status patterns in USB replies and recordings. These controllers remain limited to diagnostics.
-- Creality Falcon2 Pro 60W is Beta for stock USB GRBL. The 400 × 400 mm workspace and connection defaults are unchanged.
-- The Sculpfun V5 150 mm setup now highlights full-field distortion checks.
-- Galvo field calibration can preview and export manual scale, bulge, skew and trapezoid corrections for square fields. Enter measured adjustments in percent. Factory settings can use different units.
-- Import a folder of `.lbart` libraries, including subfolders, into separate `.bbart` files. Existing files are skipped and each new library opens on demand. The CLI offers `art-library import-folder` with `source` and destination `path` in the input JSON.
-- The job preview can show vector layers as stacked, upright or bent sheets with adjustable spacing and rotation.
+### Offline controller diagnostics
 
+- Older 12-byte BSL controllers, including a reported Monport GA60 variant, now have a clearer diagnostic. Framing and jobs remain disabled on these boards.
 - Older BSL diagnostics distinguish 12-byte request rejections from AtomStack M4 and Monport GA60 status patterns. Framing and jobs stay disabled. The CLI can replay recorded USB traffic with `machine replay-bsl` and compare possible cancellation outcomes with `machine simulate-bsl-stop`. Both run offline and leave stops unconfirmed.
+- AtomStack M4 diagnostics recognize three additional older BSL status patterns in USB replies and recordings. These controllers remain limited to diagnostics.
+- Older BSL diagnostics compare GA60 and M4 firmware and status patterns. Offline replay separates submitted batches, USB receipts and busy samples. Stop simulation now covers failed shutdown, latched source signals, reconnects and unexpected restarts. Physical output remains disabled for these controllers.
+- Offline AtomStack M4 replay now compares framing submissions with elapsed time and shows how pacing changes before a stop. Cancellation simulations cover partially submitted jobs and missing or inconsistent receipts. Physical output remains disabled for these 12-byte controllers.
+- Offline GA60 replay recognizes pause and resume requests and compares requested framing travel time with elapsed time. Stop simulation now covers cancellation while paused, retained marks and unexpected motion after release. Physical output remains disabled.
 
 ## 0.2.71
 

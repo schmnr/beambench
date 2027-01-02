@@ -45,6 +45,11 @@ A custom deserializer can impose additional rules. The live host checks
 the actual JSON types on validation. It also checks the project, files,
 machine and operating system when executing.
 
+Run `beambench-cli agent tasks --live --json` for a short list of goals. The
+result identifies missing operations on this host. A headless host has
+its own project, accounts and machine session. Use the desktop or
+`host serve --workspace` in a graphical login for dialogs.
+
 Use a task name if you don't know the command. For example,
 `beambench-cli agent commands pcc --live --json` returns a short guide,
 matching actions and example inputs. Omit `--live` for the local command
@@ -57,9 +62,24 @@ definitions. Check `task.unavailable_operations` for any missing steps.
 | `craftgineer` | Use `connected_library_files` without `collection`. An empty `q` lists files and a name fragment filters them. |
 | `vectorizer` or `trace` | Preview line art with `trace_image_preview`. Inspect the paths and adjust the threshold before creating vectors. |
 | `image-prep` or `"photo prep"` | Compare a photo with the suggestions from `auto_adjust_image` using `adjust_image_preview`. Inspect highlights, shadows and dither at the intended size. |
+| `"center design"` or `"rotate object"` | Inspect geometry with `design describe`. Use `design plan` for a batch or inspect enabled commands with `desktop run workspace_state`. |
+| `"layer settings"` or `"line and fill"` | Check IDs and units. Apply an entry patch with `project edit update-cut-entry`. The response lists `changed_fields`, empty for an unchanged entry. |
+| `"QR code"` | Inspect `vector edit generate-barcode` or use the barcode dialog in a graphical workspace. |
+| `"material test"`, `"focus test"` or `"preview engraving"` | Review a test pattern or play back the plan without starting a machine. |
+| `burn` or `"job history"` | Review a job or inspect its recorded result by run ID. Check host support for individual options. |
+
+`agent commands --live` lists the connected host's operations and the
+client's native commands separately. `unavailable_commands` lists known
+missing routes. `host_support` is `unknown` when there is no independent
+host advertisement. Inspect `option_support` for individual switches.
 
 Use one object from `example_inputs` as the input file. Replace example IDs
-with actual values. This example checks a query without sending it to the
+with actual values. A `type_template` shows the required fields and sample
+types. Substitute real values, file paths and machine settings. Catalog
+permission keys and flags describe potential effects. Use `desktop validate`
+with the intended input to resolve conditional effects, then check both
+`valid` and `allowed`. Supply any required `confirmation_flags` separately on
+`desktop run` after reviewing the effects. This example checks a query without sending it to the
 library or editing the project.
 
 ```sh
@@ -91,7 +111,18 @@ before `project edit set-material-height --input height.json`, with
 `{"value":3}` in the file. Use `--input -` to read one JSON object from stdin.
 `actions run` also accepts `--output FILE` for byte arrays such as a dither
 sample. For a sequence of edits that must succeed together, use
-`design plan` and `design apply`.
+`design plan` and `design apply`. Use `design render --selection-only --tight`
+for the current workspace selection. Use `--selected-ids` to specify it explicitly.
+
+`project new` creates a blank document on the host. `project create` saves
+a local file. `project replace --input FILE` takes a complete project JSON
+object, such as the `project` value from `design describe --json`. Save
+unsaved work first. Replacement clears the file path and undo history.
+
+For matching materials, pass the active profile ID, project ID and a set of
+preset IDs to `apply_matching_material`. Review the proposed changes and
+skipped layers before supplying the revision as `reviewed` and zero-based
+indices in `selected`. A stale revision requires another review.
 
 ### Working with a host
 

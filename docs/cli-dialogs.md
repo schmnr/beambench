@@ -18,6 +18,14 @@ Page numbers start at 1. In a batch, 0 leaves the choice unset for that file.
    file load or machine operation. An ID stops working when its dialog closes
    or another prompt takes focus.
 
+Array and offset commands open the Properties panel. Check
+`modifier_properties.kind`, `object_ids` and `workflow` in the state response.
+The `dialog` field can stay null. For example, search `agent commands circular-array`
+to find the batch plan and direct vector edit for a circular array.
+When the state reports `busy_reason` as `refresh`, wait `retry_after_ms`
+and check again before using object counts or selection. The CLI polls
+read-only state for up to two seconds while a refresh is pending.
+
 For example, with a document open and no selection, replace the example IDs
 with the values from the running workspace.
 

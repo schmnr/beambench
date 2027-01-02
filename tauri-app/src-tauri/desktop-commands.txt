@@ -47,10 +47,6 @@ import::import_pdf_file existing
 import::import_svg_file existing
 import::pick_and_import_files edit
 machine::apply_machine_profile_preset existing
-machine::inspect_e3_lens interactive
-machine::preview_e3_timing interactive
-machine::read_e3_status interactive
-machine::apply_matching_material interactive
 machine::apply_material_preset existing
 machine::backup_bsl_board run
 machine::begin_controller_connection existing
@@ -81,24 +77,19 @@ machine::laser_fire_keepalive interactive
 machine::laser_fire_start interactive
 machine::list_lihuiyu_usb_devices existing
 machine::list_serial_ports existing
-machine::lumos_monitor interactive
 machine::machine_home existing
 machine::machine_unlock existing
 machine::pause_job existing
 machine::read_topwisdom_usb existing
-machine::request_output_off interactive
 machine::resume_job existing
 machine::run_macro existing
 machine::run_preflight_check existing
-machine::send_device_file interactive
-machine::topwisdom_panel_control interactive
 machine::send_gcode_line existing
 machine::set_active_profile existing
 machine::set_feed_override existing
 machine::set_spindle_override existing
 machine::start_job existing
 machine::suggest_machine_profile_preset existing
-onboarding::onboarding_artisan_status interactive
 onboarding::onboarding_passive_usb run recording
 payload::onboarding_payload run recording
 payload::onboarding_save_payload run

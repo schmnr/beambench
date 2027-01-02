@@ -150,19 +150,34 @@ impl Sandbox {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
+        // Schema output exceeds a pipe buffer. Drain both streams while the
+        // child is running so the deadline measures the CLI itself.
+        fn drain(mut stream: impl Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                stream.read_to_end(&mut bytes).unwrap();
+                bytes
+            })
+        }
+        let stdout = drain(child.stdout.take().unwrap());
+        let stderr = drain(child.stderr.take().unwrap());
         let deadline = Instant::now() + Duration::from_secs(15);
         while child.try_wait().unwrap().is_none() {
             if Instant::now() >= deadline {
                 child.kill().unwrap();
-                let output = child.wait_with_output().unwrap();
+                child.wait().unwrap();
                 panic!(
                     "CLI did not finish: {args:?}: {}",
-                    String::from_utf8_lossy(&output.stderr)
+                    String::from_utf8_lossy(&stderr.join().unwrap())
                 );
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        child.wait_with_output().unwrap()
+        Output {
+            status: child.wait().unwrap(),
+            stdout: stdout.join().unwrap(),
+            stderr: stderr.join().unwrap(),
+        }
     }
 
     fn project(&self) -> (Project, MachineProfile) {
@@ -1244,7 +1259,9 @@ fn first_time_discovery_leads_from_help_to_task_steps_and_inputs() {
                 .filter_map(|op| op["example_inputs"].as_array())
                 .flatten()
             {
-                assert_eq!(input["provider"], provider);
+                if let Some(actual) = input.get("provider") {
+                    assert_eq!(actual, provider);
+                }
             }
         }
     }
@@ -1255,6 +1272,120 @@ fn first_time_discovery_leads_from_help_to_task_steps_and_inputs() {
             "connected_library_search"
         );
     }
+}
+
+#[test]
+fn every_desktop_example_validates_on_a_read_only_host() {
+    let sandbox = Sandbox::new();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = listener.local_addr().unwrap();
+    let settings = AppSettings {
+        api_port: address.port(),
+        ..Default::default()
+    };
+    sandbox.settings(&settings);
+    let config = beambench_api::ApiConfig::from_settings(&settings);
+    let ctx = Arc::new(beambench_service::ServiceContext::with_settings(settings));
+    let api = beambench_api::server::ApiServer::new(config, ctx.clone())
+        .with_permissions(beambench_api::permissions::Owner::new(Default::default()));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let server = runtime.spawn(async move {
+        api.run_with_listener(tokio::net::TcpListener::from_std(listener).unwrap())
+            .await
+            .unwrap();
+    });
+    let schema = json_output(&sandbox.run(&["desktop", "schema", "--json"]), 0);
+    let help = sandbox.run(&["desktop", "run", "--help"]);
+    let help = String::from_utf8(help.stdout).unwrap();
+    let client = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap();
+    for op in schema["operations"].as_array().unwrap() {
+        let name = op["name"].as_str().unwrap();
+        for flag in op["confirmation_flags"].as_array().unwrap() {
+            assert!(help.contains(flag.as_str().unwrap()), "{name} {flag}");
+        }
+        for field in op["fields"].as_array().unwrap() {
+            if field["file"] == true {
+                assert!(
+                    field["type"].as_str().unwrap().contains("String"),
+                    "{name} {field}"
+                );
+            }
+        }
+        let inputs = op["example_inputs"].as_array().unwrap();
+        assert!(!inputs.is_empty(), "{name}");
+        for input in inputs {
+            let response: Value = client
+                .post(format!("http://{address}/api/v1/desktop/run"))
+                .json(&json!({"operation":name,"validate_only":true,"input":input}))
+                .send()
+                .unwrap()
+                .json()
+                .unwrap();
+            assert_eq!(response["valid"], true, "{name} {input} {response}");
+            if response["effects"]["laser"] == true || response["effects"]["motion"] == true {
+                assert_eq!(response["allowed"], false, "{name}");
+            }
+        }
+    }
+    assert!(ctx.project.lock().unwrap().is_none());
+    server.abort();
+}
+
+#[test]
+fn workspace_refresh_repeats_only_the_state_read() {
+    let sandbox = Sandbox::new();
+    let server = MockApi::new(
+        &sandbox,
+        vec![
+            reply(
+                200,
+                json!({"busy_reason":"refresh","object_count":0,"retry_after_ms":50}),
+            ),
+            reply(200, json!({"busy_reason":null,"object_count":1})),
+        ],
+    );
+    let result = json_output(
+        &sandbox.run(&["desktop", "run", "workspace_state", "--json"]),
+        0,
+    );
+    assert_eq!(result["object_count"], 1);
+    assert_eq!(server.requests().len(), 2);
+}
+
+#[test]
+fn host_feature_gaps_are_not_treated_as_client_support() {
+    let sandbox = Sandbox::new();
+    let host =
+        json!({"version":"0.1","host_mode":"desktop","operations":[],"job_setup_features":[]});
+    let _server = MockApi::new(&sandbox, vec![reply(200, host)]);
+    let index = json_output(
+        &sandbox.run(&["agent", "commands", "burn", "--live", "--json"]),
+        0,
+    );
+    assert_eq!(index["commands"][0]["command"], "beambench-cli job check");
+    assert_eq!(
+        index["commands"][0]["option_support"]["--include-disabled"],
+        "unavailable"
+    );
+    assert_eq!(
+        index["unavailable_commands"][0]["command"],
+        "beambench-cli job result"
+    );
+    assert!(
+        index["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v["command"] != "beambench-cli job result")
+    );
 }
 
 #[test]

@@ -377,7 +377,15 @@ impl Policy {
         self.automatic("discard_changes") || (self.allows("discard_changes") && requested)
     }
     pub fn check_workflow(&self, group: &str, name: &str) -> Result<(), ApiError> {
-        let key = match (group, name) {
+        for key in Self::workflow_requirements(group, name) {
+            self.require(key)?;
+        }
+        Ok(())
+    }
+
+    /// Test framing additionally depends on the active profile.
+    pub fn workflow_requirements(group: &str, name: &str) -> &'static [&'static str] {
+        match (group, name) {
             (
                 "project",
                 "count_duplicates"
@@ -408,31 +416,23 @@ impl Policy {
                 | "parse_merge_fields"
                 | "resolve_variable_text"
                 | "load_csv_file",
-            ) => return Ok(()),
+            ) => &[],
             // Some selection operations detach matching children from groups.
             // They change the saved document and participate in undo.
             ("project" | "vector", _)
             | ("quality_test", "quality_test_create_material_on_canvas")
-            | ("art_library", "insert_art_library_item_to_project") => "edit",
-            ("art_library", "delete_art_library") => "delete_library",
-            ("art_library", _) => "library",
-            ("variable_text", _) => "edit",
-            ("quality_test", "quality_test_frame") => {
-                self.require("move")?;
-                "frame"
-            }
-            ("quality_test", "quality_test_start") => {
-                self.require("move")?;
-                self.require("laser")?;
-                "tests"
-            }
+            | ("art_library", "insert_art_library_item_to_project") => &["edit"],
+            ("art_library", "delete_art_library") => &["delete_library"],
+            ("art_library", _) => &["library"],
+            ("variable_text", _) => &["edit"],
+            ("quality_test", "quality_test_frame") => &["move", "frame"],
+            ("quality_test", "quality_test_start") => &["move", "laser", "tests"],
             ("quality_test", "quality_test_export_gcode" | "export_material_test_recipes") => {
-                "export"
+                &["export"]
             }
-            ("quality_test", "import_material_test_recipes") => "materials",
-            _ => "unclassified",
-        };
-        self.require(key)
+            ("quality_test", "import_material_test_recipes") => &["materials"],
+            _ => &["unclassified"],
+        }
     }
 }
 
@@ -462,6 +462,18 @@ impl Policy {
             {
                 return vec![];
             }
+            "apply_matching_material" => "edit",
+            "read_e3_status" | "onboarding_artisan_status" => "connect",
+            "preview_e3_timing" | "inspect_e3_lens" | "request_output_off" => return vec![],
+            "send_device_file" if flags.is_empty() => return vec![],
+            "send_device_file" => "upload",
+            "lumos_monitor" => match input.get("request").and_then(|r| r["action"].as_str()) {
+                Some("current" | "stop") => return vec![],
+                Some("poll") => "connect",
+                _ => "jobs",
+            },
+            "topwisdom_panel_control" if field("action") == "stop" => return vec![],
+            "topwisdom_panel_control" => "controller",
             "open_laser_window" => "system",
             "remote_emergency_stop"
             | "laser_fire_stop"
@@ -690,6 +702,12 @@ impl Policy {
             && matches!(field("command"), "place_pattern" | "save_pattern")
         {
             add("edit");
+        }
+        if name == "send_device_file" && flags.contains(&"confirm_laser_on") {
+            add("jobs");
+            if input.get("request").is_some_and(|r| r["frame"] == true) {
+                add("frame");
+            }
         }
         if op.group == "remote_host" {
             add("remote")

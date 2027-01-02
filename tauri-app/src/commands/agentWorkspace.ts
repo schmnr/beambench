@@ -141,6 +141,12 @@ function snapshot() {
     jog_distance_mm: ui.moveWindowJogDistanceMm, jog_feed_mm_min: ui.moveWindowJogFeedRateMmMin,
     object_count: ps.project?.objects.length ?? 0, has_clipboard: hasClipboardData(),
     dialog: dialogSnapshot(),
+    // Array and offset tools live in Properties, outside the modal stack.
+    modifier_properties: ui.modifierPropertiesSession && {
+      kind: ui.modifierPropertiesSession.kind,
+      object_ids: ui.modifierPropertiesSession.objectIds,
+      workflow: ui.modifierPropertiesSession.kind === 'offset' ? 'offset_shapes' : ui.modifierPropertiesSession.kind,
+    },
     busy, busy_reason: busyReason, retry_after_ms: busyReason === 'refresh' ? 100 : null,
     last_rendered_transaction_id: lastTransaction?.projectId === ps.project?.metadata.project_id ? lastTransaction?.transactionId : null,
     mode: ui.workspaceMode, tool: ui.activeTool, zoom: ui.zoom, offset: [ui.viewportOffset.x, ui.viewportOffset.y],

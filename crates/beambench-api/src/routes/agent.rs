@@ -25,6 +25,7 @@ pub fn router() -> Router<Arc<ServiceContext>> {
 async fn get_capabilities(
     axum::Extension(policy): axum::Extension<crate::permissions::Policy>,
     desktop: Option<axum::Extension<super::desktop::Desktop>>,
+    network: Option<axum::Extension<super::desktop::NetworkClient>>,
     local_only: Option<axum::Extension<super::desktop::LocalAutomationOnly>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let mut result = agent::capabilities_response();
@@ -85,6 +86,9 @@ async fn get_capabilities(
             .iter()
             .chain(desktop.iter().flat_map(|d| d.operations))
         {
+            if network.is_some() && super::desktop::local_device_only(op.name) {
+                continue;
+            }
             *groups.entry(op.group).or_default() += 1;
         }
     }

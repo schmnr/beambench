@@ -32,6 +32,15 @@ fn shape(style: Style, fields: &[Field<'_>], defaulted: bool) -> Value {
                 && !f.attrs.flatten();
             let mut v =
                 json!({"name":f.attrs.name().deserialize_name(),"type":ty,"required":required});
+            let aliases: Vec<_> = f
+                .attrs
+                .aliases()
+                .iter()
+                .filter(|a| *a != f.attrs.name().deserialize_name())
+                .collect();
+            if !aliases.is_empty() {
+                v["aliases"] = json!(aliases);
+            }
             if f.attrs.flatten() {
                 v["flatten"] = true.into();
             }
@@ -52,17 +61,37 @@ fn read_types(path: &Path, types: &mut Vec<Value>) {
         return;
     }
     let text = fs::read_to_string(path).unwrap();
-    if !text.contains("Deserialize") {
+    if !text.contains("Deserialize") && !text.contains("pub type ") {
         return;
     }
     let file = syn::parse_file(&text).unwrap();
     for item in file.items {
         let (attrs, vis) = match &item {
+            Item::Type(t)
+                if matches!(
+                    t.ident.to_string().as_str(),
+                    "CutEntryId" | "LayerRef" | "FillGroupingMode" | "GrblSettingId"
+                ) =>
+            {
+                let ty = t.ty.to_token_stream().to_string().replace(' ', "");
+                types.push(json!({"name":t.ident.to_string(),"kind":"alias","type":ty,"module":path.to_string_lossy().replace('\\',"/").trim_start_matches("../").trim_end_matches(".rs")}));
+                continue;
+            }
             Item::Struct(s) => (&s.attrs, &s.vis),
             Item::Enum(s) => (&s.attrs, &s.vis),
             _ => continue,
         };
-        if !matches!(vis, Visibility::Public(_))
+        // Public inputs with a private serde representation or a module-local enum.
+        let wire_name = match &item {
+            Item::Struct(s) if s.ident == "VariableTextSourceSerde" => Some("VariableTextSource"),
+            Item::Enum(s)
+                if s.ident == "Action" && path.ends_with("device_transfer/monitor.rs") =>
+            {
+                Some("LumosMonitorAction")
+            }
+            _ => None,
+        };
+        if (wire_name.is_none() && !matches!(vis, Visibility::Public(_)))
             || !attrs.iter().any(|a| {
                 a.path().is_ident("derive")
                     && a.to_token_stream().to_string().contains("Deserialize")
@@ -106,7 +135,17 @@ fn read_types(path: &Path, types: &mut Vec<Value>) {
                 json!({"kind":"enum","tagging":tagging,"variants":variants})
             }
         };
-        spec["name"] = c.ident.to_string().into();
+        spec["name"] = wire_name
+            .map(str::to_owned)
+            .unwrap_or_else(|| c.ident.to_string())
+            .into();
+        if c.ident == "MonitorRequest" {
+            for field in spec["fields"].as_array_mut().unwrap() {
+                if field["name"] == "action" {
+                    field["type"] = json!("LumosMonitorAction");
+                }
+            }
+        }
         spec["module"] = path
             .to_string_lossy()
             .trim_start_matches("../")
@@ -132,6 +171,7 @@ fn main() {
         "../beambench-core/src",
         "../beambench-service/src",
         "../beambench-grbl/src",
+        "../beambench-galvo/src",
         "../beambench-raster/src",
         "../beambench-planner/src",
         "../../tauri-app/src-tauri/src/commands",

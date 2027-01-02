@@ -87,6 +87,14 @@ import::replace_image_to_fit edit
 import::trace_image edit
 import::trace_image_colors edit
 import::trace_image_preview run
+machine::topwisdom_panel_control run device_write motion
+machine::request_output_off run
+machine::lumos_monitor run motion laser_on
+machine::send_device_file run device_write motion laser_on
+machine::inspect_e3_lens run
+machine::preview_e3_timing run
+machine::read_e3_status run
+machine::apply_matching_material edit
 machine::add_basic_bsl run
 machine::align_bsl_camera run motion laser_on
 machine::allow_usb_access run
@@ -191,6 +199,7 @@ machine::update_bsl_frame run motion
 machine::update_frame run motion
 machine::write_ruida_settings run device_write
 machine::xtool_v2_measure edit motion laser_on
+onboarding::onboarding_artisan_status run
 onboarding::laser_catalog_presets run
 onboarding::laser_catalog_refresh run
 onboarding::onboarding_capture_attached run

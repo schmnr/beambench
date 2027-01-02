@@ -390,12 +390,17 @@ async fn guard_request(
     }
     // Always trust the accepted socket for locality, never a client header.
     if !config.localhost_only
-        && !network_automation
         && !request
             .extensions()
             .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
             .is_some_and(|peer| peer.ip().is_loopback())
     {
+        request
+            .extensions_mut()
+            .insert(routes::desktop::NetworkClient);
+        if network_automation {
+            return Ok(next.run(request).await);
+        }
         if request.uri().path().starts_with("/api/v1/desktop/")
             || request.uri().path() == "/api/v1/camera/stream"
         {
@@ -459,16 +464,28 @@ mod tests {
                 ))
                 .body(axum::body::Body::empty())
                 .unwrap();
-            assert_eq!(
-                server
-                    .router()
-                    .oneshot(req)
+            let response = server.router().oneshot(req).await.unwrap();
+            assert_eq!(response.status().as_u16(), expected);
+            if expected == 200 {
+                let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
                     .await
-                    .unwrap()
-                    .status()
-                    .as_u16(),
-                expected
-            );
+                    .unwrap();
+                let schema: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                let operations = schema["operations"].as_array().unwrap();
+                for name in [
+                    "onboarding_artisan_status",
+                    "send_device_file",
+                    "lumos_monitor",
+                    "read_e3_status",
+                    "topwisdom_panel_control",
+                ] {
+                    assert_eq!(
+                        operations.iter().any(|op| op["name"] == name),
+                        peer.starts_with("127."),
+                        "{name}"
+                    );
+                }
+            }
         }
     }
 

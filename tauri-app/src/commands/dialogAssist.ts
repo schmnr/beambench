@@ -18,7 +18,7 @@ import type { RuidaSettingValue } from '../types/machine';
 import i18n from '../i18n';
 
 const tasks = {
-  artwork_fit: 'object_id from the open project',
+  artwork_fit: 'object_id of artwork with an available recovery plan in the open project',
   grbl_import: 'text, settings from get_grbl_settings',
   grbl_export: 'settings from get_grbl_settings, optional profile_name',
   grbl_profile: 'settings from get_grbl_settings. Returns fields for a profile update',

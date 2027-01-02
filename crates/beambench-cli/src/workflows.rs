@@ -76,8 +76,13 @@ impl OverrideAction {
 
 #[derive(Subcommand)]
 pub(super) enum SettingsCmd {
+    /// Read the current host settings
     Show,
-    Update { input: String },
+    /// Apply a settings document to the connected host
+    Update {
+        /// Settings JSON file or - for standard input
+        input: String,
+    },
 }
 impl SettingsCmd {
     pub(super) fn run(self) -> Result<(), Box<dyn std::error::Error>> {
@@ -132,6 +137,19 @@ pub(super) fn export_library(
     Ok(())
 }
 
+fn check_input(group: &str, body: Value) -> Result<(), Box<dyn std::error::Error>> {
+    use beambench_service::ops::workflows::*;
+    let parse: fn(Value) -> serde_json::Result<()> = match group {
+        "project" => |v| serde_json::from_value::<project::Command>(v).map(drop),
+        "vector" => |v| serde_json::from_value::<vector::Command>(v).map(drop),
+        "art_library" => |v| serde_json::from_value::<art_library::Command>(v).map(drop),
+        "quality_test" => |v| serde_json::from_value::<quality_test::Command>(v).map(drop),
+        "variable_text" => |v| serde_json::from_value::<variable_text::Command>(v).map(drop),
+        _ => return Err(cli_exit(3, "Unknown workflow group. See agent workflows.")),
+    };
+    parse(body).map_err(|err| cli_exit(3, err.to_string()))
+}
+
 fn native_request(
     group: &str,
     operation: &str,
@@ -164,6 +182,8 @@ fn native_request(
         }
     }
     object.insert("command".into(), operation.into());
+    // Also protect clients using an older host that silently ignores nested typos.
+    check_input(group, Value::Object(object.clone()))?;
     object.insert(
         "confirm_destructive".into(),
         confirmations.confirm_destructive.into(),
@@ -187,7 +207,7 @@ struct NativeCall {
     input: Option<String>,
 }
 
-fn command_name(operation: &str) -> String {
+pub(super) fn command_name(operation: &str) -> String {
     match operation {
         "get_art_libraries" => "list",
         "create_art_library" => "create",
@@ -347,7 +367,10 @@ macro_rules! native_group {
                 confirmations: ConfirmFlags,
             ) -> Result<(), Box<dyn std::error::Error>> {
                 if self.0.operation == "schema" {
-                    println!("{}", serde_json::to_string_pretty(&catalog($group))?);
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&crate::examples::workflows()[$group])?
+                    );
                     Ok(())
                 } else {
                     native_request($group, &self.0.operation, self.0.input, confirmations)
@@ -366,7 +389,6 @@ pub(super) fn validate(
     operation: &str,
     input: Option<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use beambench_service::ops::workflows::*;
     let group = group.replace('-', "_");
     let mut body = match input {
         Some(path) => load_json_file::<Value>(&path)?,
@@ -379,14 +401,12 @@ pub(super) fn validate(
         return Err(cli_exit(3, "Pass the command separately"));
     }
     let name = operation.replace('-', "_");
-    let parse: fn(Value) -> serde_json::Result<()> = match group.as_str() {
-        "project" => |v| serde_json::from_value::<project::Command>(v).map(drop),
-        "vector" => |v| serde_json::from_value::<vector::Command>(v).map(drop),
-        "art_library" => |v| serde_json::from_value::<art_library::Command>(v).map(drop),
-        "quality_test" => |v| serde_json::from_value::<quality_test::Command>(v).map(drop),
-        "variable_text" => |v| serde_json::from_value::<variable_text::Command>(v).map(drop),
-        _ => return Err(cli_exit(3, "Unknown workflow group. See agent workflows.")),
-    };
+    if !matches!(
+        group.as_str(),
+        "project" | "vector" | "variable_text" | "art_library" | "quality_test"
+    ) {
+        return Err(cli_exit(3, "Unknown workflow group. See agent workflows."));
+    }
     let catalog = catalog(&group);
     let actual = catalog
         .as_array()
@@ -396,7 +416,7 @@ pub(super) fn validate(
         .find(|op| *op == name || command_name(op) == operation)
         .ok_or_else(|| cli_exit(3, "Unknown workflow operation"))?;
     object.insert("command".into(), actual.into());
-    parse(body).map_err(|err| cli_exit(3, err.to_string()))?;
+    check_input(&group, body)?;
     println!(
         "{}",
         serde_json::json!({"valid":true,"group":group,"operation":actual})
@@ -407,6 +427,36 @@ pub(super) fn validate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn workflow_templates_deserialize_and_misspelled_settings_fail() {
+        use serde_json::json;
+        let schema = crate::examples::workflows();
+        for (group, rows) in schema.as_object().unwrap() {
+            for op in rows.as_array().into_iter().flatten() {
+                let mut body = op["example_inputs"][0].clone();
+                body["command"] = op["operation"].clone();
+                check_input(group, body.clone()).unwrap_or_else(|e| panic!("{group} {body}: {e}"));
+                body["unknown_key"] = json!(true);
+                assert!(check_input(group, body).is_err());
+            }
+        }
+        for patch in [
+            json!({"speeed_mm_min":1}),
+            json!({"power_percent":10,"speeed_mm_min":1}),
+        ] {
+            let err = check_input(
+                "project",
+                json!({"command":"update_cut_entry","layer_id":"a","entry_id":"b","patch":patch}),
+            )
+            .unwrap_err()
+            .to_string();
+            assert!(
+                err.contains("patch.speeed_mm_min") && err.contains("speed_mm_min"),
+                "{err}"
+            );
+        }
+    }
+
     #[test]
     fn every_native_operation_is_a_real_cli_command() {
         let schema = beambench_service::ops::workflows::schema();

@@ -548,10 +548,7 @@ pub async fn read_e3_status(
     svc: State<'_, Arc<ServiceContext>>,
     candidate_id: String,
 ) -> Result<discovery::e3::Status, String> {
-    let ctx = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || discovery::read_e3_status(&ctx, &candidate_id))
-        .await
-        .map_err(|e| e.to_string())?
+    beambench_api::commands::machine::read_e3_status(svc.inner().clone(), candidate_id).await
 }
 
 #[tauri::command]
@@ -560,10 +557,7 @@ pub fn preview_e3_timing(
     width_us: f64,
     delta_mm: f64,
 ) -> Result<(discovery::e3::Timing, i32), String> {
-    Ok((
-        discovery::e3::timing(khz, width_us)?,
-        discovery::e3::lift_counts(delta_mm)?,
-    ))
+    beambench_api::commands::machine::preview_e3_timing(khz, width_us, delta_mm)
 }
 
 #[tauri::command]
@@ -571,11 +565,7 @@ pub async fn inspect_e3_lens(
     bytes: Vec<u8>,
     field_mm: u16,
 ) -> Result<discovery::LensInspection, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        discovery::inspect_e3_lens(&bytes, field_mm).map_err(String::from)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    beambench_api::commands::machine::inspect_e3_lens(bytes, field_mm).await
 }
 
 #[tauri::command]
@@ -590,12 +580,7 @@ pub async fn send_device_file(
     svc: State<'_, Arc<ServiceContext>>,
     request: beambench_service::ops::device_transfer::TransferRequest,
 ) -> Result<beambench_service::ops::device_transfer::TransferSummary, String> {
-    let ctx = svc.inner().clone();
-    tokio::task::spawn_blocking(move || {
-        beambench_service::ops::device_transfer::send(&ctx, request)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    beambench_api::commands::machine::send_device_file(svc.inner().clone(), request).await
 }
 
 #[tauri::command]
@@ -603,22 +588,12 @@ pub async fn lumos_monitor(
     svc: State<'_, Arc<ServiceContext>>,
     request: beambench_service::ops::device_transfer::MonitorRequest,
 ) -> Result<Option<beambench_service::ops::device_transfer::MonitorView>, String> {
-    let ctx = svc.inner().clone();
-    tokio::task::spawn_blocking(move || {
-        beambench_service::ops::device_transfer::monitor_lumos(&ctx, request)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    beambench_api::commands::machine::lumos_monitor(svc.inner().clone(), request).await
 }
 
 #[tauri::command]
 pub async fn request_output_off(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    let ctx = svc.inner().clone();
-    tokio::task::spawn_blocking(move || {
-        beambench_service::ops::machine::request_output_off(&ctx).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    beambench_api::commands::machine::request_output_off(svc.inner().clone()).await
 }
 
 #[tauri::command]
@@ -627,12 +602,12 @@ pub async fn topwisdom_panel_control(
     profile_id: String,
     action: String,
 ) -> Result<(), String> {
-    let ctx = svc.inner().clone();
-    tokio::task::spawn_blocking(move || {
-        beambench_service::ops::topwisdom::panel_control(&ctx, profile_id, action)
-    })
+    beambench_api::commands::machine::topwisdom_panel_control(
+        svc.inner().clone(),
+        profile_id,
+        action,
+    )
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1412,8 +1387,13 @@ pub fn apply_matching_material(
     reviewed: Option<String>,
     selected: Option<Vec<usize>>,
 ) -> Result<beambench_service::ops::material_batch::Review, String> {
-    beambench_service::ops::material_batch::apply(
-        &svc, project_id, profile_id, ids, reviewed, selected,
+    beambench_api::commands::machine::apply_matching_material(
+        svc.inner().clone(),
+        project_id,
+        profile_id,
+        ids,
+        reviewed,
+        selected,
     )
 }
 

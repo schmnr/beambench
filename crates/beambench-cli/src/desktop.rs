@@ -3,6 +3,39 @@ use super::*;
 use beambench_service::agent::tasks::{TASKS, Task};
 use serde_json::json;
 
+fn confirmation_flags(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|s| format!("--{}", s.replace('_', "-")))
+        .collect()
+}
+
+pub(super) fn task_index(live: Option<&Value>) -> Value {
+    let items = TASKS
+        .iter()
+        .map(|t| {
+            let mut row = json!({"title":t.title,"search":t.aliases[0],"discover":t.discover});
+            if let Some(host) = live {
+                row["unavailable_operations"] = json!(
+                    t.operations
+                        .iter()
+                        .filter(|&&op| !host["operations"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .any(|v| v["name"] == op))
+                        .collect::<Vec<_>>()
+                );
+            }
+            row
+        })
+        .collect::<Vec<_>>();
+    json!({"tasks":items,"host_mode":live.map(|h|&h["host_mode"]),"next":"Use agent commands TOPIC --live --json. Only execute enabled actions after checking desktop validate and agent permissions."})
+}
+
 /// Share matching and example selection between both discovery commands.
 struct Search {
     query: String,
@@ -19,11 +52,27 @@ impl Search {
             .collect::<Vec<_>>()
             .join(" ");
         let phrase = format!(" {query} ");
+        if filter.is_some_and(|text| text.contains('_')) {
+            return Self { query, task: None };
+        }
         let task = TASKS.iter().find(|task| {
             task.aliases.iter().any(|alias| {
                 query == *alias
                     || (task.provider.is_some() && phrase.contains(&format!(" {alias} ")))
             })
+        });
+        let task = task.or_else(|| {
+            TASKS
+                .iter()
+                .flat_map(|task| task.aliases.iter().map(move |a| (task, *a)))
+                .filter(|(_, alias)| {
+                    alias.contains(' ')
+                        && alias
+                            .split_whitespace()
+                            .all(|word| phrase.contains(&format!(" {word} ")))
+                })
+                .max_by_key(|(_, alias)| alias.len())
+                .map(|(task, _)| task)
         });
         Self { query, task }
     }
@@ -45,13 +94,24 @@ impl Search {
 
     fn operations(&self, operations: &mut Vec<Value>) {
         let needle = self.query.replace(' ', "_");
+        let words = self.query.split_whitespace().collect::<Vec<_>>();
+        let direct = operations.iter().any(|op| op["name"] == needle);
         operations.retain(|op| {
+            if let Some(task) = self.task
+                && self.query != "workspace"
+            {
+                return task
+                    .operations
+                    .contains(&op["name"].as_str().unwrap_or_default());
+            }
             ["name", "group"]
                 .iter()
                 .any(|key| op[key].as_str().is_some_and(|s| s.contains(&needle)))
-                || self.task.is_some_and(|task| {
-                    task.operations
-                        .contains(&op["name"].as_str().unwrap_or_default())
+                || (!direct && words.len() >= 2 && {
+                    let text = format!("{} {}", op["name"], op["description"])
+                        .to_lowercase()
+                        .replace(['_', '-'], " ");
+                    words.iter().all(|word| text.contains(word))
                 })
         });
         if let Some(task) = self.task {
@@ -63,7 +123,10 @@ impl Search {
             });
         }
         for op in operations {
+            beambench_api::routes::desktop::describe_project_effect(op);
             beambench_api::routes::desktop::add_example_inputs(op);
+            examples::add_template(op, self.task.and_then(|task| task.provider));
+            op["confirmation_flags"] = json!(confirmation_flags(&op["confirmation"]));
             if let Some(provider) = self.task.and_then(|task| task.provider)
                 && let Some(inputs) = op.get_mut("example_inputs").and_then(Value::as_array_mut)
             {
@@ -76,7 +139,10 @@ impl Search {
 #[derive(Subcommand)]
 pub(super) enum DesktopCmd {
     /// List operations, fields, examples and confirmations by name, group or task
-    Schema { filter: Option<String> },
+    Schema {
+        /// Name or search phrase, including spaces when quoted
+        filter: Option<String>,
+    },
     /// Deserialize arguments without executing the operation or accessing hardware
     Validate(Call),
     /// Execute one reviewed operation on the running host
@@ -108,6 +174,26 @@ pub(super) struct Call {
     /// JSON object file, or - for stdin. Defaults to an empty object
     #[arg(long)]
     input: Option<String>,
+}
+
+/// A just-applied design may still be painting. Only poll the read-only state
+/// endpoint, never repeat the action that triggered the refresh.
+pub(super) fn settled_state(mut state: Value) -> Result<Value, Box<dyn std::error::Error>> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while state["busy_reason"] == "refresh" && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(
+            state["retry_after_ms"]
+                .as_u64()
+                .unwrap_or(100)
+                .clamp(50, 250),
+        ));
+        state = local_api_json_request(
+            Method::POST,
+            "/api/v1/desktop/run",
+            Some(json!({"operation":"workspace_state","input":{}})),
+        )?;
+    }
+    Ok(state)
 }
 
 impl DesktopCmd {
@@ -206,7 +292,7 @@ impl DesktopCmd {
                 *path = api_file_path(path)?;
             }
         }
-        let result = local_api_json_request(
+        let mut result = local_api_json_request(
             Method::POST,
             "/api/v1/desktop/run",
             Some(json!({
@@ -214,6 +300,12 @@ impl DesktopCmd {
                 "input": input, "validate_only":validate_only, "confirmations": confirmations
             })),
         )?;
+        if operation == "workspace_state" && !validate_only {
+            result = settled_state(result)?;
+        }
+        if validate_only && result.is_object() {
+            result["confirmation_flags"] = json!(confirmation_flags(&result["confirmation"]));
+        }
         if let Some(path) = output {
             let bytes = serde_json::from_value::<Vec<u8>>(result)
                 .map_err(|_| cli_exit(3, "Operation completed but did not return a byte array"))?;
@@ -241,7 +333,7 @@ pub(super) fn command_index(
             {
                 visit(child, &format!("{path} {}", child.get_name()), rows, search);
             }
-        } else if path.replace('-', " ").contains(filter)
+        } else if (search.task.is_none() && path.replace('-', " ").contains(filter))
             || search.task.is_some_and(|task| {
                 task.commands
                     .contains(&path.trim_start_matches("beambench-cli "))
@@ -267,9 +359,99 @@ pub(super) fn command_index(
     let mut rows = Vec::new();
     let search = Search::new(filter.as_deref());
     visit(&root, "beambench-cli", &mut rows, &search);
+    if let Some(task) = search.task {
+        rows.sort_by_key(|row| {
+            task.commands
+                .iter()
+                .position(|name| row["command"] == format!("beambench-cli {name}"))
+                .unwrap_or(usize::MAX)
+        });
+    }
+    if !search.query.is_empty() && !rows.is_empty() {
+        let native = examples::workflows();
+        for op in native
+            .as_object()
+            .unwrap()
+            .values()
+            .filter_map(Value::as_array)
+            .flatten()
+        {
+            if let Some(row) = rows.iter_mut().find(|v| v["command"] == op["command"]) {
+                for key in [
+                    "validate",
+                    "example_inputs",
+                    "example_kind",
+                    "permission_keys",
+                    "confirmation_flags",
+                    "conditional",
+                ] {
+                    if let Some(v) = op.get(key) {
+                        row[key] = v.clone();
+                    }
+                }
+            }
+        }
+    }
     let mut index = json!({"schema_version":1,"commands":rows,"desktop_operations":"beambench-cli desktop schema --json","input_types":"beambench-cli agent types",
         "global_flags":root.get_arguments().filter(|a|a.is_global_set()).filter_map(|a|a.get_long()).collect::<Vec<_>>()});
+    index["desktop_run_flags"] = json!([
+        "--confirm-external",
+        "--confirm-clipboard",
+        "--confirm-submit",
+        "--confirm-print"
+    ]);
+    index["input_help"] = json!(
+        "Use --input - for stdin. Replace placeholders and example IDs. Type templates demonstrate structure only. Validate the exact input for permission keys, effects and required confirmation_flags before running."
+    );
+    if !search.query.is_empty()
+        && let Some(task) = search.task
+    {
+        index["first_step"] = json!(task.steps.first());
+    }
     let mut operations = if let Some(catalog) = live {
+        let state = json!({"app_version":catalog["version"],"job_setup_features":catalog["job_setup_features"],"git_sha":catalog["git_sha"]});
+        let client = compatibility::client_info(&state);
+        let mut unavailable = Vec::new();
+        if let Some(rows) = index["commands"].as_array_mut() {
+            rows.retain_mut(|row| {
+                let (feature, flag) = match row["command"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim_start_matches("beambench-cli ")
+                {
+                    "job result" => ("job.result", None),
+                    "machine read-bsl-cover" => ("machine.bsl_cover", None),
+                    "job start" => ("job.start_reviewed", Some("--review-id")),
+                    "job check" => ("job.review", Some("--include-disabled")),
+                    "camera overlay render" => ("camera.overlay_frame", Some("--frame-id")),
+                    _ => {
+                        row["host_support"] = json!("unknown");
+                        return true;
+                    }
+                };
+                let status = match client["features"][feature].as_bool() {
+                    Some(true) => "supported",
+                    Some(false) => "unavailable",
+                    None => "unknown",
+                };
+                if let Some(flag) = flag {
+                    row["option_support"] = json!({(flag):status});
+                    row["host_support"] = json!("unknown");
+                } else {
+                    row["host_support"] = json!(status);
+                    if status == "unavailable" {
+                        unavailable.push(row.clone());
+                        return false;
+                    }
+                }
+                true
+            });
+        }
+        index["client"] = client;
+        index["unavailable_commands"] = json!(unavailable);
+        index["host_support_help"] = json!(
+            "Commands are installed on this client. Unknown means no independent route advertisement. Actions are listed by the connected host. Check option_support and validate before running."
+        );
         index["host_mode"] = catalog["host_mode"].clone();
         index["host_version"] = catalog["version"].clone();
         catalog["operations"]
@@ -279,7 +461,16 @@ pub(super) fn command_index(
     } else {
         beambench_api::routes::desktop::shared_operations()
             .iter()
-            .map(|op| json!(op))
+            .map(|op| {
+                let mut value = json!(op);
+                value["permission_keys"] =
+                    json!(beambench_api::permissions::Policy::default().requirements(
+                        op,
+                        &serde_json::Map::new(),
+                        op.confirmation
+                    ));
+                value
+            })
             .collect()
     };
     search.operations(&mut operations);
@@ -297,8 +488,14 @@ pub(super) fn command_index(
                 "confirmation":v["confirmation"], "edits_project":v["edits_project"],
                 "schema":format!("desktop schema {op}"),
                 "validate":format!("desktop validate {op} --input FILE"),
-                "run":format!("desktop run {op} --input FILE")
+                "run":format!("desktop run {op} --input FILE"),
+                "confirmation_flags":v["confirmation_flags"],"permission_keys":v["permission_keys"]
             });
+            for key in ["example_kind", "project_effect", "local_only"] {
+                if let Some(value) = v.get(key) {
+                    hit[key] = value.clone();
+                }
+            }
             if let Some(inputs) = v.get("example_inputs") {
                 hit["example_inputs"] = inputs.clone();
             }
@@ -310,9 +507,7 @@ pub(super) fn command_index(
 }
 
 pub(super) fn type_index(filter: Option<String>) -> Value {
-    let mut types: Vec<Value> =
-        serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/types.json")))
-            .expect("generated input types");
+    let mut types = examples::type_catalog().to_vec();
     if let Some(filter) = filter {
         let query = filter
             .rsplit("::")
@@ -329,12 +524,135 @@ pub(super) fn type_index(filter: Option<String>) -> Value {
             *t = json!({"name":t["name"],"module":t["module"]});
         }
     }
-    json!({"schema_version":1,"types":types,"help":"Use agent types NAME for fields and choices. Id and Uuid are UUID strings. Option<T> allows null. Vec<T> is an array. Validate inputs against the target version."})
+    json!({"schema_version":1,"types":types,"help":"Use agent types NAME for fields and choices. Uuid and Id<T> are UUID strings. Look up named aliases such as GrblSettingId (u16). Option<T> allows null. Vec<T> is an array. Validate inputs against the target version."})
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_leaf_commands_have_argument_help_and_parseable_usage() {
+        use clap::CommandFactory;
+        let index = command_index(None, None).unwrap();
+        let mut root = Cli::command();
+        for row in index["commands"].as_array().unwrap() {
+            let name = row["command"].as_str().unwrap();
+            let mut node = &mut root;
+            for part in name.split_whitespace().skip(1) {
+                node = node.find_subcommand_mut(part).unwrap();
+            }
+            assert!(!node.render_long_help().to_string().is_empty(), "{name}");
+            assert!(row["help"].is_string(), "{name}");
+            for argument in row["arguments"].as_array().unwrap() {
+                assert!(argument["help"].is_string(), "{name}: {argument}");
+            }
+        }
+    }
+
+    #[test]
+    fn agent_type_references_cover_all_nested_command_inputs() {
+        let mut seen = std::collections::HashSet::new();
+        let types = examples::type_catalog();
+        let mut pending = Vec::new();
+        let mut add_fields = |row: &Value| {
+            for f in row["fields"].as_array().into_iter().flatten() {
+                pending.push(f["type"].as_str().unwrap().to_owned());
+            }
+        };
+        for op in beambench_api::routes::desktop::shared_operations() {
+            add_fields(&json!(op));
+        }
+        for row in examples::workflows()
+            .as_object()
+            .unwrap()
+            .values()
+            .filter_map(Value::as_array)
+            .flatten()
+        {
+            add_fields(row);
+        }
+        while let Some(ty) = pending.pop() {
+            for part in ty.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+                if !part.starts_with(char::is_uppercase)
+                    || matches!(
+                        part,
+                        "Option"
+                            | "Vec"
+                            | "String"
+                            | "Value"
+                            | "Id"
+                            | "Uuid"
+                            | "PathBuf"
+                            | "HashMap"
+                            | "BTreeMap"
+                            | "HashSet"
+                            | "BTreeSet"
+                            | "Box"
+                            | "Arc"
+                            | "DateTime"
+                            | "Utc"
+                            | "MachineProfileId"
+                            | "ObjectId"
+                            | "LayerId"
+                            | "ProjectId"
+                    )
+                    || !seen.insert(part.to_string())
+                {
+                    continue;
+                }
+                let spec = types
+                    .iter()
+                    .find(|v| v["name"] == part)
+                    .unwrap_or_else(|| panic!("No type definition for {part} in {ty}"));
+                for group in
+                    std::iter::once(spec).chain(spec["variants"].as_array().into_iter().flatten())
+                {
+                    for f in group["fields"].as_array().into_iter().flatten() {
+                        pending.push(f["type"].as_str().unwrap().to_owned());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_search_phrases_find_review_and_design_tools() {
+        for (query, expected) in [
+            ("QR code", "vector edit generate-barcode"),
+            ("convert to vector", "trace_image"),
+            ("engrave a photo", "adjust_image_preview"),
+            ("raster image", "project import-image"),
+            ("search files", "connected_library_files"),
+            ("align centers", "workspace_action"),
+            ("center design", "design plan"),
+            ("line and fill", "project edit add-cut-entry"),
+            ("layer settings", "project edit update-cut-entry"),
+            ("material test", "quality-test preview"),
+            ("preview engraving", "workspace_preview"),
+            ("connect laser", "machine discover"),
+            ("job history", "job result"),
+            ("hotkeys", "workspace_shortcuts"),
+            ("calibrate steps", "workspace_assist"),
+            ("circular array", "design plan"),
+            ("burn", "job check"),
+        ] {
+            let index = command_index(Some(query.into()), None).unwrap();
+            assert!(
+                index["commands"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r["command"] == format!("beambench-cli {expected}"))
+                    || index["actions"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|r| r["operation"] == expected),
+                "{query}: {expected}"
+            );
+        }
+    }
 
     #[test]
     fn command_index_includes_dynamic_and_static_arguments() {

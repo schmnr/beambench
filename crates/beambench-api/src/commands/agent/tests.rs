@@ -76,7 +76,12 @@ fn planning_respects_locks_and_leaves_the_original_untouched() {
 async fn existing_workspace_owns_live_state_and_calculations() {
     let (svc, p, id, layer) = fixture();
     let services = Integrations {
-        workspace: Some(Arc::new(Ok)),
+        workspace: Some(Arc::new(|request| {
+            if request["kind"] == "assist" && request["task"] == "list" {
+                return Ok(json!({"desktop_calculation":"value in mm"}));
+            }
+            Ok(request)
+        })),
         ..Default::default()
     };
     assert_eq!(
@@ -88,7 +93,13 @@ async fn existing_workspace_owns_live_state_and_calculations() {
         "select"
     );
     assert_eq!(
-        workspace_assist(svc, &services, "list".into(), None)
+        workspace_assist(svc.clone(), &services, "list".into(), None)
+            .await
+            .unwrap()["desktop_calculation"],
+        r#"{"task":"desktop_calculation","input":{...}} — value in mm"#
+    );
+    assert_eq!(
+        workspace_assist(svc, &services, "desktop_calculation".into(), None)
             .await
             .unwrap()["kind"],
         "assist"

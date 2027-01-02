@@ -374,31 +374,33 @@ fn grid_array_with_context(
 #[serde(rename_all = "camelCase")]
 pub struct CircularArrayConfig {
     pub count: u32,
+    #[serde(alias = "radius_mm")]
     pub radius_mm: f64,
+    #[serde(alias = "rotate_copies")]
     pub rotate_copies: bool,
     /// Explicit center X (None = auto from combined bounds).
-    #[serde(default)]
+    #[serde(default, alias = "center_x")]
     pub center_x: Option<f64>,
     /// Explicit center Y (None = auto from combined bounds).
-    #[serde(default)]
+    #[serde(default, alias = "center_y")]
     pub center_y: Option<f64>,
     /// Start angle in degrees (default 0).
-    #[serde(default)]
+    #[serde(default, alias = "start_angle_deg")]
     pub start_angle_deg: f64,
     /// End angle in degrees (default 360).
-    #[serde(default = "default_end_angle")]
+    #[serde(default = "default_end_angle", alias = "end_angle_deg")]
     pub end_angle_deg: f64,
     /// Group all copies into one Group object (consumed by command layer).
-    #[serde(default)]
+    #[serde(default, alias = "group_results")]
     pub group_results: bool,
     /// Create VirtualClone copies instead of real copies (consumed by command layer).
-    #[serde(default)]
+    #[serde(default, alias = "create_virtual")]
     pub create_virtual: bool,
     /// Auto-increment variable text for Text objects with variable_text config.
-    #[serde(default)]
+    #[serde(default, alias = "auto_increment_text")]
     pub auto_increment_text: bool,
     /// Increment value for auto-increment text (default 1).
-    #[serde(default = "default_text_increment")]
+    #[serde(default = "default_text_increment", alias = "text_increment")]
     pub text_increment: i64,
 }
 

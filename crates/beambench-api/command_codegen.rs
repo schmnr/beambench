@@ -215,10 +215,11 @@ pub fn generate(portable: bool) {
                 quote!(tauri::ipc::Channel::new(|_| Ok(())))
             } else {
                 let required = !ty.starts_with("Option<");
-                let file = matches!(
-                    field.as_str(),
-                    "application_path" | "file_path" | "file_paths" | "path" | "recovery_path"
-                );
+                let file = ty.contains("String")
+                    && matches!(
+                        field.as_str(),
+                        "application_path" | "file_path" | "file_paths" | "path" | "recovery_path"
+                    );
                 fields.push(quote!(Field{name:#field,ty:#ty,required:#required,file:#file}));
                 let id = quote::format_ident!("arg_{index}");
                 parse.push(quote!(let #id = argument(&mut input,#field)?;));

@@ -467,7 +467,7 @@ pub fn capabilities() -> Vec<AgentCapability> {
             "file_io",
             "partial",
             Some(
-                "beambench-cli project new <name> --json; beambench-cli project open <project.lzrproj> --json; beambench-cli project save --json; beambench-cli project save-as <project.lzrproj> --json; beambench-cli project close --json; beambench-cli project import-svg --layer <layer-id> <file> --json; beambench-cli project import-image --layer <layer-id> <file> --json",
+                "beambench-cli project new <name> --json; beambench-cli project open <project.lzrproj> --json; beambench-cli project replace --input <project.json> --json; beambench-cli project save --json; beambench-cli project save-as <project.lzrproj> --json; beambench-cli project close --json; beambench-cli project import-svg --layer <layer-id> <file> --json; beambench-cli project import-image --layer <layer-id> <file> --json",
             ),
             Some(("POST", "/api/v1/projects/save")),
             Some("file.*"),
@@ -1066,11 +1066,21 @@ const SUPERVISED_JOB: &[&str] = &[
     "Keep the returned run_id. Check job result RUN_ID after the controller returns to idle. Never automatically repeat Start when completion is uncertain.",
 ];
 
+const WORKSPACE_GUIDE: &[&str] = &[
+    "Use agent tasks --live --json for a short map. Use agent commands TOPIC --live --json for steps, native commands and desktop operations. Omit --live to explore offline. Check client warnings and option_support for version differences.",
+    "Use agent workflows for single edits through project edit or vector edit. Use design schema and design plan for transactions with named references. agent types NAME lists nested fields and choices. Replace template IDs, paths and values before use.",
+    "Use desktop run workspace_state --json for enabled action IDs, project_id, selection and the active dialog. Pass action, project_id and selected_ids to workspace_action. Use desktop schema for operation names. The actions CLI alias means desktop. Arrays and offsets open modifier_properties. When busy_reason is refresh, wait retry_after_ms and re-read before relying on counts or selection.",
+    "For dialogs, re-read workspace_state after each change. Supply the current dialog.id as id to workspace_dialog. For change include field and value. Check commands, fields.errorText, fields.error and warnings before apply. Use close when offered. Never echo write-only credentials.",
+    "A headless host has its own document and a limited set of controls. Use host serve --workspace in a graphical login for dialogs. For calibration and fit calculations, pass the list task to workspace_assist.",
+    "Pass JSON with --input - for stdin. Check valid, allowed, missing_permissions, effects and confirmation_flags separately. Validation checks structure and permissions. State, geometry and hardware checks can still fail. Re-read state after an edit.",
+];
+
 pub fn guide_response() -> Value {
     json!({
         "schema_version": AGENT_SCHEMA_VERSION,
         "app_version": env!("CARGO_PKG_VERSION"),
         "generated_at": events::timestamp(),
+        "workspace_guide":WORKSPACE_GUIDE,
         "bootstrap": [
             { "step": 1, "command": "beambench-cli --help", "purpose": "Discover top-level CLI namespaces exposed by this app binary." },
             { "step": 2, "command": "beambench-cli agent capabilities --json", "purpose": "Discover this app version's supported, partial, UI-only, planned, and ignored capabilities." },
@@ -1081,7 +1091,9 @@ pub fn guide_response() -> Value {
             { "step": 7, "command": "beambench-cli agent commands --json", "purpose": "List commands and arguments offline. Add a task such as pcc, craftgineer, vectorizer or image-prep and use --live to check the host." },
             { "step": 8, "command": "beambench-cli agent workflows --json", "purpose": "Inspect native editing inputs and examples." },
             { "step": 9, "command": "beambench-cli desktop schema --json", "purpose": "Find live operations, input fields, and confirmations." },
-            { "step":10,"command":"beambench-cli agent types SessionJobOptions --json","purpose":"Look up fields and allowed values inside a named input type." }
+            { "step":10,"command":"beambench-cli agent types SessionJobOptions --json","purpose":"Look up fields and allowed values inside a named input type." },
+            {"step":11,"command":"beambench-cli agent tasks --live --json","purpose":"Find tasks and missing host operations."},
+            {"step":12,"command":"beambench-cli desktop run workspace_state --json","purpose":"Read the currently enabled actions and dialog commands."}
         ],
         "tasks": tasks::TASKS,
         "examples": [
@@ -1151,6 +1163,21 @@ pub fn guide_markdown() -> String {
         AGENT_SCHEMA_VERSION
     ));
     out.push_str("Breaking contract changes bump `schema_version`; additive fields do not.\n\n");
+    out.push_str("## First session\n\n");
+    for step in WORKSPACE_GUIDE {
+        out.push_str(&format!("- {step}\n"));
+    }
+    out.push_str(r#"
+```sh
+beambench-cli agent permissions --json
+beambench-cli agent state --compact --json
+beambench-cli agent commands "center design" --live --json
+beambench-cli desktop run workspace_state --json
+printf '%s\n' '{"task":"list"}' | beambench-cli desktop run workspace_assist --input - --json
+printf '%s\n' '{"provider":"printcutcarve","q":"ocean"}' | beambench-cli desktop validate connected_library_search --input - --json
+```
+
+"#);
     out.push_str("## Bootstrap\n\n");
     out.push_str("Run `beambench-cli --help` to discover namespaces, run `beambench-cli <namespace> --help` for command flags, run `beambench-cli agent capabilities --json` once per app binary/version, then run `beambench-cli agent state --json` before each significant action. Poll agent state around every 1000ms when monitoring broad app state, and poll job progress around every 500ms during active jobs.\n\n");
     out.push_str("```bash\n");
@@ -1165,7 +1192,7 @@ pub fn guide_markdown() -> String {
     out.push_str("beambench-cli design describe --json\n");
     out.push_str("beambench-cli design plan plan.json --json\n");
     out.push_str("```\n\n");
-    out.push_str("Use `agent validate GROUP OPERATION --input FILE` offline or `desktop validate OPERATION --input FILE` against a running desktop or background host. Validation checks input types without executing the operation. Use `desktop run` to execute it. Read the [CLI guide](cli.md) for network setup and examples.\n\n");
+    out.push_str("Use `agent validate GROUP OPERATION --input FILE` offline or `desktop validate OPERATION --input FILE` against a running desktop or background host. Validation checks input types without executing the operation. Use `desktop run` to execute it.\n\n");
     out.push_str("## Find a task\n\n");
     out.push_str("Use the search commands below with a connected host. Omit `--live` to search offline. For a live search, use only the returned actions and check `task.unavailable_operations` for gaps. Inspect `desktop schema OPERATION --json` for fields and examples. Save one object from `example_inputs` as JSON and replace sample IDs with current values. Run `desktop validate OPERATION --input FILE --json` to check inputs, permissions and confirmations before execution.\n\n");
     for task in tasks::TASKS {
@@ -1176,24 +1203,16 @@ pub fn guide_markdown() -> String {
         out.push('\n');
     }
     out.push_str("## Safety\n\n");
-    out.push_str("Start with `agent permissions --json`. Read Only is the default. The owner controls permissions in Settings. A flag cannot unlock a blocked action. Allow skips the corresponding flag. Emergency stop remains available after authentication. Manual hold-to-fire stays on the operator’s screen. The operator must monitor the laser at all times. See [Agent permissions](agent-permissions.md).\n\n");
+    out.push_str("Start with `agent permissions --json`. Read Only is the default. The owner controls permissions in Settings. A flag cannot unlock a blocked action. Allow skips the corresponding flag. Emergency stop remains available after authentication. Manual hold-to-fire stays on the operator’s screen. The operator must monitor the laser at all times.\n\n");
     out.push_str("With Standard checks, confirm each effect of the command. Raw instructions and macros may need several flags. Use `--confirm-advisories` only after reviewing warnings and `--confirm-print` to send a paper print. Failed preflight checks always block starting.\n\n");
-    out.push_str("- Motion commands require `--confirm-motion` or `confirm_motion: true`.\n");
-    out.push_str(
-        "- Laser-emitting commands require `--confirm-laser-on` or `confirm_laser_on: true`.\n",
-    );
-    out.push_str(
-        "- Raw G-code commands require `--confirm-raw-gcode` or `confirm_raw_gcode: true`.\n",
-    );
-    out.push_str(
-        "- Air-assist diagnostics require `--confirm-air-assist` or `confirm_air_assist: true`.\n",
-    );
-    out.push_str(
-        "- Profile preset application requires `--confirm-diff` or `confirm_diff: true`.\n",
-    );
+    out.push_str("- Motion commands require `--confirm-motion`.\n");
+    out.push_str("- Laser-emitting commands require `--confirm-laser-on`.\n");
+    out.push_str("- Raw G-code commands require `--confirm-raw-gcode`.\n");
+    out.push_str("- Air-assist diagnostics require `--confirm-air-assist`.\n");
+    out.push_str("- `profile apply-preset` requires `--confirm-diff`.\n");
     out.push_str("- Use `desktop schema` on the selected host for per-operation confirmations. Pass CLI flags separately from `--input` JSON.\n");
     out.push_str("- Use `--confirm-device-write` for controller settings and files, and `--confirm-destructive` for discarded data and resets.\n");
-    out.push_str("- Signed-in libraries and saved remote hosts require `--confirm-external`. System clipboard access requires `--confirm-clipboard`.\n");
+    out.push_str("- For `desktop run`, signed-in libraries and saved remote hosts require `--confirm-external`. System clipboard access requires `--confirm-clipboard`.\n");
     out.push_str("- Recording diagnostics requires `--confirm-recording`. Sending a report requires `--confirm-submit`. Manual hold-to-fire stays on the operator's screen.\n");
     out.push_str("- `SELECTION_STALE` is advisory and does not block commands.\n\n");
     out.push_str("## Supervised jobs\n\n");
@@ -1559,6 +1578,12 @@ pub fn agent_state_for_listener(
         "app_version": env!("CARGO_PKG_VERSION"),
         "git_sha": beambench_buildinfo::GIT_SHA,
         "job_setup_features": JOB_SETUP_FEATURES,
+        "automation_limits":{
+            "operator_only":["manual hold-to-fire and keepalive","owner permissions","browser consent and OS prompts","physical setup and observation"],
+            "local_only":["onboarding_artisan_status","read_e3_status","send_device_file","lumos_monitor","topwisdom_panel_control"],
+            "test_center":"Virtual machine report commands require a test-center build.",
+            "state":"Use desktop run workspace_state --json for available actions. Check enabled and the current dialog before acting."
+        },
         "generated_at": generated_at,
         "notices":ctx.pending_notices.lock().map(|n|n.clone()).unwrap_or_default(),
         "app": {

@@ -324,11 +324,10 @@ pub async fn onboarding_artisan_status(
     port_name: String,
     confirmed_idle: bool,
 ) -> Result<Option<onboarding::ArtisanStatus>, String> {
-    if !confirmed_idle {
-        return Ok(None);
-    }
-    let ctx = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || onboarding::artisan_status(&ctx, &port_name))
-        .await
-        .map_err(|_| "Artisan status unavailable".to_owned())
+    beambench_api::commands::onboarding::onboarding_artisan_status(
+        svc.inner().clone(),
+        port_name,
+        confirmed_idle,
+    )
+    .await
 }

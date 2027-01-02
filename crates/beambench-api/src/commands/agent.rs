@@ -535,31 +535,44 @@ pub async fn workspace_assist(
     task: String,
     input: Option<Value>,
 ) -> Result<Value, String> {
+    if task == "list" {
+        let mut tasks = if let Some(ui) = &services.workspace {
+            ui(json!({"kind":"assist","task":task,"input":input}))?
+        } else {
+            json!({
+                "qr_wifi":"ssid, password, security (WPA, WEP or nopass)",
+                "qr_contact":"name, org, phone, email",
+                "grbl_calibrate":"current (steps/mm), requested and measured distances in mm",
+                "ruida_calibrate":"current (micrometres/step), requested and measured distances in mm",
+                "grbl_import":"text, settings from get_grbl_settings",
+                "grbl_export":"settings from get_grbl_settings, optional profile_name",
+                "grbl_profile":"settings from get_grbl_settings",
+                "ruida_import":"text, settings array from read_ruida_settings",
+                "ruida_export":"settings array from read_ruida_settings, optional profile_name",
+                "events":"text from an event CSV",
+                "recording":"filename and base64 for a capture or hex log",
+                "correlate":"trace with frames and markers, optional background frames",
+                "bundle":"evidence, dossier, optional triage, network, include (idle and/or connect).",
+                "archive":"files with filename, base64 and kind (pcap, settings or project).",
+                "bsl_merge":"report from import_galvo_config_file, optional draft from inspect_bsl_import",
+                "bsl_alignment":"text with nine target X Y and measured X Y rows in mm, lens and center",
+                "artwork_fit":"object_id of artwork with an available recovery plan in the open project",
+                "layer_preset":"layer_id, optional name and material",
+                "cell_preset":"preview with layers and cellLayerIds, zero-based index, optional name and material"
+            })
+        };
+        if let Some(rows) = tasks.as_object_mut() {
+            for (name, desc) in rows {
+                let Some(fields) = desc.as_str() else {
+                    continue;
+                };
+                *desc = json!(format!(r#"{{"task":"{name}","input":{{...}}}} — {fields}"#));
+            }
+        }
+        return Ok(tasks);
+    }
     if let Some(ui) = &services.workspace {
         return ui(json!({"kind":"assist","task":task,"input":input}));
-    }
-    if task == "list" {
-        return Ok(json!({
-            "qr_wifi":"ssid, password, security (WPA, WEP or nopass)",
-            "qr_contact":"name, org, phone, email",
-            "grbl_calibrate":"current (steps/mm), requested and measured distances in mm",
-            "ruida_calibrate":"current (micrometres/step), requested and measured distances in mm",
-            "grbl_import":"text, settings from get_grbl_settings",
-            "grbl_export":"settings from get_grbl_settings, optional profile_name",
-            "grbl_profile":"settings from get_grbl_settings",
-            "ruida_import":"text, settings array from read_ruida_settings",
-            "ruida_export":"settings array from read_ruida_settings, optional profile_name",
-            "events":"text from an event CSV",
-            "recording":"filename and base64 for a capture or hex log",
-            "correlate":"trace with frames and markers, optional background frames",
-            "bundle":"evidence, dossier, optional triage, network, include (idle and/or connect).",
-            "archive":"files with filename, base64 and kind (pcap, settings or project).",
-            "bsl_merge":"report from import_galvo_config_file, optional draft from inspect_bsl_import",
-            "bsl_alignment":"text with nine target X Y and measured X Y rows in mm, lens and center",
-            "artwork_fit":"object_id from the open project",
-            "layer_preset":"layer_id, optional name and material",
-            "cell_preset":"preview with layers and cellLayerIds, zero-based index, optional name and material"
-        }));
     }
     let data = input
         .filter(Value::is_object)

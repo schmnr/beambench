@@ -12,6 +12,7 @@ use std::{path::PathBuf, sync::Arc};
 pub enum HostCmd {
     /// Import a desktop-exported .bbprofile into this host's settings (run before serve)
     ImportProfile {
+        /// Path to the input file
         path: PathBuf,
         /// Owner export used to authorize this import only. Does not change saved access.
         #[arg(long)]
@@ -28,6 +29,7 @@ pub enum HostCmd {
         /// Separate machine settings, recovery files and workspace. Defaults to port 5899 + N.
         #[arg(long, conflicts_with="workspace",value_parser=clap::value_parser!(u32).range(1..=59636))]
         instance: Option<u32>,
+        /// TCP port for this host
         #[arg(long)]
         port: Option<u16>,
         /// Listen on the LAN; requires BEAMBENCH_API_TOKEN (32+ ASCII characters)

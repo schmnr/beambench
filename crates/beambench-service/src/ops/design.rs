@@ -3871,6 +3871,109 @@ mod tests {
     }
 
     #[test]
+    fn every_published_example_plans_with_its_prerequisites() {
+        let ctx = ctx_with_project();
+        let layer = ctx
+            .project
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .add_layer(Layer::new_single_entry("Initial", OperationType::Line))
+            .id;
+        let dir = tempfile::tempdir().unwrap();
+        let svg = dir.path().join("sample.svg");
+        std::fs::write(&svg,r#"<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10"/></svg>"#).unwrap();
+        let png = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../beambench-core/tests/fixtures/pdf/mixed-classic.png");
+        let examples = operation_schemas();
+        let example = |name: &str| {
+            examples.iter().find(|row| row["name"] == name).unwrap()["example"].clone()
+        };
+        let rect = |name: &str, x: f64| json!({"op":"create_rectangle","ref":name,"width":20,"height":20,"x":x,"y":120});
+        let line = |name: &str, d: &str| json!({"op":"create_vector_path","ref":name,"svg_d":d});
+        for row in &examples {
+            let name = row["name"].as_str().unwrap();
+            let mut op = row["example"].clone();
+            let refs = op.to_string();
+            let mut cut = example("create_layer");
+            cut["color"] = json!("#ff0000");
+            let a = rect("box", 120.);
+            let b = json!({"op":"create_ellipse","ref":"circle","x":129,"y":129,"width":20,"height":20});
+            let path = line("path", "M112 100 L140 100 L140 128 L112 128 Z");
+            let axis = line("line", "M100 150 L230 150");
+            let mut steps = match name {
+                "reorder_layers" => {
+                    op["layers"] = json!([layer, "$cut_layer"]);
+                    vec![cut]
+                }
+                "reorder_cut_entries" => {
+                    op["entries"] = json!(["$line_entry",{"layer":"$cut_layer","entry":"primary"}]);
+                    vec![cut, example("add_cut_entry")]
+                }
+                "delete_cut_entry" => vec![cut, example("add_cut_entry")],
+                "assign_layer" => vec![cut, a],
+                "create_image" => {
+                    op["path"] = json!(png);
+                    vec![]
+                }
+                "import_svg" => {
+                    op["path"] = json!(svg);
+                    vec![]
+                }
+                v if v.starts_with("boolean_") => {
+                    let mut oval = b;
+                    oval["ref"] = json!("b");
+                    vec![rect("a", 120.), oval]
+                }
+                "ungroup" => vec![a, b, example("group")],
+                "break_apart" => vec![line(
+                    "path",
+                    "M112 100 L140 100 L140 128 L112 128 Z M145 100 L180 100 L180 160 L145 160 Z",
+                )],
+                "trim" => vec![line("path", "M100 150 L230 150")],
+                "close_and_join" => {
+                    op["objects"] = json!("$created");
+                    vec![
+                        line("line", "M100 150 L125 150"),
+                        line("line2", "M125 150 L125 175 L100 150"),
+                    ]
+                }
+                "start_point" => {
+                    op["x"] = json!(112);
+                    op["y"] = json!(100);
+                    vec![path]
+                }
+                "apply_path_to_text" => vec![example("create_text"), axis],
+                "copy_along_path" | "mirror_across_line" => {
+                    let mut small = a;
+                    small["width"] = json!(2);
+                    small["height"] = json!(2);
+                    vec![small, axis]
+                }
+                _ if refs.contains("$cut_layer") => vec![cut],
+                _ if refs.contains("$path") => vec![path],
+                _ if refs.contains("$box") || refs.contains("$last") => vec![a],
+                _ if refs.contains("$created") => vec![a, b, rect("box3", 187.)],
+                _ => vec![],
+            };
+            steps.push(op);
+            let result = run_transaction(&ctx, plan(Value::Array(steps)), TransactionMode::Plan);
+            assert!(result.error.is_none(), "{name}: {:?}", result.error);
+            assert!(!result.applied);
+        }
+        assert!(
+            ctx.project
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .objects
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn schema_lists_documented_v1_operations() {
         let schema = schema();
         let ops: HashSet<String> = schema["operations"]

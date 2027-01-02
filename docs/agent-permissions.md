@@ -100,3 +100,23 @@ The API cannot change its own access level. These preferences govern Beam Bench
 operations. They do not isolate an agent that also has general access to your
 computer. Protect the host’s settings, exported files, startup arguments and
 token with operating system permissions.
+
+## Local controller operations
+
+The connected host uses its accepted socket to restrict Artisan and E3 status
+probes, device transfers, the Lumos monitor and TopWisdom panel commands to
+local clients. These operations remain local when network automation is enabled.
+E3 timing preview and lens inspection use supplied data without a connection.
+
+For `send_device_file`, omit `request.reviewed` to inspect the proposed transfer.
+The returned revision binds the current job and destination. Reviewed Reno
+USB transfers require upload access. A reviewed Lumos Wi-Fi transfer may
+start output and also requires job, movement and laser access. Framing
+requires frame access. Check `desktop validate` with the exact reviewed input.
+Keep the returned monitor token and check the device before releasing a
+monitor. A lost response is never a reason to repeat a transfer automatically.
+
+Lumos resume requires job, movement and laser access. TopWisdom
+`confirmed_zero` requires movement and controller access. The separate
+GRBL `request_output_off` requests output shutdown and does not establish
+that motion has stopped. Manual hold-to-fire stays in the operator interface.

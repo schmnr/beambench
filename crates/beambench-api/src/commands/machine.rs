@@ -1813,3 +1813,102 @@ pub fn bsl_height_action(
         Ok(())
     })
 }
+
+/// Review matching presets across layers. Pass the returned revision as reviewed and the selected row indices to commit.
+pub fn apply_matching_material(
+    svc: Arc<ServiceContext>,
+    project_id: String,
+    profile_id: String,
+    ids: Vec<Uuid>,
+    reviewed: Option<String>,
+    selected: Option<Vec<usize>>,
+) -> Result<beambench_service::ops::material_batch::Review, String> {
+    beambench_service::ops::material_batch::apply(
+        &svc, project_id, profile_id, ids, reviewed, selected,
+    )
+}
+
+/// Read a discovered E3 controller by candidate ID on this computer.
+pub async fn read_e3_status(
+    svc: Arc<ServiceContext>,
+    candidate_id: String,
+) -> Result<discovery::e3::Status, String> {
+    let ctx = svc;
+    tokio::task::spawn_blocking(move || discovery::read_e3_status(&ctx, &candidate_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Check E3 timing and calculate lift counts without moving the machine.
+pub fn preview_e3_timing(
+    khz: f64,
+    width_us: f64,
+    delta_mm: f64,
+) -> Result<(discovery::e3::Timing, i32), String> {
+    Ok((
+        discovery::e3::timing(khz, width_us)?,
+        discovery::e3::lift_counts(delta_mm)?,
+    ))
+}
+
+/// Inspect E3 lens bytes for the specified field width in millimeters without contacting a device.
+pub async fn inspect_e3_lens(
+    bytes: Vec<u8>,
+    field_mm: u16,
+) -> Result<discovery::LensInspection, String> {
+    tokio::task::spawn_blocking(move || {
+        discovery::inspect_e3_lens(&bytes, field_mm).map_err(String::from)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Omit request.reviewed to review a local transfer. Supplying its revision stages a Reno USB file or sends a Lumos Wi-Fi job that may start output.
+pub async fn send_device_file(
+    svc: Arc<ServiceContext>,
+    request: beambench_service::ops::device_transfer::TransferRequest,
+) -> Result<beambench_service::ops::device_transfer::TransferSummary, String> {
+    let ctx = svc;
+    tokio::task::spawn_blocking(move || {
+        beambench_service::ops::device_transfer::send(&ctx, request)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Read the current local Lumos monitor or control it with its token. Resume can start output. Release only after checking the machine.
+pub async fn lumos_monitor(
+    svc: Arc<ServiceContext>,
+    request: beambench_service::ops::device_transfer::MonitorRequest,
+) -> Result<Option<beambench_service::ops::device_transfer::MonitorView>, String> {
+    let ctx = svc;
+    tokio::task::spawn_blocking(move || {
+        beambench_service::ops::device_transfer::monitor_lumos(&ctx, request)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Request GRBL output off on the connected controller. Motion may continue.
+pub async fn request_output_off(svc: Arc<ServiceContext>) -> Result<(), String> {
+    let ctx = svc;
+    tokio::task::spawn_blocking(move || {
+        beambench_service::ops::machine::request_output_off(&ctx).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Send stop or confirmed_zero to the local TopWisdom panel. Zero can move the machine.
+pub async fn topwisdom_panel_control(
+    svc: Arc<ServiceContext>,
+    profile_id: String,
+    action: String,
+) -> Result<(), String> {
+    let ctx = svc;
+    tokio::task::spawn_blocking(move || {
+        beambench_service::ops::topwisdom::panel_control(&ctx, profile_id, action)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

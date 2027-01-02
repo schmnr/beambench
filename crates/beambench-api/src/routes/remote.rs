@@ -127,6 +127,7 @@ pub async fn guard(
         return Ok(next.run(request).await);
     }
     let desktop = path == "/api/v1/desktop/run";
+    let mut validation = false;
     // Stop commands forwarded through a desktop must remain available while
     // another client owns the machine. Match only the exact typed operation.
     if desktop {
@@ -134,7 +135,8 @@ pub async fn guard(
         let bytes = axum::body::to_bytes(body, 64 * 1024 * 1024)
             .await
             .map_err(|e| map_service_error(ServiceError::invalid_input(e.to_string())))?;
-        let stop = super::desktop::is_stop(&bytes);
+        let (stop, check) = super::desktop::request_kind(&bytes);
+        validation = check;
         request = Request::from_parts(parts, bytes.into());
         if stop {
             request
@@ -143,7 +145,9 @@ pub async fn guard(
             return Ok(next.run(request).await);
         }
     }
-    let gate = if desktop {
+    // Validation may queue briefly for the ownership check. Executing writes
+    // still fail fast and are never automatically queued or retried.
+    let gate = if desktop && !validation {
         remote
             .gate
             .try_lock()

@@ -21,6 +21,15 @@ afterEach(() => {
 });
 
 describe('agent workspace', () => {
+  it('reports non-modal array controls with their selected objects', async () => {
+    useUiStore.setState({ modifierPropertiesSession: { kind: 'circular_array', objectIds: ['box'] } });
+    const state = await applyWorkspaceAction({ kind: 'state' });
+    expect(state.dialog).toBeNull();
+    expect(state.modifier_properties).toEqual({ kind: 'circular_array', object_ids: ['box'], workflow: 'circular_array' });
+    useUiStore.getState().closeModifierProperties();
+    expect((await applyWorkspaceAction({ kind: 'state' })).modifier_properties).toBeNull();
+  });
+
   it('reports refresh separately and acknowledges only the last painted design transaction', async () => {
     const project = makeProject();
     useProjectStore.setState({ project });

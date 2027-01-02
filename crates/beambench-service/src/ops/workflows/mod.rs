@@ -5,9 +5,28 @@
 macro_rules! define_commands {
     ($ctx:ident; $( $name:ident { $( $field:ident: $ty:ty ),* } => $call:expr; )*) => {
         #[allow(non_camel_case_types, clippy::large_enum_variant)]
-        #[derive(serde::Deserialize)]
-        #[serde(tag = "command", deny_unknown_fields)]
         pub enum Command { $( $name { $( $field: $ty ),* }, )* }
+
+        impl<'de> serde::Deserialize<'de> for Command {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                use serde::de::Error as _;
+                let mut body = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+                // Dispatch before visiting the input. Serde's internally tagged
+                // enum buffers its contents and hides ignored nested fields.
+                let tag = body.remove("command").ok_or_else(|| D::Error::missing_field("command"))?;
+                match tag.as_str() {
+                    $( Some(stringify!($name)) => {
+                        #[derive(serde::Deserialize)]
+                        #[serde(deny_unknown_fields)]
+                        struct Input { $( $field: $ty, )* }
+                        let Input { $( $field, )* } =
+                            super::strict_input(serde_json::Value::Object(body)).map_err(D::Error::custom)?;
+                        Ok(Self::$name { $( $field, )* })
+                    }, )*
+                    _ => Err(D::Error::custom("Unknown workflow operation. Use agent workflows.")),
+                }
+            }
+        }
 
         impl Command {
             pub async fn execute(self, $ctx: &std::sync::Arc<crate::ServiceContext>) -> Result<serde_json::Value, super::WorkflowError> {
@@ -36,6 +55,51 @@ pub mod project;
 pub mod quality_test;
 pub mod variable_text;
 pub mod vector;
+
+/// Reject unconsumed input at the automation boundary without changing the
+/// compatibility rules used when reading older project files.
+pub fn strict_input<T: serde::de::DeserializeOwned>(
+    body: serde_json::Value,
+) -> Result<T, serde_json::Error> {
+    use serde::de::Error as _;
+    let mut ignored = Vec::new();
+    let value = serde_ignored::deserialize(body, |path| ignored.push(path.to_string()))?;
+    if !ignored.is_empty() {
+        let fields = ignored
+            .iter()
+            .map(|path| {
+                let leaf = path.rsplit('.').next().unwrap_or(path);
+                // Suggest a setting for a single mistyped character. Never apply a correction.
+                for key in [
+                    "speed_mm_min",
+                    "power_percent",
+                    "power_min_percent",
+                    "passes",
+                    "raster_settings",
+                    "vector_settings",
+                ] {
+                    if leaf.is_ascii() && leaf.len().abs_diff(key.len()) <= 1 {
+                        let i = leaf
+                            .bytes()
+                            .zip(key.bytes())
+                            .take_while(|(a, b)| a == b)
+                            .count();
+                        let diff = leaf[i..].len().max(key[i..].len());
+                        if diff > 0 && leaf.ends_with(&key[key.len() - (diff - 1)..]) {
+                            return format!("{path} (did you mean {key}?)");
+                        }
+                    }
+                }
+                path.clone()
+            })
+            .collect::<Vec<_>>();
+        return Err(serde_json::Error::custom(format!(
+            "Unknown input field(s) {}. Check field names with agent types before retrying.",
+            fields.join(", ")
+        )));
+    }
+    Ok(value)
+}
 
 #[derive(Debug)]
 pub struct WorkflowError {

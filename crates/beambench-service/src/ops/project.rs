@@ -2676,6 +2676,16 @@ pub fn update_cut_entry(
     entry_id: CutEntryId,
     patch: CutEntryPatch,
 ) -> ServiceResult<CutEntry> {
+    edit_cut_entry(ctx, layer_id, entry_id, patch).map(|(_, updated)| updated)
+}
+
+// Capture the actual before/after values under the same lock, including no-ops.
+pub(super) fn edit_cut_entry(
+    ctx: &ServiceContext,
+    layer_id: LayerId,
+    entry_id: CutEntryId,
+    patch: CutEntryPatch,
+) -> ServiceResult<(CutEntry, CutEntry)> {
     ctx.atomic_edit(|| {
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
         let project = project_guard
@@ -2696,7 +2706,7 @@ pub fn update_cut_entry(
         }
         let mut candidate = existing.clone();
         if !candidate.apply_patch(&patch) {
-            return Ok(existing);
+            return Ok((existing.clone(), existing));
         }
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
@@ -2704,7 +2714,7 @@ pub fn update_cut_entry(
             .update_cut_entry(layer_id, entry_id, &patch)
             .ok_or_else(|| ServiceError::not_found("Cut entry not found"))?;
         if !changed {
-            return Ok(existing);
+            return Ok((existing.clone(), existing));
         }
         let layer = project
             .find_layer(layer_id)
@@ -2722,7 +2732,7 @@ pub fn update_cut_entry(
             "project.layer.updated",
             json!({ "layer": events::layer_summary(&layer) }),
         );
-        Ok(updated)
+        Ok((existing, updated))
     })
 }
 

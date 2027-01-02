@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 mod capture;
 mod compatibility;
 mod desktop;
+mod examples;
 mod host;
 mod workflows;
 
@@ -30,6 +31,8 @@ const CAMERA_RENDER_TEMP_PREFIX: &str = "beambench-camera-render-";
     about = "Beam Bench laser engraving CLI",
     after_help = "New agents can start offline with 'beambench-cli agent guide --markdown'.\n\
 Search by task with 'beambench-cli agent commands TOPIC --json'. Try pcc, craftgineer, vectorizer or image-prep.\n\
+Try 'agent tasks --json' for a short list, 'agent commands \"center design\" --live --json' for a goal, or 'desktop run workspace_state --json' for enabled actions.\n\
+For desktop run only, see --confirm-external, --confirm-clipboard, --confirm-submit and --confirm-print. See profile apply-preset for --confirm-diff.\n\
 Add --live to check the connected host. Check 'agent permissions --json' before running actions.\n\n\
 Free software licensed under GPL-3.0-or-later. Source: https://github.com/schmnr/beambench"
 )]
@@ -220,19 +223,32 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum AgentCmd {
+    /// Browse goals and search phrases offline, or check the host with --live
+    Tasks {
+        /// Identify operations unavailable on the connected host
+        #[arg(long)]
+        live: bool,
+    },
     /// Inspect permissions set by this host’s owner
     Permissions,
     /// Offline field names and enum choices for nested JSON types
-    Types { filter: Option<String> },
+    Types {
+        /// Name or search phrase, including spaces when quoted
+        filter: Option<String>,
+    },
     /// Check the shape of a native workflow input without running it
     Validate {
+        /// Native group from agent workflows, such as project or vector
         group: String,
+        /// Operation name from agent workflows
         operation: String,
+        /// JSON input file or - for standard input
         #[arg(long)]
         input: Option<String>,
     },
     /// Find commands by name or task (pcc, craftgineer, vectorizer, image-prep)
     Commands {
+        /// Name or search phrase, including spaces when quoted
         filter: Option<String>,
         /// Use the connected host's action catalog. Search offline by default.
         #[arg(long)]
@@ -244,6 +260,7 @@ enum AgentCmd {
     Capabilities,
     /// Print current app/project/machine/selection state
     State {
+        /// Return a shorter status summary
         #[arg(long)]
         compact: bool,
     },
@@ -258,7 +275,10 @@ enum AgentCmd {
 #[derive(Subcommand)]
 enum ProjectCmd {
     /// Replace the running app's project with a blank document and starter layer
-    New { name: String },
+    New {
+        /// Display name
+        name: String,
+    },
     /// Native desktop workflows; use edit schema to discover typed inputs
     Edit {
         #[command(subcommand)]
@@ -289,6 +309,12 @@ enum ProjectCmd {
         /// Output path for the current project
         path: String,
     },
+    /// Replace the open document, clearing its path and undo history. Use --confirm-destructive to discard unsaved changes.
+    Replace {
+        /// Complete project JSON file, or - for standard input
+        #[arg(long)]
+        input: String,
+    },
     /// Close the current project via the local API
     Close,
     /// Undo the last project mutation via the local API
@@ -297,8 +323,10 @@ enum ProjectCmd {
     Redo,
     /// Import an SVG file into the current project via the local API
     ImportSvg {
+        /// Destination layer UUID from design describe
         #[arg(long)]
         layer: String,
+        /// Source artwork file
         file: String,
     },
     /// Import an image file into the current project via the local API
@@ -306,17 +334,21 @@ enum ProjectCmd {
         /// Set physical width in millimeters, preserving the original aspect ratio.
         #[arg(long,value_parser=parse_finite_number)]
         width_mm: Option<f64>,
+        /// Destination layer UUID from design describe
         #[arg(long)]
         layer: String,
+        /// Source artwork file
         file: String,
     },
     /// Import multiple files into the current project via the local API
     ImportFiles {
+        /// Destination layer UUID from design describe
         #[arg(long)]
         layer: String,
         /// One-based page numbers in file order. Use zero for files with no selection.
         #[arg(long, value_delimiter = ',')]
         pdf_pages: Vec<u32>,
+        /// Source files in import order
         files: Vec<String>,
     },
 }
@@ -345,6 +377,7 @@ impl OfflineMachineFormatArg {
 enum ExportCmd {
     /// Export the current project with its live machine position and placement settings
     GcodeCurrent {
+        /// Destination file path
         output: String,
         #[command(flatten)]
         selection: workflows::SelectionArgs,
@@ -600,11 +633,13 @@ enum MachineCmd {
     Ports,
     /// Adjust feed rate during a job (GRBL controllers)
     FeedOverride {
+        /// Override adjustment to send to the controller
         #[arg(value_enum)]
         action: workflows::OverrideAction,
     },
     /// Adjust laser power during a job (GRBL controllers)
     PowerOverride {
+        /// Override adjustment to send to the controller
         #[arg(value_enum)]
         action: workflows::OverrideAction,
     },
@@ -705,25 +740,32 @@ enum MachineCmd {
     /// Switch the idle laser's camera work light to its verified on or off preset
     #[command(alias = "g3-work-light")]
     BslWorkLight {
+        /// Work light setting
         #[arg(value_parser = ["on", "off"])]
         level: String,
     },
     /// Simulate the project's mirror-only rectangular frame with all outputs off (offline)
     RehearseBslFrame {
+        /// Beam Bench project file
         input: String,
+        /// Galvo profile JSON file
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
     },
     /// Trace planned artwork in memory with marking disabled and each source's saved correction grid
     RehearseBslArtwork {
+        /// Beam Bench project file
         input: String,
+        /// Galvo profile JSON file
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
+        /// Lens area calibration file
         #[arg(long)]
         area_profile: Option<PathBuf>,
     },
     /// Prepare marking paths and parameters entirely offline, without a controller
     PrepareBslJob {
+        /// Beam Bench project file
         input: String,
         /// Check a group (numbered from 1) for calibrated scanner, source, delay and list support offline
         #[arg(long, conflicts_with = "sdk_calls")]
@@ -731,8 +773,10 @@ enum MachineCmd {
         /// Print the native list instructions for all groups, entirely offline
         #[arg(long)]
         sdk_calls: bool,
+        /// Galvo profile JSON file
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
+        /// Lens area calibration file
         #[arg(long)]
         area_profile: Option<PathBuf>,
     },
@@ -820,13 +864,17 @@ enum MachineCmd {
 enum CameraCmd {
     /// Measure a stationary pair. The result is a raw table value, not a movement request.
     InspectBslPair {
+        /// Camera calibration file
         calibration: PathBuf,
+        /// Frame showing only the red reference
         red_only: PathBuf,
+        /// Frame containing both references
         combined: PathBuf,
     },
     /// Inspect a saved hcalib.cfg offline. Values describe the calibration table.
     #[command(alias = "inspect-g3-height")]
     InspectBslHeight {
+        /// Camera calibration file
         calibration: PathBuf,
         /// Interpolate the reference X and table height at this native camera row
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
@@ -844,15 +892,19 @@ enum CameraCmd {
     List,
     /// Select or clear the camera stored on the active profile
     Select {
+        /// Camera identifier from camera list
         #[arg(long)]
         camera_id: Option<String>,
     },
     /// Capture a snapshot frame for the active or specified camera
     Capture {
+        /// Return a shorter status summary
         #[arg(long)]
         compact: bool,
+        /// Camera identifier from camera list
         #[arg(long)]
         camera: Option<String>,
+        /// Destination file path
         #[arg(long)]
         output: Option<String>,
     },
@@ -867,6 +919,7 @@ enum CameraCmd {
     },
     /// Inspect the agent-facing camera overlay state
     State {
+        /// Return a shorter status summary
         #[arg(long)]
         compact: bool,
     },
@@ -877,29 +930,37 @@ enum CameraCmd {
     },
     /// Solve a camera calibration model from point pairs
     Calibrate {
+        /// Camera identifier from camera list
         #[arg(long)]
         camera: Option<String>,
+        /// Measured point set as a JSON file
         #[arg(long)]
         points: String,
+        /// Persist the calculated result
         #[arg(long, default_value_t = false)]
         save: bool,
     },
     /// Solve a camera alignment transform from point pairs
     Align {
+        /// Camera identifier from camera list
         #[arg(long)]
         camera: Option<String>,
+        /// Measured point set as a JSON file
         #[arg(long)]
         points: String,
+        /// Persist the calculated result
         #[arg(long, default_value_t = false)]
         save: bool,
     },
     /// Reset the saved camera calibration on the active profile
     ResetCalibration {
+        /// Camera identifier from camera list
         #[arg(long)]
         camera: Option<String>,
     },
     /// Reset the saved camera alignment on the active profile
     ResetAlignment {
+        /// Camera identifier from camera list
         #[arg(long)]
         camera: Option<String>,
     },
@@ -909,11 +970,13 @@ enum CameraCmd {
 enum CameraOverlayCmd {
     /// Enable or disable manual overlay adjustment
     Adjust {
+        /// Enable overlay adjustment
         #[arg(action=clap::ArgAction::Set)]
         enabled: bool,
     },
     /// Render the current camera overlay canvas to a PNG
     Render {
+        /// Destination file path
         #[arg(long)]
         output: Option<String>,
         /// Require this capture handle to be painted. Fail if unavailable, replaced or hidden.
@@ -925,8 +988,10 @@ enum CameraOverlayCmd {
         /// Height in pixels for a lightweight host (default 900).
         #[arg(long)]
         height: Option<u32>,
+        /// Canvas area to render
         #[arg(long, value_enum, default_value_t = CameraOverlayViewArg::Fit)]
         view: CameraOverlayViewArg,
+        /// Keep the temporary rendering
         #[arg(long, default_value_t = false)]
         keep: bool,
     },
@@ -936,6 +1001,7 @@ enum CameraOverlayCmd {
     Hide,
     /// Set camera overlay opacity, 0.0 to 1.0
     Opacity {
+        /// Overlay opacity from 0 to 1
         #[arg(allow_negative_numbers = true, value_parser = parse_finite_number)]
         value: f64,
     },
@@ -947,29 +1013,37 @@ enum CameraOverlayCmd {
     SaveAlignment,
     /// Set absolute transform fields, preserving omitted values
     SetTransform {
+        /// Horizontal coordinate
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         x: Option<f64>,
+        /// Vertical coordinate
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         y: Option<f64>,
+        /// Uniform scale factor
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         scale: Option<f64>,
+        /// Rotation in degrees
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         rotation_deg: Option<f64>,
     },
     /// Translate the overlay in workspace millimeters
     Nudge {
+        /// Horizontal displacement
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         dx: f64,
+        /// Vertical displacement
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         dy: f64,
     },
     /// Multiply the current overlay scale by a factor
     Scale {
+        /// Scale multiplier
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         factor: f64,
     },
     /// Add rotation in degrees
     Rotate {
+        /// Rotation in degrees
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         deg: f64,
     },
@@ -1019,63 +1093,106 @@ enum VectorCmd {
         command: workflows::VectorCmd,
     },
     /// Convert an object into a vector path in the current project
-    ConvertToPath { object_id: String },
+    ConvertToPath {
+        /// Object UUID from design describe
+        object_id: String,
+    },
     /// Boolean-union two objects in the current project
-    BooleanUnion { object_a: String, object_b: String },
+    BooleanUnion {
+        /// First operand object UUID
+        object_a: String,
+        /// Second operand object UUID
+        object_b: String,
+    },
     /// Boolean-subtract object B from object A in the current project
-    BooleanSubtract { object_a: String, object_b: String },
+    BooleanSubtract {
+        /// First operand object UUID
+        object_a: String,
+        /// Second operand object UUID
+        object_b: String,
+    },
     /// Group objects in the current project
-    Group { object_ids: Vec<String> },
+    Group {
+        /// Object UUIDs from design describe
+        object_ids: Vec<String>,
+    },
     /// Ungroup a group object in the current project
-    Ungroup { group_id: String },
+    Ungroup {
+        /// Group UUID from design describe
+        group_id: String,
+    },
     /// Fetch the editable path for a vector object
-    EditablePath { object_id: String },
+    EditablePath {
+        /// Object UUID from design describe
+        object_id: String,
+    },
     /// Update a node or handle in a vector path
     UpdateNode {
+        /// Object UUID from design describe
         object_id: String,
+        /// Zero-based subpath index
         #[arg(long)]
         subpath: usize,
+        /// Zero-based path command index
         #[arg(long)]
         command: usize,
+        /// Horizontal coordinate
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         x: f64,
+        /// Vertical coordinate
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         y: f64,
+        /// Node or control handle to update
         #[arg(long)]
         handle: Option<String>,
     },
     /// Delete a node from a vector path
     DeleteNode {
+        /// Object UUID from design describe
         object_id: String,
+        /// Zero-based subpath index
         #[arg(long)]
         subpath: usize,
+        /// Zero-based path command index
         #[arg(long)]
         command: usize,
     },
     /// Insert a node on a segment
     InsertNode {
+        /// Object UUID from design describe
         object_id: String,
+        /// Zero-based subpath index
         #[arg(long)]
         subpath: usize,
+        /// Zero-based path command index
         #[arg(long)]
         command: usize,
+        /// Position on the segment from 0 to 1
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         t: f64,
     },
     /// Scale a vector path to new bounds
     ScaleToBounds {
+        /// Object UUID from design describe
         object_id: String,
+        /// Minimum X coordinate in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         min_x: f64,
+        /// Minimum Y coordinate in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         min_y: f64,
+        /// Right edge in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         max_x: f64,
+        /// Maximum Y coordinate in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         max_y: f64,
     },
     /// Normalize selected objects for planner use
-    Normalize { object_ids: Vec<String> },
+    Normalize {
+        /// Object UUIDs from design describe
+        object_ids: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1221,7 +1338,12 @@ impl From<CliFeedbackKind> for FeedbackKind {
 #[derive(Subcommand)]
 enum ProfileCmd {
     /// Apply a sparse JSON profile patch, including rotary, Z, camera and advanced settings
-    Configure { lookup: String, input: String },
+    Configure {
+        /// Machine profile name or identifier
+        lookup: String,
+        /// Sparse profile patch JSON file
+        input: String,
+    },
     /// List all machine profiles
     List,
     /// Show details of a machine profile by id or name
@@ -1254,58 +1376,85 @@ enum ProfileCmd {
     },
     /// Create a machine profile through the running app
     Create {
+        /// Display name
         #[arg(long)]
         name: String,
+        /// Work area width in mm
         #[arg(long, default_value_t = 200.0, allow_negative_numbers = true, value_parser = parse_finite_number)]
         bed_width_mm: f64,
+        /// Work area height in mm
         #[arg(long, default_value_t = 200.0, allow_negative_numbers = true, value_parser = parse_finite_number)]
         bed_height_mm: f64,
+        /// Maximum travel speed in mm/min
         #[arg(long, default_value_t = 3000.0, allow_negative_numbers = true, value_parser = parse_finite_number)]
         max_speed_mm_min: f64,
+        /// Profile power limit as a percentage
         #[arg(long, default_value_t = 100.0, allow_negative_numbers = true, value_parser = parse_finite_number)]
         max_power_percent: f64,
+        /// Controller S value for full power
         #[arg(long, default_value_t = 1000)]
         s_value_max: u32,
+        /// Enable homing for this profile
         #[arg(long, default_value_t = false)]
         homing_enabled: bool,
+        /// Serial connection speed in baud
         #[arg(long, default_value_t = 115200)]
         default_baud_rate: u32,
+        /// Controller firmware family
         #[arg(long, default_value = "grbl")]
         firmware_type: String,
+        /// Notes stored with this profile
         #[arg(long, default_value = "")]
         notes: String,
+        /// Machine coordinate origin
         #[arg(long, default_value = "top_left")]
         origin: String,
+        /// Horizontal laser offset in mm
         #[arg(long, default_value_t = 0.0, allow_negative_numbers = true, value_parser = parse_finite_number)]
         laser_offset_x: f64,
+        /// Vertical laser offset in mm
         #[arg(long, default_value_t = 0.0, allow_negative_numbers = true, value_parser = parse_finite_number)]
         laser_offset_y: f64,
+        /// Apply the configured laser offsets
         #[arg(long, default_value_t = false)]
         enable_laser_offset: bool,
+        /// Swap machine X and Y axes
         #[arg(long, default_value_t = false)]
         swap_xy: bool,
+        /// Use the job checklist
         #[arg(long, default_value_t = false)]
         job_checklist: bool,
+        /// Repeat framing until stopped
         #[arg(long, default_value_t = false)]
         frame_continuously: bool,
+        /// Tab pulse width in milliseconds
         #[arg(long, default_value_t = 0.0, allow_negative_numbers = true, value_parser = parse_finite_number)]
         tab_pulse_width_ms: f64,
+        /// Enable CNC mode
         #[arg(long, default_value_t = false)]
         cnc_machine: bool,
+        /// Camera identifier to associate with this machine
         #[arg(long)]
         selected_camera_id: Option<String>,
+        /// Use constant power mode
         #[arg(long, default_value_t = false)]
         use_constant_power: bool,
+        /// Include an S value with each G1
         #[arg(long, default_value_t = false)]
         emit_s_every_g1: bool,
+        /// Use rapid moves for overscan
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set, num_args = 0..=1, default_missing_value = "true")]
         use_g0_for_overscan: bool,
+        /// Apply scan offset compensation
         #[arg(long, default_value_t = false)]
         enable_scanning_offset: bool,
+        /// Speed and offset pair, for example 1000:0.1. Repeat for additional speeds
         #[arg(long = "scanning-offset")]
         scanning_offsets: Vec<String>,
+        /// Measured dot width in mm
         #[arg(long, default_value_t = 0.0, allow_negative_numbers = true, value_parser = parse_finite_number)]
         dot_width_mm: f64,
+        /// Apply dot width compensation
         #[arg(long, default_value_t = false)]
         enable_dot_width: bool,
     },
@@ -1313,58 +1462,85 @@ enum ProfileCmd {
     Update {
         /// Profile id or name
         lookup: String,
+        /// Display name
         #[arg(long)]
         name: Option<String>,
+        /// Work area width in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         bed_width_mm: Option<f64>,
+        /// Work area height in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         bed_height_mm: Option<f64>,
+        /// Maximum travel speed in mm/min
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         max_speed_mm_min: Option<f64>,
+        /// Profile power limit as a percentage
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         max_power_percent: Option<f64>,
+        /// Controller S value for full power
         #[arg(long)]
         s_value_max: Option<u32>,
+        /// Enable homing for this profile
         #[arg(long)]
         homing_enabled: Option<bool>,
+        /// Serial connection speed in baud
         #[arg(long)]
         default_baud_rate: Option<u32>,
+        /// Controller firmware family
         #[arg(long)]
         firmware_type: Option<String>,
+        /// Notes stored with this profile
         #[arg(long)]
         notes: Option<String>,
+        /// Machine coordinate origin
         #[arg(long)]
         origin: Option<String>,
+        /// Horizontal laser offset in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         laser_offset_x: Option<f64>,
+        /// Vertical laser offset in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         laser_offset_y: Option<f64>,
+        /// Apply the configured laser offsets
         #[arg(long)]
         enable_laser_offset: Option<bool>,
+        /// Swap machine X and Y axes
         #[arg(long)]
         swap_xy: Option<bool>,
+        /// Use the job checklist
         #[arg(long)]
         job_checklist: Option<bool>,
+        /// Repeat framing until stopped
         #[arg(long)]
         frame_continuously: Option<bool>,
+        /// Tab pulse width in milliseconds
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         tab_pulse_width_ms: Option<f64>,
+        /// Enable CNC mode
         #[arg(long)]
         cnc_machine: Option<bool>,
+        /// Camera identifier to associate with this machine
         #[arg(long)]
         selected_camera_id: Option<String>,
+        /// Use constant power mode
         #[arg(long)]
         use_constant_power: Option<bool>,
+        /// Include an S value with each G1
         #[arg(long)]
         emit_s_every_g1: Option<bool>,
+        /// Use rapid moves for overscan
         #[arg(long)]
         use_g0_for_overscan: Option<bool>,
+        /// Apply scan offset compensation
         #[arg(long)]
         enable_scanning_offset: Option<bool>,
+        /// Speed and offset pair, for example 1000:0.1. Repeat for additional speeds
         #[arg(long = "scanning-offset")]
         scanning_offsets: Option<Vec<String>>,
+        /// Measured dot width in mm
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         dot_width_mm: Option<f64>,
+        /// Apply dot width compensation
         #[arg(long)]
         enable_dot_width: Option<bool>,
     },
@@ -1382,9 +1558,12 @@ enum ProfileCmd {
     Deactivate,
     /// Bootstrap a machine profile from a discovery candidate
     Bootstrap {
+        /// Candidate identifier from machine discover
         candidate_id: String,
+        /// Name to assign the new profile
         #[arg(long)]
         profile_name: Option<String>,
+        /// Make the resulting profile active
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         activate: bool,
     },
@@ -1430,7 +1609,10 @@ enum JobCmd {
         include_disabled: Vec<uuid::Uuid>,
     },
     /// Look up a retained terminal outcome by Start run ID (last 16, this host session)
-    Result { run_id: uuid::Uuid },
+    Result {
+        /// Run UUID returned by job start
+        run_id: uuid::Uuid,
+    },
     /// Start the open project on the current connection; use job progress while running and job result RUN_ID for the outcome
     Start {
         #[command(flatten)]
@@ -1517,23 +1699,39 @@ enum ConsoleCmd {
 #[derive(Subcommand)]
 enum MaterialCmd {
     /// Apply a material preset to a layer in the current project
-    Apply { id: String, layer_id: String },
+    Apply {
+        /// Material preset UUID from material list
+        id: String,
+        /// Destination layer UUID
+        layer_id: String,
+    },
     /// Import a JSON library, merging with existing items
-    Import { input: String },
+    Import {
+        /// JSON input file
+        input: String,
+    },
     /// Export the library as JSON to a file
-    Export { output: String },
+    Export {
+        /// Destination file path
+        output: String,
+    },
     /// List all material presets
     List,
     /// Add a new material preset
     Add {
+        /// Display name
         #[arg(long)]
         name: String,
+        /// Material description
         #[arg(long)]
         material: String,
+        /// Speed in mm/min
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         speed: f64,
+        /// Power as a percentage
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         power: f64,
+        /// Number of passes
         #[arg(long)]
         passes: usize,
     },
@@ -1547,15 +1745,23 @@ enum MaterialCmd {
 #[derive(Subcommand)]
 enum MacroCmd {
     /// Import a JSON library, merging with existing items
-    Import { input: String },
+    Import {
+        /// JSON input file
+        input: String,
+    },
     /// Export the library as JSON to a file
-    Export { output: String },
+    Export {
+        /// Destination file path
+        output: String,
+    },
     /// List all macros
     List,
     /// Add a new macro
     Add {
+        /// Display name
         #[arg(long)]
         name: String,
+        /// Text explaining the macro
         #[arg(long)]
         description: String,
         /// G-code commands (comma-separated)
@@ -1807,6 +2013,15 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
             operation,
             input,
         } => workflows::validate(&group, &operation, input)?,
+        AgentCmd::Tasks { live } => {
+            let catalog = live
+                .then(|| local_api_json_request(Method::GET, "/api/v1/desktop/schema", None))
+                .transpose()?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&desktop::task_index(catalog.as_ref()))?
+            );
+        }
         AgentCmd::Commands { filter, live } => {
             let catalog = live
                 .then(|| local_api_json_request(Method::GET, "/api/v1/desktop/schema", None))
@@ -1814,10 +2029,9 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
             let index = desktop::command_index(filter, catalog.as_ref())?;
             println!("{}", serde_json::to_string_pretty(&index)?);
         }
-        AgentCmd::Workflows => println!(
-            "{}",
-            serde_json::to_string_pretty(&beambench_service::ops::workflows::schema())?
-        ),
+        AgentCmd::Workflows => {
+            println!("{}", serde_json::to_string_pretty(&examples::workflows())?)
+        }
         AgentCmd::Permissions => {
             workflows::request(Method::GET, "/api/v1/agent/permissions", None)?
         }
@@ -1907,6 +2121,7 @@ fn include_task_guide(response: &mut Value) {
 enum LaserCatalogCmd {
     /// Read a catalog as the app does. Fails if any entry would be skipped
     Check {
+        /// Path to the input file
         path: PathBuf,
         /// The serial of the published catalog; this one must be higher
         #[arg(long)]
@@ -1914,14 +2129,19 @@ enum LaserCatalogCmd {
     },
     /// Check that a catalog carries a valid signature
     Verify {
+        /// Path to the input file
         path: PathBuf,
+        /// Detached catalog signature file
         sig: PathBuf,
         /// The public key to check with, instead of the one in this release
         #[arg(long)]
         pubkey: Option<String>,
     },
     /// Parse and validate a standalone declarative machine profile JSON file
-    ValidateProfile { path: PathBuf },
+    ValidateProfile {
+        /// Path to the input file
+        path: PathBuf,
+    },
 }
 
 fn handle_laser_catalog(
@@ -2339,6 +2559,23 @@ fn handle_project(
                     "Saved project to {}",
                     response["path"].as_str().unwrap_or("requested path")
                 );
+            }
+        }
+        ProjectCmd::Replace { input } => {
+            let body = load_json_file::<serde_json::Value>(&input)?;
+            <beambench_core::Project as serde::Deserialize>::deserialize(&body)?;
+            let response = local_api_json_request(
+                Method::POST,
+                &format!(
+                    "/api/v1/projects/replace?confirm_destructive={}",
+                    confirmations.confirm_destructive
+                ),
+                Some(body),
+            )?;
+            if json {
+                println!("{response}");
+            } else {
+                println!("Replaced current document");
             }
         }
         ProjectCmd::Close => {
@@ -4637,6 +4874,36 @@ fn render_design(
     if svg.is_some() && png.is_some() {
         return Err(cli_exit(3, "Use only one of --svg or --png"));
     }
+    let selected_ids = if selection_only && selected_ids.is_empty() {
+        let state = local_api_json_request(
+            Method::POST,
+            "/api/v1/desktop/run",
+            Some(serde_json::json!({"operation":"workspace_state","input":{}})),
+        )?;
+        let state = desktop::settled_state(state)?;
+        if state["busy_reason"] == "refresh" {
+            return Err(cli_exit(
+                3,
+                "Workspace is still refreshing. Wait for workspace_state before rendering.",
+            ));
+        }
+        let ids: Vec<String> =
+            serde_json::from_value(state["selected_ids"].clone()).map_err(|_| {
+                cli_exit(
+                    3,
+                    "Selection unavailable. Supply --selected-ids explicitly.",
+                )
+            })?;
+        if ids.is_empty() {
+            return Err(cli_exit(
+                3,
+                "Select visible objects or supply --selected-ids with --selection-only.",
+            ));
+        }
+        ids
+    } else {
+        selected_ids
+    };
     let format = if svg.is_some() { "svg" } else { "png" };
     let explicit_path = svg.or(png);
     let (path, temporary, cleaned) = if let Some(path) = explicit_path {
@@ -7911,6 +8178,7 @@ mod tests {
                 "<plan.json>" => Some("/tmp/plan.json"),
                 "<path>" => Some("/tmp/output.svg"),
                 "<project.lzrproj>" => Some("/tmp/project.lzrproj"),
+                "<project.json>" => Some("/tmp/project.json"),
                 "<file>" => Some("/tmp/input.svg"),
                 "<layer-id>" => Some("00000000-0000-0000-0000-000000000001"),
                 "<camera-id>" => Some("camera-mock-overhead"),

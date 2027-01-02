@@ -298,6 +298,29 @@ pub fn reorder_cut_entry(
     project_ops::reorder_cut_entry(svc, layer_id, entry_id, new_index).map_err(Into::into)
 }
 
+fn update_cut_entry_report(
+    svc: &Arc<ServiceContext>,
+    layer_id: String,
+    entry_id: String,
+    patch: CutEntryPatch,
+) -> Result<serde_json::Value, String> {
+    let (before, after) =
+        project_ops::edit_cut_entry(svc, parse_id(&layer_id)?, parse_id(&entry_id)?, patch)
+            .map_err(String::from)?;
+    let before = serde_json::json!(before);
+    let mut result = serde_json::json!(after);
+    let mut changed = std::collections::BTreeSet::new();
+    for entry in [&before, &result] {
+        for key in entry.as_object().unwrap().keys() {
+            if before.get(key) != result.get(key) {
+                changed.insert(key.clone());
+            }
+        }
+    }
+    result["changed_fields"] = serde_json::json!(changed);
+    Ok(result)
+}
+
 pub fn update_cut_entry(
     svc: &Arc<ServiceContext>,
     layer_id: String,
@@ -1958,7 +1981,7 @@ reset_cut_entry_to_defaults { layer_id : String , entry_id : String } => reset_c
 paste_layer_entries { layer_id : String , entries : Vec < CutEntryTemplate > , global_passes : Option < u32 > , focus_step_mm : Option < f64 > } => paste_layer_entries (svc , layer_id , entries , global_passes , focus_step_mm);
 remove_cut_entry { layer_id : String , entry_id : String } => remove_cut_entry (svc , layer_id , entry_id);
 reorder_cut_entry { layer_id : String , entry_id : String , new_index : usize } => reorder_cut_entry (svc , layer_id , entry_id , new_index);
-update_cut_entry { layer_id : String , entry_id : String , patch : CutEntryPatch } => update_cut_entry (svc , layer_id , entry_id , patch);
+update_cut_entry { layer_id : String , entry_id : String , patch : CutEntryPatch } => update_cut_entry_report (svc , layer_id , entry_id , patch);
 update_object { object_id : String , name : Option < String > , visible : Option < bool > , locked : Option < bool > , layer_id : Option < String > , transform : Option < Transform2D > , bounds : Option < Bounds > , lock_aspect_ratio : Option < bool > , transform_locks : Option < TransformLocks > , power_scale : Option < f64 > , priority : Option < i32 > } => update_object (svc , object_id , name , visible , locked , layer_id , transform , bounds , lock_aspect_ratio , transform_locks , power_scale , priority ,);
 update_object_transform_state { object_ids : Vec < String > , transform_locks : Option < TransformLocks > , transform_lock_key : Option < String > , transform_enabled : Option < bool > , lock_aspect_ratio : Option < bool > } => update_object_transform_state (svc , object_ids , transform_locks , transform_lock_key , transform_enabled , lock_aspect_ratio ,);
 update_object_data { object_id : String , data : ObjectData } => update_object_data (svc , object_id , data);

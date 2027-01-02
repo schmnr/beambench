@@ -337,3 +337,17 @@ raw machine traffic and project data. Review them before sharing.
 Developer builds with the `test-center` feature also support simulator queries
 and `save_virtual_machine_report_to` on either host. The save dialog requires
 a workspace.
+
+## Calculations without a dialog
+
+Use `workspace_assist` with `{"task":"list"}` to discover calculations.
+Put the parameters in the `input` object. For example, this calculation uses
+synthetic measurements and leaves the controller unchanged.
+
+```sh
+printf '%s\n' '{"task":"grbl_calibrate","input":{"current":100,"requested":10,"measured":9}}' |
+  beambench-cli desktop run workspace_assist --input - --json
+```
+
+`artwork_fit` applies to objects with an artwork recovery plan. Use
+`design describe` to inspect the bounds of ordinary objects.
