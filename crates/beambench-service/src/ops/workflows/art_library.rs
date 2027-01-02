@@ -1101,14 +1101,13 @@ mod tests {
         assert_eq!(batch.failed.len(), 2);
         assert_eq!(batch.imported.len(), 2);
         assert!(!output.path().join("broken").exists());
+        let imported = output.path().join("sub").join("drawing.bbart");
+        assert!(imported.is_file());
         assert!(
-            batch.imported.contains(
-                &output
-                    .path()
-                    .join("sub/drawing.bbart")
-                    .display()
-                    .to_string()
-            )
+            batch
+                .imported
+                .iter()
+                .any(|path| std::path::Path::new(path) == imported)
         );
         assert!(super::import_art_library_folder(&source, output.path()).is_err());
 
