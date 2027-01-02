@@ -10,6 +10,8 @@ use crate::context::ServiceContext;
 use crate::error::{ServiceError, ServiceResult};
 use crate::{events, ops};
 
+pub mod tasks;
+
 pub const AGENT_SCHEMA_VERSION: u32 = 1;
 pub const SELECTION_STALE_MS: f64 = 300_000.0;
 
@@ -1045,6 +1047,7 @@ pub fn capabilities_response() -> Value {
         "status_values": ["supported", "partial", "ui_only", "planned", "ignored"],
         "kind_values": kind_values(),
         "warning_codes": warning_codes(),
+        "tasks": tasks::TASKS,
         "capabilities": capabilities(),
     })
 }
@@ -1075,11 +1078,12 @@ pub fn guide_response() -> Value {
             { "step": 4, "command": "beambench-cli design schema --json", "purpose": "Load the design transaction operation schema before creating or editing canvas content." },
             { "step": 5, "command": "beambench-cli design describe --json", "purpose": "Inspect the current canvas and render/design command hints." },
             { "step": 6, "command": "beambench-cli design plan plan.json --json", "purpose": "Dry-run a one-shot design transaction before applying it." },
-            { "step": 7, "command": "beambench-cli agent commands --json", "purpose": "Search all CLI command paths and arguments offline." },
+            { "step": 7, "command": "beambench-cli agent commands --json", "purpose": "List commands and arguments offline. Add a task such as pcc, craftgineer, vectorizer or image-prep and use --live to check the host." },
             { "step": 8, "command": "beambench-cli agent workflows --json", "purpose": "Inspect native editing inputs and examples." },
             { "step": 9, "command": "beambench-cli desktop schema --json", "purpose": "Find live operations, input fields, and confirmations." },
             { "step":10,"command":"beambench-cli agent types SessionJobOptions --json","purpose":"Look up fields and allowed values inside a named input type." }
         ],
+        "tasks": tasks::TASKS,
         "examples": [
             {
                 "title": "Inspect and render the current design",
@@ -1162,6 +1166,15 @@ pub fn guide_markdown() -> String {
     out.push_str("beambench-cli design plan plan.json --json\n");
     out.push_str("```\n\n");
     out.push_str("Use `agent validate GROUP OPERATION --input FILE` offline or `desktop validate OPERATION --input FILE` against a running desktop or background host. Validation checks input types without executing the operation. Use `desktop run` to execute it. Read the [CLI guide](cli.md) for network setup and examples.\n\n");
+    out.push_str("## Find a task\n\n");
+    out.push_str("Use the search commands below with a connected host. Omit `--live` to search offline. For a live search, use only the returned actions and check `task.unavailable_operations` for gaps. Inspect `desktop schema OPERATION --json` for fields and examples. Save one object from `example_inputs` as JSON and replace sample IDs with current values. Run `desktop validate OPERATION --input FILE --json` to check inputs, permissions and confirmations before execution.\n\n");
+    for task in tasks::TASKS {
+        out.push_str(&format!("### {}\n\n`{}`\n\n", task.title, task.discover));
+        for step in task.steps {
+            out.push_str(&format!("- {step}\n"));
+        }
+        out.push('\n');
+    }
     out.push_str("## Safety\n\n");
     out.push_str("Start with `agent permissions --json`. Read Only is the default. The owner controls permissions in Settings. A flag cannot unlock a blocked action. Allow skips the corresponding flag. Emergency stop remains available after authentication. Manual hold-to-fire stays on the operator’s screen. The operator must monitor the laser at all times. See [Agent permissions](agent-permissions.md).\n\n");
     out.push_str("With Standard checks, confirm each effect of the command. Raw instructions and macros may need several flags. Use `--confirm-advisories` only after reviewing warnings and `--confirm-print` to send a paper print. Failed preflight checks always block starting.\n\n");

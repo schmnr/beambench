@@ -1072,6 +1072,108 @@ fn valid_pack_id(value: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
+
+const COLLECTIONS: &str = "connected_library_collections";
+const FILES: &str = "connected_library_files";
+const SEARCH: &str = "connected_library_search";
+
+/// Shared by the CLI (including older hosts), HTTP validation and execution.
+/// This check never opens a connection or reads credentials.
+pub fn validate_listing_input(
+    operation: &str,
+    input: &serde_json::Map<String, serde_json::Value>,
+) -> beambench_service::ServiceResult<()> {
+    use beambench_service::ServiceError;
+    if !matches!(operation, COLLECTIONS | FILES | SEARCH) {
+        return Ok(());
+    }
+    let provider = match input.get("provider").and_then(|v| v.as_str()) {
+        Some("printcutcarve") => LibraryProvider::Printcutcarve,
+        Some("craftgineer") => LibraryProvider::Craftgineer,
+        _ => {
+            return Err(ServiceError::invalid_input(
+                "Set provider to printcutcarve or craftgineer.",
+            ));
+        }
+    };
+    let optional = |key: &str| match input.get(key) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(v) => v.as_str().map(Some).ok_or_else(|| {
+            ServiceError::invalid_input(format!("Expected a string or null for {key}."))
+        }),
+    };
+    let q = input.get("q").and_then(|v| v.as_str()).ok_or_else(|| {
+        ServiceError::invalid_input(if operation == SEARCH {
+            "Supply search words in q."
+        } else {
+            "Supply a string in q. Use an empty string to list all results."
+        })
+    })?;
+    check_listing(
+        operation,
+        provider,
+        q,
+        optional("cursor")?,
+        optional("collection")?,
+    )
+}
+
+fn check_listing(
+    operation: &str,
+    provider: LibraryProvider,
+    q: &str,
+    cursor: Option<&str>,
+    collection: Option<&str>,
+) -> beambench_service::ServiceResult<()> {
+    let invalid = |field, message| {
+        beambench_service::ServiceError::invalid_input(message).with_details(serde_json::json!({
+            "operation":operation, "provider":provider, "field":field
+        }))
+    };
+    if provider == LibraryProvider::Craftgineer {
+        if operation != FILES {
+            return Err(invalid(
+                "provider",
+                "Craftgineer uses connected_library_files with q for filename search. Omit collection.",
+            ));
+        }
+        if collection.is_some() {
+            return Err(invalid(
+                "collection",
+                "Craftgineer has no packs. Omit collection from connected_library_files and use q to filter by filename.",
+            ));
+        }
+    } else if operation == COLLECTIONS && collection.is_some() {
+        return Err(invalid(
+            "collection",
+            "Omit collection when listing packs. Use connected_library_files to browse a specific pack.",
+        ));
+    } else if (operation == FILES && collection.is_none())
+        || collection.is_some_and(|id| !valid_pack_id(id))
+    {
+        return Err(invalid(
+            "collection",
+            "Use a PrintCutCarve pack ID from connected_library_collections as collection. For cross-pack design search use connected_library_search with q and omit collection.",
+        ));
+    }
+    if operation == SEARCH && q.trim().is_empty() {
+        return Err(invalid(
+            "q",
+            "PrintCutCarve design search requires words in q. Use connected_library_collections to browse packs.",
+        ));
+    }
+    if q.chars().count() > 120 {
+        return Err(invalid("q", "Use at most 120 characters in q."));
+    }
+    if cursor.is_some_and(|value| value.len() > 2048) {
+        return Err(invalid(
+            "cursor",
+            "Use nextCursor from the previous page for this query, or omit cursor to start over.",
+        ));
+    }
+    Ok(())
+}
+
 async fn fetch_page<T: serde::de::DeserializeOwned>(
     auth: &Authorized,
     url: reqwest::Url,
@@ -1083,19 +1185,15 @@ async fn fetch_page<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&bounded(response, 512 * 1024).await?)
         .map_err(|_| error("invalid_response"))
 }
-/// List up to 24 design collections matching a query and cursor for the Printcutcarve provider.
+/// List PrintCutCarve packs by name. Use a returned pack ID as collection in connected_library_files.
 pub async fn connected_library_collections(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,
     q: String,
     cursor: Option<String>,
 ) -> Result<LibraryCollectionsResponse> {
-    if provider != LibraryProvider::Printcutcarve
-        || q.chars().count() > 120
-        || cursor.as_ref().is_some_and(|value| value.len() > 2048)
-    {
-        return Err(error("invalid_request"));
-    }
+    check_listing(COLLECTIONS, provider, &q, cursor.as_deref(), None)
+        .map_err(|_| error("invalid_request"))?;
     let manager = manager.provider(provider);
     let generation = manager.generation.load(Ordering::Acquire);
     let auth = authorized(manager, generation).await?;
@@ -1117,7 +1215,7 @@ pub async fn connected_library_collections(
     .await;
     finish_request(manager, generation, result).await
 }
-/// List up to 24 design files for a connected-library provider, requiring a collection ID on Printcutcarve.
+/// Browse or filter filenames with q. PrintCutCarve requires a pack ID in collection. Omit collection for Craftgineer.
 pub async fn connected_library_files(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,
@@ -1125,14 +1223,14 @@ pub async fn connected_library_files(
     cursor: Option<String>,
     collection: Option<String>,
 ) -> Result<LibraryListingResponse> {
-    if q.chars().count() > 120
-        || cursor.as_ref().is_some_and(|value| value.len() > 2048)
-        || (provider == LibraryProvider::Printcutcarve
-            && !collection.as_deref().is_some_and(valid_pack_id))
-        || (provider == LibraryProvider::Craftgineer && collection.is_some())
-    {
-        return Err(error("invalid_request"));
-    }
+    check_listing(
+        FILES,
+        provider,
+        &q,
+        cursor.as_deref(),
+        collection.as_deref(),
+    )
+    .map_err(|_| error("invalid_request"))?;
     let manager = manager.provider(provider);
     let generation = manager.generation.load(Ordering::Acquire);
     let auth = authorized(manager, generation).await?;
@@ -1171,14 +1269,7 @@ fn search_url(
     cursor: Option<&str>,
     collection: Option<&str>,
 ) -> Result<reqwest::Url> {
-    if provider != LibraryProvider::Printcutcarve
-        || q.trim().is_empty()
-        || q.chars().count() > 120
-        || cursor.is_some_and(|value| value.len() > 2048)
-        || collection.is_some_and(|value| !valid_pack_id(value))
-    {
-        return Err(error("invalid_request"));
-    }
+    check_listing(SEARCH, provider, q, cursor, collection).map_err(|_| error("invalid_request"))?;
     let mut url = reqwest::Url::parse(&format!("{}{API}/search", origin(provider)))
         .map_err(|_| error("invalid_request"))?;
     url.query_pairs_mut()
@@ -1187,7 +1278,7 @@ fn search_url(
         .extend_pairs(collection.map(|value| ("collection", value)));
     Ok(url)
 }
-/// Single designs across every accessible pack, or inside one, in the website's order.
+/// Search PrintCutCarve designs by description across packs or within one. Check account.capabilities.search first.
 pub async fn connected_library_search(
     provider: LibraryProvider,
     manager: &ConnectedLibrary,

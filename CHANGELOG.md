@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Agents can search the CLI and live desktop schema by task, including PrintCutCarve (PCC), Craftgineer, vectorizing and image prep. The agent guide, command index and examples explain how to search libraries and preview image changes.
+- Connected library validation now explains missing or unsupported pack IDs and directs Craftgineer filename searches to the correct operation before contacting a service.
+
 - Older BSL diagnostics compare GA60 and M4 firmware and status patterns. Offline replay separates submitted batches, USB receipts and busy samples. Stop simulation now covers failed shutdown, latched source signals, reconnects and unexpected restarts. Physical output remains disabled for these controllers.
 
 - The CLI compares Git revisions and reports which job and camera features the running host supports, including when both builds have the same release number.

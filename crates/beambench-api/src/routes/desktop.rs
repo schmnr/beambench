@@ -138,7 +138,71 @@ fn trace_defaults() -> Value {
     json!({"threshold":128,"cutoff":0,"turdsize":2,"alphamax":1.0,"opttolerance":0.2,"trace_alpha":false,"sketch_trace":false,"delete_source":false,"compound":false})
 }
 
+/// Also used by offline CLI discovery and when a host predates example inputs.
+pub fn add_example_inputs(operation: &mut Value) {
+    if operation.get("example_inputs").is_some() {
+        return;
+    }
+    let object_id = "<raster object UUID>";
+    let inputs = match operation["name"].as_str().unwrap_or_default() {
+        "connected_library_status" => json!([
+            {"provider":"printcutcarve","restore":false},
+            {"provider":"craftgineer","restore":false}
+        ]),
+        "connected_library_collections" => json!([{"provider":"printcutcarve","q":""}]),
+        "connected_library_files" => json!([
+            {"provider":"printcutcarve","collection":"PACK_ID","q":""},
+            {"provider":"craftgineer","q":""},
+            {"provider":"craftgineer","q":"turtle"}
+        ]),
+        "connected_library_search" => json!([
+            {"provider":"printcutcarve","q":"sea turtle"},
+            {"provider":"printcutcarve","q":"sea turtle","collection":"PACK_ID"}
+        ]),
+        "auto_adjust_image" | "trace_image_colors" => json!([{"object_id":object_id}]),
+        "render_dither_sample" => json!([{"mode":"floyd_steinberg"}]),
+        "trace_image" | "trace_image_preview" => {
+            let mut input = trace_defaults();
+            input["object_id"] = json!(object_id);
+            if operation["name"] == "trace_image_preview" {
+                input["request_id"] = json!(1);
+            }
+            // The preview lacks edit options. Older hosts may also lack compound tracing.
+            if let Some(fields) = operation["fields"].as_array() {
+                input
+                    .as_object_mut()
+                    .unwrap()
+                    .retain(|name, _| fields.iter().any(|f| f["name"] == *name));
+            }
+            json!([input])
+        }
+        "adjust_image_preview" => {
+            let mut input = json!(beambench_common::RasterAdjustments::default());
+            let settings = json!(beambench_core::RasterSettings::default());
+            for key in [
+                "mode",
+                "dpi",
+                "pass_through",
+                "halftone_cells_per_inch",
+                "halftone_angle_deg",
+                "newsprint_angle_deg",
+                "newsprint_frequency",
+            ] {
+                input[key] = settings[key].clone();
+            }
+            input["object_id"] = json!(object_id);
+            input["negative"] = json!(false);
+            input["pixel_sample"] = json!(false);
+            input["request_id"] = json!(1);
+            json!([input])
+        }
+        _ => return,
+    };
+    operation["example_inputs"] = inputs;
+}
+
 async fn schema(
+    State(ctx): State<Arc<ServiceContext>>,
     Extension(policy): Extension<crate::permissions::Policy>,
     extension: Option<Extension<Desktop>>,
 ) -> Json<Value> {
@@ -164,6 +228,17 @@ async fn schema(
     ops.sort_unstable_by_key(|op| op.name);
     let ops: Vec<_> = ops.into_iter().map(|op| {
         let mut value = json!(op);
+        add_example_inputs(&mut value);
+        // Reuse the host's sequence so a preview works after the UI has been used
+        // without superseding its in-flight request.
+        let sequence = match op.name {
+            "trace_image_preview" => Some(&ctx.latest_trace_preview_request_id),
+            "adjust_image_preview" => Some(&ctx.latest_adjust_preview_request_id),
+            _ => None,
+        };
+        if let Some(sequence) = sequence {
+            value["example_inputs"][0]["request_id"] = json!(sequence.load(std::sync::atomic::Ordering::Acquire).max(1));
+        }
         if op.name == "trace_image" {
             let defaults = trace_defaults();
             if let Some(fields) = value["fields"].as_array_mut() {
@@ -255,6 +330,8 @@ async fn run(
                 }
             ))
         })?;
+    crate::commands::connected_library::validate_listing_input(op.name, &req.input)
+        .map_err(map_service_error)?;
     if op.name == "trace_image" {
         for (k, v) in trace_defaults().as_object().unwrap() {
             req.input.entry(k.clone()).or_insert_with(|| v.clone());
@@ -683,6 +760,137 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["valid"], false);
         assert!(!body.to_string().contains("secret"));
+    }
+
+    #[tokio::test]
+    async fn connected_library_validation_and_execution_explain_provider_rules() {
+        let host = crate::routes::build_router(Arc::new(ServiceContext::new()));
+        for (operation, input, field, hint) in [
+            (
+                "connected_library_files",
+                json!({"provider":"printcutcarve","q":""}),
+                "collection",
+                "connected_library_collections",
+            ),
+            (
+                "connected_library_files",
+                json!({"provider":"craftgineer","q":"","collection":"abc"}),
+                "collection",
+                "Omit collection",
+            ),
+            (
+                "connected_library_collections",
+                json!({"provider":"craftgineer","q":""}),
+                "provider",
+                "connected_library_files",
+            ),
+            (
+                "connected_library_search",
+                json!({"provider":"craftgineer","q":"tree"}),
+                "provider",
+                "filename",
+            ),
+            (
+                "connected_library_search",
+                json!({"provider":"printcutcarve","q":" "}),
+                "q",
+                "requires words",
+            ),
+            (
+                "connected_library_search",
+                json!({"provider":"printcutcarve","q":"tree","collection":"bad/id"}),
+                "collection",
+                "pack ID",
+            ),
+            (
+                "connected_library_files",
+                json!({"provider":"craftgineer","q":"x".repeat(121)}),
+                "q",
+                "120",
+            ),
+            (
+                "connected_library_collections",
+                json!({"provider":"printcutcarve","q":"","cursor":"x".repeat(2049)}),
+                "cursor",
+                "nextCursor",
+            ),
+        ] {
+            for validate_only in [true, false] {
+                let (status, body) = post(
+                    host.clone(),
+                    json!({ "operation":operation, "input":input, "validate_only":validate_only }),
+                )
+                .await;
+                assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+                assert_eq!(body["error"]["code"], "invalid_input");
+                assert_eq!(body["error"]["details"]["field"], field);
+                assert!(
+                    body["error"]["message"].as_str().unwrap().contains(hint),
+                    "{body}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn advertised_task_examples_validate_without_accounts_or_a_project() {
+        let ctx = Arc::new(ServiceContext::new());
+        ctx.latest_trace_preview_request_id
+            .store(55, std::sync::atomic::Ordering::Release);
+        let host = crate::routes::build_router(ctx);
+        let response = host
+            .clone()
+            .oneshot(
+                HttpRequest::get("/api/v1/desktop/schema")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let catalog: Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        let operations = catalog["operations"].as_array().unwrap();
+        for task in beambench_service::agent::tasks::TASKS {
+            for name in task.operations {
+                assert!(
+                    operations.iter().any(|op| op["name"] == *name),
+                    "missing {name}"
+                );
+            }
+        }
+        for name in [
+            "connected_library_status",
+            "connected_library_collections",
+            "connected_library_search",
+            "connected_library_files",
+            "trace_image",
+            "trace_image_colors",
+            "trace_image_preview",
+            "auto_adjust_image",
+            "adjust_image_preview",
+            "render_dither_sample",
+        ] {
+            let op = operations.iter().find(|op| op["name"] == name).unwrap();
+            let inputs = op["example_inputs"].as_array().unwrap();
+            assert!(!inputs.is_empty(), "{name}");
+            for input in inputs {
+                let mut input = input.clone();
+                if input.get("object_id").is_some() {
+                    input["object_id"] = json!(uuid::Uuid::nil());
+                }
+                if name == "trace_image_preview" {
+                    assert_eq!(input["request_id"], 55);
+                }
+                let (status, body) = post(
+                    host.clone(),
+                    json!({"operation":name,"input":input,"validate_only":true}),
+                )
+                .await;
+                assert_eq!(status, StatusCode::OK, "{name} {body}");
+                assert_eq!(body["valid"], true, "{name}");
+            }
+        }
     }
 
     #[tokio::test]

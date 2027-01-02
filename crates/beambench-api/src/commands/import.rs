@@ -335,7 +335,7 @@ pub async fn adjust_image_preview(
         .map_err(Into::into)
 }
 
-/// Compute recommended brightness, contrast and gamma adjustments for a raster image object without mutating it.
+/// Suggest brightness, contrast, gamma and sharpening for a raster image without editing it.
 pub fn auto_adjust_image(
     svc: Arc<ServiceContext>,
     object_id: String,

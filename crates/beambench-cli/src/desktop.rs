@@ -1,10 +1,81 @@
 //! Discover the actual running host's extensions, including feature-gated commands.
 use super::*;
+use beambench_service::agent::tasks::{TASKS, Task};
 use serde_json::json;
+
+/// Share matching and example selection between both discovery commands.
+struct Search {
+    query: String,
+    task: Option<&'static Task>,
+}
+
+impl Search {
+    fn new(filter: Option<&str>) -> Self {
+        let query = filter
+            .unwrap_or_default()
+            .to_lowercase()
+            .replace(['-', '_'], " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let phrase = format!(" {query} ");
+        let task = TASKS.iter().find(|task| {
+            task.aliases.iter().any(|alias| {
+                query == *alias
+                    || (task.provider.is_some() && phrase.contains(&format!(" {alias} ")))
+            })
+        });
+        Self { query, task }
+    }
+
+    fn guidance(&self, operations: &[Value]) -> Option<Value> {
+        let task = self.task?;
+        let mut guide = json!(task);
+        let missing = task
+            .operations
+            .iter()
+            .copied()
+            .filter(|name| !operations.iter().any(|op| op["name"] == *name))
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            guide["unavailable_operations"] = json!(missing);
+        }
+        Some(guide)
+    }
+
+    fn operations(&self, operations: &mut Vec<Value>) {
+        let needle = self.query.replace(' ', "_");
+        operations.retain(|op| {
+            ["name", "group"]
+                .iter()
+                .any(|key| op[key].as_str().is_some_and(|s| s.contains(&needle)))
+                || self.task.is_some_and(|task| {
+                    task.operations
+                        .contains(&op["name"].as_str().unwrap_or_default())
+                })
+        });
+        if let Some(task) = self.task {
+            operations.sort_by_key(|op| {
+                task.operations
+                    .iter()
+                    .position(|name| op["name"] == *name)
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        for op in operations {
+            beambench_api::routes::desktop::add_example_inputs(op);
+            if let Some(provider) = self.task.and_then(|task| task.provider)
+                && let Some(inputs) = op.get_mut("example_inputs").and_then(Value::as_array_mut)
+            {
+                inputs.retain(|input| input["provider"].is_null() || input["provider"] == provider);
+            }
+        }
+    }
+}
 
 #[derive(Subcommand)]
 pub(super) enum DesktopCmd {
-    /// List operations, fields and required confirmations, optionally filtered by name or group
+    /// List operations, fields, examples and confirmations by name, group or task
     Schema { filter: Option<String> },
     /// Deserialize arguments without executing the operation or accessing hardware
     Validate(Call),
@@ -46,16 +117,13 @@ impl DesktopCmd {
             Self::Schema { filter } => {
                 let mut schema =
                     local_api_json_request(Method::GET, "/api/v1/desktop/schema", None)?;
-                if let Some(filter) = filter {
-                    let query = filter.replace('-', "_").to_lowercase();
-                    let operations = schema["operations"]
-                        .as_array_mut()
-                        .ok_or("Invalid desktop catalog")?;
-                    operations.retain(|op| {
-                        ["name", "group"]
-                            .iter()
-                            .any(|key| op[key].as_str().is_some_and(|s| s.contains(&query)))
-                    });
+                let search = Search::new(filter.as_deref());
+                let operations = schema["operations"]
+                    .as_array_mut()
+                    .ok_or("Invalid desktop catalog")?;
+                search.operations(operations);
+                let guide = search.guidance(operations);
+                if filter.is_some() {
                     let names = operations
                         .iter()
                         .map(|op| op["name"].clone())
@@ -63,6 +131,9 @@ impl DesktopCmd {
                     if let Some(only) = schema["desktop_only"].as_array_mut() {
                         only.retain(|op| names.contains(op));
                     }
+                }
+                if let Some(guide) = guide {
+                    schema["task"] = guide;
                 }
                 println!("{}", serde_json::to_string_pretty(&schema)?);
                 return Ok(());
@@ -103,6 +174,7 @@ impl DesktopCmd {
             .as_object_mut()
             .ok_or_else(|| cli_exit(3, "Expected an input object"))?;
         let operation = call.operation.replace('-', "_");
+        beambench_api::commands::connected_library::validate_listing_input(&operation, fields)?;
         let dialog_file = beambench_api::routes::desktop::dialog_file_field(&operation, fields);
         for (key, value) in fields {
             if key.starts_with("confirm_") || key == "confirmations" {
@@ -155,20 +227,28 @@ impl DesktopCmd {
 }
 
 /// Walk clap itself so native workflows and hand-written subcommands stay in sync.
-pub(super) fn command_index(filter: Option<String>) -> Value {
+pub(super) fn command_index(
+    filter: Option<String>,
+    live: Option<&Value>,
+) -> Result<Value, Box<dyn std::error::Error>> {
     use clap::CommandFactory;
-    fn visit(cmd: &clap::Command, path: &str, rows: &mut Vec<Value>, filter: &str) {
+    fn visit(cmd: &clap::Command, path: &str, rows: &mut Vec<Value>, search: &Search) {
+        let filter = search.query.as_str();
         if cmd.has_subcommands() {
             for child in cmd
                 .get_subcommands()
                 .filter(|c| !c.is_hide_set() && c.get_name() != "help")
             {
-                visit(child, &format!("{path} {}", child.get_name()), rows, filter);
+                visit(child, &format!("{path} {}", child.get_name()), rows, search);
             }
-        } else if path.contains(filter)
+        } else if path.replace('-', " ").contains(filter)
+            || search.task.is_some_and(|task| {
+                task.commands
+                    .contains(&path.trim_start_matches("beambench-cli "))
+            })
             || (matches!(filter, "canvas" | "screenshot")
                 && (path.ends_with("design render") || path.ends_with("camera overlay render")))
-            || (matches!(filter, "connect_bsl" | "connect-bsl" | "bsl usb")
+            || (matches!(filter, "connect bsl" | "bsl usb")
                 && (path.ends_with("machine discover")
                     || path.ends_with("machine connect-candidate")))
         {
@@ -185,47 +265,48 @@ pub(super) fn command_index(filter: Option<String>) -> Value {
     let mut root = Cli::command();
     root.build();
     let mut rows = Vec::new();
-    visit(
-        &root,
-        "beambench-cli",
-        &mut rows,
-        filter.as_deref().unwrap_or_default(),
-    );
+    let search = Search::new(filter.as_deref());
+    visit(&root, "beambench-cli", &mut rows, &search);
     let mut index = json!({"schema_version":1,"commands":rows,"desktop_operations":"beambench-cli desktop schema --json","input_types":"beambench-cli agent types",
         "global_flags":root.get_arguments().filter(|a|a.is_global_set()).filter_map(|a|a.get_long()).collect::<Vec<_>>()});
-    index_actions(
-        &mut index,
-        filter.as_deref(),
-        json!(beambench_api::routes::desktop::shared_operations()),
-    );
-    index
-}
-
-pub(super) fn index_actions(index: &mut Value, filter: Option<&str>, operations: Value) {
-    let query = filter
-        .unwrap_or_default()
-        .to_lowercase()
-        .replace(['-', ' '], "_");
+    let mut operations = if let Some(catalog) = live {
+        index["host_mode"] = catalog["host_mode"].clone();
+        index["host_version"] = catalog["version"].clone();
+        catalog["operations"]
+            .as_array()
+            .ok_or("Invalid desktop catalog")?
+            .clone()
+    } else {
+        beambench_api::routes::desktop::shared_operations()
+            .iter()
+            .map(|op| json!(op))
+            .collect()
+    };
+    search.operations(&mut operations);
+    if let Some(guide) = search.guidance(&operations) {
+        index["task"] = guide;
+    } else if search.query.is_empty() {
+        index["tasks"] = json!(TASKS);
+    }
     let hits = operations
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|v| {
-            ["name", "group"]
-                .iter()
-                .any(|k| v[k].as_str().is_some_and(|s| s.contains(&query)))
-        })
+        .iter()
         .map(|v| {
             let op = v["name"].as_str().unwrap_or_default();
-            json!({
+            let mut hit = json!({
                 "operation":op, "description":v["description"],
+                "confirmation":v["confirmation"], "edits_project":v["edits_project"],
                 "schema":format!("desktop schema {op}"),
                 "validate":format!("desktop validate {op} --input FILE"),
                 "run":format!("desktop run {op} --input FILE")
-            })
+            });
+            if let Some(inputs) = v.get("example_inputs") {
+                hit["example_inputs"] = inputs.clone();
+            }
+            hit
         })
         .collect::<Vec<_>>();
-    index["actions"] = json!(hits);
+    index["actions"] = Value::Array(hits);
+    Ok(index)
 }
 
 pub(super) fn type_index(filter: Option<String>) -> Value {
@@ -257,7 +338,7 @@ mod tests {
 
     #[test]
     fn command_index_includes_dynamic_and_static_arguments() {
-        let index = command_index(Some("project edit add-object".into()));
+        let index = command_index(Some("project edit add-object".into()), None).unwrap();
         let rows = index["commands"].as_array().unwrap();
         assert!(
             rows.iter()
@@ -271,7 +352,7 @@ mod tests {
                 .contains("project edit add-object")
         }));
         assert!(
-            command_index(Some("desktop run".into()))["commands"][0]["arguments"]
+            command_index(Some("desktop run".into()), None).unwrap()["commands"][0]["arguments"]
                 .as_array()
                 .unwrap()
                 .iter()

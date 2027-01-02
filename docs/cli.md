@@ -22,10 +22,11 @@ separate in-memory project and machine session. By default the CLI uses the
 port in local settings. To select a specific host, set `BEAMBENCH_API_URL`
 to its HTTP or HTTPS origin, such as `http://127.0.0.1:5900`.
 
-Start with discovery. The first three commands work offline. The remaining
+Start with discovery. The first four commands work offline. The remaining
 commands report what the selected host supports and what is open there.
 
 ```sh
+beambench-cli agent guide --markdown
 beambench-cli agent commands "project edit" --json
 beambench-cli agent workflows --json
 beambench-cli agent types SessionJobOptions --json
@@ -43,6 +44,34 @@ The reference covers public types derived from the source at build time.
 A custom deserializer can impose additional rules. The live host checks
 the actual JSON types on validation. It also checks the project, files,
 machine and operating system when executing.
+
+Use a task name if you don't know the command. For example,
+`beambench-cli agent commands pcc --live --json` returns a short guide,
+matching actions and example inputs. Omit `--live` for the local command
+index. Use `beambench-cli desktop schema pcc --json` for the live field
+definitions. Check `task.unavailable_operations` for any missing steps.
+
+| Search term | First steps |
+| --- | --- |
+| `pcc`, `PrintCutCarve` or `"Print Cut Carve"` | Check `connected_library_status`. If `account.capabilities.search` is true, use `connected_library_search` for a description across packs. To browse, get a pack ID from `connected_library_collections` and pass it as `collection` to `connected_library_files`. |
+| `craftgineer` | Use `connected_library_files` without `collection`. An empty `q` lists files and a name fragment filters them. |
+| `vectorizer` or `trace` | Preview line art with `trace_image_preview`. Inspect the paths and adjust the threshold before creating vectors. |
+| `image-prep` or `"photo prep"` | Compare a photo with the suggestions from `auto_adjust_image` using `adjust_image_preview`. Inspect highlights, shadows and dither at the intended size. |
+
+Use one object from `example_inputs` as the input file. Replace example IDs
+with actual values. This example checks a query without sending it to the
+library or editing the project.
+
+```sh
+printf '%s\n' '{"provider":"printcutcarve","q":"sea turtle"}' |
+  beambench-cli desktop validate connected_library_search --input - --json
+```
+
+Validation checks the provider rules and reports permissions. It cannot
+verify account access or whether a pack exists. Running a search uses a
+connected account. See [how design searches work](connected-libraries.md#search-printcutcarve-designs).
+Review required confirmations before using `desktop run`. Standard checks
+require `--confirm-external` for connected library requests.
 
 For example, on a fresh background host, create an outline and save it.
 Use a disposable session for this example because `project new` replaces

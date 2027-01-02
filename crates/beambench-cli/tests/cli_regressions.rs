@@ -1212,6 +1212,133 @@ fn live_cover_and_review_commands_only_use_their_dedicated_routes() {
 }
 
 #[test]
+fn first_time_discovery_leads_from_help_to_task_steps_and_inputs() {
+    let sandbox = Sandbox::new();
+    let help = sandbox.run(&["--help"]);
+    assert!(String::from_utf8_lossy(&help.stdout).contains("agent guide --markdown"));
+    let guide = sandbox.run(&["agent", "guide", "--markdown"]);
+    let guide = String::from_utf8(guide.stdout).unwrap();
+    for task in beambench_service::agent::tasks::TASKS {
+        assert!(guide.contains(task.discover));
+        let result = json_output(
+            &sandbox.run(&["agent", "commands", task.aliases[0], "--json"]),
+            0,
+        );
+        assert_eq!(result["task"]["title"], task.title);
+        let actions = result["actions"].as_array().unwrap();
+        assert_eq!(actions[0]["operation"], task.operations[0]);
+        assert!(actions[0]["example_inputs"][0].is_object());
+        for command in task.commands {
+            assert!(
+                result["commands"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|entry| entry["command"] == format!("beambench-cli {command}")),
+                "{command}"
+            );
+        }
+        if let Some(provider) = task.provider {
+            for input in actions
+                .iter()
+                .filter_map(|op| op["example_inputs"].as_array())
+                .flatten()
+            {
+                assert_eq!(input["provider"], provider);
+            }
+        }
+    }
+    for filter in ["PrintCutCarve", "Print Cut Carve", "search in PCC"] {
+        let result = json_output(&sandbox.run(&["agent", "commands", filter, "--json"]), 0);
+        assert_eq!(
+            result["actions"][0]["operation"],
+            "connected_library_search"
+        );
+    }
+}
+
+#[test]
+fn live_task_search_respects_older_catalogs_across_both_entry_points() {
+    let sandbox = Sandbox::new();
+    let catalog = json!({"host_mode":"desktop","operations":[
+        {"name":"connected_library_search"}, {"name":"connected_library_files"},
+        {"name":"trace_image", "fields":[{"name":"object_id"},{"name":"threshold"}]}
+    ],"desktop_only":["trace_image"]});
+    let _server = MockApi::new(
+        &sandbox,
+        vec![
+            reply(200, catalog.clone()),
+            reply(200, catalog.clone()),
+            reply(200, catalog),
+            reply(200, json!({"bootstrap":[]})),
+        ],
+    );
+    let result = json_output(
+        &sandbox.run(&["agent", "commands", "Craftgineer", "--live", "--json"]),
+        0,
+    );
+    assert_eq!(result["actions"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        result["task"]["unavailable_operations"][0],
+        "connected_library_status"
+    );
+    assert_eq!(
+        result["actions"][0]["example_inputs"][0],
+        json!({"provider":"craftgineer","q":""})
+    );
+    let result = json_output(
+        &sandbox.run(&["desktop", "schema", "print-cut-carve", "--json"]),
+        0,
+    );
+    assert_eq!(result["operations"].as_array().unwrap().len(), 2);
+    assert_eq!(result["desktop_only"], json!([]));
+    assert_eq!(result["task"]["provider"], "printcutcarve");
+    let result = json_output(
+        &sandbox.run(&["agent", "commands", "vectorizer", "--live", "--json"]),
+        0,
+    );
+    assert_eq!(result["actions"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        result["actions"][0]["example_inputs"][0],
+        json!({"object_id":"<raster object UUID>","threshold":128})
+    );
+    let result = json_output(&sandbox.run(&["agent", "guide", "--json"]), 0);
+    assert!(result["tasks"].to_string().contains("image-prep"));
+}
+
+#[test]
+fn invalid_provider_queries_fail_before_contacting_a_host() {
+    let sandbox = Sandbox::new();
+    let server = MockApi::new(&sandbox, vec![]);
+    for (provider, collection) in [
+        ("printcutcarve", Value::Null),
+        ("craftgineer", json!("pack")),
+    ] {
+        std::fs::write(
+            sandbox.0.path().join("input.json"),
+            json!({"provider":provider,"q":"","collection":collection}).to_string(),
+        )
+        .unwrap();
+        for verb in ["validate", "run"] {
+            let result = json_output(
+                &sandbox.run(&[
+                    "desktop",
+                    verb,
+                    "connected-library-files",
+                    "--input",
+                    "input.json",
+                    "--json",
+                ]),
+                1,
+            );
+            assert_eq!(result["error"]["details"]["field"], "collection");
+            assert_eq!(result["error"]["details"]["provider"], provider);
+        }
+    }
+    assert!(server.requests.lock().unwrap().is_empty());
+}
+
+#[test]
 fn offline_search_includes_shared_actions_and_usb_connection_commands() {
     let sandbox = Sandbox::new();
     for name in ["trace_image", "autofocus_bsl"] {

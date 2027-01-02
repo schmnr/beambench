@@ -23,6 +23,42 @@ beambench-cli design plan plan.json --json
 
 Use `agent validate GROUP OPERATION --input FILE` offline or `desktop validate OPERATION --input FILE` against a running desktop or background host. Validation checks input types without executing the operation. Use `desktop run` to execute it. Read the [CLI guide](cli.md) for network setup and examples.
 
+## Find a task
+
+Use the search commands below with a connected host. Omit `--live` to search offline. For a live search, use only the returned actions and check `task.unavailable_operations` for gaps. Inspect `desktop schema OPERATION --json` for fields and examples. Save one object from `example_inputs` as JSON and replace sample IDs with current values. Run `desktop validate OPERATION --input FILE --json` to check inputs, permissions and confirmations before execution.
+
+### Find PrintCutCarve (PCC) designs
+
+`beambench-cli agent commands pcc --live --json`
+
+- Set provider to printcutcarve. Check connected_library_status with restore set to false. If account.capabilities.search is true, use connected_library_search with a design description in q. PrintCutCarve sends search words to Google for image matching.
+- Omit collection to search all accessible packs. Keep the website order. Results with matched set to false are suggestions.
+- To browse or when design search is unavailable, use connected_library_collections. Pass a returned pack id as collection to connected_library_files. Use an empty q to browse or enter part of a name to filter.
+- Pass nextCursor as cursor with the same query and pack. Check unavailableFiles. Preview a file with connected_library_thumbnail before inserting it into the project.
+
+### Find Craftgineer files
+
+`beambench-cli agent commands craftgineer --live --json`
+
+- Set provider to craftgineer. Check connected_library_status with restore set to false. Use connected_library_files with an empty q to browse, or set q to part of a filename. Omit collection.
+- Pass nextCursor as cursor with the same query to continue. Use connected_library_thumbnail with the returned file for a WebP preview. Insertion edits the project.
+
+### Vectorize a logo or line drawing
+
+`beambench-cli agent commands vectorizer --live --json`
+
+- Use design describe and take the id of a raster_image object as object_id. To import a new image use project import-image with a layer and physical width. Existing vectors usually need no tracing.
+- Use trace_image_preview to compare thresholds and inspect paths in source pixels. Check small gaps and openings in letters. Adjust turdsize to remove specks without losing detail.
+- Use trace_image with delete_source set to false for editable paths, or trace_image_colors for color regions. Inspect the result with design render. Check that a retained source cannot also engrave.
+
+### Prepare a photograph for raster engraving
+
+`beambench-cli agent commands image-prep --live --json`
+
+- Use design describe and take the id of a raster_image object as object_id. Run auto_adjust_image for suggested brightness, contrast, gamma and sharpen values. Copy those four values into the adjust_image_preview example.
+- Preview the original and suggested values at the intended size and DPI. Decode png_base64 and inspect highlights and shadows. Compare dither modes from agent types RasterMode. Set pixel_sample to true to inspect fine detail.
+- Previews leave the project unchanged. To apply a choice, inspect agent types RasterAdjustments and agent types RasterSettings. Preserve the other layer settings and use project edit apply-adjust-image-dialog.
+
 ## Safety
 
 Start with `agent permissions --json`. Read Only is the default. The owner controls permissions in Settings. A flag cannot unlock a blocked action. Allow skips the corresponding flag. Emergency stop remains available after authentication. Manual hold-to-fire stays on the operator’s screen. The operator must monitor the laser at all times. See [Agent permissions](agent-permissions.md).

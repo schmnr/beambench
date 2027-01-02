@@ -28,7 +28,10 @@ const CAMERA_RENDER_TEMP_PREFIX: &str = "beambench-camera-render-";
     name = "beambench",
     version,
     about = "Beam Bench laser engraving CLI",
-    after_help = "Free software licensed under GPL-3.0-or-later. Source: https://github.com/schmnr/beambench"
+    after_help = "New agents can start offline with 'beambench-cli agent guide --markdown'.\n\
+Search by task with 'beambench-cli agent commands TOPIC --json'. Try pcc, craftgineer, vectorizer or image-prep.\n\
+Add --live to check the connected host. Check 'agent permissions --json' before running actions.\n\n\
+Free software licensed under GPL-3.0-or-later. Source: https://github.com/schmnr/beambench"
 )]
 struct Cli {
     /// Output as JSON instead of human-readable text
@@ -228,9 +231,10 @@ enum AgentCmd {
         #[arg(long)]
         input: Option<String>,
     },
-    /// Search commands and shared actions offline. Use --live for this host's action catalog.
+    /// Find commands by name or task (pcc, craftgineer, vectorizer, image-prep)
     Commands {
         filter: Option<String>,
+        /// Use the connected host's action catalog. Search offline by default.
         #[arg(long)]
         live: bool,
     },
@@ -243,9 +247,9 @@ enum AgentCmd {
         #[arg(long)]
         compact: bool,
     },
-    /// Print the agent bootstrap guide
+    /// Discover how to get started, find tasks and preview results
     Guide {
-        /// Emit generated markdown instead of JSON
+        /// Read the built-in guide offline
         #[arg(long)]
         markdown: bool,
     },
@@ -1804,17 +1808,10 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
             input,
         } => workflows::validate(&group, &operation, input)?,
         AgentCmd::Commands { filter, live } => {
-            let mut index = desktop::command_index(filter.clone());
-            if live {
-                let catalog = local_api_json_request(Method::GET, "/api/v1/desktop/schema", None)?;
-                desktop::index_actions(
-                    &mut index,
-                    filter.as_deref(),
-                    catalog["operations"].clone(),
-                );
-                index["host_mode"] = catalog["host_mode"].clone();
-                index["host_version"] = catalog["version"].clone();
-            }
+            let catalog = live
+                .then(|| local_api_json_request(Method::GET, "/api/v1/desktop/schema", None))
+                .transpose()?;
+            let index = desktop::command_index(filter, catalog.as_ref())?;
             println!("{}", serde_json::to_string_pretty(&index)?);
         }
         AgentCmd::Workflows => println!(
@@ -1827,6 +1824,7 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
         AgentCmd::Capabilities => {
             let mut response =
                 local_api_json_request(Method::GET, "/api/v1/agent/capabilities", None)?;
+            include_task_guide(&mut response);
             response["client"] = compatibility::client_info(&response);
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
@@ -1871,7 +1869,9 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
             if markdown {
                 print!("{}", beambench_service::agent::guide_markdown());
             } else {
-                let response = local_api_json_request(Method::GET, "/api/v1/agent/guide", None)?;
+                let mut response =
+                    local_api_json_request(Method::GET, "/api/v1/agent/guide", None)?;
+                include_task_guide(&mut response);
                 if json {
                     println!("{}", serde_json::to_string_pretty(&response)?);
                 } else {
@@ -1880,11 +1880,27 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
                         let purpose = step["purpose"].as_str().unwrap_or("");
                         println!("{command} - {purpose}");
                     }
+                    for task in response["tasks"].as_array().into_iter().flatten() {
+                        if let (Some(title), Some(command)) =
+                            (task["title"].as_str(), task["discover"].as_str())
+                        {
+                            println!("{command} - {title}");
+                        }
+                    }
                 }
             }
         }
     }
     Ok(())
+}
+
+// Older hosts do not publish task guides. The CLI can still search their live catalogs.
+fn include_task_guide(response: &mut Value) {
+    if let Some(object) = response.as_object_mut() {
+        object
+            .entry("tasks")
+            .or_insert_with(|| serde_json::json!(beambench_service::agent::tasks::TASKS));
+    }
 }
 
 #[derive(Subcommand)]
