@@ -457,11 +457,9 @@ mod tests {
     fn empty_packet_is_256_end_of_list_commands() {
         let packet = empty_packet();
         assert_eq!(packet.len(), 3072);
-        assert!(
-            packet
-                .chunks_exact(12)
-                .all(|chunk| chunk == [0x02, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-        );
+        for command in packet.as_chunks::<COMMAND_SIZE>().0 {
+            assert_eq!(*command, [0x02, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        }
     }
 
     #[test]

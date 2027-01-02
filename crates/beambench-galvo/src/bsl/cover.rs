@@ -99,6 +99,9 @@ impl From<&DoorInput> for FocusGuard {
     }
 }
 
+/// Compatibility name for callers using operator-labelled input comparisons.
+pub type ObservedCover = DoorInput;
+
 #[cfg(test)]
 mod tests {
     use super::DoorInput;
@@ -138,6 +141,3 @@ mod tests {
         assert!(DoorInput::controller_only(&"g".repeat(64)).is_none());
     }
 }
-
-/// Compatibility name for callers using operator-labelled input comparisons.
-pub type ObservedCover = DoorInput;

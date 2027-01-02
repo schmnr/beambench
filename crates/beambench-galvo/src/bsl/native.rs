@@ -3570,7 +3570,7 @@ mod tests {
             ..FakePipe::default()
         };
         send_list_with(&mut pipe, transfer).unwrap();
-        assert_eq!(pipe.lists, [transfer.clone()]);
+        assert_eq!(pipe.lists, std::slice::from_ref(transfer));
         assert!(pipe.sent.is_empty());
 
         let mut wrong = FakePipe {
@@ -3742,8 +3742,10 @@ mod tests {
         assert_eq!(skipping.log.last(), Some(&"stop"));
 
         // A state that is not known is an error, never a finished wait.
-        let mut odd = Board::default();
-        odd.scripted = [status(1, 1), status(0, 1)].into();
+        let mut odd = Board {
+            scripted: [status(1, 1), status(0, 1)].into(),
+            ..Board::default()
+        };
         let error = run_wait(&mut odd, 650, &|| false, &|| {}).unwrap_err();
         assert!(error.contains("ready 0, activity 1"), "{error}");
         assert_eq!(odd.log.last(), Some(&"stop"));
