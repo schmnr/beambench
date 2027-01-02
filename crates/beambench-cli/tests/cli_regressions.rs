@@ -421,6 +421,11 @@ fn current_session_start_uses_no_reconnect_and_forwards_selection_and_advisories
 fn current_session_start_requires_both_hardware_confirmations_before_start() {
     let sandbox = Sandbox::new();
     let api = MockApi::new(&sandbox, vec![]);
+    let missing = json_output(&sandbox.run(&["job", "start", "--json"]), 4);
+    assert_eq!(
+        missing["missing"],
+        json!(["confirm_motion", "confirm_laser_on"])
+    );
     json_output(
         &sandbox.run(&["job", "start", "--confirm-motion", "--json"]),
         4,

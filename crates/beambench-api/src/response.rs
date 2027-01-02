@@ -63,6 +63,9 @@ pub fn validate_output_path(raw: &str) -> Result<std::path::PathBuf, ApiError> {
 
 pub fn confirmation_required(missing: &[&str]) -> ApiError {
     let message = match missing {
+        ["confirm_motion", "confirm_laser_on"] => {
+            "This command moves the machine and turns on the laser. Confirm both effects together."
+        }
         ["confirm_motion"] => {
             "This command can move the machine and requires explicit confirmation."
         }

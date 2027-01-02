@@ -1661,6 +1661,9 @@ fn cli_exit_with_body(
 
 fn confirmation_required_error(missing: &[&str]) -> Box<dyn std::error::Error> {
     let message = match missing {
+        ["confirm_motion", "confirm_laser_on"] => {
+            "This job moves the machine and turns on the laser. For an authorized start, supply --confirm-motion and --confirm-laser-on together."
+        }
         ["confirm_laser_on"] => {
             "This command can turn on the laser and requires explicit confirmation."
         }
@@ -6007,12 +6010,12 @@ fn handle_job(
         } => {
             if !confirmations.confirm_motion || !confirmations.confirm_laser_on {
                 let p = host_policy(&["jobs", "move", "laser"])?.unwrap_or_default();
-                if !confirmations.confirm_motion && !(p.automatic("move") && p.automatic("jobs")) {
-                    return Err(confirmation_required_error(&["confirm_motion"]));
-                }
-                if !confirmations.confirm_laser_on && !(p.automatic("laser") && p.automatic("jobs"))
-                {
-                    return Err(confirmation_required_error(&["confirm_laser_on"]));
+                let missing = p.start_confirmations(
+                    confirmations.confirm_motion,
+                    confirmations.confirm_laser_on,
+                );
+                if !missing.is_empty() {
+                    return Err(confirmation_required_error(&missing));
                 }
             }
             let mut body = selection.body()?;
@@ -6105,16 +6108,12 @@ fn handle_job(
         }
         JobCmd::Run { input, port, baud } => {
             let policy = host_policy(&["jobs", "laser", "move", "files", "connect"])?;
-            let auto = |key| {
-                policy
-                    .as_ref()
-                    .is_some_and(|p| p.automatic(key) && p.automatic("jobs"))
-            };
-            if !confirmations.confirm_motion && !auto("move") {
-                return Err(confirmation_required_error(&["confirm_motion"]));
-            }
-            if !confirmations.confirm_laser_on && !auto("laser") {
-                return Err(confirmation_required_error(&["confirm_laser_on"]));
+            let missing = policy
+                .clone()
+                .unwrap_or_default()
+                .start_confirmations(confirmations.confirm_motion, confirmations.confirm_laser_on);
+            if !missing.is_empty() {
+                return Err(confirmation_required_error(&missing));
             }
 
             // 1. Connect to machine via local API

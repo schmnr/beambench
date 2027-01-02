@@ -1010,10 +1010,16 @@ pub fn capabilities_response() -> Value {
     })
 }
 
+/// State the scope of a user instruction without claiming the host heard it
+/// or that a permission setting verifies physical conditions.
+pub const OPERATOR_AUTHORIZATION: &str = "An explicit instruction to burn this reviewed job authorizes one supervised start. Accept the operator’s current setup confirmations. The operator is responsible for the physical setup, supervision and intervention. Do not ask for another approval or a manual Start for the same unchanged job.";
+
 const SUPERVISED_JOB: &[&str] = &[
     "Use agent state --compact and desktop validate to check the host and physical effects. Access rules and operator verification are separate.",
     "Use job check --include-disabled LAYER_ID to preview a copy. For live output use job check --json with the intended options. Review the paths, settings, advisories, placement and repeat controls.",
-    "Summarize the specific job. Group unresolved operator checks together. Reuse current answers for unchanged conditions. Verify material, surface focus, enclosure, ventilation, supervision and emergency stop access.",
+    OPERATOR_AUTHORIZATION,
+    "Check material, surface focus, enclosure, ventilation, supervision and emergency stop access. Ask once about any missing or changed conditions. Stop for failed checks or conflicting evidence.",
+    "When the instruction covers motion and laser output, supply the required CLI flags together. Review advisories separately. Permission flags cannot override a denied action.",
     "For an authorized supervised start, use job start --review-id ID with the same options and required confirmations. A missing or rejected ID means check the state and review again.",
     "Keep the returned run_id. Check job result RUN_ID after the controller returns to idle. Never automatically repeat Start when completion is uncertain.",
 ];

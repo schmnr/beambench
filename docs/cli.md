@@ -284,15 +284,22 @@ The app owns the job after it starts. Interrupting the CLI with Ctrl+C, closing 
    advisories, cover checks, repeat settings and pedal state together.
    Planner segment counts differ from controller instruction counts.
    A connected, idle machine alone says nothing about job readiness.
-3. Summarize the exact job and collect outstanding operator checks together.
-   Reuse current answers for the same setup. Ask again if conditions change
-   or a check is unknown. Software cannot establish the stock, focus on the
-   workpiece, ventilation or an operator's ability to intervene. Permission
-   settings control access. `desktop validate` lists physical effects even
-   when no confirmation flags are required.
+3. Treat an explicit instruction such as “burn this job now” as authorization
+   for one supervised start of the reviewed job. The operator is responsible
+   for the physical setup, monitoring and intervention. Accept their current
+   verification of the stock, settings, placement, focus, enclosure, exhaust
+   and access to the emergency stop. Ask about missing or changed conditions
+   together. Once those checks are covered and the live report passes, the
+   agent can issue Start without asking again or requiring a manual button
+   press. A conflicting reading, an unresolved warning or a failed check
+   still needs attention.
 4. For an authorized, supervised start, pass the live `review.review_id`
    to `job start --workspace-options --review-id ID` with the required
-   confirmations. The host consumes the ID once, reruns preflight and compares
+   confirmations. Check `review.missing_start_permissions` first. For an
+   allowed reviewed start, `review.required_start_flags` lists the CLI
+   acknowledgements together. Supply motion and laser flags for effects the
+   operator already authorized. Review warnings before accepting advisories.
+   The host consumes the ID once, reruns preflight and compares
    the document, paths, profile, connection, production state, options and
    advisories. A later live check replaces the ID. If the ID is missing or
    rejected, inspect the state and review again. Never fall back to an

@@ -151,6 +151,19 @@ impl Policy {
     pub fn automatic(&self, key: &str) -> bool {
         self.rule(key) == Rule::Allow
     }
+    /// Confirmation flags acknowledge effects. Callers must also check
+    /// owner permissions, including when the client supplies both flags.
+    pub fn start_confirmations(&self, motion: bool, laser: bool) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if !motion && !(self.automatic("move") && self.automatic("jobs")) {
+            missing.push("confirm_motion");
+        }
+        if !laser && !(self.automatic("laser") && self.automatic("jobs")) {
+            missing.push("confirm_laser_on");
+        }
+        missing
+    }
+
     pub fn require_all(&self, keys: &[&str]) -> Result<(), ApiError> {
         let missing: Vec<_> = keys.iter().copied().filter(|k| !self.allows(k)).collect();
         if let Some(first) = missing.first() {
@@ -745,6 +758,25 @@ mod tests {
             status,
             serde_json::from_slice(&data).unwrap_or_else(|_| json!(String::from_utf8_lossy(&data))),
         )
+    }
+
+    #[test]
+    fn start_collects_effects_without_changing_owner_rules() {
+        let mut p = Policy {
+            level: Full,
+            ..Default::default()
+        };
+        assert!(p.start_confirmations(false, false).is_empty());
+        p.overrides.insert("jobs".into(), Rule::Confirm);
+        assert_eq!(
+            p.start_confirmations(false, false),
+            ["confirm_motion", "confirm_laser_on"]
+        );
+        assert_eq!(p.start_confirmations(true, false), ["confirm_laser_on"]);
+        assert_eq!(p.start_confirmations(false, true), ["confirm_motion"]);
+        assert!(p.start_confirmations(true, true).is_empty());
+        p.overrides.insert("laser".into(), Rule::Deny);
+        assert!(p.require_all(&["move", "jobs", "laser"]).is_err());
     }
 
     #[tokio::test]

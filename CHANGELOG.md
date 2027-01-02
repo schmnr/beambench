@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Live job checks list required Start flags together. Agent guidance recognizes one explicit start instruction for an unchanged, supervised job and carries forward the operator’s current verification.
+
 - The art library folder picker and 3D sheet preview sliders now use the same controls and styling as the rest of the app.
 
 - CLI design transactions now apply the requested operation and settings when adding a pass, reject unsupported settings and report resolved output, power, speed and pass counts.

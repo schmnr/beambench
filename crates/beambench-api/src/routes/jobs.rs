@@ -124,6 +124,28 @@ async fn review(
         let production = crate::commands::production::production_status(&services)
             .unwrap_or(serde_json::Value::Null);
         let mut report = machine::review_job(&ctx, &options, &include, &production)?;
+        if include.is_empty() {
+            let warnings = report["outcome"] == "pass_with_warnings";
+            let mut required = vec!["jobs", "move", "laser"];
+            if warnings {
+                required.push("advisories");
+            }
+            required.retain(|key| !policy.allows(key));
+            report["review"]["missing_start_permissions"] = serde_json::json!(required);
+            if required.is_empty() && report["review"]["review_id"].is_string() {
+                let mut flags = policy.start_confirmations(false, false);
+                if warnings && !policy.automatic("advisories") {
+                    flags.push("confirm_advisories");
+                }
+                let cli_flags: Vec<_> = flags
+                    .iter()
+                    .map(|name| format!("--{}", name.replace('_', "-")))
+                    .collect();
+                report["review"]["required_start_flags"] = serde_json::json!(cli_flags);
+                report["review"]["authorization_scope"] =
+                    beambench_service::agent::OPERATOR_AUTHORIZATION.into();
+            }
+        }
         report["review"]["start_permissions"] = serde_json::json!({
             "jobs": policy.rule("jobs"), "move": policy.rule("move"),
             "laser": policy.rule("laser"), "advisories": policy.rule("advisories")
@@ -155,11 +177,9 @@ async fn start_job(
             ),
         ));
     }
-    if !options.confirm_motion && !(policy.automatic("move") && policy.automatic("jobs")) {
-        return Err(confirmation_required(&["confirm_motion"]));
-    }
-    if !options.confirm_laser_on && !(policy.automatic("laser") && policy.automatic("jobs")) {
-        return Err(confirmation_required(&["confirm_laser_on"]));
+    let missing = policy.start_confirmations(options.confirm_motion, options.confirm_laser_on);
+    if !missing.is_empty() {
+        return Err(confirmation_required(&missing));
     }
     if options.diagnostic_ms.is_some() {
         policy.require("record")?;
@@ -218,11 +238,9 @@ async fn resume_job(
     body: Option<Json<StartJobBody>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let options = body.map(|Json(value)| value).unwrap_or_default();
-    if !options.confirm_motion && !(policy.automatic("move") && policy.automatic("jobs")) {
-        return Err(confirmation_required(&["confirm_motion"]));
-    }
-    if !options.confirm_laser_on && !(policy.automatic("laser") && policy.automatic("jobs")) {
-        return Err(confirmation_required(&["confirm_laser_on"]));
+    let missing = policy.start_confirmations(options.confirm_motion, options.confirm_laser_on);
+    if !missing.is_empty() {
+        return Err(confirmation_required(&missing));
     }
     machine::resume_job(&ctx).map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "resumed": true })))
@@ -437,7 +455,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn start_job_requires_motion_confirmation() {
+    async fn start_job_reports_both_hardware_confirmations_at_once() {
         let ctx = Arc::new(ServiceContext::new());
         let app = crate::routes::build_router(ctx);
 
@@ -456,7 +474,10 @@ mod tests {
         let body = collect_body(response).await;
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["error_code"], "CONFIRMATION_REQUIRED");
-        assert_eq!(json["missing"][0], "confirm_motion");
+        assert_eq!(
+            json["missing"],
+            serde_json::json!(["confirm_motion", "confirm_laser_on"])
+        );
     }
 
     #[tokio::test]

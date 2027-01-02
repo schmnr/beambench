@@ -44,9 +44,11 @@ With Standard checks, confirm each effect of the command. Raw instructions and m
 
 1. Use agent state --compact and desktop validate to check the host and physical effects. Access rules and operator verification are separate.
 2. Use job check --include-disabled LAYER_ID to preview a copy. For live output use job check --json with the intended options. Review the paths, settings, advisories, placement and repeat controls.
-3. Summarize the specific job. Group unresolved operator checks together. Reuse current answers for unchanged conditions. Verify material, surface focus, enclosure, ventilation, supervision and emergency stop access.
-4. For an authorized supervised start, use job start --review-id ID with the same options and required confirmations. A missing or rejected ID means check the state and review again.
-5. Keep the returned run_id. Check job result RUN_ID after the controller returns to idle. Never automatically repeat Start when completion is uncertain.
+3. An explicit instruction to burn this reviewed job authorizes one supervised start. Accept the operator’s current setup confirmations. The operator is responsible for the physical setup, supervision and intervention. Do not ask for another approval or a manual Start for the same unchanged job.
+4. Check material, surface focus, enclosure, ventilation, supervision and emergency stop access. Ask once about any missing or changed conditions. Stop for failed checks or conflicting evidence.
+5. When the instruction covers motion and laser output, supply the required CLI flags together. Review advisories separately. Permission flags cannot override a denied action.
+6. For an authorized supervised start, use job start --review-id ID with the same options and required confirmations. A missing or rejected ID means check the state and review again.
+7. Keep the returned run_id. Check job result RUN_ID after the controller returns to idle. Never automatically repeat Start when completion is uncertain.
 
 ## Capabilities
 
