@@ -3110,7 +3110,7 @@ fn handle_machine(
             let cases = beambench_service::ops::onboarding::classic::simulate();
             let result = serde_json::json!({
                 "mode":"offline_simulation",
-                "warning":"Synthetic M4 patterns only. These hypothetical outcomes cannot verify a physical stop.",
+                "warning":"Synthetic GA60 and M4 patterns only. These hypothetical outcomes cannot verify a physical stop.",
                 "cases":cases
             });
             println!("{}", serde_json::to_string_pretty(&result)?);
@@ -3120,7 +3120,7 @@ fn handle_machine(
             let report = beambench_service::ops::onboarding::classic::replay(reader)?;
             let result = serde_json::json!({
                 "mode":"offline_replay",
-                "warning":"No USB reply proves source shutdown or queue cancellation.",
+                "warning":"Receipt counters and phase samples cannot prove execution, source shutdown or queue cancellation.",
                 "stop":report.stop,
                 "observations":report.observations
             });

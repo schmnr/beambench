@@ -281,9 +281,12 @@ beambench-cli machine replay-bsl recording.jsonl --json
 ```
 
 Both commands work offline. The simulation interrupts a three-mark list
-after the first mark. Compare the cases where the controller discards
-the queue, retains motion or leaves the source enabled. Several cases
-produce the same USB replies.
+after the first mark and compares 15 outcomes each for GA60 and M4
+patterns. Cases include a failed shutdown, motion resuming after a
+nonbusy poll, delayed replies and reconnecting with a latched source.
+Several outcomes produce identical USB traffic. The channel values are
+hypothetical. A null source state means the simulation leaves it unknown.
+A reconnect gets a separate observation and cannot resolve the prior stop.
 
 For replay, use one uninterrupted recording from one device. Supply one
 USB payload per line in capture order. Each line uses the recording's
@@ -294,6 +297,26 @@ For example, a status exchange looks like this.
 {"us":0,"endpoint":6,"direction":"out","hex":"010100000000000000000000"}
 {"us":150,"endpoint":136,"direction":"in","hex":"010166000002000003000000"}
 ```
+
+Read the replay counts in `observations` independently.
+
+- `ga60_version_status_match` and `m4_version_status_match` indicate consistent
+  firmware and status patterns. They cannot identify a board revision or its wiring.
+- `list_transfers_submitted` counts outgoing lists of records.
+  `list_receipts_paired` counts adjacent, matching USB receipts.
+  The counter can lag. Replay compares each 16-bit change to the previous
+  and current transfer sizes, in six-word records. `receipt_delta_either`
+  means equal sizes left the comparison inconclusive. A reset, list reopen
+  or gap over 100 ms ends the comparison chain.
+- `busy_mark_samples` counts status polls during a marking list.
+  `busy_mark_capacity_189` shows how often the usual free count appears
+  while busy. Phase samples such as `busy_43_after_0280_submission` can
+  persist after the host has submitted the list tail. Neither receipts nor
+  sampled phases count executed moves.
+- `frame_reset_status_transition` counts a direct change from busy framing
+  to a nonbusy status with the usual free count after a reset echo.
+  `busy_again_without_new_list` flags a later busy sample before another
+  list is observed. Neither establishes physical motion or source state.
 
 Replay counts an exact stop echo only for an adjacent reply within 10 ms.
 That window is a recording filter. It says nothing about physical stopping

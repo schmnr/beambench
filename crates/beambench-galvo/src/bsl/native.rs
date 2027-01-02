@@ -506,6 +506,7 @@ fn older_board_note(pipe: &mut impl ControlPipe) -> String {
     let mut pattern = None;
     let mut family = None;
     let mut conflicting = false;
+    let mut firmware = None;
     let mut answers = Vec::new();
     // This board can hold each reply until the next request, so a version
     // that did not come is asked for once more.
@@ -517,6 +518,12 @@ fn older_board_note(pipe: &mut impl ControlPipe) -> String {
             match pipe.receive() {
                 Ok(reply) => {
                     answered = reply.len() == OLDER_FRAME && reply.starts_with(&question[..2]);
+                    if reply.starts_with(&[1, 0x10]) {
+                        let observed = super::classic::version(&reply);
+                        conflicting |= question != &version.1
+                            || firmware.is_some_and(|prior| prior != observed);
+                        firmware = Some(observed);
+                    }
                     if let Some(status) = super::classic::Status::decode(&reply) {
                         let hint = status.family();
                         conflicting |= pattern.is_some() && family != hint;
@@ -542,7 +549,15 @@ fn older_board_note(pipe: &mut impl ControlPipe) -> String {
     }
     let detail = match pattern.filter(|_| !conflicting) {
         Some(shape) => {
-            let hint = family.map_or("", |f| f.note());
+            let hint = match (family, firmware) {
+                (Some(status), Some(Some(v))) if v == status => match v {
+                    super::classic::Family::Ga60 => " Version and status resemble a Monport GA60.",
+                    super::classic::Family::M4 => " Version and status resemble an AtomStack M4.",
+                },
+                (Some(status), None) => status.note(),
+                (_, Some(_)) => " Controller variant unknown.",
+                _ => "",
+            };
             format!(" [bsl_{shape}]{hint} This 12-byte controller supports diagnostics only. Framing and jobs are disabled.")
         }
         None => " [bsl_short_12b_refusal] The board rejected the framed request with a 12-byte reply. Controller variant unknown. Framing and jobs are disabled.".into(),
@@ -2886,6 +2901,34 @@ mod tests {
                     .all(|f| OLDER_QUESTIONS.iter().any(|(_, q)| q == f.as_slice()))
             );
         }
+    }
+
+    #[test]
+    fn ga60_firmware_is_only_a_hint_with_consistent_status() {
+        let status = [1, 1, 0x26, 0, 0, 15, 189, 0, 12, 0, 0, 0];
+        let ga = [1, 16, 5, 18, 8, 13, 0, 0, 0, 0, 0, 0];
+        let m4 = [1, 16, 5, 5, 124, 13, 0, 0, 0, 0, 0, 0];
+        for (reply, matched) in [(ga, true), (m4, false)] {
+            let mut pipe = older_answers(&[
+                Some(&OLDER_REFUSED_STATUS),
+                None,
+                Some(&status),
+                Some(&reply),
+            ]);
+            let message = status_with(&mut pipe).unwrap_err();
+            assert_eq!(message.contains("Monport GA60"), matched);
+            assert!(message.contains("disabled"));
+            assert_eq!(pipe.frames.len(), 2);
+        }
+        let mut pipe = older_answers(&[
+            Some(&OLDER_REFUSED_STATUS),
+            None,
+            Some(&m4),
+            Some(&status),
+            Some(&ga),
+        ]);
+        let message = status_with(&mut pipe).unwrap_err();
+        assert!(message.contains("variant unknown") && !message.contains("GA60"));
     }
 
     #[test]

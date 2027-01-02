@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+mod evidence;
+pub(super) use evidence::version;
 mod simulation;
 pub use simulation::simulate;
 
@@ -31,6 +33,8 @@ impl Family {
 #[derive(Clone, Copy)]
 pub(super) struct Status {
     flags: u8,
+    phase: u8,
+    capacity: u8,
     family: Option<Family>,
 }
 
@@ -41,9 +45,9 @@ impl Status {
             1,
             flags @ (0x26 | 0x2e | 0x0e | 0x4e | 0x66 | 0x6e),
             0,
+            phase,
             _,
-            _,
-            _,
+            capacity,
             a,
             b,
             c,
@@ -60,7 +64,12 @@ impl Status {
             (0x0e | 0x26 | 0x2e, [0, 12, 0, 0, 0]) => Some(Family::Ga60),
             _ => None,
         };
-        Some(Self { flags, family })
+        Some(Self {
+            flags,
+            family,
+            phase,
+            capacity,
+        })
     }
 
     pub(super) fn family(self) -> Option<Family> {
@@ -125,6 +134,7 @@ pub struct Report {
 #[derive(Default)]
 pub struct Replay {
     report: Report,
+    evidence: evidence::Evidence,
     last_us: Option<u64>,
     pending: Option<Pending>,
     ambiguous_echo: bool,
@@ -133,7 +143,7 @@ pub struct Replay {
     last_status: Option<Status>,
     // Set only for a stop immediately after a busy sample. A list reopen,
     // unrelated transfer or gap breaks the chain.
-    interruption: Option<(Family, List)>,
+    interruption: Option<(Family, List, Status)>,
 }
 
 fn question(bytes: &[u8], opcode: u8) -> bool {
@@ -155,6 +165,7 @@ impl Replay {
     pub fn observe(&mut self, us: u64, endpoint: u8, payload: &[u8]) {
         if self.last_us.is_some_and(|last| us < last) {
             self.count("timestamp_regression");
+            self.evidence.discontinuity();
             match self.pending.take() {
                 Some(Pending::Echo) => self.lost_echo(),
                 Some(Pending::Poll) => self.count("status_unpaired"),
@@ -176,8 +187,10 @@ impl Replay {
         // Keep list context across bursts, but never across long capture gaps.
         if gap > 100_000 {
             self.list = List::Unknown;
+            self.break_receipt_chain();
         }
         let adjacent = gap <= PAIR_US;
+        self.observe_evidence(adjacent, endpoint, payload);
         let before = self.last_status.take();
         match self.pending.take() {
             Some(Pending::Echo) => {
@@ -238,12 +251,16 @@ impl Replay {
                 self.count("stop_requests");
                 self.pending = Some(Pending::Echo);
                 let list = std::mem::take(&mut self.list);
+                self.evidence.tail_submitted = false;
                 match before.filter(|_| adjacent) {
-                    Some(Status {
-                        family: Some(f),
-                        flags: 0x0e | 0x4e,
-                    }) => {
-                        self.interruption = Some((f, list));
+                    Some(
+                        prior @ Status {
+                            family: Some(f),
+                            flags: 0x0e | 0x4e,
+                            ..
+                        },
+                    ) => {
+                        self.interruption = Some((f, list, prior));
                         self.count(match list {
                             List::Frame => "stop_after_frame_busy_pattern",
                             List::Mark => "stop_after_mark_busy_pattern",
@@ -264,6 +281,7 @@ impl Replay {
             }
             // Setup precedes a second list open and a stream of travels.
             0x06 if question(payload, 4) => {
+                self.evidence.tail_submitted = false;
                 self.list = match self.list {
                     List::FrameSetup => List::FrameOpened,
                     _ => List::Unknown,
@@ -284,6 +302,7 @@ impl Replay {
 
     fn status(&mut self, status: Status) {
         self.last_status = Some(status);
+        self.progress(status);
         if let Some(family) = status.family {
             self.count(match family {
                 Family::M4 => "m4_status_signature",
@@ -292,7 +311,24 @@ impl Replay {
         } else {
             self.count("status_unknown_variant");
         }
-        if let Some((family, list)) = self.interruption.take() {
+        if let Some((family, list, prior)) = self.interruption.take() {
+            if self.ambiguous_poll || self.ambiguous_echo || self.evidence.conflict {
+                self.count("stop_other_status_pattern");
+                return;
+            }
+            if status.family == Some(family) && matches!(status.flags, 0x26 | 0x66) {
+                self.evidence.after_reset = Some(family);
+            }
+            if matches!(list, List::Frame)
+                && status.family == Some(family)
+                && matches!(status.flags, 0x26 | 0x66)
+                && prior.phase == 0x41
+                && status.phase == 0
+                && prior.capacity < 189
+                && status.capacity == 189
+            {
+                self.count("frame_reset_status_transition");
+            }
             self.count(match (list, status.family == Some(family), status.flags) {
                 (List::Frame, true, 0x26 | 0x66) => "frame_busy_echo_then_26_or_66",
                 (List::Mark, true, 0x26 | 0x66) => "mark_busy_echo_then_26_or_66",
@@ -305,10 +341,16 @@ impl Replay {
         let (records, tail) = payload.as_chunks::<12>();
         if records.is_empty() || !tail.is_empty() {
             self.list = List::Unknown;
+            self.evidence.tail_submitted = false;
+            self.lose_receipt();
             return;
         }
+        self.submitted(records);
         let mut preceding_mark = false;
         for record in records {
+            if record.starts_with(&[2, 0x11]) || record.starts_with(&[2, 0x43]) {
+                self.evidence.tail_submitted = false;
+            }
             match record {
                 [2, 0x11, 0, 0x22, 1, ..] | [2, 0x11, 0x11, 0x22, 9, ..]
                     if payload.len() == 36
@@ -326,6 +368,7 @@ impl Replay {
                 // A list epilogue in the same transfer is not evidence the
                 // controller executed it, especially if the list was aborted.
                 [2, 0x80, rest @ ..] if preceding_mark && *rest == [0; 10] => {
+                    self.evidence.tail_submitted = true;
                     self.count("mark_then_0280_submitted");
                 }
                 _ => {}
@@ -337,9 +380,13 @@ impl Replay {
     pub fn finish(mut self) -> Report {
         match self.pending {
             Some(Pending::Echo) => self.lost_echo(),
-            Some(Pending::Poll) => self.count("status_unpaired"),
+            Some(Pending::Poll) => {
+                self.count("status_unpaired");
+                self.ambiguous_poll = true;
+            }
             _ => {}
         }
+        self.finish_evidence();
         self.report
     }
 }
@@ -421,7 +468,12 @@ mod tests {
             ] {
                 let mut r = Replay::default();
                 let mut setup = [0; 36];
-                setup[..5].copy_from_slice(&[2, 0x11, 0, 0x22, 1]);
+                let header = if tail == 12 {
+                    [2, 0x11, 0x11, 0x22, 9]
+                } else {
+                    [2, 0x11, 0, 0x22, 1]
+                };
+                setup[..5].copy_from_slice(&header);
                 setup[12..14].copy_from_slice(&[2, 0x12]);
                 setup[24..26].copy_from_slice(&[2, 0x13]);
                 r.observe(0, 2, &setup);

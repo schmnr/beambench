@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Older BSL diagnostics compare GA60 and M4 firmware and status patterns. Offline replay separates submitted batches, USB receipts and busy samples. Stop simulation now covers failed shutdown, latched source signals, reconnects and unexpected restarts. Physical output remains disabled for these controllers.
+
 - The CLI compares Git revisions and reports which job and camera features the running host supports, including when both builds have the same release number.
 - Unsupported API routes and unclassified operations have distinct errors. The CLI no longer blames an owner permission for an older host's unclassified response.
 - Empty HTTP errors in CLI JSON include the status, endpoint and a recovery hint.

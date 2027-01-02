@@ -502,6 +502,8 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
         }
         let report = classic.finish();
         if observed_shapes.contains_key("classic_12b_status_0101")
+            || observed_shapes.contains_key("classic_12b_version_0110")
+            || report.observations.contains_key("list_receipts_paired")
             || report.observations.contains_key("stop_unpaired_reply")
             || report.observations.contains_key("framed_request_refused")
             || report.stop == beambench_galvo::bsl::classic::StopState::Unconfirmed
@@ -736,6 +738,33 @@ mod tests {
             out.extend(hdr);
             out.extend(payload);
         };
+        let mut ga = pcap.clone();
+        push_pkt(&mut ga, 1, 6, &[1, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        push_pkt(&mut ga, 1, 0x88, &[1, 16, 5, 18, 8, 13, 0, 0, 0, 0, 0, 0]);
+        push_pkt(&mut ga, 1, 2, &[2, 0x43, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        push_pkt(&mut ga, 1, 0x84, &[0, 3, 0, 6, 0, 15, 189, 0, 12, 0, 0, 0]);
+        push_pkt(&mut ga, 1, 6, &[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        push_pkt(
+            &mut ga,
+            1,
+            0x88,
+            &[1, 1, 14, 0, 0x43, 15, 189, 0, 12, 0, 0, 0],
+        );
+        let sample = decode(&ga, 4, 7, true).unwrap();
+        assert!(sample.get("offlineCheck").is_none());
+        for key in [
+            "ga60_version_status_match",
+            "list_receipts_paired",
+            "busy_mark_capacity_189",
+        ] {
+            assert_eq!(sample["observedShapes"][key], 1);
+        }
+        assert!(
+            parse_usb(&ga, 4, 7, true, true)
+                .unwrap()
+                .get("observedShapes")
+                .is_none()
+        );
         // Classic 12-byte status exchange on 0x06 / 0x88
         push_pkt(
             &mut pcap,
