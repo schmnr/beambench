@@ -255,6 +255,11 @@ fn shipped_cli_edits_previews_exports_and_undoes_against_real_api() {
     let server = runtime.spawn(async move {
         api.run_with_listener(listener).await.unwrap();
     });
+    let state = json_output(&sandbox.run(&["agent", "state", "--compact", "--json"]), 0);
+    let catalog = json_output(&sandbox.run(&["agent", "capabilities", "--json"]), 0);
+    assert_eq!(state["client"]["features"], catalog["client"]["features"]);
+    assert_eq!(state["client"]["warnings"], json!([]));
+    assert_eq!(state["client"]["git_sha"], state["client"]["host_git_sha"]);
     std::fs::write(sandbox.0.path().join("height.json"), r#"{"value":3}"#).unwrap();
     json_output(
         &sandbox.run(&[
@@ -967,6 +972,192 @@ fn job_run_does_not_reuse_an_unverified_machine_connection() {
         "must not open a project or start on the other machine"
     );
     assert_eq!(requests[0].body["port"], "other-machine");
+}
+
+#[test]
+fn same_release_can_have_different_revisions_and_features() {
+    let sandbox = Sandbox::new();
+    let local = beambench_service::ops::app::get_build_info();
+    let older = json!({"app_version":local.version});
+    let registry = json!({
+        "app_version": local.version,
+        "capabilities": [
+            {"id":"job.start","status":"supported"}, {"id":"job.review","status":"unavailable"}
+        ]
+    });
+    let mut current = beambench_service::agent::capabilities_response();
+    current["git_sha"] = "000000000000".into();
+    let server = MockApi::new(
+        &sandbox,
+        vec![
+            reply(200, older),
+            reply(200, registry),
+            reply(200, current),
+            reply(
+                200,
+                json!({
+                    "app_version": local.version,
+                    "git_sha": local.git_sha,
+                    "job_setup_features": beambench_service::agent::JOB_SETUP_FEATURES
+                }),
+            ),
+        ],
+    );
+    let state = || json_output(&sandbox.run(&["agent", "state", "--compact", "--json"]), 0);
+    let client = &state()["client"];
+    assert_eq!(client["versions_match"], true);
+    assert!(client["builds_match"].is_null());
+    assert_eq!(client["features"]["job.start_reviewed"], false);
+    assert_eq!(client["features"]["job.review"], false);
+    assert!(client["features"]["machine.bsl_cover"].is_null());
+    assert!(client["warnings"].to_string().contains("job.review"));
+    assert_eq!(server.requests()[1].path, "/api/v1/agent/capabilities");
+    let data = json_output(&sandbox.run(&["agent", "capabilities", "--json"]), 0);
+    if local.git_sha != "unknown-git-sha" {
+        assert_eq!(data["client"]["builds_match"], false);
+        assert!(data["client"]["warnings"].to_string().contains("revisions"));
+    }
+    let client = &state()["client"];
+    assert_eq!(client["features"]["camera.overlay_frame"], true);
+    assert_eq!(client["warnings"], json!([]));
+    assert_eq!(server.requests().len(), 4);
+}
+
+#[test]
+fn legacy_unknown_review_route_is_diagnosed_without_retrying_a_start() {
+    let sandbox = Sandbox::new();
+    let denial = json!({"error_code":"PERMISSION_DENIED","permission":"unclassified",
+        "message":"The owner has disabled 'unclassified'."});
+    let named = json!({"error_code":"PERMISSION_DENIED","permission":"laser","message":"Blocked"});
+    let server = MockApi::new(
+        &sandbox,
+        vec![
+            reply(403, denial.clone()),
+            reply(
+                200,
+                json!({"capabilities":[{"id":"job.start","status":"supported"}]}),
+            ),
+            reply(403, denial),
+            reply(
+                200,
+                json!({"capabilities":[{"id":"job.start_reviewed","status":"supported"}]}),
+            ),
+            reply(403, named.clone()),
+        ],
+    );
+    let id = "00000000-0000-4000-a000-000000000123";
+    let result = json_output(
+        &sandbox.run(&["job", "check", "--include-disabled", id, "--json"]),
+        1,
+    );
+    assert_eq!(result["error_code"], "UNSUPPORTED_ENDPOINT");
+    assert_eq!(result["host_error"]["permission"], "unclassified");
+    assert_eq!(result["http_status"], 403);
+    assert_eq!(result["endpoint"], "/api/v1/jobs/review");
+    let start = [
+        "job",
+        "start",
+        "--review-id",
+        id,
+        "--confirm-motion",
+        "--confirm-laser-on",
+        "--json",
+    ];
+    let result = json_output(&sandbox.run(&start), 1);
+    assert_eq!(result["error_code"], "UNCLASSIFIED_OPERATION");
+    assert_eq!(json_output(&sandbox.run(&start), 1), named);
+    let paths: Vec<_> = server.requests().into_iter().map(|req| req.path).collect();
+    assert_eq!(
+        paths,
+        [
+            "/api/v1/jobs/review",
+            "/api/v1/agent/capabilities",
+            "/api/v1/jobs/start-reviewed",
+            "/api/v1/agent/capabilities",
+            "/api/v1/jobs/start-reviewed"
+        ]
+    );
+}
+
+#[test]
+fn empty_http_errors_keep_status_endpoint_and_actionable_message() {
+    let sandbox = Sandbox::new();
+    let _server = MockApi::new(
+        &sandbox,
+        vec![
+            Reply {
+                status: 404,
+                body: String::new(),
+                truncate: false,
+            },
+            reply(503, json!({})),
+            reply(
+                404,
+                json!({"error":{"code":"not_found","message":"No saved result"}}),
+            ),
+        ],
+    );
+    let result = json_output(&sandbox.run(&["machine", "read-bsl-cover", "--json"]), 1);
+    assert_eq!(result["http_status"], 404);
+    assert_eq!(result["endpoint"], "/api/v1/machine/bsl/cover");
+    assert_eq!(result["error_code"], "UNSUPPORTED_ENDPOINT");
+    assert!(result["message"].as_str().unwrap().contains("capabilities"));
+    let result = json_output(&sandbox.run(&["machine", "status", "--json"]), 1);
+    assert_eq!(result["http_status"], 503);
+    assert_eq!(result["error_code"], "HTTP_ERROR");
+    let result = json_output(
+        &sandbox.run(&[
+            "job",
+            "result",
+            "00000000-0000-4000-a000-000000000123",
+            "--json",
+        ]),
+        1,
+    );
+    assert_eq!(result["error"]["code"], "not_found");
+}
+
+#[test]
+fn overlay_distinguishes_unreported_hidden_and_verified_frames() {
+    let sandbox = Sandbox::new();
+    let server = MockApi::new(
+        &sandbox,
+        vec![
+            reply(200, json!({"path":"legacy.png"})),
+            reply(200, json!({"frame_id":null,"camera_drawn":false})),
+            reply(200, json!({"frame_id":"expected"})),
+            reply(200, json!({"frame_id":"expected","camera_drawn":true})),
+            reply(200, json!({})),
+            reply(200, json!({"frame_id":"other"})),
+            reply(200, json!({"frame_id":"expected","camera_drawn":false})),
+        ],
+    );
+    let mut args = vec![
+        "camera",
+        "overlay",
+        "render",
+        "--output",
+        "preview.png",
+        "--json",
+    ];
+    let legacy = json_output(&sandbox.run(&args), 0);
+    assert_eq!(legacy.get("camera_drawn"), Some(&Value::Null));
+    assert_eq!(legacy["frame_verified"], false);
+    assert_eq!(json_output(&sandbox.run(&args), 0)["camera_drawn"], false);
+    let drawn = json_output(&sandbox.run(&args), 0);
+    assert_eq!(drawn["camera_drawn"], true);
+    assert_eq!(drawn["frame_verified"], false);
+    args.extend(["--frame-id", "expected"]);
+    assert_eq!(json_output(&sandbox.run(&args), 0)["frame_verified"], true);
+    for _ in 0..3 {
+        assert!(
+            json_output(&sandbox.run(&args), 1)["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("verify")
+        );
+    }
+    assert_eq!(server.requests().len(), 7);
 }
 
 #[test]

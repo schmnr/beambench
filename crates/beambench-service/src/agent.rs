@@ -13,6 +13,16 @@ use crate::{events, ops};
 pub const AGENT_SCHEMA_VERSION: u32 = 1;
 pub const SELECTION_STALE_MS: f64 = 300_000.0;
 
+/// Capabilities used together when inspecting a supervised job. State polling
+/// can check these without downloading the entire command catalog each time.
+pub const JOB_SETUP_FEATURES: &[&str] = &[
+    "job.review",
+    "job.start_reviewed",
+    "job.result",
+    "machine.bsl_cover",
+    "camera.overlay_frame",
+];
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct AgentSelectionSnapshot {
     pub selected_object_ids: Vec<String>,
@@ -565,6 +575,20 @@ pub fn capabilities() -> Vec<AgentCapability> {
             vec![],
         ),
         cap(
+            "machine.bsl_cover",
+            "Read the Connected BSL Cover Input",
+            "machine",
+            "observe",
+            "supported",
+            Some("beambench-cli machine read-bsl-cover --json"),
+            Some(("GET", "/api/v1/machine/bsl/cover")),
+            None,
+            None,
+            vec![],
+            vec![],
+            vec!["Requires Connect permission and an idle BSL connection."],
+        ),
+        cap(
             "machine.discovery",
             "Discover And Connect Machines",
             "machine",
@@ -827,6 +851,20 @@ pub fn capabilities() -> Vec<AgentCapability> {
             ],
         ),
         cap(
+            "camera.overlay_frame",
+            "Render a Specific Camera Frame",
+            "camera",
+            "observe",
+            "supported",
+            Some("beambench-cli camera overlay render --frame-id <id> --json"),
+            Some(("POST", "/api/v1/camera/overlay/render")),
+            None,
+            None,
+            vec![],
+            vec![],
+            vec!["Requires camera and export permissions. Hidden or replaced frames fail."],
+        ),
+        cap(
             "camera.overlay",
             "Camera Overlay And Calibration",
             "camera",
@@ -1001,6 +1039,7 @@ pub fn capabilities_response() -> Value {
     json!({
         "schema_version": AGENT_SCHEMA_VERSION,
         "app_version": env!("CARGO_PKG_VERSION"),
+        "git_sha": beambench_buildinfo::GIT_SHA,
         "generated_at": events::timestamp(),
         "debug_refs_note": "debug_refs are human traceability metadata only; agents should not treat them as invokable interfaces.",
         "status_values": ["supported", "partial", "ui_only", "planned", "ignored"],
@@ -1505,6 +1544,8 @@ pub fn agent_state_for_listener(
     Ok(json!({
         "schema_version": AGENT_SCHEMA_VERSION,
         "app_version": env!("CARGO_PKG_VERSION"),
+        "git_sha": beambench_buildinfo::GIT_SHA,
+        "job_setup_features": JOB_SETUP_FEATURES,
         "generated_at": generated_at,
         "notices":ctx.pending_notices.lock().map(|n|n.clone()).unwrap_or_default(),
         "app": {

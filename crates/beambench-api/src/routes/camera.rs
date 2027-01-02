@@ -298,7 +298,9 @@ async fn render_overlay(
     )
     .await
     .map_err(map_service_error)?;
-    Ok(Json(serde_json::to_value(result).unwrap_or_default()))
+    let mut response = serde_json::to_value(&result).unwrap_or_default();
+    response["camera_drawn"] = result.frame_id.is_some().into();
+    Ok(Json(response))
 }
 
 async fn get_calibration(

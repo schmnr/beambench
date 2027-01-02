@@ -125,6 +125,16 @@ searches shared operations offline. Add `--live` to search the connected host.
 For a BSL USB device use `machine discover` and `machine connect-candidate`.
 Match the device identity each time because candidate IDs belong to a scan.
 
+Two development builds can have the same version. In `agent state --compact`,
+`agent capabilities --json` and `camera doctor --json`, use `client.versions_match`
+for the release number and `client.builds_match` for the Git revision. A
+missing revision gives `null`. Review `client.warnings` and `client.features`
+before choosing commands. The feature keys cover `job.review`,
+`job.start_reviewed`, `job.result`, `machine.bsl_cover` and `camera.overlay_frame`.
+Each value is `true` for advertised support, `false` for unavailable or
+`null` for unknown. On older builds the CLI checks the live capability list.
+Owner permissions and machine checks still apply to supported commands.
+
 - Use `project import-image --layer LAYER_ID --width-mm WIDTH FILE` to
   preserve the aspect ratio at a known size. Pass-through DPI must be off.
   `desktop schema trace_image --json` lists defaults. Validate with
@@ -143,8 +153,11 @@ Match the device identity each time because candidate IDs belong to a scan.
   Choose either PNG or SVG. The default selection margin is 1 mm per side.
 - For placement, use `camera capture --compact`, then
   `camera overlay render --view current --frame-id ID --json` with the
-  returned frame ID and a visible overlay. Check `camera_drawn` and the
-  timestamp. An artwork-only image cannot establish placement. Rendering
+  returned frame ID and a visible overlay. Check the timestamp and require
+  both `camera_drawn` and `frame_verified` to be true for that capture.
+  `camera_drawn` is `null` when an older host provides no evidence.
+  `frame_verified` is false when no frame ID was requested. A missing or
+  mismatched requested frame causes the command to fail. Rendering
   requires both camera and export permissions.
 - `machine read-bsl-cover` samples the connected idle board with Connect
   permission. It does not record a new observation. Check the input,
@@ -356,7 +369,17 @@ Runtime `--json` results are one JSON document on stdout. Human-readable errors 
 | `3` | Explicit argument validation failures that use the CLI validation status |
 | `4` | Required confirmation is missing |
 
-API error payloads retain their original fields. Service codes use snake_case, such as `busy` and `stale_revision`; confirmation errors use `CONFIRMATION_REQUIRED`. Design retry handles a transient `busy` response, but does not retry a stale revision against a changed project.
+Service codes use snake_case, such as `busy` and `stale_revision`. Confirmation
+errors use `CONFIRMATION_REQUIRED`. Design retry handles a transient `busy`
+response, but does not retry a stale revision against a changed project.
+
+Empty HTTP failures include `error_code`, `http_status`, `endpoint` and
+`message` in JSON. For `UNSUPPORTED_ENDPOINT`, check the running host build.
+`UNCLASSIFIED_OPERATION` means the host blocked a request it could not
+classify. Older hosts can report this as a permission denial. The CLI keeps
+the original response in `host_error` and can consult the host's registry
+to diagnose the problem. A named `PERMISSION_DENIED` still identifies an
+owner access rule. No compatibility check retries or substitutes a Start.
 
 Coordinates accept negative numbers. Floating-point arguments must be finite; `NaN` and infinity are rejected before they can become null JSON fields. For a boolean that defaults to true, use an explicit value when disabling it, for example `--use-g0-for-overscan false` on profile creation.
 

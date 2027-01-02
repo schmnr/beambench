@@ -3,7 +3,7 @@
 use crate::response::ApiError;
 use axum::{
     Json,
-    extract::{Request, State},
+    extract::{MatchedPath, Request, State},
     http::{Method, StatusCode},
     middleware::Next,
     response::Response,
@@ -180,6 +180,15 @@ impl Policy {
         Ok(())
     }
     pub fn require(&self, key: &str) -> Result<(), ApiError> {
+        if key == "unclassified" {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "error_code":"UNCLASSIFIED_OPERATION","permission":key,"level":self.level,
+                    "message":"The host has no permission classification for this operation. It remains blocked. Check agent capabilities and the host build."
+                })),
+            ));
+        }
         if self.allows(key) {
             return Ok(());
         }
@@ -311,6 +320,19 @@ pub(crate) async fn guard(
             "camera/overlay/render" => {
                 policy.require_all(&["export", "camera"])?;
                 None
+            }
+            // Keep explicit rules (including normalized trailing slashes)
+            // ahead of the router fallback. Only classify matched prefixes.
+            _ if request.extensions().get::<MatchedPath>().is_none() => {
+                return Err((
+                    StatusCode::NOT_FOUND,
+                    Json(json!({
+                        "error_code":"UNSUPPORTED_ENDPOINT",
+                        "http_status":404,
+                        "endpoint":request.uri().path(),
+                        "message":"This host does not provide this API endpoint. Check agent capabilities and the host build."
+                    })),
+                ));
             }
             _ if path.starts_with("camera/") => Some("camera"),
             _ if path.starts_with("profiles/") && *method == Method::DELETE => {
@@ -758,6 +780,21 @@ mod tests {
             status,
             serde_json::from_slice(&data).unwrap_or_else(|_| json!(String::from_utf8_lossy(&data))),
         )
+    }
+
+    #[tokio::test]
+    async fn unsupported_endpoint_and_unclassified_operation_are_not_owner_overrides() {
+        let policy = Policy::interactive();
+        let (code, body) = policy.require("unclassified").unwrap_err();
+        assert_eq!(code, StatusCode::FORBIDDEN);
+        assert_eq!(body.0["error_code"], "UNCLASSIFIED_OPERATION");
+        let (status, body) = post(&server(policy), "jobs/missing", json!({})).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["error_code"], "UNSUPPORTED_ENDPOINT");
+        assert_eq!(body["endpoint"], "/api/v1/jobs/missing");
+        let (status, body) = post(&server(Policy::default()), "camera/missing", json!({})).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["error_code"], "UNSUPPORTED_ENDPOINT");
     }
 
     #[test]

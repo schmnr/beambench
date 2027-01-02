@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The CLI compares Git revisions and reports which job and camera features the running host supports, including when both builds have the same release number.
+- Unsupported API routes and unclassified operations have distinct errors. The CLI no longer blames an owner permission for an older host's unclassified response.
+- Empty HTTP errors in CLI JSON include the status, endpoint and a recovery hint.
+- Camera renders report unknown visibility when the host omits evidence. A separate field confirms whether a requested frame matched.
+
 - Live job checks list required Start flags together. Agent guidance recognizes one explicit start instruction for an unchanged, supervised job and carries forward the operator’s current verification.
 
 - The art library folder picker and 3D sheet preview sliders now use the same controls and styling as the rest of the app.

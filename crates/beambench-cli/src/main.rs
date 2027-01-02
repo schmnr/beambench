@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 mod capture;
+mod compatibility;
 mod desktop;
 mod host;
 mod workflows;
@@ -1824,7 +1825,9 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
             workflows::request(Method::GET, "/api/v1/agent/permissions", None)?
         }
         AgentCmd::Capabilities => {
-            let response = local_api_json_request(Method::GET, "/api/v1/agent/capabilities", None)?;
+            let mut response =
+                local_api_json_request(Method::GET, "/api/v1/agent/capabilities", None)?;
+            response["client"] = compatibility::client_info(&response);
             if json {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
@@ -1833,12 +1836,13 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
                     .map(|items| items.len())
                     .unwrap_or(0);
                 println!("Agent capabilities: {count}");
+                print_client_warnings(&response["client"]);
                 println!("Use --json for the machine-readable registry.");
             }
         }
         AgentCmd::State { compact } => {
             let mut response = local_api_json_request(Method::GET, "/api/v1/agent/state", None)?;
-            response["client"] = client_info(&response);
+            response["client"] = compatibility::client_info(&response);
             if compact {
                 println!(
                     "{}",
@@ -1859,6 +1863,7 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
                     .unwrap_or(0);
                 println!("Project: {project}");
                 println!("Warnings: {warnings}");
+                print_client_warnings(&response["client"]);
                 println!("Use --json for full state.");
             }
         }
@@ -3474,13 +3479,12 @@ fn load_json_file<T: DeserializeOwned>(path: &str) -> Result<T, Box<dyn std::err
         .map_err(|e| format!("Failed to parse JSON file '{path}': {e}").into())
 }
 
-fn client_info(state: &Value) -> Value {
-    let host = state["app_version"]
-        .as_str()
-        .or_else(|| state["app"]["version"].as_str());
-    let version = env!("CARGO_PKG_VERSION");
-    serde_json::json!({"executable":std::env::current_exe().ok(),"version":version,"host_version":host,
-        "versions_match":host.map(|v|v==version)})
+fn print_client_warnings(client: &Value) {
+    for warning in client["warnings"].as_array().into_iter().flatten() {
+        if let Some(message) = warning.as_str() {
+            eprintln!("Warning: {message}");
+        }
+    }
 }
 
 fn camera_summary(state: &Value) -> Value {
@@ -3663,20 +3667,30 @@ fn camera_doctor_report() -> Value {
         );
     }
 
-    let client = client_info(
+    let client = compatibility::client_info(
         agent_state
             .as_ref()
             .ok()
             .map(|(_, s)| s)
             .unwrap_or(&Value::Null),
     );
-    if client["versions_match"] == false {
-        checks.push(camera_doctor_check(
-            "api.version",
-            "warn",
-            "Client and host versions differ.",
-        ));
-        next_steps.push("Use the CLI release matching the running host.".to_string());
+    if api_reachable
+        && let Some(warnings) = client["warnings"].as_array()
+        && !warnings.is_empty()
+    {
+        let id = if client["versions_match"] == false {
+            "api.version"
+        } else {
+            "api.compatibility"
+        };
+        let message = warnings
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" ");
+        checks.push(camera_doctor_check(id, "warn", message));
+        next_steps
+            .push("Check agent capabilities and use matching CLI and host builds.".to_string());
     }
     let overlay = camera_summary(camera_state.as_ref().unwrap_or(&Value::Null));
     if api_reachable && let Some(next) = overlay["next_step"].as_str() {
@@ -4112,8 +4126,14 @@ fn handle_camera_overlay(
                     "keep": keep || !temporary,
                 })),
             )?;
-            if let Some(expected) = frame_id
-                && response["frame_id"] != expected
+            let returned_id = response["frame_id"]
+                .as_str()
+                .filter(|id| !id.trim().is_empty());
+            let drawn = response["camera_drawn"]
+                .as_bool()
+                .or_else(|| returned_id.map(|_| true));
+            if let Some(expected) = &frame_id
+                && (drawn != Some(true) || returned_id != Some(expected))
             {
                 return Err(cli_exit(
                     1,
@@ -4123,7 +4143,8 @@ fn handle_camera_overlay(
             let output = serde_json::json!({
                 "schema_version": CAMERA_AGENT_SCHEMA_VERSION,
                 "frame_id":response["frame_id"],"captured_at":response["captured_at"],
-                "camera_drawn":response["frame_id"].is_string(),
+                "camera_drawn": drawn,
+                "frame_verified": frame_id.is_some(),
                 "format": "png",
                 "path": response["path"].as_str().unwrap_or(""),
                 "view": response["view"].as_str().unwrap_or(view.as_api_str()),
@@ -4138,6 +4159,9 @@ fn handle_camera_overlay(
                     "Rendered camera overlay: {}",
                     output["path"].as_str().unwrap_or("")
                 );
+                if drawn.is_none() {
+                    eprintln!("The host did not report whether the camera image was drawn.");
+                }
             }
         }
         CameraOverlayCmd::Adjust { enabled } => print_overlay_state_response(
@@ -5951,17 +5975,24 @@ fn local_api_json_request_with_status(
             format!("Failed to read local API response from {path}: {e}"),
         )
     })?;
-    if text.trim().is_empty() {
-        Ok((status, serde_json::json!({})))
+    let value = if text.trim().is_empty() {
+        serde_json::json!({})
     } else {
-        let value = serde_json::from_str(&text).map_err(|e| {
+        serde_json::from_str(&text).map_err(|e| {
             cli_exit(
                 2,
                 format!("Failed to parse JSON response from {path}: {e}. Body: {text}"),
             )
-        })?;
-        Ok((status, value))
-    }
+        })?
+    };
+    Ok((
+        status,
+        if status.is_success() {
+            value
+        } else {
+            compatibility::error_body(status, path, value)
+        },
+    ))
 }
 
 fn api_open_project(

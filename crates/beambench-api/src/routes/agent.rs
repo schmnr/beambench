@@ -150,6 +150,19 @@ mod tests {
         let json = read_json(response).await;
         assert_eq!(json["schema_version"], 1);
         assert!(json["app_version"].as_str().is_some());
+        assert_eq!(json["git_sha"], beambench_buildinfo::GIT_SHA);
+        for &id in agent::JOB_SETUP_FEATURES {
+            assert!(
+                json["capabilities"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|cap| cap["id"] == id
+                        && cap["status"] == "supported"
+                        && cap["api"]["path"].is_string()),
+                "missing {id}"
+            );
+        }
         assert!(json["generated_at"].as_str().is_some());
         assert!(json["capabilities"].as_array().unwrap().len() > 10);
         assert!(
@@ -179,6 +192,11 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let json = read_json(response).await;
         assert_eq!(json["schema_version"], 1);
+        assert_eq!(json["git_sha"], beambench_buildinfo::GIT_SHA);
+        assert_eq!(
+            json["job_setup_features"],
+            serde_json::json!(agent::JOB_SETUP_FEATURES)
+        );
         assert!(
             json["warnings"]
                 .as_array()

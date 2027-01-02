@@ -250,7 +250,7 @@ pub async fn render(
         "schema_version": camera::CAMERA_AGENT_SCHEMA_VERSION,
         "path": path, "bytes": bytes.len(), "temporary": !keep,
         "view": view, "format": "png", "width": size.0, "height": size.1,
-        "frame_id": drawn, "captured_at": captured_at
+        "camera_drawn": drawn.is_string(), "frame_id": drawn, "captured_at": captured_at
     }))
 }
 
