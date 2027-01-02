@@ -44,7 +44,13 @@ impl Replay {
         match (self.evidence.family, hint) {
             (None, Some(f)) => self.evidence.family = Some(f),
             (Some(a), Some(b)) if a == b => {}
-            _ => self.evidence.conflict = true,
+            (Some(_), Some(_)) => {
+                self.report
+                    .observations
+                    .insert("mixed_controller_signatures", 1);
+                self.evidence.conflict = true;
+            }
+            (_, None) => self.evidence.conflict = true,
         }
     }
 
@@ -144,6 +150,9 @@ impl Replay {
         let counter = u16::from_be_bytes([hi, lo]);
         if let Some((previous, prior_words)) = self.evidence.previous.replace((counter, words)) {
             let delta = counter.wrapping_sub(previous);
+            if matches!(self.list, List::Frame) {
+                self.framing.delta(delta == prior_words, delta == words);
+            }
             self.count(match (delta == prior_words, delta == words) {
                 (true, false) => "receipt_delta_previous_only",
                 (false, true) => "receipt_delta_current_only",

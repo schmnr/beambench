@@ -315,6 +315,14 @@ Another 12 GA60 scenarios model a pause request after the first of three
 marks. They include a missed pause, a normal resume, a stop while paused
 and retained marks replaying after release or reconnection.
 
+Eight M4 scenarios interrupt a partially submitted list. The host sent
+the first two marks and a travel move between them. The third mark and
+the list ending stayed on the host. The `partial` object separates the
+marks sent and unsent from the assumed number pending on the board.
+The same receipts can accompany a discarded batch, continued motion or
+a latched source. A missing or inconsistent receipt leaves cancellation
+unconfirmed.
+
 The `pause` object records the simulated intervals between requests and
 how many marks remain at cancellation and at the end of a hold. A null
 `pause_to_resume_us` means the host never requested a resume. Motion and
@@ -337,6 +345,9 @@ Read the replay counts in `observations` independently.
 
 - `ga60_version_status_match` and `m4_version_status_match` indicate consistent
   firmware and status patterns. They cannot identify a board revision or its wiring.
+  `mixed_controller_signatures` flags conflicting variants in the version,
+  header, receipt or status data. Replay withholds both timing summaries
+  when those observations disagree.
 - `ga60_pause_requests` and `ga60_resume_requests` count exact host requests.
   A reply cannot verify a hold or release. Malformed requests, ambiguous
   receipts and missing or conflicting GA60 status can leave requests under
@@ -352,23 +363,40 @@ Read the replay counts in `observations` independently.
   means equal sizes left the comparison inconclusive. A reset, list reopen
   or gap over 100 ms ends the comparison chain.
 - `busy_mark_samples` counts status polls during a marking list.
-  `busy_mark_capacity_189` shows how often the usual free count appears
+  `busy_mark_capacity_189` shows how often the usual low byte appears
   while busy. Phase samples such as `busy_43_after_0280_submission` can
   persist after the host has submitted the list tail. Neither receipts nor
   sampled phases count executed moves.
 - `frame_reset_status_transition` counts a direct change from busy framing
-  to a nonbusy status with the usual free count after a reset echo.
+  to a nonbusy status with the usual low byte after a reset echo.
   `busy_again_without_new_list` flags a later busy sample before another
   list is observed. Neither establishes physical motion or source state.
 
-The separate `ga60_frame_timing` summary covers uninterrupted GA60 framing
-streams with paired receipts and a busy travel sample just before a stop.
-Replay sums requested travel durations, omits dwell and subtracts the entire
-interval from the setup header to the stop request. The minimum and maximum
-excess are in microseconds, with negative results set to zero. This estimates
-requested time only. It cannot measure queue depth or physical stopping time.
-The summary is null without a usable sample. `frame_timing_unresolved` counts
-recognized setups excluded from timing.
+The `ga60_frame_timing` and `m4_frame_timing` summaries require an
+uninterrupted framing stream with paired receipts and a busy travel sample
+just before a stop. Replay sums submitted travel durations, excludes dwell
+and subtracts the interval from the setup header to the stop request.
+The minimum and maximum excess use estimated microseconds, with negative
+results set to zero. These figures cannot establish actual motion, queue
+depth or physical stopping time. A null summary means no usable sample.
+
+For M4, `runs` shows up to 16 qualifying runs in recording order.
+`details_omitted` counts further runs included in the summary.
+Each `counter_pattern` compares receipt changes within that run to the
+previous or current batch size. Equal sizes alone are inconclusive.
+`m4_frame_counter_inconsistent` counts runs excluded for conflicting or
+unexplained deltas. These are a subset of `frame_timing_unresolved`.
+A capture-wide `receipt_counter_inconsistent` can also reflect differences
+between runs or a separate marking list.
+
+Compare the full run with `final_1500ms` to see whether submissions slowed
+as the reported low status byte changed. Replay includes whole transfers
+written from 1.5 seconds before the stop request through that request.
+It reports travel and apparent dwell separately. The low and upper bytes
+are raw observations with unknown units. Combining them into a count of
+available slots can be misleading. The window is null for shorter runs.
+If more than 32,768 transfers and status samples accumulate in a window,
+`window_overflow` is true and replay omits that run's window.
 
 Replay counts an exact stop echo only for an adjacent reply within 10 ms.
 That window is a recording filter. It says nothing about physical stopping

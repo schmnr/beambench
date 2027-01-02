@@ -1,19 +1,7 @@
-//! Host requests and framing timing in a single GA60 recording. No response
+//! Pause and resume requests in a single GA60 recording. No response
 //! identifies a held queue, successful release or physical source state.
-use super::{Family, List, Replay, Status, question};
+use super::{Family, Replay, Status, question};
 use std::collections::BTreeMap;
-
-#[derive(Debug, serde::Serialize)]
-pub struct FrameTiming {
-    pub samples: usize,
-    pub min_excess_us: u64,
-    pub max_excess_us: u64,
-}
-
-struct Frame {
-    start_us: u64,
-    travel_us: u64,
-}
 
 #[derive(Default)]
 enum Sequence {
@@ -31,9 +19,6 @@ pub(super) struct Diagnostics {
     status_seen: bool,
     previous_segments: BTreeMap<&'static str, usize>,
     counts: BTreeMap<&'static str, usize>,
-    frame: Option<Frame>,
-    headers: usize,
-    timing: Option<FrameTiming>,
 }
 
 impl Diagnostics {
@@ -71,7 +56,6 @@ impl Diagnostics {
 
     pub(super) fn discontinuity(&mut self) {
         self.sequence = Sequence::None;
-        self.frame = None;
     }
 
     pub(super) fn status(&mut self, status: Status) {
@@ -92,102 +76,28 @@ impl Diagnostics {
         }
     }
 
-    fn transfer(&mut self, us: u64, list: List, payload: &[u8]) {
-        self.sequence = Sequence::None;
-        let (records, tail) = payload.as_chunks::<12>();
-        if tail.is_empty()
-            && matches!(
-                records,
-                [
-                    [2, 0x11, 0x11, 0x22, 9, 0, 0x1f, 0x40, 0, 0, 0, 0],
-                    [2, 0x12, ..],
-                    [2, 0x13, ..]
-                ]
-            )
-        {
-            self.headers += 1;
-            self.frame = Some(Frame {
-                start_us: us,
-                travel_us: 0,
-            });
-        } else if let Some(frame) = &mut self.frame {
-            // Count only travel submissions in a pure framing stream. Omit
-            // dwell and allow the entire interval since the setup header.
-            if !matches!(list, List::FrameOpened | List::Frame)
-                || !tail.is_empty()
-                || records.is_empty()
-            {
-                self.frame = None;
-                return;
-            }
-            for record in records {
-                let [2, 0x41, hi, lo, _, _, _, _, 0, 0, _, _] = *record else {
-                    self.frame = None;
-                    return;
-                };
-                let Some(total) = frame
-                    .travel_us
-                    .checked_add(u16::from_be_bytes([hi, lo]) as u64)
-                else {
-                    self.frame = None;
-                    return;
-                };
-                frame.travel_us = total;
-            }
-        }
-    }
-
-    fn stop(&mut self, us: u64, busy_frame: bool) {
+    fn stop(&mut self) {
         if matches!(self.sequence, Sequence::PauseRequested) {
             self.count("ga60_stop_after_pause_request");
             self.sequence = Sequence::StopAfterPause;
         } else {
             self.sequence = Sequence::None;
         }
-        if let Some(frame) = self.frame.take().filter(|f| busy_frame && f.travel_us > 0)
-            && let Some(elapsed) = us.checked_sub(frame.start_us)
-        {
-            // A lower bound on excess *requested time*, never queue depth.
-            let excess = frame.travel_us.saturating_sub(elapsed);
-            let timing = self.timing.get_or_insert(FrameTiming {
-                samples: 0,
-                min_excess_us: excess,
-                max_excess_us: excess,
-            });
-            timing.samples += 1;
-            timing.min_excess_us = timing.min_excess_us.min(excess);
-            timing.max_excess_us = timing.max_excess_us.max(excess);
-            if excess > 0 {
-                self.count("ga60_frame_travel_exceeds_elapsed");
-            }
-        }
     }
 }
 
 impl Replay {
-    pub(super) fn observe_ga60(&mut self, us: u64, endpoint: u8, payload: &[u8], adjacent: bool) {
+    pub(super) fn observe_ga60(&mut self, endpoint: u8, payload: &[u8]) {
         if endpoint == 2 {
-            self.ga60.transfer(us, self.list, payload);
+            self.ga60.discontinuity();
             return;
         }
         if endpoint != 6 || question(payload, 1) {
             return;
         }
         if question(payload, 5) {
-            let busy_frame = adjacent
-                && matches!(self.list, List::Frame)
-                && matches!(
-                    self.last_status,
-                    Some(Status {
-                        family: Some(Family::Ga60),
-                        flags: 0x0e,
-                        phase: 0x41,
-                        ..
-                    })
-                );
-            self.ga60.stop(us, busy_frame);
+            self.ga60.stop();
         } else if payload.starts_with(&[1, 0x25]) {
-            self.ga60.frame = None;
             // Attribute only exact host requests. Ignore inbound copies and
             // never infer successful execution from a matching reply.
             match payload {
@@ -216,41 +126,16 @@ impl Replay {
             }
         } else {
             self.ga60.sequence = Sequence::None;
-            if !matches!(self.list, List::FrameSetup)
-                || !(question(payload, 4)
-                    || matches!(payload, [1, 0x11, ..]) && payload.len() == 12)
-            {
-                self.ga60.frame = None;
-            }
         }
     }
 
-    pub(super) fn finish_ga60(&mut self) {
-        // A later conflicting variant invalidates attribution across this
-        // recording, including requests made before the conflicting sample.
+    pub(super) fn finish_ga60(&mut self, resolved: bool) {
         self.ga60.end_segment();
-        let resolved = !self.evidence.conflict
-            && !self.evidence.receipts_ambiguous()
-            && !self.ambiguous_echo
-            && !self.ambiguous_poll;
-        if resolved {
-            self.report.ga60_frame_timing = self.ga60.timing.take();
-        }
         Diagnostics::merge(
             &mut self.report.observations,
             std::mem::take(&mut self.ga60.previous_segments),
             resolved,
         );
-        let samples = self
-            .report
-            .ga60_frame_timing
-            .as_ref()
-            .map_or(0, |t| t.samples);
-        if self.ga60.headers > samples {
-            self.report
-                .observations
-                .insert("frame_timing_unresolved", self.ga60.headers - samples);
-        }
     }
 }
 

@@ -3139,7 +3139,8 @@ fn handle_machine(
                 "warning":"Requests and travel estimates cannot verify a hold, motion, source shutdown or queue cancellation.",
                 "stop":report.stop,
                 "observations":report.observations,
-                "ga60_frame_timing":report.ga60_frame_timing
+                "ga60_frame_timing":report.ga60_frame_timing,
+                "m4_frame_timing":report.m4_frame_timing
             });
             println!("{}", serde_json::to_string_pretty(&result)?);
         }

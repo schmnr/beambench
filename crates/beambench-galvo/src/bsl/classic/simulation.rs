@@ -38,6 +38,8 @@ pub struct Scenario {
     assumption: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pause: Option<PauseWindow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    partial: Option<PartialSubmission>,
     shutdown_write_failed: bool,
     channels_at_cancel_return: Channels,
     source_enabled_at_cancel_return: Option<bool>,
@@ -78,6 +80,28 @@ enum Pause {
     ResumeBeforeStop,
     StopWhileHeld,
     ResumeAfterStop,
+}
+
+#[derive(Clone, Copy)]
+enum Submission {
+    Full,
+    Pause(Pause),
+    Partial(Counter),
+}
+
+#[derive(Clone, Copy)]
+enum Counter {
+    Previous,
+    Current,
+    Neither,
+    Missing,
+}
+
+#[derive(Serialize)]
+struct PartialSubmission {
+    submitted_marks: usize,
+    unsent_marks: usize,
+    assumed_pending_marks: usize,
 }
 
 #[derive(Serialize)]
@@ -193,7 +217,7 @@ pub fn simulate() -> Vec<Scenario> {
     ];
     let baseline = [Family::Ga60, Family::M4].into_iter().flat_map(|family| {
         cases.map(|(label, queue, channels, fault)| {
-            scenario(family, label, queue, channels, fault, None)
+            scenario(family, label, queue, channels, fault, Submission::Full)
         })
     });
     use Pause::*;
@@ -286,9 +310,84 @@ pub fn simulate() -> Vec<Scenario> {
             Fault::None,
         ),
     ];
+    let partial = [
+        (
+            "Lagging counter, remaining batch discarded",
+            Counter::Previous,
+            Discard,
+            C::OFF,
+            Fault::None,
+        ),
+        (
+            "Lagging counter, remaining batch continues",
+            Counter::Previous,
+            Continue,
+            C::ON,
+            Fault::None,
+        ),
+        (
+            "Current counter, motion continues with source inhibited",
+            Counter::Current,
+            Continue,
+            C::OFF,
+            Fault::None,
+        ),
+        (
+            "Unexplained counter, remaining batch discarded",
+            Counter::Neither,
+            Discard,
+            C::OFF,
+            Fault::None,
+        ),
+        (
+            "Unexplained counter, remaining batch continues",
+            Counter::Neither,
+            Continue,
+            C::ON,
+            Fault::None,
+        ),
+        (
+            "Unexplained counter, retained batch restarts",
+            Counter::Neither,
+            ResumeLater,
+            C::OFF,
+            Fault::Restart,
+        ),
+        (
+            "Missing receipt, remaining batch continues",
+            Counter::Missing,
+            Continue,
+            C::ON,
+            Fault::None,
+        ),
+        (
+            "Current counter, motion continues with source latched",
+            Counter::Current,
+            Continue,
+            C::ON,
+            Fault::None,
+        ),
+    ];
     baseline
         .chain(paused.map(|(label, pause, queue, channels, fault)| {
-            scenario(Family::Ga60, label, queue, channels, fault, Some(pause))
+            scenario(
+                Family::Ga60,
+                label,
+                queue,
+                channels,
+                fault,
+                Submission::Pause(pause),
+            )
+        }))
+        .chain(partial.map(|(label, counter, queue, channels, fault)| {
+            scenario(
+                Family::M4,
+                label,
+                queue,
+                channels,
+                fault,
+                Submission::Partial(counter),
+            )
         }))
         .collect()
 }
@@ -345,31 +444,75 @@ fn scenario(
     queue: Queue,
     channels: Channels,
     fault: Fault,
-    pause: Option<Pause>,
+    submission: Submission,
 ) -> Scenario {
     let (pattern, tail, busy, nonbusy, version) = match family {
         Family::Ga60 => ("GA60", 12, 0x0e, 0x26, [5, 0x12, 8, 0x0d]),
         Family::M4 => ("M4", 3, 0x4e, 0x66, [5, 5, 0x7c, 0x0d]),
     };
-    let status = |flags, phase| [1, 1, flags, 0, phase, 0, 189, 0, tail, 0, 0, 0];
+    let pause = match submission {
+        Submission::Pause(pause) => Some(pause),
+        _ => None,
+    };
     let mut replay = Replay::default();
-    let mut list = [[0; 12]; 5];
-    for (record, op) in list.iter_mut().zip([0x43, 0x43, 0x43, 0x80, 0x41]) {
-        record[..2].copy_from_slice(&[2, op]);
-    }
-    replay.observe(0, 2, list.as_flattened());
-    let receipt = [0, 3, 0, 30, 0, 0, 189, 0, tail, 0, 0, 0];
-    let mut t = if fault == Fault::DelayedReceipt {
-        super::PAIR_US + 1
+    // Only the submitted prefix is available to the simulated board. No
+    // receipt can advance its execution cursor or supply the unsent tail.
+    let mark = [2, 0x43, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let travel = [2, 0x41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let end = [2, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let full = [mark, mark, mark, end, travel];
+    let interrupted = [mark, travel, mark, mark, end, travel];
+    let (list, partial, mut t) = if let Submission::Partial(counter) = submission {
+        let planned_marks = interrupted.iter().filter(|r| r[1] == 0x43).count();
+        let prefix = &interrupted[..3];
+        let submitted_marks = prefix.iter().filter(|r| r[1] == 0x43).count();
+        replay.observe(0, 2, &prefix[0]);
+        replay.observe(50, 0x84, &[0, 3, 0, 0, 0, 255, 63, 0, tail, 0, 0, 0]);
+        replay.observe(100, 2, prefix[1..].as_flattened());
+        let delta = match counter {
+            Counter::Previous => Some(6),
+            Counter::Current => Some(12),
+            Counter::Neither => Some(9),
+            Counter::Missing => None,
+        };
+        if let Some(delta) = delta {
+            replay.observe(150, 0x84, &[0, 3, 0, delta, 0, 255, 63, 0, tail, 0, 0, 0]);
+        }
+        (
+            prefix,
+            Some(PartialSubmission {
+                submitted_marks,
+                unsent_marks: planned_marks - submitted_marks,
+                assumed_pending_marks: prefix[1..].iter().filter(|r| r[1] == 0x43).count(),
+            }),
+            150,
+        )
     } else {
-        50
+        let list = full.as_slice();
+        replay.observe(0, 2, list.as_flattened());
+        let receipt = [0, 3, 0, 30, 0, 0, 189, 0, tail, 0, 0, 0];
+        let t = if fault == Fault::DelayedReceipt {
+            super::PAIR_US + 1
+        } else {
+            50
+        };
+        let len = if fault == Fault::TruncatedReceipt {
+            8
+        } else {
+            12
+        };
+        replay.observe(t, 0x84, &receipt[..len]);
+        (list, None, t)
     };
-    let len = if fault == Fault::TruncatedReceipt {
-        8
-    } else {
-        12
+    let status = |flags, phase| {
+        let upper = if partial.is_some() { 255 } else { 0 };
+        let low = if partial.is_some() && flags == busy {
+            63
+        } else {
+            189
+        };
+        [1, 1, flags, 0, phase, upper, low, 0, tail, 0, 0, 0]
     };
-    replay.observe(t, 0x84, &receipt[..len]);
     replay.observe(t + 100, 6, &POLL);
     replay.observe(t + 200, 0x88, &status(busy, 0x43));
     let mut window =
@@ -448,6 +591,7 @@ fn scenario(
         pattern,
         assumption,
         pause: window,
+        partial,
         shutdown_write_failed,
         channels_at_cancel_return: channels,
         source_enabled_at_cancel_return: channels.enabled(),
@@ -469,7 +613,7 @@ mod tests {
     fn neither_pattern_set_can_confirm_a_stop() {
         let cases: Vec<_> = simulate()
             .into_iter()
-            .filter(|c| c.pause.is_none())
+            .filter(|c| c.pause.is_none() && c.partial.is_none())
             .collect();
         assert_eq!(cases.len(), 30);
         for group in cases.as_chunks::<15>().0 {
@@ -534,6 +678,46 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn partial_submissions_cannot_execute_unsent_marks_or_prove_the_queue_empty() {
+        let cases: Vec<_> = simulate()
+            .into_iter()
+            .filter(|c| c.partial.is_some())
+            .collect();
+        assert_eq!(cases.len(), 8);
+        for case in &cases {
+            assert_eq!(case.pattern, "M4");
+            assert_eq!(case.observation.stop, StopState::Unconfirmed);
+            let submission = case.partial.as_ref().unwrap();
+            assert_eq!(submission.submitted_marks, 2);
+            assert_eq!(submission.unsent_marks, 1);
+            assert_eq!(submission.assumed_pending_marks, 1);
+            let o = &case.observation.observations;
+            assert_eq!(o["mark_records_submitted"], submission.submitted_marks);
+            assert!(!o.contains_key("mark_then_0280_submitted"));
+            assert!(!o.contains_key("busy_mark_capacity_189"));
+            assert!(case.marks_after_cancel <= submission.assumed_pending_marks);
+            assert!(case.remaining_moves_executed <= 2);
+        }
+        let counts = |i: usize| &cases[i].observation.observations;
+        for i in [0, 3] {
+            assert_eq!(counts(i), counts(i + 1));
+            assert_eq!(cases[i].remaining_moves_executed, 0);
+            assert_eq!(cases[i + 1].marks_after_cancel, 1);
+        }
+        assert_eq!(counts(0)["receipt_delta_previous_only"], 1);
+        assert_eq!(counts(2)["receipt_delta_current_only"], 1);
+        assert_eq!(cases[2].remaining_moves_executed, 2);
+        assert_eq!(cases[2].marks_after_cancel, 0);
+        assert_eq!(counts(3)["receipt_counter_inconsistent"], 1);
+        assert_eq!(counts(5)["busy_again_without_new_list"], 1);
+        assert_eq!(cases[5].marks_after_cancel, 1);
+        assert_eq!(counts(6)["list_receipt_unpaired_or_invalid"], 1);
+        assert_eq!(cases[6].marks_after_cancel, 1);
+        assert_eq!(counts(2), counts(7));
+        assert_eq!(cases[7].marks_after_cancel, 1);
     }
 
     #[test]

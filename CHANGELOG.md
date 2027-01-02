@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Offline AtomStack M4 replay now compares framing submissions with elapsed time and shows how pacing changes before a stop. Cancellation simulations cover partially submitted jobs and missing or inconsistent receipts. Physical output remains disabled for these 12-byte controllers.
+
 - Offline GA60 replay recognizes pause and resume requests and compares requested framing travel time with elapsed time. Stop simulation now covers cancellation while paused, retained marks and unexpected motion after release. Physical output remains disabled.
 
 - Agents can search the CLI and live desktop schema by task, including PrintCutCarve (PCC), Craftgineer, vectorizing and image prep. The agent guide, command index and examples explain how to search libraries and preview image changes.

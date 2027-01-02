@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 mod evidence;
 pub(super) use evidence::version;
+mod framing;
 mod ga60;
-pub use ga60::FrameTiming;
+pub use framing::{FrameTiming, M4Timing};
 mod simulation;
 pub use simulation::simulate;
 
@@ -36,6 +37,7 @@ impl Family {
 pub(super) struct Status {
     flags: u8,
     phase: u8,
+    upper: u8,
     capacity: u8,
     family: Option<Family>,
 }
@@ -48,7 +50,7 @@ impl Status {
             flags @ (0x26 | 0x2e | 0x0e | 0x4e | 0x66 | 0x6e),
             0,
             phase,
-            _,
+            upper,
             capacity,
             a,
             b,
@@ -70,6 +72,7 @@ impl Status {
             flags,
             family,
             phase,
+            upper,
             capacity,
         })
     }
@@ -132,6 +135,8 @@ pub struct Report {
     pub observations: BTreeMap<&'static str, usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ga60_frame_timing: Option<FrameTiming>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub m4_frame_timing: Option<M4Timing>,
 }
 
 /// Replay a single device in capture order. Never reuse across disconnects.
@@ -140,6 +145,7 @@ pub struct Replay {
     report: Report,
     evidence: evidence::Evidence,
     ga60: ga60::Diagnostics,
+    framing: framing::Diagnostics,
     last_us: Option<u64>,
     pending: Option<Pending>,
     ambiguous_echo: bool,
@@ -172,6 +178,7 @@ impl Replay {
             self.count("timestamp_regression");
             self.evidence.discontinuity();
             self.ga60.end_segment();
+            self.framing.interrupt();
             match self.pending.take() {
                 Some(Pending::Echo) => self.lost_echo(),
                 Some(Pending::Poll) => self.count("status_unpaired"),
@@ -195,10 +202,14 @@ impl Replay {
             self.list = List::Unknown;
             self.break_receipt_chain();
             self.ga60.end_segment();
+            self.framing.interrupt();
         }
         let adjacent = gap <= PAIR_US;
         self.observe_evidence(adjacent, endpoint, payload);
-        self.observe_ga60(us, endpoint, payload, adjacent);
+        self.observe_ga60(endpoint, payload);
+        if endpoint == 6 {
+            self.observe_frame_control(us, payload, adjacent);
+        }
         let before = self.last_status.take();
         match self.pending.take() {
             Some(Pending::Echo) => {
@@ -223,7 +234,7 @@ impl Replay {
                     if self.ambiguous_poll {
                         self.count("status_ambiguous");
                     } else {
-                        self.status(status);
+                        self.status(us, status);
                     }
                     return;
                 }
@@ -303,15 +314,16 @@ impl Replay {
                 self.ambiguous_echo = true;
                 self.count("stop_unpaired_reply");
             }
-            0x02 => self.records(payload),
+            0x02 => self.records(us, payload),
             _ => {}
         }
     }
 
-    fn status(&mut self, status: Status) {
+    fn status(&mut self, us: u64, status: Status) {
         self.last_status = Some(status);
         self.progress(status);
         self.ga60.status(status);
+        self.framing.status(us, status);
         if let Some(family) = status.family {
             self.count(match family {
                 Family::M4 => "m4_status_signature",
@@ -346,7 +358,7 @@ impl Replay {
         }
     }
 
-    fn records(&mut self, payload: &[u8]) {
+    fn records(&mut self, us: u64, payload: &[u8]) {
         let (records, tail) = payload.as_chunks::<12>();
         if records.is_empty() || !tail.is_empty() {
             self.list = List::Unknown;
@@ -355,6 +367,7 @@ impl Replay {
             return;
         }
         self.submitted(records);
+        self.framing.transfer(us, self.list, records);
         let mut preceding_mark = false;
         for record in records {
             if record.starts_with(&[2, 0x11]) || record.starts_with(&[2, 0x43]) {
@@ -396,7 +409,12 @@ impl Replay {
             _ => {}
         }
         self.finish_evidence();
-        self.finish_ga60();
+        let resolved = !self.evidence.conflict
+            && !self.evidence.receipts_ambiguous()
+            && !self.ambiguous_echo
+            && !self.ambiguous_poll;
+        self.finish_ga60(resolved);
+        self.finish_framing(resolved);
         self.report
     }
 }
