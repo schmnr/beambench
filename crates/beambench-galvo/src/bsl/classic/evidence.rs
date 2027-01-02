@@ -25,6 +25,10 @@ pub(super) struct Evidence {
 }
 
 impl Evidence {
+    pub(super) fn receipts_ambiguous(&self) -> bool {
+        self.receipts_ambiguous
+    }
+
     pub(super) fn discontinuity(&mut self) {
         self.receipts_ambiguous = true;
         self.conflict = true;

@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 mod evidence;
 pub(super) use evidence::version;
+mod ga60;
+pub use ga60::FrameTiming;
 mod simulation;
 pub use simulation::simulate;
 
@@ -128,6 +130,8 @@ pub enum StopState {
 pub struct Report {
     pub stop: StopState,
     pub observations: BTreeMap<&'static str, usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ga60_frame_timing: Option<FrameTiming>,
 }
 
 /// Replay a single device in capture order. Never reuse across disconnects.
@@ -135,6 +139,7 @@ pub struct Report {
 pub struct Replay {
     report: Report,
     evidence: evidence::Evidence,
+    ga60: ga60::Diagnostics,
     last_us: Option<u64>,
     pending: Option<Pending>,
     ambiguous_echo: bool,
@@ -166,6 +171,7 @@ impl Replay {
         if self.last_us.is_some_and(|last| us < last) {
             self.count("timestamp_regression");
             self.evidence.discontinuity();
+            self.ga60.end_segment();
             match self.pending.take() {
                 Some(Pending::Echo) => self.lost_echo(),
                 Some(Pending::Poll) => self.count("status_unpaired"),
@@ -188,9 +194,11 @@ impl Replay {
         if gap > 100_000 {
             self.list = List::Unknown;
             self.break_receipt_chain();
+            self.ga60.end_segment();
         }
         let adjacent = gap <= PAIR_US;
         self.observe_evidence(adjacent, endpoint, payload);
+        self.observe_ga60(us, endpoint, payload, adjacent);
         let before = self.last_status.take();
         match self.pending.take() {
             Some(Pending::Echo) => {
@@ -303,6 +311,7 @@ impl Replay {
     fn status(&mut self, status: Status) {
         self.last_status = Some(status);
         self.progress(status);
+        self.ga60.status(status);
         if let Some(family) = status.family {
             self.count(match family {
                 Family::M4 => "m4_status_signature",
@@ -387,6 +396,7 @@ impl Replay {
             _ => {}
         }
         self.finish_evidence();
+        self.finish_ga60();
         self.report
     }
 }

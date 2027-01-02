@@ -309,13 +309,19 @@ beambench-cli machine simulate-bsl-stop --json
 beambench-cli machine replay-bsl recording.jsonl --json
 ```
 
-Both commands work offline. The simulation interrupts a three-mark list
-after the first mark and compares 15 outcomes each for GA60 and M4
-patterns. Cases include a failed shutdown, motion resuming after a
-nonbusy poll, delayed replies and reconnecting with a latched source.
-Several outcomes produce identical USB traffic. The channel values are
-hypothetical. A null source state means the simulation leaves it unknown.
-A reconnect gets a separate observation and cannot resolve the prior stop.
+Both commands work offline and leave physical output disabled. The
+simulation compares 15 cancellation outcomes each for GA60 and M4 patterns.
+Another 12 GA60 scenarios model a pause request after the first of three
+marks. They include a missed pause, a normal resume, a stop while paused
+and retained marks replaying after release or reconnection.
+
+The `pause` object records the simulated intervals between requests and
+how many marks remain at cancellation and at the end of a hold. A null
+`pause_to_resume_us` means the host never requested a resume. Motion and
+channel states are hypothetical. Identical replies can accompany very
+different outcomes. Check `marks_still_held_at_end` and
+`marks_with_unknown_source_after_cancel` even when `marks_after_cancel`
+is zero. A reconnect gets a separate observation and cannot resolve a prior stop.
 
 For replay, use one uninterrupted recording from one device. Supply one
 USB payload per line in capture order. Each line uses the recording's
@@ -331,6 +337,14 @@ Read the replay counts in `observations` independently.
 
 - `ga60_version_status_match` and `m4_version_status_match` indicate consistent
   firmware and status patterns. They cannot identify a board revision or its wiring.
+- `ga60_pause_requests` and `ga60_resume_requests` count exact host requests.
+  A reply cannot verify a hold or release. Malformed requests, ambiguous
+  receipts and missing or conflicting GA60 status can leave requests under
+  `unclassified_0125_requests`. A new list breaks the sequence. A gap over
+  100 ms also requires fresh status evidence on the other side of the gap.
+- `ga60_resume_after_pause_stop_request` counts a pause, stop and resume in
+  that order. `ga60_busy_again_after_resume_without_new_list` flags a nonbusy
+  sample followed by a busy sample after that resume. The cause is unknown.
 - `list_transfers_submitted` counts outgoing lists of records.
   `list_receipts_paired` counts adjacent, matching USB receipts.
   The counter can lag. Replay compares each 16-bit change to the previous
@@ -346,6 +360,15 @@ Read the replay counts in `observations` independently.
   to a nonbusy status with the usual free count after a reset echo.
   `busy_again_without_new_list` flags a later busy sample before another
   list is observed. Neither establishes physical motion or source state.
+
+The separate `ga60_frame_timing` summary covers uninterrupted GA60 framing
+streams with paired receipts and a busy travel sample just before a stop.
+Replay sums requested travel durations, omits dwell and subtracts the entire
+interval from the setup header to the stop request. The minimum and maximum
+excess are in microseconds, with negative results set to zero. This estimates
+requested time only. It cannot measure queue depth or physical stopping time.
+The summary is null without a usable sample. `frame_timing_unresolved` counts
+recognized setups excluded from timing.
 
 Replay counts an exact stop echo only for an adjacent reply within 10 ms.
 That window is a recording filter. It says nothing about physical stopping

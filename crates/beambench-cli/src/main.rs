@@ -679,7 +679,7 @@ enum MachineCmd {
     ReadTopwisdomUsb,
     /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
     InspectBslUsb,
-    /// Compare hypothetical older BSL stop failures offline. No device connection.
+    /// Simulate older BSL stops and GA60 pause and resume offline. No device connection.
     SimulateBslStop,
     /// Replay older BSL USB traffic offline. No device connection or output.
     ReplayBsl {
@@ -3126,7 +3126,7 @@ fn handle_machine(
             let cases = beambench_service::ops::onboarding::classic::simulate();
             let result = serde_json::json!({
                 "mode":"offline_simulation",
-                "warning":"Synthetic GA60 and M4 patterns only. These hypothetical outcomes cannot verify a physical stop.",
+                "warning":"Synthetic GA60 and M4 patterns only. Motion and source states are assumptions. Zero marks cannot verify a physical stop.",
                 "cases":cases
             });
             println!("{}", serde_json::to_string_pretty(&result)?);
@@ -3136,9 +3136,10 @@ fn handle_machine(
             let report = beambench_service::ops::onboarding::classic::replay(reader)?;
             let result = serde_json::json!({
                 "mode":"offline_replay",
-                "warning":"Receipt counters and phase samples cannot prove execution, source shutdown or queue cancellation.",
+                "warning":"Requests and travel estimates cannot verify a hold, motion, source shutdown or queue cancellation.",
                 "stop":report.stop,
-                "observations":report.observations
+                "observations":report.observations,
+                "ga60_frame_timing":report.ga60_frame_timing
             });
             println!("{}", serde_json::to_string_pretty(&result)?);
         }
